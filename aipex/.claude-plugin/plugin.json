@@ -1,0 +1,8 @@
+{
+  "name": "aipe-mod",
+  "version": "0.1.0",
+  "description": "An add-on for AIPe: roles, leadership, dispatch and proportional-check methods that survive aipe upgrade.",
+  "author": { "name": "Luiz Filipe Perez" },
+  "license": "MIT",
+  "repository": "https://github.com/luiz-filipe-perez/aipe-mod"
+}

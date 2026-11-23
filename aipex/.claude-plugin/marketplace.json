@@ -1,0 +1,11 @@
+{
+  "name": "aipe-mod-marketplace",
+  "owner": { "name": "Luiz Filipe Perez" },
+  "plugins": [
+    {
+      "name": "aipe-mod",
+      "source": "./",
+      "description": "An add-on for AIPe: roles, leadership, dispatch and proportional-check methods."
+    }
+  ]
+}
