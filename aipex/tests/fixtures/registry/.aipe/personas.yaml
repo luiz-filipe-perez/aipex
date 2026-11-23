@@ -1,0 +1,41 @@
+personas:
+  - name: Lead
+    role: coordinator
+    repo: null
+    path: null
+  - name: Orion
+    role: dev-fullstack
+    repo: repo-a
+    path: ./repo-a/.claude/skills/orion
+  - name: Vega
+    role: qa
+    repo: repo-a
+    path: ./repo-a/.claude/skills/vega
+  - name: Lyra
+    role: dev-fullstack
+    repo: repo-b
+    path: ./repo-b/.claude/skills/lyra
+  - name: Rigel
+    role: qa
+    repo: repo-b
+    path: ./repo-b/.claude/skills/rigel
+  - name: Altair
+    role: dev-fullstack
+    repo: mono
+    path: ./mono/.claude/skills/altair
+    package: alpha
+  - name: Deneb
+    role: qa
+    repo: mono
+    path: ./mono/.claude/skills/deneb
+    package: alpha
+  - name: Sirius
+    role: dev-fullstack
+    repo: mono
+    path: ./mono/.claude/skills/sirius
+    package: beta
+  - name: Capella
+    role: qa
+    repo: mono
+    path: ./mono/.claude/skills/capella
+    package: beta

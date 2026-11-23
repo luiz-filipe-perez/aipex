@@ -1,0 +1,105 @@
+// Pair guard: a commit may not stage only part of a declared group of files.
+import fs from 'node:fs';
+import path from 'node:path';
+import { pickLang } from './pair-i18n.mjs';
+
+export const DEFAULT_PAIRS = [['CLAUDE.md', 'AGENTS.md']];
+export const ESCAPE = 'AIPE_MOD_PAIR_ANY';
+
+/** Reads `pairs` from <root>/.aipe/mod/config.json; falls back to the default. */
+export function loadPairs(root, warn = () => {}) {
+  const file = path.join(root, '.aipe', 'mod', 'config.json');
+  let raw;
+  try {
+    raw = fs.readFileSync(file, 'utf8');
+  } catch {
+    return DEFAULT_PAIRS;
+  }
+  try {
+    const cfg = JSON.parse(raw);
+    if (cfg.pairs === undefined) return DEFAULT_PAIRS;
+    const ok =
+      Array.isArray(cfg.pairs) &&
+      cfg.pairs.every((p) => Array.isArray(p) && p.length >= 2 && p.every((f) => typeof f === 'string' && f));
+    if (ok) return cfg.pairs;
+    warn(`invalid "pairs" in ${file}; using the default`);
+  } catch {
+    warn(`unreadable ${file}; using the default`);
+  }
+  return DEFAULT_PAIRS;
+}
+
+/** Returns the first group that is only partly staged, or null. Comparison is literal and whole-path. */
+export function findViolation(staged, pairs) {
+  const set = new Set(staged.map((f) => f.replace(/\\/g, '/')));
+  for (const group of pairs) {
+    const present = group.filter((f) => set.has(f));
+    if (present.length > 0 && present.length < group.length) {
+      return { present, missing: group.filter((f) => !set.has(f)), group };
+    }
+  }
+  return null;
+}
+
+const T = {
+  en: (v, escape) =>
+    [
+      '',
+      '  COMMIT BLOCKED: files that must change together are only half staged.',
+      '',
+      `  Staged:      ${v.present.join(', ')}`,
+      `  Left out:    ${v.missing.join(', ')}`,
+      '',
+      '  These files are kept in step on purpose. If only one changes, the',
+      '  tool that reads the other keeps working from stale instructions,',
+      '  and nothing breaks loudly enough to notice.',
+      '',
+      '  What to do:',
+      `    1. Bring the same change to: ${v.missing.join(', ')}`,
+      `    2. Stage it:  git add ${v.missing.join(' ')}`,
+      '    3. Commit again.',
+      '',
+      '  If only one file really needs to change (a typo, a section that exists',
+      '  in just one of them), repeat the commit with:',
+      `    ${escape}=1 git commit ...`,
+      '  Prefer this over --no-verify, which turns off every hook.',
+      '',
+    ].join('\n'),
+  pt: (v, escape) =>
+    [
+      '',
+      '  COMMIT BLOQUEADO: arquivos que devem mudar juntos estão só pela metade no stage.',
+      '',
+      `  No stage:    ${v.present.join(', ')}`,
+      `  Ficou fora:  ${v.missing.join(', ')}`,
+      '',
+      '  Estes arquivos são mantidos em sincronia de propósito. Se só um muda,',
+      '  a ferramenta que lê o outro segue com instruções velhas, e nada',
+      '  quebra alto o bastante para alguém perceber.',
+      '',
+      '  O que fazer:',
+      `    1. Leve a mesma mudança para: ${v.missing.join(', ')}`,
+      `    2. Coloque no stage:  git add ${v.missing.join(' ')}`,
+      '    3. Commite de novo.',
+      '',
+      '  Se só um arquivo precisa mudar de verdade (erro de digitação, seção que',
+      '  existe em um só), repita o commit assim:',
+      `    ${escape}=1 git commit ...`,
+      '  Prefira isto a --no-verify, que desliga todos os ganchos.',
+      '',
+    ].join('\n'),
+};
+const RELEASED = {
+  en: `  ${ESCAPE} is set: commit allowed anyway.\n`,
+  pt: `  ${ESCAPE} ligado: commit liberado mesmo assim.\n`,
+};
+
+/** Pure decision: {code, stderr}. */
+export function check(staged, pairs, env = process.env) {
+  const v = findViolation(staged, pairs);
+  if (!v) return { code: 0, stderr: '' };
+  const lang = pickLang(env);
+  const msg = T[lang](v, ESCAPE) + '\n';
+  if (env[ESCAPE]) return { code: 0, stderr: msg + RELEASED[lang] };
+  return { code: 1, stderr: msg };
+}
