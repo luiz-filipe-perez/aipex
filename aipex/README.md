@@ -17,6 +17,8 @@ name or internal detail belongs in this repository.
 English is the base. Docs and messages can be added in other languages
 (Portuguese first).
 
+Documentation entry points: [AGENTS.md](AGENTS.md) and [specs/README.md](specs/README.md).
+
 ## Install
 
 Requires Node 18 or newer. Works on Linux, macOS and Windows.

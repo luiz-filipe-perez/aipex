@@ -1,0 +1,25 @@
+# AIPEx specifications
+
+These documents describe the current implementation. Retroactive specs are
+marked `implemented (retroactive)` and record code behavior, not a desired
+future design.
+
+| Spec | Subject | Status |
+|---|---|---|
+| [001](001-method.md) | method documents and relationships | implemented (retroactive) |
+| [002](002-skills.md) | operate-laws, leadership, dispatch, proportional-checks | implemented (retroactive) |
+| [003](003-subagent-roles.md) | four role files and selection rule | implemented (retroactive) |
+| [004](004-role-registry.md) | role registry and SessionStart context | implemented (retroactive) |
+| [005](005-specialist-resolver.md) | specialist resolution and confinement | implemented (retroactive) |
+| [006](006-pair-guard.md) | CLAUDE.md/AGENTS.md commit guard | implemented (retroactive) |
+| [007](007-plugin-and-hooks.md) | plugin, marketplace, hook and shims | implemented (retroactive) |
+| [008](008-installer.md) | multi-harness installer | implemented (retroactive) |
+| [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
+| 010 | router | planned, reserved |
+| 011 | economics | planned, reserved |
+| [012](012-config-management.md) | configuration management | draft |
+| [013](013-project-adjustments.md) | project adjustments | draft |
+| [014](014-token-budget.md) | token and credit budget | draft |
+
+Read each retroactive spec with its cited source files and tests. Specs 010 and
+011 remain reserved for later work and are intentionally not implemented here.

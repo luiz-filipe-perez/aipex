@@ -1,0 +1,72 @@
+# Spec 008: Multi-harness installer
+
+Status: implemented (retroactive)
+
+## Index
+
+1. Problem
+2. Contract
+3. Limits
+4. Acceptance criteria
+5. Gaps
+6. Context cost
+
+## 1. Problem
+
+`install.mjs` installs runtime and integration blocks for Claude, Codex and
+Gemini without depending on a clone or npx cache. It is idempotent, supports a
+dry run and removes only the blocks it owns.
+
+## 2. Contract
+
+CLI flags are `--workspace DIR`, `--harness claude,codex,gemini`, `--lang en|pt`,
+`--scope user|project`, `--dry-run` and `--uninstall`. Unknown flags and missing
+values throw `UsageError` with exit code 2 (`install.mjs:17-19,215-233`).
+
+Claude runs marketplace add/install, or prints commands when the CLI is missing;
+uninstall prints its removal command (`install.mjs:197-213`). Codex upserts the
+managed block in `AGENTS.md`, Gemini in `GEMINI.md`
+(`install.mjs:101-115,241-245`). Blocks use
+`<!-- aipex:begin -->`/`<!-- aipex:end -->`.
+
+For non-uninstall install, `scripts/` and `method/` plus `package.json` are
+copied to `AIPEX_HOME/runtime/<version>` (`install.mjs:76-92`). The Markdown
+block points at the stable `~/.aipex/runtime/<version>` path.
+
+In Git, the installer finds an in-repository hooks folder, handles Husky v9
+`.husky/_`, and upserts a shell block before top-level `exit`/`exec`. It refuses
+global or outside `core.hooksPath`, printing the guard line instead
+(`install.mjs:117-183`). The guard block uses `# aipex:begin/end`.
+
+If `.aipe/` exists, it creates `.aipex/config.json` only when absent, with the
+default pair. It never creates a workspace from a plain folder
+(`install.mjs:185-195`). Uninstall removes owned blocks, deletes empty generated
+files, and preserves user text.
+
+## 3. Limits
+
+- No push, PR, global hook edit or write outside the target workspace/runtime.
+- Existing config is never overwritten.
+- Dry run writes nothing and still reports Claude commands.
+- Unknown harnesses are reported but do not select another harness.
+- Existing shell hooks are preserved; non-shell hooks are left untouched.
+
+## 4. Acceptance criteria
+
+`tests/install.test.mjs:26-177` covers block idempotence, Codex/Gemini files,
+hook append/uninstall, config preservation, dry run, plain folders, exit 2,
+global hooks, top-level exit ordering, Husky, clone-path absence, runtime
+copy/fallback and cleanup of empty files.
+
+## 5. Gaps
+
+- The installer has no manifest recording all touched files; uninstall relies on markers and current paths.
+- Version changes create a new runtime directory; old runtime versions are not garbage-collected.
+- Claude subprocess exit statuses are not surfaced as installer failures after a command runs.
+
+## 6. Context cost
+
+The rendered managed fragment is 1,427 characters, about 357 estimated tokens,
+per `specs/014-token-budget.md:28-36`, and must remain under the 40-line limit
+in `specs/014-token-budget.md:57-63`. Runtime method files are copied but not
+injected into every session.

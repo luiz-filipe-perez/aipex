@@ -1,0 +1,23 @@
+# AIPEx
+
+AIPEx is an MIT-licensed AIPe add-on that provides method documents, role
+context, specialist resolution, commit-pair protection and a multi-harness
+installer.
+
+## Documentation
+
+- [README](README.md): installation, environment and repository overview
+- [Agent instructions](AGENTS.md): entry point for AI sessions and tests
+- [Specification index](specs/README.md): all current and planned specs
+- [Spec 001: Method](specs/001-method.md)
+- [Spec 002: Skills](specs/002-skills.md)
+- [Spec 003: Subagent roles](specs/003-subagent-roles.md)
+- [Spec 004: Role registry](specs/004-role-registry.md)
+- [Spec 005: Specialist resolver](specs/005-specialist-resolver.md)
+- [Spec 006: Pair guard](specs/006-pair-guard.md)
+- [Spec 007: Plugin and hooks](specs/007-plugin-and-hooks.md)
+- [Spec 008: Installer](specs/008-installer.md)
+- [Spec 009: Workspace and i18n](specs/009-workspace-and-i18n.md)
+- [Spec 012: Configuration management](specs/012-config-management.md)
+- [Spec 013: Project adjustments](specs/013-project-adjustments.md)
+- [Spec 014: Token budget](specs/014-token-budget.md)
