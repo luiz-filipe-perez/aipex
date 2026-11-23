@@ -10,22 +10,24 @@ Sources: `${CLAUDE_PLUGIN_ROOT}/method/proportional-ceremony.md` (how much proce
 `${CLAUDE_PLUGIN_ROOT}/method/prototype-mode.md` (the mode). Read them; this page only
 decides the size.
 
-## The two questions
+## The two questions, in this order
 
-Answer both before any dispatch.
+Answer both before any dispatch. The first one decides.
 
-1. **Can the PE judge it by looking at the screen in one pass?**
-   Visual, copy, colour, spacing, one line.
-2. **Could it fail silently?**
-   Behaviour, data, contract, access, information removed, shared files, anything an
-   eye cannot check.
+1. **Does anyone outside the file I am about to edit consume this?**
+   A symbol is a CSS class, variable, token, key, id, selector or text label. Run the
+   search (`grep -rFn "<symbol>" src/`), do not trust the eye. Any hit outside the
+   edited file (import, `querySelector`, deep selector, test, `calc()`, dark-theme
+   counterpart, another screen, shared stylesheet) makes the change **big**.
+2. **Only if question 1 found nothing: does the PE judge it by looking at the screen
+   in one pass?** Yes: **small**. No: **big**.
 
-| Q1 looks fine | Q2 can fail silently | Size | What it gets |
-|---|---|---|---|
-| yes | no | small | dispatch, commit, one ledger line. No spec, no QA, no document. The PE's look is the check; the unit stops at `delivered` |
-| yes | yes | large | full gate: independent QA, evidence |
-| no | no | medium | brief, one measurement, short note |
-| no | yes | large | full gate |
+| Size | What it gets |
+|---|---|
+| small | dispatch, commit, one ledger line. No spec, no QA gate, no document. The PE's look is the check; the unit stops at `delivered` |
+| big | full gate: spec, independent QA, evidence, own document |
+
+Behaviour, data, contract, access and removed information are always big.
 
 ## Rules of thumb
 
@@ -46,7 +48,7 @@ Answer both before any dispatch.
 | Data or contract | independent QA runs the suite itself |
 
 Visual testing belongs to the PE, who judges it on screen. Do not spend rounds of
-measurement chasing pixels he will see in one look.
+measurement chasing pixels the PE will see in one look.
 
 ## Prototype mode
 

@@ -6,7 +6,7 @@
 ## Why
 
 Copies drift. Two files that say the same rule in different words will, within weeks, say two different rules, and the reader cannot tell which one wins.
-An audit of one workspace found eleven such conflicts and two plain duplicates, all from rules written twice.
+An audit of one workspace found several such conflicts and plain duplicates, all from rules written twice.
 
 ## The method
 

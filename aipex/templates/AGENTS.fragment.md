@@ -1,13 +1,15 @@
-## aipe-mod (add-on for AIPe)
+## AIPEx (add-on for AIPe)
 
-Method docs live in `{{MOD_DIR}}/method/` (start with its README). Read them before
-dispatching work. Scripts: `node {{MOD_DIR}}/scripts/role.mjs get` shows your role,
-`node {{MOD_DIR}}/scripts/resolve-specialist.mjs` resolves who handles a repo.
+Method docs live in `{{RUNTIME}}/method/` (start with its README). Read them before
+dispatching work. Scripts: `node {{RUNTIME}}/scripts/role.mjs get --session <id>` shows a
+session's role, `node {{RUNTIME}}/scripts/resolve-specialist.mjs` resolves who handles a repo.
+Roles are manager, leader and worker; the session id is whatever your harness gives the
+session, passed with `--session`.
 
 Core rules:
-- Know your role (coordinator, lead or worker) before acting: `role.mjs get`.
+- Know your role (manager, leader or worker) before acting: `role.mjs get --session <id>`.
 - A worker does only its briefing and hands back to whoever opened it.
-- The coordinator decomposes and dispatches; it does not edit repositories.
+- The manager and the leader decompose and dispatch; they do not edit repositories.
 - Resolve the specialist by script, never from memory.
 - Give every handoff a goal, the files in scope, what is out of scope and the expected report.
 - Keep write scopes disjoint between parallel workers; serialize merges in one place.

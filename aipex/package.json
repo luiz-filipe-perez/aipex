@@ -1,17 +1,16 @@
 {
-  "name": "aipe-mod",
+  "name": "aipex",
   "version": "0.1.0",
-  "description": "An add-on for AIPe: roles, leadership, dispatch and proportional-check methods.",
+  "description": "AIPEx (AIPE eXtended): an add-on for AIPe with roles, leadership, dispatch and proportional-check methods.",
   "private": false,
-  "type": "module",
   "license": "MIT",
   "author": "Luiz Filipe Perez",
-  "repository": "github:luiz-filipe-perez/aipe-mod",
+  "repository": "github:luiz-filipe-perez/aipex",
   "engines": { "node": ">=18" },
   "bin": {
-    "aipe-mod": "install.mjs",
-    "aipe-mod-role": "bin/aipe-mod-role",
-    "aipe-mod-resolve": "bin/aipe-mod-resolve"
+    "aipex": "install.mjs",
+    "aipex-role": "bin/aipex-role",
+    "aipex-resolve": "bin/aipex-resolve"
   },
-  "scripts": { "test": "node --test tests/*.test.mjs" }
+  "scripts": { "test": "node --test" }
 }

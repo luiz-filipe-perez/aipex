@@ -4,11 +4,11 @@ import path from 'node:path';
 import { pickLang } from './pair-i18n.mjs';
 
 export const DEFAULT_PAIRS = [['CLAUDE.md', 'AGENTS.md']];
-export const ESCAPE = 'AIPE_MOD_PAIR_ANY';
+export const ESCAPE = 'AIPEX_PAIR_ANY';
 
-/** Reads `pairs` from <root>/.aipe/mod/config.json; falls back to the default. */
+/** Reads `pairs` from <root>/.aipex/config.json; falls back to the default. */
 export function loadPairs(root, warn = () => {}) {
-  const file = path.join(root, '.aipe', 'mod', 'config.json');
+  const file = path.join(root, '.aipex', 'config.json');
   let raw;
   try {
     raw = fs.readFileSync(file, 'utf8');
@@ -29,10 +29,16 @@ export function loadPairs(root, warn = () => {}) {
   return DEFAULT_PAIRS;
 }
 
-/** Returns the first group that is only partly staged, or null. Comparison is literal and whole-path. */
-export function findViolation(staged, pairs) {
+/**
+ * Returns the first group that is only partly staged, or null. Comparison is literal and whole-path.
+ * `existing` (optional Set of paths in HEAD, the index or staged) limits each group to files that
+ * exist: a group with fewer than two existing members does not apply.
+ */
+export function findViolation(staged, pairs, existing = null) {
   const set = new Set(staged.map((f) => f.replace(/\\/g, '/')));
-  for (const group of pairs) {
+  for (const g of pairs) {
+    const group = existing ? g.filter((f) => existing.has(f) || set.has(f)) : g;
+    if (group.length < 2) continue;
     const present = group.filter((f) => set.has(f));
     if (present.length > 0 && present.length < group.length) {
       return { present, missing: group.filter((f) => !set.has(f)), group };
@@ -95,11 +101,11 @@ const RELEASED = {
 };
 
 /** Pure decision: {code, stderr}. */
-export function check(staged, pairs, env = process.env) {
-  const v = findViolation(staged, pairs);
+export function check(staged, pairs, env = process.env, existing = null) {
+  const v = findViolation(staged, pairs, existing);
   if (!v) return { code: 0, stderr: '' };
   const lang = pickLang(env);
   const msg = T[lang](v, ESCAPE) + '\n';
-  if (env[ESCAPE]) return { code: 0, stderr: msg + RELEASED[lang] };
+  if (/^(1|true)$/i.test(env[ESCAPE] || '')) return { code: 0, stderr: msg + RELEASED[lang] };
   return { code: 1, stderr: msg };
 }

@@ -1,9 +1,9 @@
-# aipe-mod (working name)
+# AIPEx (AIPE eXtended)
 
 An add-on for [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
 It installs on top of an existing AIPe workspace and survives `aipe upgrade`.
 
-> Status: skeleton. The name is provisional.
+> Status: early version (0.1).
 
 ## Ownership
 
@@ -24,29 +24,64 @@ Requires Node 18 or newer. Works on Linux, macOS and Windows.
 **Claude Code** (plugin, user-wide):
 
 ```
-claude plugin marketplace add luiz-filipe-perez/aipe-mod
-claude plugin install aipe-mod@aipe-mod-marketplace --scope user
+claude plugin marketplace add luiz-filipe-perez/aipex
+claude plugin install aipex@aipex --scope user
 ```
 
 Use `--scope project` to share it with a team (commit `.claude/settings.json` with
 `extraKnownMarketplaces` and `enabledPlugins`).
 
-**Any harness, from a clone** (also adds the method pointer to `AGENTS.md` and the
-pair guard to `.git/hooks/pre-commit`):
+**Any harness, from a clone** (also adds the method pointer to `AGENTS.md` or `GEMINI.md`
+and the pair guard to the repository's `pre-commit` hook):
 
 ```
-git clone https://github.com/luiz-filipe-perez/aipe-mod
-node aipe-mod/install.mjs --workspace /path/to/your/workspace --harness claude,codex,gemini
+git clone https://github.com/luiz-filipe-perez/aipex
+node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
-
-Without cloning first: `npx github:luiz-filipe-perez/aipe-mod --workspace . --harness codex`.
 
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
-`--lang en|pt`, `--scope user|project`. Codex and Antigravity read `AGENTS.md`;
-Gemini CLI reads `GEMINI.md`. Re-running is safe: managed blocks are replaced, never duplicated,
-and an existing git hook is appended to, never overwritten.
+`--lang en|pt`, `--scope user|project`, `--workspace <dir>`, `--harness claude,codex,gemini`.
+An unknown option stops the installer with exit code 2. Codex and Antigravity read
+`AGENTS.md` (`--harness codex`); Gemini CLI reads `GEMINI.md` (`--harness gemini`).
+Re-running is safe: managed blocks (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`) are
+replaced, never duplicated, and an existing git hook is added to, never overwritten.
 
-If the workspace has no `.aipe/` directory the installer warns and continues.
+### Where things live
+
+- The installer copies `scripts/` and `method/` to `~/.aipex/runtime/<version>/`
+  (Windows: `%USERPROFILE%\.aipex\runtime\<version>\`). The git hook and the
+  `AGENTS.md` block point there, never at a clone or an npx cache. The hook skips itself
+  with a warning if that folder is gone. `AIPEX_HOME` overrides `~/.aipex`.
+- The git hook goes only into the repository's own hooks folder. If `core.hooksPath`
+  comes from your global or system git config (or points outside the repository), the
+  installer does not touch it and prints the one line to add yourself. With husky v9 the
+  block goes into `.husky/pre-commit`. If the existing hook has a top-level `exit` or
+  `exec`, the block is inserted before it.
+- Workspace state is in `<workspace>/.aipex/` (roles, `config.json` with `pairs`). It is
+  created only when `.aipe/` already exists.
+- User config is `~/.aipex/config.json` and is never read from a workspace:
+  - `liveSessionsCommand`: an argv array, for example `["my-tool", "list-live"]`, printing
+    live session ids. It runs without a shell, for `roster` and the session context.
+  - `sessionIdEnv`: names of environment variables that hold the session id (empty by default).
+
+### Session id
+
+`aipex-role` needs the id of the session. In order: `--session <id>`, `AIPEX_SESSION_ID`,
+the variables named in `sessionIdEnv`, and the `session_id` the Claude Code hook receives.
+The session start context prints the id it saw, so a session can pass `--session` itself.
+
+### Environment
+
+| Variable | Effect |
+|---|---|
+| `AIPEX_LANG` | `en` or `pt` for messages (default: from `LANG`) |
+| `AIPEX_SESSION_ID` | session id for `aipex-role` |
+| `AIPEX_WORKSPACE` | workspace folder (must contain `.aipe/`) |
+| `AIPEX_PAIR_ANY` | `1` or `true` lets a half-staged pair commit anyway |
+| `AIPEX_HOME` | replaces `~/.aipex` |
+
+The pair guard only applies to files of a group that exist in the repository, so a
+workspace with only `AGENTS.md` commits without an escape.
 
 ## What's inside
 
@@ -55,8 +90,8 @@ If the workspace has no `.aipe/` directory the installer warns and continues.
 | `.claude-plugin/` | plugin manifest and marketplace entry |
 | `hooks/hooks.json` | SessionStart hook that injects the current role context |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks |
-| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep |
+| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed) |
 | `scripts/` | role, specialist resolver and pair guard (Node, no dependencies) |
-| `bin/` | `aipe-mod-role`, `aipe-mod-resolve` shims on the Bash tool PATH |
+| `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |
 | `method/` | the method documents |
 | `install.mjs` | installer for any harness |

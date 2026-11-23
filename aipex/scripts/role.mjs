@@ -2,15 +2,16 @@
 // Role registry: who is manager / leader / worker in this workspace.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { makeT } from './lib/common-i18n.mjs';
-import { findWorkspace, atomicWriteJson } from './lib/common-workspace.mjs';
+import { findWorkspace, stateDir, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 
 const ROLES = ['manager', 'leader', 'worker'];
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const NAME_RE = /^[\p{L}\p{N} ._-]{1,40}$/u;
 const MAX_CTX = 10000;
-const LAWS = 'Mod laws: load skills operate-laws and leadership before operating.';
+const KNOWN = new Set(['session', 'role', 'product', 'front', 'superior', 'from', 'all', 'stdin']);
+const FLAGS = new Set(['all', 'stdin']);
 
 const T = makeT({
   en: {
@@ -21,17 +22,21 @@ const T = makeT({
     oldMissing: 'role of old session "{id}" not found',
     unreadable: 'unreadable role file {file}',
     unknownCmd: 'usage: role.mjs set|get|inherit|roster|context',
-    unknownLive: 'liveness unknown (no liveSessionsCommand in .aipe/mod/config.json); showing all',
+    unknownLive: 'liveness unknown (no liveSessionsCommand in ~/.aipex/config.json); showing all',
+    noWorkspace: 'no AIPe workspace found (no .aipe/ directory; set AIPEX_WORKSPACE)',
+    unknownFlag: 'unknown option --{field}',
     none: '(no roles registered)',
-    ctxFail: 'Role of this session could not be read; assume arrangement A: report to the PE.',
-    ctxNoId: 'No session id available; assume arrangement A: report to the PE.',
+    ctxActive: 'AIPEx is active in this workspace: the skills operate-laws and leadership apply.',
+    ctxId: 'This session id is {id}; pass it as --session {id} to aipex-role.',
+    ctxFail: 'The role of this session could not be read; without a registered role the arrangement is A and the session reports to the PE.',
+    ctxNoId: 'No session id was visible to the hook; aipex-role needs --session <id>.',
     ctxNoRole: 'This session has no registered role.',
     ctxRole: 'This session is {role}{front}{product}.',
     ctxFront: ' of front "{front}"',
     ctxProduct: ' (product "{product}")',
-    ctxSup: 'Superior: session {sup}; report to it, not to the PE.',
-    ctxSupDead: 'Warning: superior {sup} is not live; ask the PE who replaces it.',
-    ctxA: 'Arrangement A: report to the PE.',
+    ctxSup: 'Its superior is session {sup}, which receives its reports instead of the PE.',
+    ctxSupDead: 'Superior {sup} is not live; the PE decides who replaces it.',
+    ctxA: 'In arrangement A the session reports to the PE.',
   },
   pt: {
     badId: '{field} ausente ou invalido',
@@ -41,17 +46,21 @@ const T = makeT({
     oldMissing: 'papel da sessao antiga "{id}" nao encontrado',
     unreadable: 'arquivo de papel ilegivel {file}',
     unknownCmd: 'uso: role.mjs set|get|inherit|roster|context',
-    unknownLive: 'vivacidade desconhecida (sem liveSessionsCommand em .aipe/mod/config.json); mostrando tudo',
+    unknownLive: 'vivacidade desconhecida (sem liveSessionsCommand em ~/.aipex/config.json); mostrando tudo',
+    noWorkspace: 'workspace do AIPe nao encontrado (sem pasta .aipe/; defina AIPEX_WORKSPACE)',
+    unknownFlag: 'opcao desconhecida --{field}',
     none: '(nenhum papel registrado)',
-    ctxFail: 'O papel desta sessao nao pode ser lido; assuma o arranjo A: responda ao PE.',
-    ctxNoId: 'Sem id de sessao; assuma o arranjo A: responda ao PE.',
+    ctxActive: 'O AIPEx esta ativo neste workspace: valem as skills operate-laws e leadership.',
+    ctxId: 'O id desta sessao e {id}; passe --session {id} ao aipex-role.',
+    ctxFail: 'O papel desta sessao nao pode ser lido; sem papel registrado o arranjo e o A e a sessao responde ao PE.',
+    ctxNoId: 'O gancho nao viu id de sessao; o aipex-role precisa de --session <id>.',
     ctxNoRole: 'Esta sessao nao tem papel registrado.',
     ctxRole: 'Esta sessao e {role}{front}{product}.',
     ctxFront: ' da frente "{front}"',
     ctxProduct: ' (produto "{product}")',
-    ctxSup: 'Superior: sessao {sup}; responda a ela, nao ao PE.',
-    ctxSupDead: 'Aviso: o superior {sup} nao esta vivo; pergunte ao PE quem o substitui.',
-    ctxA: 'Arranjo A: responda ao PE.',
+    ctxSup: 'O superior e a sessao {sup}, que recebe os relatos no lugar do PE.',
+    ctxSupDead: 'O superior {sup} nao esta vivo; o PE decide quem o substitui.',
+    ctxA: 'No arranjo A a sessao responde ao PE.',
   },
 });
 
@@ -59,7 +68,7 @@ class RoleError extends Error {
   constructor(msg, code = 2) { super(msg); this.code = code; }
 }
 
-const rolesDir = (ws) => path.join(ws, '.aipe', 'mod', 'roles');
+const rolesDir = (ws) => path.join(stateDir(ws), 'roles');
 
 function checkId(v, field) {
   if (typeof v !== 'string' || !ID_RE.test(v)) throw new RoleError(T('badId', { field }), 2);
@@ -96,22 +105,24 @@ function allRecords(ws) {
 }
 
 // Returns Set of live ids, or null when liveness is unknown.
+// The command comes only from the user-level config, as an argv array, and runs without a shell.
 function liveIds(ws) {
-  let cmd;
+  const cmd = readUserConfig().liveSessionsCommand;
+  if (!Array.isArray(cmd) || !cmd.length || !cmd.every((x) => typeof x === 'string' && x)) return null;
   try {
-    cmd = JSON.parse(fs.readFileSync(path.join(ws, '.aipe', 'mod', 'config.json'), 'utf8')).liveSessionsCommand;
-  } catch { return null; }
-  if (!cmd || typeof cmd !== 'string') return null;
-  try {
-    const out = execSync(cmd, { cwd: ws, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = execFileSync(cmd[0], cmd.slice(1), { cwd: ws, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
     return new Set(out.split(/[\s,]+/).filter((x) => ID_RE.test(x)));
   } catch { return null; }
 }
 
+// Order: --session, AIPEX_SESSION_ID, env names listed in user config `sessionIdEnv`, hook stdin `session_id`.
 function sessionId(explicit, stdinJson) {
   const e = process.env;
-  const v = explicit || e.AIPE_MOD_SESSION_ID || e.AGENTOP_MANAGED_ID || e.CLAUDE_SESSION_ID || (stdinJson && stdinJson.session_id) || '';
-  return v;
+  if (explicit) return explicit;
+  if (e.AIPEX_SESSION_ID) return e.AIPEX_SESSION_ID;
+  const names = [].concat(readUserConfig().sessionIdEnv || []).filter((n) => typeof n === 'string' && n);
+  for (const n of names) if (e[n]) return e[n];
+  return (stdinJson && typeof stdinJson.session_id === 'string' && stdinJson.session_id) || '';
 }
 
 function parseArgs(argv) {
@@ -121,7 +132,8 @@ function parseArgs(argv) {
     if (!a.startsWith('--')) throw new RoleError(T('unknownCmd'), 2);
     const eq = a.indexOf('=');
     const k = (eq > 0 ? a.slice(2, eq) : a.slice(2));
-    if (k === 'all') { o.all = true; continue; }
+    if (!KNOWN.has(k)) throw new RoleError(T('unknownFlag', { field: k }), 2);
+    if (FLAGS.has(k)) { o[k] = true; continue; }
     const v = eq > 0 ? a.slice(eq + 1) : argv[++i];
     if (v === undefined) throw new RoleError(T('badName', { field: k }), 2);
     o[k] = v;
@@ -135,6 +147,12 @@ function readStdinJson() {
     const t = fs.readFileSync(0, 'utf8').trim();
     return t ? JSON.parse(t) : null;
   } catch { return null; }
+}
+
+function needWorkspace() {
+  const ws = findWorkspace();
+  if (!ws) throw new RoleError(T('noWorkspace'), 3);
+  return ws;
 }
 
 function cmdSet(o, ws) {
@@ -185,16 +203,17 @@ function cmdRoster(o, ws) {
   if (rows.length > 1) for (const x of rows) console.log(x.map((c, i) => c.padEnd(w[i])).join('  ').trimEnd());
 }
 
-function buildContext(ws, stdinJson) {
-  const id = sessionId('', stdinJson);
-  if (!ID_RE.test(id)) return [T('ctxNoId')];
+function buildContext(ws, id) {
+  const lines = [T('ctxActive')];
+  if (!ID_RE.test(id)) return [...lines, T('ctxNoId')];
+  lines.push(T('ctxId', { id }));
   const r = readRecord(ws, id);
-  if (!r) return [T('ctxNoRole')];
-  const lines = [T('ctxRole', {
+  if (!r) return [...lines, T('ctxNoRole')];
+  lines.push(T('ctxRole', {
     role: r.role,
     front: r.front ? T('ctxFront', { front: r.front }) : '',
     product: r.product ? T('ctxProduct', { product: r.product }) : '',
-  })];
+  }));
   if (r.superior) {
     lines.push(T('ctxSup', { sup: r.superior }));
     const live = liveIds(ws);
@@ -203,26 +222,29 @@ function buildContext(ws, stdinJson) {
   return lines;
 }
 
-function cmdContext() {
+function cmdContext(argv) {
+  const out = (obj) => process.stdout.write(JSON.stringify(obj) + '\n');
+  let ws = null;
+  try { ws = findWorkspace(); } catch {}
+  if (!ws) return out({}); // not an AIPe workspace: stay silent
   let lines;
   try {
-    const ws = findWorkspace();
-    const stdinJson = sessionId('', null) ? null : readStdinJson();
-    lines = buildContext(ws, stdinJson);
+    const o = parseArgs(argv);
+    const stdinJson = !sessionId(o.session, null) && o.stdin ? readStdinJson() : null;
+    lines = buildContext(ws, sessionId(o.session, stdinJson));
   } catch {
-    lines = [T('ctxFail')];
+    lines = [T('ctxActive'), T('ctxFail')];
   }
-  lines.push(LAWS);
   const text = lines.join('\n').slice(0, MAX_CTX);
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } }) + '\n');
+  out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }
 
 function main(argv) {
   const [cmd, ...rest] = argv;
-  if (cmd === 'context') { cmdContext(); return 0; }
+  if (cmd === 'context') { cmdContext(rest); return 0; }
   try {
     const o = parseArgs(rest);
-    const ws = findWorkspace();
+    const ws = needWorkspace();
     const fn = { set: cmdSet, get: cmdGet, inherit: cmdInherit, roster: cmdRoster }[cmd];
     if (!fn) throw new RoleError(T('unknownCmd'), 2);
     fn(o, ws);

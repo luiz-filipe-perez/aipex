@@ -15,12 +15,13 @@ expensive. Not choosing is choosing the costliest. Pick one:
 
 | Role agent | Use for | Model class | Effort |
 |---|---|---|---|
-| `interface-behavior` | screen behaviour where defects fail silently: measured layout, focus, scroll lock, events, numbers and text on screen, unknown cause | top (opus) | high |
-| `visual-polish` | applying a decided value: colour, spacing, alignment, font, radius, short copy | mid (sonnet) | medium |
-| `mirror-and-docs` | following a model: mirror a screen, record a decided rule, write or update docs, test tooling, apply a list of text swaps | mid (sonnet) | medium |
-| `sweep` | find, count, list, compare. Read only | small (haiku) | low |
+| `interface-behavior` | screen behaviour where defects fail silently: measured layout, focus, scroll lock, events, numbers and text on screen, unknown cause | top | high |
+| `visual-polish` | applying a decided value: colour, spacing, alignment, font, radius, short copy | mid | medium |
+| `mirror-and-docs` | following a model: mirror a screen, record a decided rule, write or update docs, test tooling, apply a list of text swaps | mid | medium |
+| `sweep` | find, count, list, compare. Read only | small | low |
 
-Model names come from each agent's frontmatter. Change them there, not in the brief.
+The model of each role is set in the `model:` line of its file in `agents/`. Change it
+there, not in the brief.
 Who serves a repo is answered only by
 `node ${CLAUDE_PLUGIN_ROOT}/scripts/resolve-specialist.mjs --repo <r> --role dev|qa`.
 

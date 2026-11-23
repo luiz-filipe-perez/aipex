@@ -15,7 +15,7 @@ function resolver(args, { cwd = FIXTURE, env = {} } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     cwd,
     encoding: 'utf8',
-    env: { ...process.env, CLAUDE_PROJECT_DIR: '', AIPE_MOD_LANG: 'en', ...env },
+    env: { ...process.env, CLAUDE_PROJECT_DIR: '', AIPEX_LANG: 'en', ...env },
   });
   return { code: r.status, out: r.stdout, err: r.stderr, json: r.stdout ? JSON.parse(r.stdout) : null };
 }
@@ -92,6 +92,9 @@ test('workspace is found from an ancestor and from CLAUDE_PROJECT_DIR', () => {
   try {
     assert.equal(resolver(['--check'], { cwd: elsewhere }).code, 3);
     assert.equal(resolver(['--check'], { cwd: elsewhere, env: { CLAUDE_PROJECT_DIR: FIXTURE } }).code, 0);
+    // I3: a session opened inside a repo of the workspace, and AIPEX_WORKSPACE
+    assert.equal(resolver(['--check'], { cwd: elsewhere, env: { CLAUDE_PROJECT_DIR: path.join(FIXTURE, 'repo-a') } }).code, 0);
+    assert.equal(resolver(['--check'], { cwd: elsewhere, env: { AIPEX_WORKSPACE: FIXTURE } }).code, 0);
   } finally {
     fs.rmSync(elsewhere, { recursive: true, force: true });
   }
@@ -187,10 +190,10 @@ test('unknown selectors exit 4; usage errors exit 2; coordinator is not a specia
   }
 });
 
-test('Portuguese messages follow AIPE_MOD_LANG and LANG', () => {
-  const a = resolver(['--repo', 'mono', '--role', 'dev'], { env: { AIPE_MOD_LANG: 'pt' } });
+test('Portuguese messages follow AIPEX_LANG and LANG', () => {
+  const a = resolver(['--repo', 'mono', '--role', 'dev'], { env: { AIPEX_LANG: 'pt' } });
   assert.match(a.err, /seleção ambígua/);
-  const b = resolver(['--repo', 'mono', '--role', 'dev'], { env: { AIPE_MOD_LANG: '', LANG: 'pt_BR.UTF-8' } });
+  const b = resolver(['--repo', 'mono', '--role', 'dev'], { env: { AIPEX_LANG: '', LANG: 'pt_BR.UTF-8' } });
   assert.match(b.err, /seleção ambígua/);
 });
 

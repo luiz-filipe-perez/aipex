@@ -21,7 +21,7 @@
 
 ## Why
 
-In a finishing round (a tooltip, a bar thickness, alignment, button font) specialists ran the full suite before and after every change. Each cycle took 4 to 6 minutes and the delivery dragged, for pixels the PE would judge in one glance.
+In a finishing round (a tooltip, a bar thickness, alignment, button font) specialists ran the full suite before and after every change. Each cycle took minutes and the delivery dragged, for pixels the PE would judge in one glance.
 
 ## Quick test
 

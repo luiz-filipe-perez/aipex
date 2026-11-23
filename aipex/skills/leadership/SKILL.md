@@ -1,6 +1,6 @@
 ---
 name: leadership
-description: Use when a session is opened, handed over or asked who it reports to; when work splits into several fronts; when a leader or manager hands off; or when you need to send a recado to another session. Covers arrangements A and B, who talks to whom, adopting live workers and message formats.
+description: Use when a session is opened, handed over or asked who it reports to; when work splits into several fronts; when a leader or manager hands off; or when you need to send a message to another session. Covers arrangements A and B, who talks to whom, adopting live workers and message formats.
 ---
 
 # leadership
@@ -13,12 +13,15 @@ short working version. If the two differ, the method doc wins.
 Roles are `manager`, `leader` and `worker`. Read and write them with:
 
 ```
-node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs get          # my role and who I report to
-node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs set <role>   # declare a role
-node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs roster       # who is alive, by role
-node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs context      # text to start a session with
-node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs inherit      # adopt the workers of a previous holder
+aipex-role get --session ${CLAUDE_SESSION_ID}                       # my role and who I report to
+aipex-role set --session ${CLAUDE_SESSION_ID} --role <manager|leader|worker> [--front <name>] [--product <name>] [--superior <id>]
+aipex-role roster [--all]                                          # who is alive, by role
+aipex-role inherit --session ${CLAUDE_SESSION_ID} --from <previous-id>   # adopt the workers of a previous holder
 ```
+
+`aipex-role` is on the Bash tool PATH while the plugin is enabled. The session start
+context states this session's id; use that id if `${CLAUDE_SESSION_ID}` is not filled in.
+Without the shim: `node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs <same arguments>`.
 
 ## Two arrangements; the PE chooses
 
@@ -51,7 +54,7 @@ Handing over applies to manager, leader and worker alike.
 
 1. The outgoing holder keeps the hand-off note current after every change.
 2. The new holder introduces itself first thing, in one line.
-3. The new holder adopts live workers with `role.mjs inherit --from <previous>`.
+3. The new holder adopts live workers with `aipex-role inherit --session <my-id> --from <previous-id>`.
    No worker is left without a leader.
 4. The outgoing holder closes only after that notice.
 

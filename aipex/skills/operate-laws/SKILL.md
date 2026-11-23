@@ -47,9 +47,8 @@ restate them here.
 ## Step 3.5: spec shape
 
 - Full mode: the base spec (contracts, per-package scope, sequencing).
-- Prototype mode: shorter. Per unit, fix the screen and where it lives, its four states
-  (loading, empty, error, full), and where each action navigates. There is no data
-  contract to map.
+- Prototype mode: shorter. The shape, the microcopy and the table of expected data are
+  defined in `${CLAUDE_PLUGIN_ROOT}/method/prototype-mode.md`, section 6.
 
 ## Step 4e: the small-change carve-out
 
@@ -69,6 +68,8 @@ and the `proportional-checks` skill to decide.
   element is large. Layout shift, a class that does not exist in the generated CSS, and
   a test that stays green while proving nothing are never PE-verifiable.
 - In doubt, ask in one line: "quick fix, or the full gate?"
+- Prototype mode: the QA gate targets section 4 of `prototype-mode.md`; the size still
+  decides whether a gate exists.
 - The base hook may still print "only the QA verdict clears a unit". This carve-out is
   a later, explicit instruction and outranks that text.
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pickLang } from './pair-i18n.mjs';
+import { findWorkspace } from './common-workspace.mjs';
 
 export const SCHEMA = 'aipe.specialist-resolution/v1';
 export const ROLE_ALIASES = { dev: 'dev-fullstack', 'dev-fullstack': 'dev-fullstack', qa: 'qa' };
@@ -163,8 +164,8 @@ const M = {
   unknownArg: [(o) => `unrecognized argument: ${o}`, (o) => `argumento não reconhecido: ${o}`],
   badRole: [(v) => `invalid --role '${v}' (choose dev, dev-fullstack, qa)`, (v) => `--role '${v}' inválido (use dev, dev-fullstack, qa)`],
   noWorkspace: [
-    () => 'no .aipe/ directory found (set CLAUDE_PROJECT_DIR or use --workspace)',
-    () => 'nenhum diretório .aipe/ encontrado (defina CLAUDE_PROJECT_DIR ou use --workspace)',
+    () => 'no .aipe/ directory found (set AIPEX_WORKSPACE or use --workspace)',
+    () => 'nenhum diretório .aipe/ encontrado (defina AIPEX_WORKSPACE ou use --workspace)',
   ],
   scopeMismatch: [
     (n, s) => `persona '${n}' exists but does not serve repo/package='${s}'`,
@@ -366,7 +367,7 @@ const isSymlink = (p) => {
 function validateBrainPaths(repos, workspace) {
   for (const [repoName, repo] of repos) {
     const registered = nonEmpty(repo, 'path');
-    const repoPath = realResolve(path.join(workspace, registered));
+    const repoPath = realResolve(path.resolve(workspace, registered));
     within(repoPath, workspace, t('repoEscapes', repoName, registered));
     if (!isDir(repoPath)) throw new RegistryError(t('repoMissing', repoName, repoPath));
     repo._resolved = repoPath;
@@ -378,7 +379,7 @@ function validateBrainPaths(repos, workspace) {
       names.add(pname);
       const pval = nonEmpty(pkg, 'path');
       nonEmpty(pkg, 'group');
-      const ppath = realResolve(path.join(repoPath, pval));
+      const ppath = realResolve(path.resolve(repoPath, pval));
       within(ppath, repoPath, t('pkgEscapes', repoName, pname, pval));
       if (paths.has(ppath)) throw new RegistryError(t('pkgSamePath', repoName, paths.get(ppath), pname, ppath));
       paths.set(ppath, pname);
@@ -395,7 +396,7 @@ export function personaSlug(name) {
 }
 
 function checkedPaths(record, workspace, repos) {
-  const personaDir = realResolve(path.join(workspace, record.path));
+  const personaDir = realResolve(path.resolve(workspace, record.path));
   const repoPath = repos.get(record.repo)._resolved;
   within(personaDir, repoPath, t('personaEscapes', record.name, record.repo, record.path));
   const slug = personaSlug(record.name);
@@ -589,17 +590,6 @@ export function parseArgs(argv) {
   return a;
 }
 
-export function findWorkspace(cwd, env) {
-  if (env.CLAUDE_PROJECT_DIR) return path.resolve(env.CLAUDE_PROJECT_DIR);
-  let dir = path.resolve(cwd);
-  for (;;) {
-    if (isDir(path.join(dir, '.aipe'))) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) return null;
-    dir = up;
-  }
-}
-
 /** Runs the resolver; returns {code, stdout, stderr}. Never touches process state. */
 export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
   LANG = pickLang(env);
@@ -621,7 +611,7 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
     throw e;
   }
 
-  const found = args.workspace ? path.resolve(cwd, args.workspace) : findWorkspace(cwd, env);
+  const found = args.workspace ? path.resolve(cwd, args.workspace) : findWorkspace(env, cwd);
   if (!found) return { code: 3, stdout: '', stderr: `${TAG}: REGISTRY_INVALID: ${t('registryInvalid', t('noWorkspace'))}\n` };
   const workspace = realResolve(found);
   const registry = realResolve(args.registry ? path.resolve(cwd, args.registry) : path.join(workspace, '.aipe', 'personas.yaml'));

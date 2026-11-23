@@ -22,7 +22,7 @@ function guard(dir, env = {}) {
   const r = spawnSync(process.execPath, [SCRIPT], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, AIPE_MOD_LANG: 'en', AIPE_MOD_PAIR_ANY: '', ...env },
+    env: { ...process.env, AIPEX_LANG: 'en', AIPEX_PAIR_ANY: '', ...env },
   });
   return { code: r.status, err: r.stderr };
 }
@@ -30,6 +30,13 @@ const put = (dir, rel, s = 'x\n') => {
   fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
   fs.writeFileSync(path.join(dir, rel), s);
 };
+// Both files of the default pair exist in HEAD, as in a real workspace.
+function seedPair(dir, git) {
+  put(dir, 'CLAUDE.md');
+  put(dir, 'AGENTS.md');
+  git('add', '.');
+  git('commit', '-q', '-m', 'init', '--no-verify');
+}
 const cleanup = (dir) => fs.rmSync(dir, { recursive: true, force: true });
 
 test('pure logic: half-staged pair is a violation, full or empty is not', () => {
@@ -46,27 +53,28 @@ test('pure logic: nested files with the same name do not count', () => {
 });
 
 test('pure logic: messages in en and pt, escape releases', () => {
-  const en = check(['AGENTS.md'], DEFAULT_PAIRS, { AIPE_MOD_LANG: 'en' });
+  const en = check(['AGENTS.md'], DEFAULT_PAIRS, { AIPEX_LANG: 'en' });
   assert.equal(en.code, 1);
   assert.match(en.stderr, /COMMIT BLOCKED/);
-  const pt = check(['AGENTS.md'], DEFAULT_PAIRS, { AIPE_MOD_LANG: 'pt' });
+  const pt = check(['AGENTS.md'], DEFAULT_PAIRS, { AIPEX_LANG: 'pt' });
   assert.match(pt.stderr, /COMMIT BLOQUEADO/);
   const lang = check(['AGENTS.md'], DEFAULT_PAIRS, { LANG: 'pt_BR.UTF-8' });
   assert.match(lang.stderr, /COMMIT BLOQUEADO/);
-  const free = check(['AGENTS.md'], DEFAULT_PAIRS, { AIPE_MOD_PAIR_ANY: '1' });
+  const free = check(['AGENTS.md'], DEFAULT_PAIRS, { AIPEX_PAIR_ANY: '1' });
   assert.equal(free.code, 0);
-  assert.match(free.stderr, /AIPE_MOD_PAIR_ANY/);
+  assert.match(free.stderr, /AIPEX_PAIR_ANY/);
 });
 
 test('git: staging only one of the pair blocks (exit 1), both pass', () => {
   const { dir, git } = repo();
   try {
-    put(dir, 'CLAUDE.md');
+    seedPair(dir, git);
+    put(dir, 'CLAUDE.md', 'changed\n');
     git('add', 'CLAUDE.md');
     const blocked = guard(dir);
     assert.equal(blocked.code, 1);
     assert.match(blocked.err, /AGENTS\.md/);
-    put(dir, 'AGENTS.md');
+    put(dir, 'AGENTS.md', 'changed\n');
     git('add', 'AGENTS.md');
     assert.equal(guard(dir).code, 0);
   } finally {
@@ -103,21 +111,29 @@ test('git: removing only one of the pair is also blocked', () => {
 test('git: escape variable releases the commit and says so', () => {
   const { dir, git } = repo();
   try {
-    put(dir, 'AGENTS.md');
+    seedPair(dir, git);
+    put(dir, 'AGENTS.md', 'changed\n');
     git('add', 'AGENTS.md');
-    const r = guard(dir, { AIPE_MOD_PAIR_ANY: '1' });
+    assert.equal(guard(dir).code, 1);
+    const r = guard(dir, { AIPEX_PAIR_ANY: '1' });
     assert.equal(r.code, 0);
     assert.match(r.err, /commit allowed anyway/);
+    assert.equal(guard(dir, { AIPEX_PAIR_ANY: '0' }).code, 1, 'only 1/true release');
+    assert.equal(guard(dir, { AIPEX_PAIR_ANY: 'true' }).code, 0);
   } finally {
     cleanup(dir);
   }
 });
 
-test('git: custom pairs come from .aipe/mod/config.json', () => {
+test('git: custom pairs come from .aipex/config.json', () => {
   const { dir, git } = repo();
   try {
-    put(dir, '.aipe/mod/config.json', JSON.stringify({ pairs: [['spec.md', 'tests.md']] }));
-    put(dir, 'CLAUDE.md');
+    seedPair(dir, git);
+    put(dir, 'tests.md');
+    put(dir, '.aipex/config.json', JSON.stringify({ pairs: [['spec.md', 'tests.md']] }));
+    git('add', '.');
+    git('commit', '-q', '-m', 'more', '--no-verify');
+    put(dir, 'CLAUDE.md', 'changed\n');
     git('add', 'CLAUDE.md');
     assert.equal(guard(dir).code, 0, 'default pair no longer applies');
     put(dir, 'spec.md');
@@ -133,12 +149,31 @@ test('git: custom pairs come from .aipe/mod/config.json', () => {
 test('git: broken config falls back to the default pair with a warning', () => {
   const { dir, git } = repo();
   try {
-    put(dir, '.aipe/mod/config.json', '{ not json');
-    put(dir, 'CLAUDE.md');
+    seedPair(dir, git);
+    put(dir, '.aipex/config.json', '{ not json');
+    put(dir, 'CLAUDE.md', 'changed\n');
     git('add', 'CLAUDE.md');
     const r = guard(dir);
     assert.equal(r.code, 1);
     assert.match(r.err, /unreadable/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('B2: a repository with only AGENTS.md commits without an escape', () => {
+  const { dir, git } = repo();
+  try {
+    put(dir, 'AGENTS.md');
+    git('add', 'AGENTS.md');
+    assert.equal(guard(dir).code, 0);
+    git('commit', '-q', '-m', 'init', '--no-verify');
+    put(dir, 'AGENTS.md', 'changed\n');
+    git('add', 'AGENTS.md');
+    assert.equal(guard(dir).code, 0);
+    put(dir, 'CLAUDE.md');
+    git('add', 'CLAUDE.md', 'AGENTS.md');
+    assert.equal(guard(dir).code, 0);
   } finally {
     cleanup(dir);
   }

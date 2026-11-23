@@ -3,13 +3,13 @@
 **In one sentence:** the page a screen's author writes for the developer who will wire it to real data.
 **Copy it into the screen's package as `README.md` and fill it in. Target: about 400 lines.**
 
-Why short: in measured deliveries the average handoff ran about 1,240 lines, while the part the developer actually used, the data table, took 51 to 116 of them. This template flips that ratio.
+Why short: in past deliveries most of each handoff went unused, while the part the developer actually read, the data table, was a small fraction of it. This template flips that ratio.
 
 ## Three rules
 
 1. **The data table comes first.** It is the only section evidence shows being used.
 2. **A section over 40 lines is in the wrong place.** Move it to its own document and point to it.
-3. **Do not write "where it differs from its sibling screens".** It grew to 36% of one handoff and the developer deleted a column whose justification filled a whole section. It was our prose, not her information.
+3. **Do not write "where it differs from its sibling screens".** It grew into a large share of one handoff and the developer deleted a column whose justification filled a whole section. It was our prose, not their information.
 
 ---
 
@@ -69,7 +69,7 @@ Check the exit code, not the green list: a whole suite once printed green and ex
 
 | Left out | Why |
 |---|---|
-| "Where it differs from sibling screens" | 36% of an earlier document; no evidence anyone used it |
+| "Where it differs from sibling screens" | A large share of an earlier document; no evidence anyone used it |
 | Adapter, normalization, proxy | We no longer deliver them; the developer rewrote about half each time |
 | Field-by-field API specification | Goes in its own file, if it exists |
 | History of rounds and adjustments | Goes in the journey's closing note |

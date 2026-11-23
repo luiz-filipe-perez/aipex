@@ -1,6 +1,6 @@
 // Shared i18n helper: message tables keyed by language, en is the base.
 export function lang(env = process.env) {
-  const v = env.AIPE_MOD_LANG || env.LANG || '';
+  const v = env.AIPEX_LANG || env.LANG || '';
   return /^pt/i.test(v) ? 'pt' : 'en';
 }
 
