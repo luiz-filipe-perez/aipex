@@ -1,0 +1,70 @@
+---
+name: dispatch
+description: Use before dispatching any subagent, worker or QA session. Covers picking the role agent, the model class, the handoff checklist, the parallelism ceiling and keeping QA on a different model from the dev. Trigger it every time you are about to delegate work.
+---
+
+# dispatch
+
+The full method is `${CLAUDE_PLUGIN_ROOT}/method/dispatch.md`. The brief template is
+`${CLAUDE_PLUGIN_ROOT}/method/handoff-template.md`. This skill is the checklist.
+
+## 1. Pick the role, not the default
+
+A subagent without a role inherits the session's model, which is usually the most
+expensive. Not choosing is choosing the costliest. Pick one:
+
+| Role agent | Use for | Model class | Effort |
+|---|---|---|---|
+| `interface-behavior` | screen behaviour where defects fail silently: measured layout, focus, scroll lock, events, numbers and text on screen, unknown cause | top (opus) | high |
+| `visual-polish` | applying a decided value: colour, spacing, alignment, font, radius, short copy | mid (sonnet) | medium |
+| `mirror-and-docs` | following a model: mirror a screen, record a decided rule, write or update docs, test tooling, apply a list of text swaps | mid (sonnet) | medium |
+| `sweep` | find, count, list, compare. Read only | small (haiku) | low |
+
+Model names come from each agent's frontmatter. Change them there, not in the brief.
+Who serves a repo is answered only by
+`node ${CLAUDE_PLUGIN_ROOT}/scripts/resolve-specialist.mjs --repo <r> --role dev|qa`.
+
+## 2. Decide the ceremony first
+
+Ask the two questions in the `proportional-checks` skill. The answer sets how long the
+brief is and whether QA is needed.
+
+## 3. Handoff checklist
+
+Every brief carries, in this order:
+
+- [ ] the goal in one sentence, and the effect on the user's experience
+- [ ] the files the role may touch, and the ones it may not (one specialist per file)
+- [ ] the sources to read, by path
+- [ ] the decided values (before and after), or the decision to ask about
+- [ ] what proof to bring (number, command, screenshot path)
+- [ ] the report length cap and format
+- [ ] the hard rules: no commit, no push, no PR, no subagents inside a subagent
+- [ ] confidential data stays local
+
+The brief lives in a file next to the work, never in a temporary folder that gets
+cleaned. Point the role to that path.
+
+## 4. Parallelism
+
+- Group work by file: two roles on the same file collide, so one file means one
+  dispatch. Different files run in parallel.
+- Writes are serialized in the coordinator: roles edit, the coordinator commits,
+  publishes and merges.
+- Respect the ceiling in `method/dispatch.md`. Near the plan limit, run fewer fronts
+  and stop opening new work when the headroom is gone.
+- Read-only roles may run wide. Writing roles run narrow.
+
+## 5. QA on a different model
+
+- QA is never the same model as the dev. It runs the suites itself and never copies the
+  dev's numbers.
+- Use `resolve-specialist.mjs --role qa` to name the QA persona.
+- Whoever opens QA is the one who decides if it is mandatory. Silent-failure risk means
+  yes. Visual-only means the PE's look, and the unit stops at `delivered`
+  (see `operate-laws`).
+
+## 6. Two attempts
+
+A role gets two tries per problem. After that it reports what is left and who must
+decide. It does not loop.

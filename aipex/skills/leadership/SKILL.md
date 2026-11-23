@@ -1,0 +1,78 @@
+---
+name: leadership
+description: Use when a session is opened, handed over or asked who it reports to; when work splits into several fronts; when a leader or manager hands off; or when you need to send a recado to another session. Covers arrangements A and B, who talks to whom, adopting live workers and message formats.
+---
+
+# leadership
+
+The full rules live in `${CLAUDE_PLUGIN_ROOT}/method/leadership.md`. This skill is the
+short working version. If the two differ, the method doc wins.
+
+## Roles and the roles manager
+
+Roles are `manager`, `leader` and `worker`. Read and write them with:
+
+```
+node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs get          # my role and who I report to
+node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs set <role>   # declare a role
+node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs roster       # who is alive, by role
+node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs context      # text to start a session with
+node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs inherit      # adopt the workers of a previous holder
+```
+
+## Two arrangements; the PE chooses
+
+| Arrangement | Chain |
+|---|---|
+| A, normal leader | PE, leader, workers |
+| B, management | PE, manager, leaders, workers |
+
+- On opening, silence means arrangement A. Do not ask which role you have.
+- Only become manager if the PE says "manager". Never switch on your own.
+- A leader who sees one request becoming several fronts suggests becoming manager, in
+  one line with the reason, and switches only after the PE says yes.
+- In B, the leader does not call the PE. The message goes to the manager.
+- All other laws hold in both arrangements and at every level.
+
+## Who talks to whom
+
+| From | To | About |
+|---|---|---|
+| PE | leader (A) or manager (B) | the demand, decisions, approvals |
+| manager | leaders | scope, limits, merging fronts |
+| leader | workers | briefs, review, hand-back |
+| worker | whoever opened it | result, blockers, hand-back |
+
+A worker never decides scope. A leader never edits what a worker owns while it runs.
+
+## Hand-off and adoption
+
+Handing over applies to manager, leader and worker alike.
+
+1. The outgoing holder keeps the hand-off note current after every change.
+2. The new holder introduces itself first thing, in one line.
+3. The new holder adopts live workers with `role.mjs inherit --from <previous>`.
+   No worker is left without a leader.
+4. The outgoing holder closes only after that notice.
+
+A subagent cannot be transferred. The new leader closes the old one's subagents when
+they finish and does not pass work on before then.
+
+## Waiting is not idle
+
+Whoever waits for another session checks every few minutes that it is really working.
+Do not rely only on its reply. If someone is stuck, asking for a click or has no
+terminal, find the cause and fix it at once. A message sent is not work done, and a
+message delivered is not a message read.
+
+## Message formats
+
+One message, one purpose, at most five lines:
+
+- Request: `ASK <to>: <what> | needs: <inputs> | by: <when or event>`
+- Result: `DONE <unit>: <one line> | evidence: <path or command> | open: <items or none>`
+- Blocker: `BLOCKED <unit>: <cause> | tried: <two attempts> | need: <decision>`
+- Hand-off: `HANDOFF <from> to <to>: state, next step, live workers, what bites first`
+
+Do not invent a rule that is not in the method doc. If a decision is missing, ask in
+one line.
