@@ -1,0 +1,91 @@
+# Leadership
+
+**In one sentence:** one leader by default; a manager with one leader per front only when the PE says so.
+**Silence at opening means leader.**
+
+## 1. Two arrangements, and the PE chooses
+
+| Arrangement | Shape | When |
+|---|---|---|
+| **A. Single leader** (default) | PE, leader, specialist workers | One front, or several fronts handled as one task |
+| **B. Management** | PE, manager, leaders (one per front), specialist workers | Several fronts alive at once that cross each other (same repo, same merge, same quota) |
+
+The PE declares the arrangement when opening the session. It is never inferred.
+
+## 2. Roles
+
+| Role | Does | Does not do |
+|---|---|---|
+| **Manager** (B only) | Merge order across fronts, QA queue, conflicts of file, quota or scope, one single message to the PE, tidy groups and tasks, limits of all fronts | Edit repos, dispatch front workers, close a leader with live subagents, investigate product code |
+| **Leader** | Owns the front's task, handoff notes and workers; dispatches specialists | Edit repos (it coordinates). In B, does not call the PE |
+| **Worker** | Does only the brief it was given, then hands back to whoever opened it | Becomes a coordinator, or takes other fronts |
+
+A product request from the PE to a manager becomes an order to the front's leader at once. A manager that catches itself searching product code is out of role: stop and dispatch.
+A manager may open workers only for its own work (reading, reviewing a document), on the cheapest model that can do it.
+
+## 3. Opening rule
+
+| The PE said, when opening | The session is | First move |
+|---|---|---|
+| Nothing about the role | **Leader** (A) | Talks directly to the PE |
+| "manager" | **Manager** (B) | Maps without giving orders, presents the plan, waits for "yes", then sends orders |
+| "leader" of a front that already has a live manager | **Front leader** in B | Reports to the manager and introduces itself |
+
+- Silence is leader. Do not ask which role. Do not promote yourself because there are several fronts.
+- A session that takes over by hand-off inherits the role written in the hand-off, not the silence rule.
+- A new front opened as a normal leader under a product that has a live manager still talks to the PE, but sends the manager one line, so the QA queue and merge stay known.
+
+## 4. A leader that suggests becoming manager
+
+Suggest only when the request stopped being one front:
+- three or more new tasks on different subjects, alive together;
+- two fronts cross (same repo, same merge, same files);
+- quota now needs a queue between fronts, or the leader swaps subject at every message.
+
+How: one line at the end of the answer, with the measured reason. Example: "That is 3 live fronts (X, Y, Z) and X and Y touch the same repo. I suggest I become manager and open one leader per front. Want that?" Do not insist. If the PE says no, bring it up again only on a new signal.
+
+With the "yes":
+1. Write the hand-off of the front you were running, listing live workers.
+2. Open one leader per front, after checking quota and memory (each leader is one more session).
+3. Become manager: map, plan, group tidy, write the roster. Do not keep executing the old front.
+
+## 5. Messages in B
+
+| From to | First line | Body |
+|---|---|---|
+| Manager to leader | `[Manager to <front>] <order in one sentence>` | Rule, reason, what to answer |
+| Leader to manager | `<Front>: <state in one sentence>` | Up to 3 lines: state, next step, what waits on the PE |
+| Manager to PE | Verdict first | Table per front: what to look at (link), what to decide, in which order |
+
+A leader's messages to the PE come in two kinds. An **inform** is a screen ready to look at, with a link and no decision. A **request** is a decision or question, always with options. The manager groups informs and takes requests first.
+A leader changing state (QA passed or failed, a hash, a block, a stuck worker) sends the manager one line. Leaders agree on file ownership directly, copying the manager.
+
+## 6. QA queue
+
+1. Only one QA session of the scarce kind at a time once the quota window passes 70%.
+2. Order: first whatever unblocks another front, then whatever is closest to delivery.
+3. QA is always a different model from the author, and runs the suites itself.
+4. A leader asks the manager before opening a QA on the costly model. Cheaper QA needs no ask.
+
+## 7. Switching arrangement
+
+- **A to B:** the PE opens the manager. It maps without orders (reads hand-offs and the log, lists sessions, checks limits), presents the plan, waits for "yes", then sends the section 5 rules to each leader.
+- **B to A:** the PE tells the manager. It tells each leader "back to A: talk to the PE directly", writes the last consolidated state in its hand-off, and closes (with no live subagent).
+- **A one-front task while B is on:** the PE may talk to that leader directly. The leader tells the manager in one line.
+
+## 8. Context hand-off (manager, leader and worker alike)
+
+A session may need a successor when its context fills, at any moment. Nobody may be lost.
+
+1. **Keep the hand-off current, not only at the end.** State changed? Update it and commit now; the swap may arrive mid-task.
+2. **The session name changes.** A message to the old session is lost. The successor announces itself at once: new manager to each leader; new leader to the manager with "new leader in this session; state: ...". Receivers answer the new sender.
+3. **The manager keeps a roster:** front, current leader session, task, group, hand-off file. Update it at every swap.
+4. **Each front's hand-off names the manager,** the arrangement in force, and where this section lives.
+5. **Subagents do not transfer.** The outgoing session waits for its own subagents to finish. Long-lived workers survive a swap, but their return goes to whoever opened them. So the hand-off lists each live worker (id, task, where it writes its report).
+6. **The successor adopts the live workers of the predecessor,** right after the announcement: it takes over as their parent, confirms each worker now reports to it, and tells each worker "the leader is now X; hand back to me". No worker stays orphaned. The outgoing session closes only after this notice.
+7. **A worker that overruns its context** is reopened by its leader with the same brief plus a list of what is done (commits, report). Never two workers in one worktree.
+8. The new session joins the same group as the old one.
+
+## 9. What does not change in either arrangement
+
+All project laws hold at every level: coordinators do not edit repos; QA is a different model from the author and only releases a unit when risk calls for a gate; commits are local, with push, PR and merge only when the PE asks; nothing real leaves the machine; check quota before each dispatch; nobody waits idle (check that the other side is really working, not only that it answered); a message sent is not work done.
