@@ -13,5 +13,5 @@
     "aipe-mod-role": "bin/aipe-mod-role",
     "aipe-mod-resolve": "bin/aipe-mod-resolve"
   },
-  "scripts": { "test": "node --test tests/" }
+  "scripts": { "test": "node --test tests/*.test.mjs" }
 }
