@@ -1,0 +1,125 @@
+# Spec 014: Token and credit budget
+
+Status: draft. Scope: fixed context cost, demand-loaded documentation, and measurable economical behaviour. The aim is better work at lower total cost, not a cheap but ineffective plugin.
+
+## Index
+
+1. [Problem](#1-problem)
+2. [Principles](#2-principles)
+3. [Baseline measurement](#3-baseline-measurement)
+4. [Contract](#4-contract)
+5. [Limits](#5-limits)
+6. [Acceptance criteria](#6-acceptance-criteria)
+7. [Test plan](#7-test-plan)
+8. [Open questions](#8-open-questions)
+
+## 1. Problem
+
+Every always-loaded instruction consumes tokens in every session and subagent. AIPEx must make a net improvement: fewer mistakes, reruns, and coordination rounds must outweigh the fixed context it adds.
+
+## 2. Principles
+
+1. Every fixed context item has a written character cap and a failing test.
+2. Counts use Unicode JavaScript string length. Estimated tokens are `ceil(characters / 4)`; estimates are labelled as estimates.
+3. The fixed hook stays small; detailed method documents are read only when relevant.
+4. Ceremony is proportional to risk. See `method/proportional-ceremony.md:1`; this spec points to it instead of duplicating it.
+5. A subagent is used only for independent work whose expected benefit exceeds its fixed context cost. Choose the least costly capable model; future routing may automate this but is not required here.
+6. Read the required section, not an entire document; never paste into context text that a file already supplies.
+
+## 3. Baseline measurement
+
+Measured on 2026-11-23 from the repository root. Commands: `node scripts/role.mjs context`; the same command from a temporary directory with no discoverable `.aipe/`; and a Node `fs.readFileSync` measurement. The hook measurement counts `hookSpecificOutput.additionalContext`, not its JSON wrapper.
+
+| Fixed item | Characters | Estimated tokens |
+|---|---:|---:|
+| SessionStart where an AIPe workspace is discoverable | 152 | 38 |
+| SessionStart outside a discoverable `.aipe/` workspace | 0 | 0 |
+| Installer `templates/AGENTS.fragment.md` block | 1,427 | 357 |
+
+| Always-loaded description | Characters |
+|---|---:|
+| `skills/dispatch/SKILL.md` | 257 |
+| `skills/leadership/SKILL.md` | 289 |
+| `skills/operate-laws/SKILL.md` | 285 |
+| `skills/proportional-checks/SKILL.md` | 285 |
+| `agents/interface-behavior.md` | 211 |
+| `agents/mirror-and-docs.md` | 167 |
+| `agents/sweep.md` | 141 |
+| `agents/visual-polish.md` | 222 |
+
+| Demand-loaded body | Characters | Lines |
+|---|---:|---:|
+| `skills/dispatch/SKILL.md` | 2,970 | 67 |
+| `skills/leadership/SKILL.md` | 3,320 | 77 |
+| `skills/operate-laws/SKILL.md` | 4,599 | 90 |
+| `skills/proportional-checks/SKILL.md` | 2,557 | 58 |
+| `method/README.md` | 1,482 | 18 |
+| `method/closing-a-front.md` | 2,480 | 36 |
+| `method/dispatch.md` | 4,421 | 66 |
+| `method/handoff-template.md` | 2,842 | 75 |
+| `method/leadership.md` | 6,918 | 91 |
+| `method/one-source-per-rule.md` | 2,001 | 37 |
+| `method/proportional-ceremony.md` | 3,415 | 60 |
+| `method/proportional-verification.md` | 1,980 | 28 |
+| `method/prototype-mode.md` | 4,831 | 83 |
+
+The present hook baseline is comfortably below its ceiling, while the installer block is intentionally read once by the harness rather than copied into every task prompt.
+
+## 4. Contract
+
+### 4.1 Budget test
+
+The next implementation slice adds `tests/budget.test.mjs`, using only `node:` modules, and wires it into `npm test`. It measures the paths in section 3 and fails with the item, actual count, ceiling, and excess. This specification adds no test code.
+
+The test parses front matter and measures the `description` value separately from the Markdown body. It discovers `skills/*/SKILL.md`, `agents/*.md`, and `method/*.md` rather than maintaining a fragile hand-written list. A fixture covers both a workspace with `.aipe/` and a plain folder.
+
+### 4.2 SessionStart and adjustments
+
+`node scripts/role.mjs context` has a 1,200-character `additionalContext` ceiling, including active adjustments from Spec 013. The hook must emit valid, complete context or a clear over-budget result; it must never silently drop a rule. The adjustment capacity is `min(1,000, 1,200 minus the emitted hook envelope)`, calculated after the envelope is built. No `.aipex/` directory adds zero adjustment characters.
+
+### 4.3 Economical skill behaviour
+
+Skills must point to method files instead of reproducing them, request only the relevant section, and keep handbacks short. A dispatcher records why parallel independent work outweighs subagent overhead; coupled work remains in one session. The model selection rule is capability first, then lower cost among capable choices. These are reviewable behaviour rules, not a claim that every task needs a subagent or router.
+
+### 4.4 Budget visibility
+
+`aipex doctor --budget` is a later command. It reports fixed per-session cost item by item: SessionStart, injected adjustments, every skill/agent description, and the installer fragment, in characters and estimated tokens. It also reports each cap, status, measurement date, and the formula `ceil(chars / 4)`. It reads local files only and transmits no telemetry.
+
+## 5. Limits
+
+| Item | Ceiling | Enforcement |
+|---|---:|---|
+| SessionStart `additionalContext`, including adjustments | 1,200 characters | budget test and hook guard |
+| One skill or agent `description` | 300 characters | budget test |
+| One skill body | 120 lines | budget test; overflow moves to `method/` |
+| Managed `AGENTS.md` or `GEMINI.md` block | 40 lines | budget test |
+| Active adjustment rule | 160 characters | Spec 013 validation |
+| All injected active adjustments | 1,000 characters | Spec 013 validation and hook guard |
+
+Method documents deliberately have no body-line cap: they are demand-loaded. The 120-line cap covers only skills, whose bodies are liable to enter context often.
+
+## 6. Acceptance criteria
+
+- A1. `npm test` runs `tests/budget.test.mjs` using only Node built-ins.
+- A2. A description over 300 characters fails with path, actual, limit, and excess.
+- A3. A skill body over 120 lines fails with the same clear diagnostic; a method body of that length does not.
+- A4. A managed installer block over 40 lines fails; the test checks both rendered `AGENTS.md` and `GEMINI.md` output.
+- A5. A workspace SessionStart payload over 1,200 characters, including adjustments, fails without omitting any rule.
+- A6. A plain folder has no workspace-specific injected context.
+- A7. `doctor --budget` reports every fixed item and its estimated tokens using `ceil(chars / 4)`.
+- A8. Documentation review confirms that proportional ceremony is linked, not copied, and that handoffs do not repeat source files wholesale.
+
+## 7. Test plan
+
+| Layer | Proof |
+|---|---|
+| Unit | front-matter parser, body-line counter, rendered fragment, Unicode boundary counts, character-to-token rounding |
+| Fixture | workspace and plain-folder SessionStart; zero, fitting, and overflowing adjustments |
+| Regression | mutate each protected item one character or one line past its cap and assert the diagnostic names it |
+| CLI | `aipex doctor --budget --json` reports the same counts as the budget test |
+| Review | one sample independent task and one coupled task demonstrate the documented subagent decision |
+
+## 8. Open questions
+
+1. How do we prove net value without external telemetry? Proposed answer: a voluntary local before/after ledger per completed task with task class, elapsed active time, rerun count, QA-found defects, and number of handoff rounds. Compare medians by task class over at least ten tasks; show `insufficient sample` before then and never upload the ledger.
+2. Should descriptions have a combined session cap in addition to the per-item 300-character cap? Proposed answer: measure the harness-specific injected set first; add a combined cap only after that baseline is known, to avoid imposing a fictional threshold.
