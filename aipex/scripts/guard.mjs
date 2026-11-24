@@ -90,7 +90,7 @@ export function guardDecision(input, { hasModelAgent, harnesses = {}, lang = 'en
         if (!L || !Array.isArray(L.command) || !L.command.length || !Array.isArray(L.model) || !L.model.length) continue;
         const [cmd, ...sub] = L.command;
         if (first !== cmd || !sub.every((s, k) => toks[k + 1] === s)) continue;
-        if (toks.some((t) => HELP.has(t))) continue;
+        if (seg.some((x) => !x.quoted && HELP.has(x.t))) continue; // a real flag, never a quoted prompt
         const flag = L.model[0];
         if (toks.some((t) => t === flag || t.startsWith(`${flag}=`))) continue;
         return { deny: true, reason: MSG.shell[i].replace('{h}', h).replace('{flag}', flag) };

@@ -55,6 +55,11 @@ test('N2: shell operators inside quotes do not start a segment (no false positiv
   assert.equal(decide('Bash', { command: 'git commit -m "a; b" && h-a run' }).deny, true);
 });
 
+test('--help and --version count only as real flags, never inside a quoted prompt', () => {
+  for (const c of ['h-a "--help"', "h-a 'fix --version x'", 'h-b exec "--help"']) assert.equal(decide('Bash', { command: c }).deny, true, c);
+  for (const c of ['h-a --help', 'h-b exec --version']) assert.equal(decide('Bash', { command: c }).deny, false, c);
+});
+
 test('agentModel reads the frontmatter; the shipped role agents carry one, cortex does not', () => {
   for (const f of fs.readdirSync(path.join(ROOT, 'agents')).filter((n) => n.endsWith('.md'))) {
     const m = agentModel(path.join(ROOT, 'agents', f));
