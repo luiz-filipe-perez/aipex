@@ -3,6 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { aipeDir } from '../scripts/lib/paths.mjs';
 import {
   detect, probeAgentop, liveFromSessions, normalizeResult, ackFor, OPERATIONS, mapPlanLimits, buildNayRoster,
   hintDecision, hintText, HINT_IDS,
@@ -164,4 +170,75 @@ test('hint gate: on by default, TTY only, never with --json/--quiet/off/detected
     assert.match(t, /aipex hints off$/);
     assert.ok(!t.includes('!') && t.split('\n').length <= 2);
   }
+});
+
+// --- role.mjs fallbacks (019 §3.1-3.2, 018 A12): temp HOME and workspace, stub agentop on a temp PATH ---
+const ROLE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'role.mjs');
+function sandbox(userConfig) {
+  const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'agx-ws-'));
+  fs.mkdirSync(aipeDir(ws));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agx-home-'));
+  if (userConfig) fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(userConfig));
+  const role = (args, env = isolatedEnv(), input = '') => spawnSync(process.execPath, [ROLE, ...args],
+    { cwd: ws, encoding: 'utf8', input, env: { ...env, AIPEX_HOME: home, HOME: home, AIPEX_LANG: 'en', AIPEX_WORKSPACE: ws } });
+  return { ws, home, role };
+}
+const ctx = (r) => JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+
+test('sessionId: AGENTOP_MANAGED_ID after AIPEX_SESSION_ID and sessionIdEnv, before hook stdin; ignored when off', () => {
+  const s = sandbox();
+  assert.equal(s.role(['set', '--role', 'worker'], { ...isolatedEnv(), AGENTOP_MANAGED_ID: 'mgd1' }).status, 0);
+  assert.equal(JSON.parse(s.role(['get', '--session', 'mgd1']).stdout).role, 'worker');
+  const env = { ...isolatedEnv(), AGENTOP_MANAGED_ID: 'mgd1' };
+  assert.match(ctx(s.role(['context', '--stdin'], env, '{"session_id":"hook1"}')), /session id is mgd1/);
+  assert.match(ctx(s.role(['context'], { ...env, AIPEX_SESSION_ID: 'aip1' })), /session id is aip1/);
+  const off = sandbox({ agentistics: { mode: 'off' } });
+  assert.match(ctx(off.role(['context', '--stdin'], env, '{"session_id":"hook1"}')), /session id is hook1/);
+});
+
+test('A12: role.mjs starts agentop only as "session ls --json", never with mode off or a user liveSessionsCommand', () => {
+  const f = fakeAgentop({ sessions: [{ id: 'w1', status: 'running', label: 'x' }, { id: 'w2', status: 'exited' }] });
+  const s = sandbox();
+  s.role(['set', '--session', 'l1', '--role', 'leader', '--product', 'P', '--front', 'F'], f.env());
+  s.role(['set', '--session', 'w1', '--role', 'worker', '--superior', 'l1'], f.env());
+  s.role(['set', '--session', 'w2', '--role', 'worker', '--superior', 'l1'], f.env());
+  const roster = s.role(['roster'], f.env()).stdout;
+  assert.match(roster, /w1\s+l1\s+live/);
+  assert.doesNotMatch(roster, /w2/);
+  const inh = JSON.parse(s.role(['inherit', '--session', 'l2', '--from', 'l1'], f.env()).stdout);
+  assert.deepEqual(inh.data.subordinates, [{ id: 'w1', role: 'worker', live: true }, { id: 'w2', role: 'worker', live: false }]);
+  assert.ok(f.calls().length >= 2);
+  for (const c of f.calls()) assert.deepEqual(c, ['session', 'ls', '--json']);
+
+  const g = fakeAgentop({ sessions: [] });
+  const off = sandbox({ agentistics: { mode: 'off' } });
+  off.role(['set', '--session', 'l1', '--role', 'leader'], g.env());
+  off.role(['roster'], g.env());
+  off.role(['inherit', '--session', 'l2', '--from', 'l1'], g.env());
+  off.role(['context'], g.env({ AIPEX_SESSION_ID: 'l2' }));
+  const own = sandbox({ liveSessionsCommand: [process.execPath, '-e', "console.log('l1')"] });
+  own.role(['set', '--session', 'l1', '--role', 'leader'], g.env());
+  own.role(['roster'], g.env());
+  own.role(['inherit', '--session', 'l2', '--from', 'l1'], g.env());
+  assert.deepEqual(g.calls(), []);
+});
+
+test('ROLE_MISMATCH: a coordinator whose Agentistics label lacks the leader tag gets one line; never without the probe', () => {
+  const sessions = [
+    { id: 'l1', status: 'running', label: 'Billing front' },
+    { id: 'l2', status: 'running', label: '[ LÍDER ] - Billing' },
+    { id: 'm1', status: 'running', label: '[ LEADER ] Management' },
+    { id: 'w1', status: 'running', label: 'worker' },
+  ];
+  const f = fakeAgentop({ sessions });
+  const s = sandbox();
+  for (const [id, r] of [['l1', 'leader'], ['l2', 'leader'], ['m1', 'manager'], ['w1', 'worker']]) s.role(['set', '--session', id, '--role', r], f.env());
+  const line = /ROLE_MISMATCH: registered as leader, but the Agentistics label lacks \[ LEADER \]\. Nothing was changed\./;
+  assert.match(ctx(s.role(['context'], f.env({ AIPEX_SESSION_ID: 'l1' }))), line);
+  for (const id of ['l2', 'm1', 'w1']) assert.doesNotMatch(ctx(s.role(['context'], f.env({ AIPEX_SESSION_ID: id }))), /ROLE_MISMATCH/);
+  assert.doesNotMatch(ctx(s.role(['context'], { ...isolatedEnv(), AIPEX_SESSION_ID: 'l1' })), /ROLE_MISMATCH/);
+  assert.ok(JSON.parse(s.role(['get', '--session', 'l1']).stdout).role === 'leader'); // never mutated
+  const pt = ctx(s.role(['context'], f.env({ AIPEX_SESSION_ID: 'l1', AIPEX_LANG: 'pt' })));
+  const ptLine = pt.split('\n').find((l) => l.startsWith('ROLE_MISMATCH'));
+  for (const l of [ptLine, ctx(s.role(['context'], f.env({ AIPEX_SESSION_ID: 'l1' }))).split('\n').at(-1)]) assert.ok(l.length <= 120, l);
 });
