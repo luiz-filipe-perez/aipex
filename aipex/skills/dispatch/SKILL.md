@@ -42,6 +42,7 @@ Every brief carries, in this order:
 - [ ] the report length cap and format
 - [ ] the hard rules: no commit, no push, no PR, no subagents inside a subagent
 - [ ] confidential data stays local
+- [ ] long-lived worker registered: `aipex-role set --session <worker> --role worker --superior <me>`
 
 The brief lives in a file next to the work, never in a temporary folder that gets
 cleaned. Point the role to that path.

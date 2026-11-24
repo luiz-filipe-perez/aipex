@@ -42,7 +42,7 @@ Suggested roles:
 - **Report size:** 8 to 15 lines.
 - **Fixed prohibitions:** no commit, no publishing, no push, no PR, no subagent inside a subagent, one browser at a time, close processes by PID, never someone else's process.
 
-Fuller template for screens: `handoff-template.md`.
+Fuller template for screens: `handoff-template.md`. Leader or manager handoff: `leadership-handoff.md`.
 
 ## 4. Parallelism and coordination
 

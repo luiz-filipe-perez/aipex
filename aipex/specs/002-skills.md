@@ -22,8 +22,8 @@ that remain authoritative.
 | Skill | Trigger and command | Governing method |
 |---|---|---|
 | `skills/operate-laws/SKILL.md:1-94` | `/operate`, coordination, dispatch, ledger or close | prototype, ceremony, closing |
-| `skills/leadership/SKILL.md:1-81` | opening, handoff, role/reporting or split fronts | `method/leadership.md` |
-| `skills/dispatch/SKILL.md:1-71` | before any subagent, worker or QA dispatch | `method/dispatch.md`, handoff template |
+| `skills/leadership/SKILL.md:1-86` | opening, handoff, role/reporting or split fronts | `method/leadership.md` |
+| `skills/dispatch/SKILL.md:1-72` | before any subagent, worker or QA dispatch | `method/dispatch.md`, handoff template |
 | `skills/proportional-checks/SKILL.md:1-62` | before any change or uncertain verification | ceremony, verification, prototype |
 
 `operate-laws` announces itself, declares mode, keeps the coordinator from

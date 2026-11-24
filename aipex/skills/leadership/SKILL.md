@@ -16,7 +16,7 @@ Roles are `manager`, `leader` and `worker`. Read and write them with:
 aipex-role get --session ${CLAUDE_SESSION_ID}                       # my role and who I report to
 aipex-role set --session ${CLAUDE_SESSION_ID} --role <manager|leader|worker> [--front <name>] [--product <name>] [--superior <id>]
 aipex-role roster [--all]                                          # who is alive, by role
-aipex-role inherit --session ${CLAUDE_SESSION_ID} --from <previous-id>   # adopt the workers of a previous holder
+aipex-role inherit --session ${CLAUDE_SESSION_ID} --from <previous-id>   # take over a role: copies it, re-points local subordinates
 ```
 
 `aipex-role` is on the Bash tool PATH while the plugin is enabled. The session start
@@ -54,11 +54,14 @@ A worker never decides scope. A leader never edits what a worker owns while it r
 
 Handing over applies to manager, leader and worker alike.
 
-1. The outgoing holder keeps the hand-off note current after every change.
+1. The outgoing holder keeps the hand-off (`method/leadership-handoff.md`) current after every change.
 2. The new holder introduces itself first thing, in one line.
-3. The new holder adopts live workers with `aipex-role inherit --session <my-id> --from <previous-id>`.
-   No worker is left without a leader.
-4. The outgoing holder closes only after that notice.
+3. The new holder runs `aipex-role inherit --session <my-id> --from <previous-id>`. It changes
+   local records only, never a parent in Agentistics. Then follow the order in
+   `method/leadership-handoff.md`: with Agentistics role, link, retire, group, adopt each
+   worker; then notify each worker. No worker is left without a leader.
+4. The outgoing holder closes only after every live worker was adopted or notified. A dead
+   predecessor is fine.
 
 A subagent cannot be transferred. The new leader closes the old one's subagents when
 they finish and does not pass work on before then.

@@ -2,6 +2,7 @@
 
 **In one sentence:** the page a screen's author writes for the developer who will wire it to real data.
 **Copy it into the screen's package as `README.md` and fill it in. Target: about 400 lines.**
+**Scope:** screens only. Passing a leader or manager role to a successor is `leadership-handoff.md`.
 
 Why short: in past deliveries most of each handoff went unused, while the part the developer actually read, the data table, was a small fraction of it. This template flips that ratio.
 

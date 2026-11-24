@@ -1,0 +1,71 @@
+# Leadership handoff
+
+**In one sentence:** what a leader or manager hands to its successor, and the order of the swap.
+**Contract:** `specs/018-leadership-handoff.md`. Screens handed to a developer use `handoff-template.md` instead.
+
+## Rules
+
+1. One document per front, plus one for the management in arrangement B. It lives at
+   `.aipex/handoffs/<product>-<front>.md` (management: `<product>-management.md`) and is committed
+   (`specs/015-state-paths-migration.md` §3.1).
+2. Keep it current after every state change and commit it then; the swap can arrive mid-task.
+3. At most 80 lines. No secrets, no customer data, no transcript, no copied rule text: point to the method file.
+4. Section 4 mirrors the role registry. Dispatching a long-lived worker includes
+   `aipex-role set --session <worker> --role worker --superior <me>`, so `inherit` can find it.
+   The document is for people; the registry is what the script reads. When they differ, the successor fixes it by hand.
+5. Worker handoff is not this contract: an overrun worker is reopened by its leader with the same brief plus a done-list (`leadership.md` §8).
+
+## Order of the swap
+
+| # | Without Agentistics (local) | With Agentistics |
+|---|---|---|
+| 1 | `announce`: the successor sends `HANDOFF <old> to <new>: state, next step, live workers, what bites first` | same |
+| 2 | `clear`: section 7 says `none live`, or the predecessor is not live | same |
+| 3 | `notify:<id>`: each live subordinate hears "the leader is now `<new>`; hand back to me" | `role`: set the successor's role to leader |
+| 4 | `close`: the predecessor ends its session | `link`: link the successor to the task, never to a subtask |
+| 5 | | `retire`: set the role again, retiring the predecessor (a dead predecessor is fine) |
+| 6 | | `group`: join the predecessor's group |
+| 7 | | `adopt:<id>` for each live subordinate, then `notify:<id>` |
+| 8 | | `close`: done by `retire` |
+
+Linking before the role is refused, and retiring before the link is refused. A worker whose parent
+could not be changed is told to address its handbacks to `<new>` explicitly. The predecessor closes
+only after every live subordinate was adopted or notified.
+
+Today `aipex-role inherit` changes local records only (role copy, `replaced_by`, `superior` of
+subordinates). Spec 018 makes it print this plan as JSON and record each step (phase 2).
+
+## Skeleton
+
+```md
+# Handoff · <product> / <front>
+
+Product: <name> · Front: <name> · Arrangement: A|B · Role: leader|manager
+Holder: <session id> · Superior: <session id or PE> · Task: <id or none> · Group: <name or none>
+Updated: <ISO 8601> · Rules: method/leadership.md §8
+
+## 1. State
+<at most 3 lines: done, in progress, blocked>
+
+## 2. Next step
+<one line>
+
+## 3. What bites first
+<up to 5 lines: traps the successor would hit in its first hour>
+
+## 4. Live subordinates
+| Session | Kind | Harness and model | Unit or subtask | Folder or worktree | Report goes to |
+|---|---|---|---|---|---|
+
+## 5. Queue
+<units waiting, in order: dispatch, QA, merge>
+
+## 6. Decisions in force
+- <date> · <decision in one line> · <source: message or file>
+
+## 7. Subagents
+none live | <list still running in the holder's harness>
+
+## 8. Pending adapter steps
+<step ids left open by an unavailable adapter; filled by the successor only when needed>
+```

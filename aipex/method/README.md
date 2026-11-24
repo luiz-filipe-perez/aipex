@@ -10,7 +10,8 @@
 | `proportional-verification.md` | What does the PE judge by looking, and what needs a full check? | Before choosing how to verify |
 | `leadership.md` | Who talks to whom: one leader, or a manager with leaders? | When opening a session, adding a front, handing over |
 | `dispatch.md` | When to dispatch, which model class, how to parallelize | Before every dispatch |
-| `handoff-template.md` | What a screen handoff to the developer looks like | When closing a prototype-mode delivery |
+| `handoff-template.md` | What a screen handoff to the developer looks like (screens only) | When closing a prototype-mode delivery |
+| `leadership-handoff.md` | What a leader or manager hands to its successor, and the order of the swap | When context fills or a role changes hands |
 | `one-source-per-rule.md` | Where does each rule live, and who reads it? | When adding or changing a rule |
 | `closing-a-front.md` | How a front ends: PR, open items, review window | When a unit is done and ready to leave the machine |
 

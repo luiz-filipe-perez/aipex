@@ -23,6 +23,10 @@ The PE declares the arrangement when opening the session. It is never inferred.
 A product request from the PE to a manager becomes an order to the front's leader at once. A manager that catches itself searching product code is out of role: stop and dispatch.
 A manager may open workers only for its own work (reading, reviewing a document), on the cheapest model that can do it.
 
+### 2.1 Nay (optional personal assistant, Agentistics only)
+
+Off unless the user turns on `nay.enabled`. Nay is parallel to the manager, never above it and never a mandatory step: the PE still talks to any session directly. In B she talks to the manager before front leaders; in A she may coordinate cross-front questions (quota, QA queue, merge order) without changing anyone's role or superior. She opens a manager session only when `nay.openManager` is on (a human yes) and two or more live fronts contend, and announces it in one line; otherwise she only suggests it. She never changes an existing session's role, never edits product repos, and never hides or delays a PE decision. Contract: `specs/019-agentistics-adapter.md` §3.5.
+
 ## 3. Opening rule
 
 | The PE said, when opening | The session is | First move |
@@ -45,7 +49,7 @@ Suggest only when the request stopped being one front:
 How: one line at the end of the answer, with the measured reason. Example: "That is 3 live fronts (X, Y, Z) and X and Y touch the same repo. I suggest I become manager and open one leader per front. Want that?" Do not insist. If the PE says no, bring it up again only on a new signal.
 
 With the "yes":
-1. Write the hand-off of the front you were running, listing live workers.
+1. Write the hand-off (`leadership-handoff.md`) of the front you were running, listing live workers.
 2. Open one leader per front, after checking quota and memory (each leader is one more session).
 3. Become manager: map, plan, group tidy, write the roster. Do not keep executing the old front.
 
@@ -78,15 +82,17 @@ A leader changing state (QA passed or failed, a hash, a block, a stuck worker) s
 ## 8. Context hand-off (manager, leader and worker alike)
 
 A session may need a successor when its context fills, at any moment. Nobody may be lost.
+The document and the step order live in `leadership-handoff.md`; from phase 2, `aipex-role inherit` prints the plan and records each step (Spec 018).
 
 1. **Keep the hand-off current, not only at the end.** State changed? Update it and commit now; the swap may arrive mid-task.
 2. **The session name changes.** A message to the old session is lost. The successor announces itself at once: new manager to each leader; new leader to the manager with "new leader in this session; state: ...". Receivers answer the new sender.
 3. **The manager keeps a roster:** front, current leader session, task, group, hand-off file. Update it at every swap.
 4. **Each front's hand-off names the manager,** the arrangement in force, and where this section lives.
 5. **Subagents do not transfer.** The outgoing session waits for its own subagents to finish. Long-lived workers survive a swap, but their return goes to whoever opened them. So the hand-off lists each live worker (id, task, where it writes its report).
-6. **The successor adopts the live workers of the predecessor,** right after the announcement: it takes over as their parent, confirms each worker now reports to it, and tells each worker "the leader is now X; hand back to me". No worker stays orphaned. The outgoing session closes only after this notice.
+6. **The successor adopts the live workers of the predecessor,** right after the announcement: it runs the adopt step for each (with Agentistics) or notifies each (local), confirms each worker now reports to it, and tells each worker "the leader is now X; hand back to me". A worker still pointing at the old parent is not adopted. No worker stays orphaned. The outgoing session closes only after this notice.
 7. **A worker that overruns its context** is reopened by its leader with the same brief plus a list of what is done (commits, report). Never two workers in one worktree.
 8. The new session joins the same group as the old one.
+9. **With Agentistics the order is:** role leader, link to the task (no subtask), role leader with retire of the predecessor, group, adopt workers. A dead predecessor is normal (retire answers "not live").
 
 ## 9. What does not change in either arrangement
 
