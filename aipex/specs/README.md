@@ -21,6 +21,7 @@ future design.
 | [013](013-project-adjustments.md) | project adjustments | draft |
 | [014](014-token-budget.md) | token and credit budget | draft |
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | draft |
+| [016](016-effective-config.md) | effective configuration contract | draft |
 | [017](017-usage-limits.md) | usage limits and sources | draft |
 | [020](020-harness-contract.md) | harness contract and degradation | draft |
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
