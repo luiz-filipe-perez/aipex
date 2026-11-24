@@ -674,6 +674,7 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
         coordinator,
         specialists: specialists.length,
         routes: routes.size,
+        warnings: [],
       });
       return out;
     }

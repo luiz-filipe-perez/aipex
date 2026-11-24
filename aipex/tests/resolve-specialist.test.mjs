@@ -83,6 +83,7 @@ test('--check validates the whole registry', () => {
   assert.equal(r.json.coordinator, 'Lead');
   assert.equal(r.json.specialists, MATRIX.length);
   assert.equal(r.json.routes, MATRIX.length);
+  assert.deepEqual(r.json.warnings, []);
 });
 
 test('workspace is found from an ancestor and from CLAUDE_PROJECT_DIR', () => {
