@@ -75,11 +75,17 @@ const blend = (r) => (3 * r.in + r.out) / 4;
  * is compared by `costIndex` (no costIndex sorts last), so the order stays transitive. Never stored.
  */
 export function costOrder(rungs, date) {
+  const { keys, by } = costKeys(rungs, date);
+  const order = rungs.map((r) => ({ id: r.id, k: keys.get(r.id) })).sort((a, b) => a.k - b.k || (a.id < b.id ? -1 : 1)).map((x) => x.id);
+  return { order, by };
+}
+
+/** The numbers `costOrder` sorts by: `keys` maps rung id to its cost at `date` (the router ranks with them). */
+export function costKeys(rungs, date) {
   const rows = rungs.map((r) => priceAt(r, date));
   const priced = rows.every(Boolean) && new Set(rows.map((r) => r.unit)).size <= 1;
-  const key = (r, i) => (priced ? blend(rows[i]) : typeof r.costIndex === 'number' ? r.costIndex : Infinity);
-  const order = rungs.map((r, i) => ({ id: r.id, k: key(r, i) })).sort((a, b) => a.k - b.k || (a.id < b.id ? -1 : 1)).map((x) => x.id);
-  return { order, by: priced ? 'price' : 'costIndex' };
+  const keys = new Map(rungs.map((r, i) => [r.id, priced ? blend(rows[i]) : typeof r.costIndex === 'number' ? r.costIndex : Infinity]));
+  return { keys, by: priced ? 'price' : 'costIndex' };
 }
 
 /** Pairs of rungs of one class whose price order reverses within `horizonDays` of `today` (`PRICE_INVERSION_AHEAD`). */
