@@ -9,8 +9,9 @@ leadership handoff, Nay) exist only when it is present; without it AIPEx keeps
 the handoff document and the method (specs 018 and 019).
 
 Commands: `node install.mjs` installs (`--dry-run`, `--uninstall`, `--uninstall --purge`);
-`aipex migrate` moves state to layout 1 (spec 015); the SessionStart context is capped at
-1,200 characters (spec 014).
+`aipex migrate` moves state to layout 1 (spec 015); `aipex config show --effective --json`
+prints the effective configuration object `aipex/effective/1` (spec 016); the SessionStart
+context is capped at 1,200 characters (spec 014).
 
 ## Documentation
 

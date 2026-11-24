@@ -81,6 +81,19 @@ Exit codes: 0 done or nothing to do, 2 usage, 3 conflict (the target is kept, bo
 hashes reported) or a layout newer than this version, 5 `--remove-legacy` without
 `--yes`, 8 not migrated yet, 9 another migration holds the lock.
 
+### Effective configuration
+
+`aipex config show --effective [--json]` (or `node install.mjs config show --effective`)
+prints the configuration every AIPEx command and the router read
+(`specs/016-effective-config.md`): the preset defaults, then your `~/.aipex/` files, then
+the workspace `.aipex/` files (which may only tighten risky values), then `AIPEX_*`
+variables and active temporary overrides. Each key shows the layer it came from.
+`--json` returns `{ ok, command, data, warnings, errors, needsApproval, schemaVersion }`
+with the object of `schemas/effective.schema.json` as `data`. How an account is paid is
+taken only from your own answer in `~/.aipex/accounts.json` (otherwise `unknown`); a plan's
+size comes from `capacityUnits` in `~/.aipex/plans.json`. Exit codes: 0 ok, 2 usage,
+3 a file or value is invalid (nothing is built). `--workspace <dir>`, `--lang en|pt` as above.
+
 ### Where things live
 
 - The installer copies `scripts/` and `method/` to `~/.aipex/runtime/<version>/`
