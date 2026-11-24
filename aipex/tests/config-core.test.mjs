@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
+import { loadEffectiveConfig, pruneExpiredOverrides } from '../scripts/lib/config-core.mjs';
 import { userPath, wsPath, aipeDir } from '../scripts/lib/paths.mjs';
 
 const NOW = '2026-11-24T10:00:00Z';
@@ -259,6 +259,110 @@ test('A7: an env var for an account key is refused with LAYER_FORBIDDEN', () => 
   const r = load(setup(), { env: { AIPEX_ACCOUNTS_0_BILLING: 'subscription' } });
   assert.equal(r.ok, false);
   assert.deepEqual(ids(r.errors), ['LAYER_FORBIDDEN']);
+});
+
+// ---- step 3: session layer, overrides, checks, fingerprint, freeze
+
+const ov = (o) => ({ workspace: 'ws-1', createdAt: '2026-11-24T09:00:00Z', expiresAt: '2026-11-24T12:00:00Z', createdBy: 'human', approvedBy: 'none-needed', ...o });
+
+test('A3: an env var wins over the files and is shown as session (env); it never loosens a workspace value', () => {
+  const r = load(setup({ 'user:policy': { permissiveness: 2 } }), { env: { AIPEX_POLICY_PERMISSIVENESS: '0' } });
+  assert.deepEqual(Object.values(r.effective.policy.permissiveness), [0, 0, 0, 0, 0]);
+  const p = r.effective.provenance['policy.permissiveness.subscription'];
+  assert.equal(p.layer, 'session');
+  assert.equal(p.env, 'AIPEX_POLICY_PERMISSIVENESS');
+  const w = load(setup({ 'ws:policy': { caps: { parallel: { max: 2 } } } }), { env: { AIPEX_POLICY_CAPS_PARALLEL_MAX: '5' } });
+  assert.equal(w.effective.policy.caps.parallel.max, 2);
+  assert.ok(w.warnings.some((x) => x.id === 'WORKSPACE_LOOSENS' && x.key === 'policy.caps.parallel.max'));
+  const h = load(setup(), { env: { AIPEX_HINTS_AGENTISTICS: 'false' } });
+  assert.deepEqual(ids(h.errors), ['LAYER_FORBIDDEN'], 'hints are user-only');
+});
+
+test('A9/A25: an override is active until expiresAt and absent 1 s after, without writing anything', () => {
+  const s = setup({ 'ws:workspace': { schema: 'aipex/workspace/1', id: 'ws-1' }, 'user:overrides': { overrides: [
+    ov({ id: 'ov-3', set: { 'policy.profile': 'frugal' } }),
+    ov({ id: 'ov-9', workspace: 'other', set: { 'policy.caps.parallel.max': 1 } }),
+  ] } });
+  const file = userPath(s.env, 'overrides');
+  const before = fs.readFileSync(file, 'utf8');
+  const live = load(s, { now: '2026-11-24T11:59:59Z' }).effective;
+  assert.equal(live.workspaceId, 'ws-1');
+  assert.equal(live.policy.profile, 'frugal');
+  assert.equal(live.policy.caps.parallel.max, 3, 'another workspace override does not apply');
+  assert.deepEqual(live.overrides.active, [{ id: 'ov-3', keys: ['policy.profile'], expiresAt: '2026-11-24T12:00:00Z', raises: false }]);
+  assert.equal(live.provenance['policy.profile'].overrideId, 'ov-3');
+  const after = load(s, { now: '2026-11-24T12:00:01Z' }).effective;
+  assert.equal(after.policy.profile, 'balanced');
+  assert.deepEqual(after.overrides.active, []);
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'reads never prune');
+  assert.equal(fs.existsSync(userPath(s.env, 'journal')), false);
+});
+
+test('A9: a raising override without a human approval fails the load; with one it applies, past a workspace value too', () => {
+  const files = (o) => ({ 'ws:workspace': { id: 'ws-1' }, 'ws:policy': { profile: 'frugal' }, 'user:overrides': { overrides: [ov(o)] } });
+  const bad = load(setup(files({ id: 'ov-4', set: { 'policy.profile': 'max-quality' } })));
+  assert.deepEqual(ids(bad.errors), ['OVERRIDE_UNAPPROVED']);
+  const good = load(setup(files({ id: 'ov-4', set: { 'policy.profile': 'max-quality' }, approvedBy: 'human' })));
+  assert.equal(good.effective.policy.profile, 'max-quality');
+  assert.equal(good.effective.overrides.active[0].raises, true);
+  const allow = load(setup(files({ id: 'ov-5', allow: { target: 'h-a:frontier', kinds: ['design'] } })));
+  assert.deepEqual(ids(allow.errors), ['OVERRIDE_UNAPPROVED'], 'an allowance always raises');
+});
+
+test('freezes and allowances reach overrides.freeze and approvals.allowances', () => {
+  const s = setup({ 'ws:workspace': { id: 'ws-1' }, 'user:overrides': { overrides: [
+    ov({ id: 'ov-5', allow: { target: 'h-a:frontier', kinds: ['design'] }, approvedBy: 'human' }),
+    ov({ id: 'ov-6', freeze: { rungs: [], classes: ['frontier'], harnesses: ['h-c'] } }),
+  ] } });
+  const e = load(s).effective;
+  assert.deepEqual(e.approvals.allowances, [{ id: 'ov-5', target: 'h-a:frontier', kinds: ['design'], expiresAt: '2026-11-24T12:00:00Z' }]);
+  assert.deepEqual(e.overrides.freeze, { rungs: [], classes: ['frontier'], harnesses: ['h-c'] });
+});
+
+test('cross-checks: GATE_SYNTAX, MIX_SUM, QA_SAME_MODEL fail; LEADERSHIP_EMPTY and UNKNOWN_KEY warn', () => {
+  for (const [policy, id] of [
+    [{ gates: { human: ['a:b:c'] } }, 'GATE_SYNTAX'],
+    [{ mix: { 'h-b': { targets: { light: 70, mid: 20 } } } }, 'MIX_SUM'],
+    [{ qa: { differentModel: false } }, 'QA_SAME_MODEL'],
+  ]) assert.deepEqual(ids(load(setup({ 'user:policy': policy })).errors), [id]);
+  const r = load(setup({ 'user:policy': { leadership: { mode: 'multimodel' }, profil: 'frugal', mix: { 'h-b': { targets: { light: 70, mid: 30 } } } } }));
+  assert.equal(r.ok, true);
+  assert.equal(r.effective.policy.leadership.mode, 'strongest');
+  assert.deepEqual(ids(r.warnings).sort(), ['LEADERSHIP_EMPTY', 'UNKNOWN_KEY']);
+  assert.deepEqual(r.effective['x-unknown'], { 'policy.profil': 'frugal' });
+});
+
+test('A4: same inputs give the same fingerprint; a routing value changes it; formatting and builtAt do not', () => {
+  const a = load(setup({ 'user:policy': { profile: 'frugal' } })).effective;
+  const b = load(setup({ 'user:policy': '{\n  "profile":   "frugal"\n}\n' }), { now: '2026-11-25T00:00:00Z' }).effective;
+  assert.match(a.fingerprint, /^sha256:[0-9a-f]{64}$/);
+  assert.equal(a.fingerprint, b.fingerprint);
+  assert.notEqual(a.builtAt, b.builtAt);
+  const c = load(setup({ 'user:policy': { profile: 'frugal', caps: { parallel: { max: 2 } } } })).effective;
+  assert.notEqual(a.fingerprint, c.fingerprint);
+});
+
+test('A14: the object is deep-frozen and rebuilt on every call', () => {
+  const s = setup();
+  const e = load(s).effective;
+  assert.throws(() => { e.policy.profile = 'frugal'; }, TypeError);
+  assert.throws(() => { e.policy.brakes.push({}); }, TypeError);
+  assert.notEqual(load(s).effective, e);
+});
+
+test('pruneExpiredOverrides: journal entry of kind expiry first, then the file without the expired ones', () => {
+  const s = setup({ 'ws:workspace': { id: 'ws-1' }, 'user:overrides': { schema: 'aipex/overrides/1', version: 1, overrides: [
+    ov({ id: 'ov-1', set: { 'policy.profile': 'frugal' }, expiresAt: '2026-11-24T09:30:00Z' }),
+    ov({ id: 'ov-2', set: { 'policy.profile': 'frugal' } }),
+  ] } });
+  assert.deepEqual(pruneExpiredOverrides({ env: s.env, now: NOW }), ['ov-1']);
+  const left = JSON.parse(fs.readFileSync(userPath(s.env, 'overrides'), 'utf8'));
+  assert.deepEqual(left.overrides.map((o) => o.id), ['ov-2']);
+  const lines = fs.readFileSync(userPath(s.env, 'journal'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].actor.kind, 'expiry');
+  assert.equal(lines[0].key, 'overrides.ov-1');
+  assert.deepEqual(pruneExpiredOverrides({ env: s.env, now: NOW }), [], 'idempotent');
 });
 
 test('validation errors fail the whole load (A5)', () => {

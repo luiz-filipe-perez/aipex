@@ -2,7 +2,8 @@
 // Pure apart from reading the layer files that Spec 015 locates. No network, no subprocess.
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
+import { userDir, userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
+import { writeGuarded } from './safe-fs.mjs';
 import { messages } from './config-i18n.mjs';
 
 export const SCHEMA = 'aipex/effective/1';
@@ -499,6 +500,32 @@ function build(preset, { workspace, env, at }) {
   const { builtAt, fingerprint, provenance: _p, warnings: _w, ...stable } = effective;
   effective.fingerprint = `sha256:${sha(canonical(stable))}`;
   return { ctx, effective };
+}
+
+/**
+ * 012 §5: called by the next write command, never by a read. Writes one `expiry` journal entry per expired
+ * override (journal first, 012 §3), then the file without them. Returns the removed ids.
+ */
+export function pruneExpiredOverrides({ env = process.env, now } = {}) {
+  const at = nowMs(now, env);
+  const file = userPath(env, 'overrides');
+  let j;
+  try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; }
+  if (!isObj(j) || !Array.isArray(j.overrides)) return [];
+  const expired = j.overrides.filter((o) => isObj(o) && !(Date.parse(o.expiresAt) > at));
+  if (!expired.length) return [];
+  const roots = [userDir(env)];
+  const iso = new Date(at).toISOString();
+  for (const o of expired) {
+    const entry = {
+      schema: 'aipex/journal/1', id: `ch-expiry-${o.id}`, at: iso, layer: 'session', key: `overrides.${o.id}`,
+      from: o.set ?? null, to: null, actor: { kind: 'expiry', label: 'cli' }, why: 'override expired', via: 'cli',
+      approvedBy: 'none-needed', raisesSpend: false, raisesPermissiveness: false, expiresAt: o.expiresAt ?? null, revertOf: null,
+    };
+    writeGuarded(userPath(env, 'journal'), JSON.stringify(entry) + '\n', roots, { append: true });
+  }
+  writeGuarded(file, JSON.stringify({ ...j, overrides: j.overrides.filter((o) => !expired.includes(o)) }, null, 2) + '\n', roots);
+  return expired.map((o) => o.id);
 }
 
 /**
