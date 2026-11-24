@@ -35,6 +35,7 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 | Profile name, permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
 | `agentistics.mode`, `nay.enabled`, `nay.openManager` (Spec 019 §3.1) | yes | yes | `off` / `false` only | no |
+| `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
 | Task-type table overrides (class, effort) | yes | yes | yes | yes |
 | Account profile: `billing`, `plan`, `payer`, `shared`, windows, budget | no | yes | no | no |
 | Approver identities and contacts | no | yes | no | no |
@@ -65,7 +66,7 @@ For risk keys the workspace may only move toward stricter than the user layer:
 | `limits.sources` | remove entries only |
 | `agentistics.mode`, `nay.enabled`, `nay.openManager` | `off` / `false` only (Spec 019) |
 
-A looser workspace value is ignored, reported by `doctor` as `WORKSPACE_LOOSENS` with the ignored value, and shown in `--source` as `workspace (ignored: looser than user)`. A person who wants it looser changes it at the user layer.
+A looser workspace value is ignored (a workspace value for a user-only key counts as looser), reported by `doctor` as `WORKSPACE_LOOSENS` with the ignored value, and shown in `--source` as `workspace (ignored: looser than user)`. A person who wants it looser changes it at the user layer.
 
 ### 1.3 Merge semantics
 

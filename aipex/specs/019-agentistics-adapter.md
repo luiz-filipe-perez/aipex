@@ -46,6 +46,8 @@ Configuration keys are owned by [Spec 012](012-config-management.md) and stored 
 | `hints.agentistics` | `boolean`, default `false` | `user` only | Enables the occasional CLI stdout hint (§3.6) |
 | `hints.periodDays` | `integer`, range `7..365`, default `30` | `user` only | Minimum days between two hints |
 
+These five keys are carried by the effective object of Spec 016 §3.2 (`agentistics`, `nay`, `hints`) and stored and approved per Spec 012 §1.1. `role.mjs` reads them from that object, never from a layer file.
+
 **Detection (`auto` resolution):**
 
 1. If effective `agentistics.mode === "off"`, the adapter is **inactive** (`transport = "local"` in `Spec 018 §3.3`).
