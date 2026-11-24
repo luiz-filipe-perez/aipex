@@ -53,6 +53,9 @@ export const runtimeDir = (env, version) => path.join(userPath(env, 'runtime'), 
 export const runtimeDisplay = (version) => `~/${AIPEX}/runtime/${version}`;
 export const runtimeShell = (version) => `\${AIPEX_HOME:-$HOME/${AIPEX}}/runtime/${version}`;
 export const userConfigDisplay = `~/${AIPEX}/config.json`;
+/** Display forms of one row (provenance, messages): no home or workspace path. */
+export const userDisplay = (name) => `~/${AIPEX}/${row(USER_ROWS, name)}`;
+export const wsDisplay = (name) => `${AIPEX}/${row(WS_ROWS, name)}`;
 
 // realpath of the nearest existing ancestor, plus the rest of the path.
 function resolveReal(p) {

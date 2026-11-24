@@ -1,0 +1,32 @@
+// Spec 012 §7.2 message catalog for the configuration library, en and pt. Never prints a value.
+const M = {
+  VAL_ENUM: ['`{key}` has a value that is not one of its allowed options.', '`{key}` tem um valor fora das opções permitidas.'],
+  VAL_RANGE: ['`{key}` is outside its allowed range.', '`{key}` está fora da faixa permitida.'],
+  VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor errado.'],
+  VAL_JSON: ['`{key}` is not valid JSON; fix or remove the file.', '`{key}` não é um JSON válido; corrija ou remova o arquivo.'],
+  VAL_ONEOF: ['`{key}` gives both `reserveUnits` and `atPct`; keep one.', '`{key}` traz `reserveUnits` e `atPct` juntos; deixe um só.'],
+  LAYER_FORBIDDEN: ['`{key}` cannot live in this layer. Accounts and approvers live only in your user folder.', '`{key}` não pode ficar nesta camada. Contas e aprovadores ficam só na sua pasta de usuário.'],
+  EXEC_FORBIDDEN: ['A command was found in a shared file (`{key}`). Commands are only allowed in your user config.', 'Foi encontrado um comando em um arquivo compartilhado (`{key}`). Comandos só valem na sua configuração de usuário.'],
+  MIX_SUM: ['Mix targets of `{key}` do not add up to 100.', 'As metas de mistura de `{key}` não somam 100.'],
+  UNKNOWN_KEY: ['`{key}` is not a setting.', '`{key}` não é uma configuração.'],
+  SCHEMA_NEWER: ['`{key}` was written by a newer AIPEX. Update before editing.', '`{key}` foi escrito por uma versão mais nova do AIPEX. Atualize antes de editar.'],
+  GATE_SYNTAX: ['`{key}` holds a gate that does not read as `<harness or *>:<class or bucket>` or a rung id.', '`{key}` tem uma trava que não segue `<harness ou *>:<classe ou faixa>` nem um id de degrau.'],
+  POOL_BILLING: ['`{key}`: only company API credits can be a shared pool.', '`{key}`: só créditos de API da empresa podem ser compartilhados.'],
+  ACCOUNT_DUPLICATE: ['`{key}` repeats the id of another account.', '`{key}` repete o id de outra conta.'],
+  QA_SAME_MODEL: ['`policy.qa.differentModel` cannot be false: QA always runs on another model.', '`policy.qa.differentModel` não pode ser false: o QA sempre roda em outro modelo.'],
+  OVERRIDE_UNAPPROVED: ['Override `{key}` raises spend or permissiveness without a human yes, so nothing was built.', 'A sobreposição `{key}` aumenta gasto ou liberdade sem o sim de uma pessoa, então nada foi montado.'],
+  BILLING_UNKNOWN: ['I do not know how `{key}` is paid, so I will not send it work. Tell me how you pay.', 'Não sei como `{key}` é cobrada, então não mando trabalho para ela. Diga como você paga.'],
+  BILLING_NOT_HUMAN: ['The billing of `{key}` did not come from a person, so it counts as unknown.', 'A cobrança de `{key}` não veio de uma pessoa, então conta como desconhecida.'],
+  CAPACITY_UNKNOWN: ['`{key}` has no declared plan size, so its brakes use one base plan, the strictest reading.', '`{key}` não tem tamanho de plano declarado, então os freios usam um plano base, a leitura mais estrita.'],
+  WORKSPACE_LOOSENS: ['The project asks for a looser `{key}` than yours; yours wins.', 'O projeto pede `{key}` mais frouxo que a sua configuração; vale a sua.'],
+  LEADERSHIP_EMPTY: ['Multimodel leadership has no harness listed, so leadership stays on the strongest model.', 'A liderança multimodelo não lista nenhum harness, então a liderança fica no modelo mais forte.'],
+};
+
+/** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
+export function messages(id, key = '') {
+  const [en, pt] = M[id] || [id, id];
+  const fill = (s) => s.replace('{key}', key);
+  return { message_en: fill(en), message_pt: fill(pt) };
+}
+
+export const MESSAGE_IDS = Object.keys(M);

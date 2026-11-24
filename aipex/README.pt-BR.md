@@ -79,6 +79,19 @@ Códigos de saída: 0 feito ou nada a fazer, 2 uso, 3 conflito (o destino é man
 hashes aparecem) ou layout mais novo que esta versão, 5 `--remove-legacy` sem `--yes`,
 8 ainda não migrado, 9 outra migração está com a trava.
 
+### Configuração efetiva
+
+`aipex config show --effective [--json]` (ou `node install.mjs config show --effective`)
+mostra a configuração que todos os comandos do AIPEx e o roteador leem
+(`specs/016-effective-config.md`): os padrões do preset, depois os seus arquivos em
+`~/.aipex/`, depois os arquivos `.aipex/` do workspace (que só podem apertar valores de
+risco), depois as variáveis `AIPEX_*` e as sobreposições temporárias ativas. Cada chave mostra
+a camada de onde veio. `--json` devolve `{ ok, command, data, warnings, errors, needsApproval, schemaVersion }`
+com o objeto de `schemas/effective.schema.json` em `data`. A forma de cobrança de uma conta vem
+só da sua resposta em `~/.aipex/accounts.json` (senão fica `unknown`); o tamanho do plano vem de
+`capacityUnits` em `~/.aipex/plans.json`. Códigos de saída: 0 ok, 2 uso, 3 arquivo ou valor
+inválido (nada é montado). `--workspace <dir>` e `--lang en|pt` como acima.
+
 ### Onde ficam os arquivos
 
 - O instalador copia `scripts/` e `method/` para `~/.aipex/runtime/<version>/`

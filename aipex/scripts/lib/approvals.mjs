@@ -1,0 +1,56 @@
+// Spec 012 §4.3: single-use human approval tokens. The token is written only to the interactive terminal,
+// never to stdout, stderr or --json; `state/approvals.json` keeps its sha256 hash, change id, expiry and used flag.
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import { userDir, userPath } from './paths.mjs';
+import { writeGuarded, openTerminal } from './safe-fs.mjs';
+
+const TTL_MS = 15 * 60 * 1000;
+const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+const ms = (now, env) => {
+  const v = now ?? env.AIPEX_NOW;
+  const t = v === undefined ? Date.now() : typeof v === 'number' ? v : Date.parse(v);
+  return Number.isFinite(t) ? t : Date.now();
+};
+
+function read(env) {
+  try {
+    const j = JSON.parse(fs.readFileSync(userPath(env, 'approvals'), 'utf8'));
+    return Array.isArray(j.tokens) ? j.tokens.filter((t) => t && typeof t === 'object') : [];
+  } catch { return []; }
+}
+
+function save(env, tokens) {
+  const body = JSON.stringify({ schema: 'aipex/approvals/1', version: 1, tokens }, null, 2) + '\n';
+  writeGuarded(userPath(env, 'approvals'), body, [userDir(env)], { mode: 0o600 });
+}
+
+/**
+ * Issues a token for `changeId` and writes it to the terminal only. Returns `{ ok, changeId, expiresAt }`
+ * (never the token), or `{ ok: false, id: 'NO_TERMINAL' }` with nothing stored when there is no terminal.
+ */
+export function issueApproval(changeId, { env = process.env, now, terminal = openTerminal } = {}) {
+  const write = terminal();
+  if (!write) return { ok: false, id: 'NO_TERMINAL' };
+  const at = ms(now, env);
+  const token = crypto.randomBytes(18).toString('base64url');
+  const expiresAt = new Date(at + TTL_MS).toISOString();
+  const tokens = read(env).filter((t) => !t.used && Date.parse(t.expiresAt) > at);
+  tokens.push({ hash: hash(token), changeId, expiresAt, used: false });
+  save(env, tokens);
+  write(`AIPEX_HUMAN_APPROVAL=${token}  (change ${changeId}; 15 minutes, single use)\n`);
+  return { ok: true, changeId, expiresAt };
+}
+
+/** True once for a valid, unexpired token issued for `changeId`; marks it used. */
+export function consumeApproval(changeId, token, { env = process.env, now } = {}) {
+  if (typeof token !== 'string' || !token) return false;
+  const at = ms(now, env);
+  const tokens = read(env);
+  const h = hash(token);
+  const t = tokens.find((x) => x.hash === h && x.changeId === changeId);
+  if (!t || t.used || !(Date.parse(t.expiresAt) > at)) return false;
+  t.used = true;
+  save(env, tokens);
+  return true;
+}
