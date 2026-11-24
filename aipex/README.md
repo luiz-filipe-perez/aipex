@@ -124,6 +124,16 @@ shipped catalog merged with `~/.aipex/catalog.json` (dated prices, never a store
 aliases a harness documents, else `null` until you fill them in. In Claude Code a PreToolUse hook refuses a
 subagent or a harness launch with no explicit model; other harnesses get one line in the instruction block.
 The guard turns on by itself after onboarding: until one account has a known billing it lets every call through.
+
+Brakes and mix (slice F2): `aipex route` reads the band of each account from `aipex limits`. An account at
+`stop` or blocked gets no work; at `limit` (or with no reading, `unknown`) it comes after a clear one and gets no
+work once `--parallel-live <n>` reaches the brake's `maxFronts`; the coordinator's account (`--coordinator`, else
+`policy.leadership`) gets workers only while it is clear, unless it is the last one left (`LEADER_RESERVE_LAST`).
+A bucket over its `policy.mix` share goes last, a harness at its `policy.caps.spend` is skipped, and when nothing
+is left `route` exits 11 with `brake`: open nothing new. After a worker ends, record what it spent with
+`aipex route outcome --id <id> --result ok|retry|failed [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`;
+these lines feed the mix, the spend caps and the `ledger` origin of `aipex limits` (estimated, and blind to work
+routed outside this workspace).
 `aipex doctor` also reports `CATALOG_GAP`.
 Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 

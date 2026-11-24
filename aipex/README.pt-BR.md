@@ -124,6 +124,16 @@ até você preencher. No Claude Code um hook PreToolUse recusa subagente ou aber
 explícito; os outros assistentes recebem uma linha no bloco de instruções. A guarda liga sozinha depois do
 onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada passar. `aipex doctor` também relata
 `CATALOG_GAP`.
+
+Freios e mix (fatia F2): o `aipex route` lê a faixa de cada conta no `aipex limits`. Conta em `stop` ou
+bloqueada não recebe trabalho. Em `limit` (ou sem leitura, `unknown`) ela fica depois de uma conta livre e deixa
+de receber quando `--parallel-live <n>` chega ao `maxFronts` do freio. A conta do coordenador (`--coordinator`,
+senão `policy.leadership`) só recebe workers enquanto está livre, a não ser que seja a última que sobrou
+(`LEADER_RESERVE_LAST`). Uma faixa de modelo acima da sua parte em `policy.mix` vai para o fim, um assistente no
+teto de `policy.caps.spend` sai da lista, e quando não sobra nada o `route` sai com 11 e `brake`: não abra nada
+novo. Quando um worker termina, registre o gasto com `aipex route outcome --id <id> --result ok|retry|failed
+[--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`. Essas linhas alimentam o mix, os tetos de gasto e a
+origem `ledger` do `aipex limits` (estimada, e cega ao que foi roteado fora deste workspace).
 Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
 ### Primeira execução
