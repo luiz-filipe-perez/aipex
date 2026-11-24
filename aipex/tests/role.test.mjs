@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateDir, wsPath } from '../scripts/lib/paths.mjs';
+import { isolatedEnv } from './fixtures/agentistics/env.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'role.mjs');
 
@@ -16,7 +17,7 @@ function mkws() {
 }
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'role-home-')); // user config lives here, never in ~
 function run(ws, args, env = {}, input = '') {
-  const e = { ...process.env, AIPEX_LANG: 'en', AIPEX_HOME: HOME, ...env };
+  const e = { ...isolatedEnv(), AIPEX_LANG: 'en', AIPEX_HOME: HOME, ...env };
   for (const k of ['AIPEX_SESSION_ID', 'CLAUDE_SESSION_ID', 'AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR']) if (!(k in env)) delete e[k];
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ws, env: e, input, encoding: 'utf8' });
 }
@@ -188,10 +189,10 @@ test('I3 and workspace: AIPEX_WORKSPACE and a subdirectory of CLAUDE_PROJECT_DIR
 test('shims run under plain node and print the usage error', () => {
   const bin = path.join(path.dirname(SCRIPT), '..', 'bin');
   const ws = mkws();
-  const r = spawnSync(process.execPath, [path.join(bin, 'aipex-role'), 'nope'], { cwd: ws, encoding: 'utf8', env: { ...process.env, AIPEX_LANG: 'en', AIPEX_HOME: HOME } });
+  const r = spawnSync(process.execPath, [path.join(bin, 'aipex-role'), 'nope'], { cwd: ws, encoding: 'utf8', env: { ...isolatedEnv(), AIPEX_LANG: 'en', AIPEX_HOME: HOME } });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /usage: role.mjs/);
-  const r2 = spawnSync(process.execPath, [path.join(bin, 'aipex-resolve')], { cwd: ws, encoding: 'utf8', env: { ...process.env, AIPEX_LANG: 'en' } });
+  const r2 = spawnSync(process.execPath, [path.join(bin, 'aipex-resolve')], { cwd: ws, encoding: 'utf8', env: { ...isolatedEnv(), AIPEX_LANG: 'en' } });
   assert.equal(r2.status, 2);
 });
 

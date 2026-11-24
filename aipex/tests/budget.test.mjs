@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MAX_CTX, fitContext, estTokens } from '../scripts/lib/context-budget.mjs';
 import { aipeDir, wsPath } from '../scripts/lib/paths.mjs';
+import { isolatedEnv } from './fixtures/agentistics/env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CAP = { description: 300, skillBody: 120, block: 40 };
@@ -87,7 +88,7 @@ test('token estimate is ceil(chars / 4)', () => {
 
 // --- installer block (A4), rendered through the real installer in a throwaway home ---
 function installEnv(home) {
-  const e = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'),
+  const e = { ...isolatedEnv(), HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'),
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig'), AIPEX_LANG: 'en' };
   for (const k of ['AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR']) delete e[k];
   return e;
@@ -114,7 +115,7 @@ test('A4: the rendered AGENTS.md and GEMINI.md blocks are each within 40 lines',
 // --- SessionStart (A5, A6) ---
 const ROLE = path.join(ROOT, 'scripts', 'role.mjs');
 function role(cwd, args, home, env = {}) {
-  const e = { ...process.env, AIPEX_HOME: home, HOME: home, AIPEX_LANG: 'en', ...env };
+  const e = { ...isolatedEnv(), AIPEX_HOME: home, HOME: home, AIPEX_LANG: 'en', ...env };
   for (const k of ['AIPEX_SESSION_ID', 'AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR']) if (!(k in env)) delete e[k];
   return spawnSync(process.execPath, [ROLE, ...args], { cwd, env: e, encoding: 'utf8' });
 }

@@ -11,6 +11,7 @@ import { migrateLayers, rollback, removeLegacy, requireLayout1 } from '../script
 import { aipeDir, aipeHomeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir } from '../scripts/lib/paths.mjs';
 import { loadPairs } from '../scripts/lib/pair-core.mjs';
 import { removeLegacyTree } from '../scripts/lib/safe-fs.mjs';
+import { isolatedEnv } from './fixtures/agentistics/env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = path.join(ROOT, 'tests', 'fixtures', 'paths');
@@ -55,7 +56,7 @@ const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const runIds = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []);
 const journal = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []);
 const cli = (s, args, env = {}) => spawnSync(process.execPath, [INSTALL, 'migrate', '--workspace', s.ws, ...args],
-  { cwd: s.ws, encoding: 'utf8', env: { ...process.env, ...s.env, AIPEX_LANG: 'en', ...env, AIPEX_HOME: '' } });
+  { cwd: s.ws, encoding: 'utf8', env: { ...isolatedEnv(), ...s.env, AIPEX_LANG: 'en', ...env, AIPEX_HOME: '' } });
 
 test('P3: legacy design copies per the map, AIPe folders stay byte-identical, layout 1 stamped', () => {
   const s = setup('legacy-design');
@@ -289,7 +290,7 @@ test('QA note 3: removeLegacyTree re-checks containment and refuses any other fo
 
 test('P8: a phase-1 workspace gains only layout.json and .gitignore; roster, context and pairs unchanged', () => {
   const s = setup('phase1-ws');
-  const env = { ...process.env, ...s.env, AIPEX_LANG: 'en', AIPEX_SESSION_ID: 'w1', AIPEX_HOME: '' };
+  const env = { ...isolatedEnv(), ...s.env, AIPEX_LANG: 'en', AIPEX_SESSION_ID: 'w1', AIPEX_HOME: '' };
   delete env.AIPEX_WORKSPACE; delete env.CLAUDE_PROJECT_DIR;
   const outputs = () => [
     spawnSync(process.execPath, [ROLE, 'roster'], { cwd: s.ws, env, encoding: 'utf8' }).stdout,
