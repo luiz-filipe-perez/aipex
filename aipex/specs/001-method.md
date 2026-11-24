@@ -22,7 +22,7 @@ rules in separate documents so a change has one authoritative home.
 | File | Decides | Read when |
 |---|---|---|
 | `method/README.md:6-19` | index, reading order, role vocabulary | a session starts |
-| `method/leadership.md:6-99` | arrangement A or B, roles, reporting and handoff | opening or handing over |
+| `method/leadership.md:6-101` | arrangement A or B, roles, reporting and handoff | opening or handing over |
 | `method/proportional-ceremony.md:1-60` | small versus big process | before dispatch |
 | `method/dispatch.md:8-66` | whether to dispatch, model class and parallelism | before every dispatch |
 | `method/proportional-verification.md:1-28` | visual probe versus full check | choosing proof |

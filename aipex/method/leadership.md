@@ -57,11 +57,13 @@ With the "yes":
 
 **Default in B (owner's rule, 2026-11-24).** The PE talks to any level directly. To get information from a front or hand it something, the PE talks to that front's leader, and the leader answers the PE directly. For overall management, the PE talks to the manager. The manager owns overall management: tokens, models, usage limits, efficiency, and coordination between leaders when needed. The manager is not a relay for messages. Anything can also be asked of the manager directly when the PE prefers.
 
+**Gear-up (owner's rule, 2026-11-24).** When there is too much for the PE to follow every leader (many messages, decisions piling up, fronts crossing each other), the manager gears up on its own: it manages everything more closely and gathers what waits on the PE into one prioritized summary. When the volume drops, it returns to overall management. The manager tells the PE in one line at both switches.
+
 | From to | First line | Body |
 |---|---|---|
 | Manager to leader | `[Manager to <front>] <order in one sentence>` | Rule, reason, what to answer |
 | Leader to manager | `<Front>: <state in one sentence>` | Up to 3 lines: state, next step, what other fronts need to know |
-| Manager to PE | Verdict first | Overall management: limits, models, cross-front order; what to decide, in which order |
+| Manager to PE | Verdict first | Overall management: limits, models, cross-front order; in gear-up, one prioritized summary of what waits on the PE |
 
 A leader's messages to the PE come in two kinds, and go to the PE directly. An **inform** is a screen ready to look at, with a link and no decision. A **request** is a decision or question, always with options.
 A leader changing state (QA passed or failed, a hash, a block, a stuck worker) sends the manager one line. Leaders agree on file ownership directly, copying the manager.

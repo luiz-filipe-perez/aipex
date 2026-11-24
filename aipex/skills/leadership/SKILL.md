@@ -37,6 +37,9 @@ Without the shim: `node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs <same arguments>`
 - In B, the PE talks to any level. A front's leader answers the PE directly about its
   front. The manager owns overall management (tokens, models, limits, efficiency,
   coordination between leaders) and is not a relay for messages.
+- Gear-up in B: when the PE cannot follow every leader, the manager manages more closely
+  and sends one prioritized summary of what waits on the PE; it returns to overall
+  management when the volume drops, and says so in one line at both switches.
 - All other laws hold in both arrangements and at every level.
 
 ## Who talks to whom
