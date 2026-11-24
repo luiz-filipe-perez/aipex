@@ -2,13 +2,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pickLang } from './pair-i18n.mjs';
+import { wsPath } from './paths.mjs';
 
 export const DEFAULT_PAIRS = [['CLAUDE.md', 'AGENTS.md']];
 export const ESCAPE = 'AIPEX_PAIR_ANY';
 
 /** Reads `pairs` from <root>/.aipex/config.json; falls back to the default. */
 export function loadPairs(root, warn = () => {}) {
-  const file = path.join(root, '.aipex', 'config.json');
+  const file = wsPath(root, 'config');
   let raw;
   try {
     raw = fs.readFileSync(file, 'utf8');

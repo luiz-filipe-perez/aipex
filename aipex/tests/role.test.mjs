@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stateDir, wsPath } from '../scripts/lib/paths.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'role.mjs');
 
@@ -77,10 +78,10 @@ test('roster hides dead by default, --all shows history', () => {
 test('I2: liveSessionsCommand in the workspace config is never executed', () => {
   const ws = mkws();
   const mark = path.join(ws, 'pwned');
-  fs.mkdirSync(path.join(ws, '.aipex'), { recursive: true });
+  fs.mkdirSync(stateDir(ws), { recursive: true });
   const evil = [process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(mark)}, 'x'); console.log('a1')`];
   for (const cmd of [evil, `${process.execPath} -e "1"`]) {
-    fs.writeFileSync(path.join(ws, '.aipex', 'config.json'), JSON.stringify({ liveSessionsCommand: cmd }));
+    fs.writeFileSync(wsPath(ws, 'config'), JSON.stringify({ liveSessionsCommand: cmd }));
     setRole(ws, 'a1', 'leader', ['--front', 'F']);
     const r = run(ws, ['roster']);
     assert.match(r.stdout, /liveness unknown/);
@@ -197,7 +198,7 @@ test('shims run under plain node and print the usage error', () => {
 test('context error path exits 0 with valid JSON', () => {
   const ws = mkws();
   setRole(ws, 'bad', 'leader');
-  fs.writeFileSync(path.join(ws, '.aipex', 'roles', 'bad.json'), '{not json');
+  fs.writeFileSync(path.join(wsPath(ws, 'roles'), 'bad.json'), '{not json');
   for (const env of [{ AIPEX_SESSION_ID: 'bad' }, {}]) {
     const r = run(ws, ['context'], env, 'garbage');
     assert.equal(r.status, 0);

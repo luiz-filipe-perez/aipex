@@ -6,6 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, findViolation, DEFAULT_PAIRS } from '../scripts/lib/pair-core.mjs';
+import { WS_ROWS, stateDir } from '../scripts/lib/paths.mjs';
+
+const CFG = path.relative('w', path.join(stateDir('w'), WS_ROWS.config)).split(path.sep).join('/');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(here, '..', 'scripts', 'pair-guard.mjs');
@@ -130,7 +133,7 @@ test('git: custom pairs come from .aipex/config.json', () => {
   try {
     seedPair(dir, git);
     put(dir, 'tests.md');
-    put(dir, '.aipex/config.json', JSON.stringify({ pairs: [['spec.md', 'tests.md']] }));
+    put(dir, CFG, JSON.stringify({ pairs: [['spec.md', 'tests.md']] }));
     git('add', '.');
     git('commit', '-q', '-m', 'more', '--no-verify');
     put(dir, 'CLAUDE.md', 'changed\n');
@@ -150,7 +153,7 @@ test('git: broken config falls back to the default pair with a warning', () => {
   const { dir, git } = repo();
   try {
     seedPair(dir, git);
-    put(dir, '.aipex/config.json', '{ not json');
+    put(dir, CFG, '{ not json');
     put(dir, 'CLAUDE.md', 'changed\n');
     git('add', 'CLAUDE.md');
     const r = guard(dir);

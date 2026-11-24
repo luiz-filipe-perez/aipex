@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeT } from './lib/common-i18n.mjs';
-import { findWorkspace, stateDir, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
+import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
+import { wsPath, userConfigDisplay } from './lib/paths.mjs';
 
 const ROLES = ['manager', 'leader', 'worker'];
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -22,7 +23,7 @@ const T = makeT({
     oldMissing: 'role of old session "{id}" not found',
     unreadable: 'unreadable role file {file}',
     unknownCmd: 'usage: role.mjs set|get|inherit|roster|context',
-    unknownLive: 'liveness unknown (no liveSessionsCommand in ~/.aipex/config.json); showing all',
+    unknownLive: 'liveness unknown (no liveSessionsCommand in {cfg}); showing all',
     noWorkspace: 'no AIPe workspace found (no .aipe/ directory; set AIPEX_WORKSPACE)',
     unknownFlag: 'unknown option --{field}',
     none: '(no roles registered)',
@@ -46,7 +47,7 @@ const T = makeT({
     oldMissing: 'papel da sessao antiga "{id}" nao encontrado',
     unreadable: 'arquivo de papel ilegivel {file}',
     unknownCmd: 'uso: role.mjs set|get|inherit|roster|context',
-    unknownLive: 'vivacidade desconhecida (sem liveSessionsCommand em ~/.aipex/config.json); mostrando tudo',
+    unknownLive: 'vivacidade desconhecida (sem liveSessionsCommand em {cfg}); mostrando tudo',
     noWorkspace: 'workspace do AIPe nao encontrado (sem pasta .aipe/; defina AIPEX_WORKSPACE)',
     unknownFlag: 'opcao desconhecida --{field}',
     none: '(nenhum papel registrado)',
@@ -68,7 +69,7 @@ class RoleError extends Error {
   constructor(msg, code = 2) { super(msg); this.code = code; }
 }
 
-const rolesDir = (ws) => path.join(stateDir(ws), 'roles');
+const rolesDir = (ws) => wsPath(ws, 'roles');
 
 function checkId(v, field) {
   if (typeof v !== 'string' || !ID_RE.test(v)) throw new RoleError(T('badId', { field }), 2);
@@ -197,7 +198,7 @@ function cmdRoster(o, ws) {
     if (!o.all && state.startsWith('dead')) continue;
     rows.push([r.product || '-', r.front || '-', r.role, r.id, r.superior || '-', state]);
   }
-  if (!live) console.log(T('unknownLive'));
+  if (!live) console.log(T('unknownLive', { cfg: userConfigDisplay }));
   if (rows.length === 1) console.log(T('none'));
   const w = rows[0].map((_, i) => Math.max(...rows.map((x) => x[i].length)));
   if (rows.length > 1) for (const x of rows) console.log(x.map((c, i) => c.padEnd(w[i])).join('  ').trimEnd());

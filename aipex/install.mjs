@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { userDir } from "./scripts/lib/common-workspace.mjs";
+import { aipeDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable } from "./scripts/lib/paths.mjs";
 
 const MOD_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const MD_BEGIN = "<!-- aipex:begin -->";
@@ -74,16 +74,16 @@ export function upsertBlock(text, begin, end, body, beforeRe = null) {
 }
 
 const version = () => JSON.parse(fs.readFileSync(path.join(MOD_DIR, "package.json"), "utf8")).version;
-const runtimeDir = (env = process.env) => path.join(userDir(env), "runtime", version());
+const runtimeDir = (env = process.env) => runtimeDirOf(env, version());
 
 export function renderFragment() {
   const tpl = fs.readFileSync(path.join(MOD_DIR, "templates", "AGENTS.fragment.md"), "utf8");
-  return tpl.replaceAll("{{RUNTIME}}", `~/.aipex/runtime/${version()}`);
+  return tpl.replaceAll("{{RUNTIME}}", runtimeDisplay(version()));
 }
 
 /** Copies the scripts and method docs to a stable place, so hooks never point into the npx cache. */
 export function installRuntime(opts, msg) {
-  const dest = runtimeDir();
+  const dest = assertWritable(runtimeDir());
   if (opts.dry) return opts.log(`${msg.dry} ${msg.runtime} ${dest}`);
   fs.mkdirSync(dest, { recursive: true });
   for (const d of ["scripts", "method"]) fs.cpSync(path.join(MOD_DIR, d), path.join(dest, d), { recursive: true });
@@ -92,6 +92,7 @@ export function installRuntime(opts, msg) {
 }
 
 function writeFile(file, content, opts, msg) {
+  assertWritable(file);
   if (opts.dry) { opts.log(`${msg.dry} ${msg.wrote} ${file}`); return; }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content);
@@ -99,6 +100,7 @@ function writeFile(file, content, opts, msg) {
 }
 
 export function applyMarkdown(file, opts, msg) {
+  assertWritable(file);
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
@@ -146,9 +148,9 @@ export function hooksDir(ws) {
 }
 
 const GUARD_LINE = () =>
-  `node "\${AIPEX_HOME:-$HOME/.aipex}/runtime/${version()}/scripts/pair-guard.mjs" || exit $?`;
+  `node "${runtimeShell(version())}/scripts/pair-guard.mjs" || exit $?`;
 const GUARD_BODY = () =>
-  `g="\${AIPEX_HOME:-$HOME/.aipex}/runtime/${version()}/scripts/pair-guard.mjs"\n` +
+  `g="${runtimeShell(version())}/scripts/pair-guard.mjs"\n` +
   `if [ -f "$g" ]; then node "$g" || exit $?; else echo "aipex: guard not found, skipped" >&2; fi`;
 
 export function applyGitHook(ws, opts, msg) {
@@ -158,7 +160,7 @@ export function applyGitHook(ws, opts, msg) {
     if (!opts.uninstall) opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE()}`);
     return;
   }
-  const file = path.join(h.dir, "pre-commit");
+  const file = assertWritable(path.join(h.dir, "pre-commit"));
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
@@ -184,8 +186,8 @@ export function applyGitHook(ws, opts, msg) {
 
 export function applyConfig(ws, opts, msg) {
   if (opts.uninstall) return;
-  if (!fs.existsSync(path.join(ws, ".aipe"))) return; // never turn a plain folder into a workspace
-  const file = path.join(ws, ".aipex", "config.json");
+  if (!fs.existsSync(aipeDir(ws))) return; // never turn a plain folder into a workspace
+  const file = wsPath(ws, "config");
   if (fs.existsSync(file)) return;
   const cfg = {
     _comment: "AIPEx workspace config. Edit `pairs`; keys starting with _ are ignored.",
@@ -237,7 +239,7 @@ export function run(argv, log = console.log) {
   const o = parseArgs(argv, msg);
   const opts = { ...o, log };
   const ws = o.workspace;
-  if (!fs.existsSync(path.join(ws, ".aipe"))) log(msg.noAipe);
+  if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
     if (h === "claude") applyClaude(opts, msg);
     else if (h === "codex") applyMarkdown(path.join(ws, "AGENTS.md"), opts, msg);

@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run, upsertBlock, stripBlock, MD_BEGIN, MD_END, SH_BEGIN } from "../install.mjs";
+import { aipeDir, stateDir, wsPath } from "../scripts/lib/paths.mjs";
 
 // Nothing here may touch the real ~/.aipex or the real global git config.
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-home-"));
@@ -70,7 +71,7 @@ test("pre-commit hook appends without clobbering and uninstalls", () => {
 test("config created only if missing", () => {
   const d = ws();
   run(["--workspace", d, "--harness", "codex"], q().log);
-  const f = path.join(d, ".aipex", "config.json");
+  const f = wsPath(d, "config");
   assert.deepEqual(JSON.parse(fs.readFileSync(f, "utf8")).pairs, [["CLAUDE.md", "AGENTS.md"]]);
   fs.writeFileSync(f, "{\"x\":1}");
   run(["--workspace", d, "--harness", "codex"], q().log);
@@ -83,7 +84,7 @@ test("--dry-run writes nothing and prints claude commands", () => {
   run(["--workspace", d, "--harness", "claude,codex,gemini", "--dry-run"], log);
   assert.ok(!fs.existsSync(path.join(d, "AGENTS.md")));
   assert.ok(!fs.existsSync(path.join(d, "GEMINI.md")));
-  assert.ok(!fs.existsSync(path.join(d, ".aipex")));
+  assert.ok(!fs.existsSync(stateDir(d)));
   assert.ok(!fs.existsSync(path.join(d, ".git", "hooks", "pre-commit")));
   assert.ok(l.some((s) => s.includes("claude plugin marketplace add luiz-filipe-perez/aipex")));
   assert.ok(l.some((s) => s.includes("aipex@aipex")));
@@ -94,7 +95,7 @@ test("warns when .aipe is absent and does not create .aipe or .aipex", () => {
   const { l, log } = q();
   run(["--workspace", d, "--harness", "codex", "--lang", "en"], log);
   assert.ok(l.some((s) => s.includes("AIPe workspace not found")));
-  assert.ok(!fs.existsSync(path.join(d, ".aipe")) && !fs.existsSync(path.join(d, ".aipex")));
+  assert.ok(!fs.existsSync(aipeDir(d)) && !fs.existsSync(stateDir(d)));
 });
 
 test("I8: an unknown flag or a missing value fails with exit 2 and writes nothing", () => {
