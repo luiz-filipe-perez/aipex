@@ -1,15 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import crypto from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run, upsertBlock, stripBlock, MD_BEGIN, MD_END, SH_BEGIN } from "../install.mjs";
-import { aipeDir, stateDir, wsPath } from "../scripts/lib/paths.mjs";
+import { aipeDir, stateDir, wsPath, userPath, runtimeDir } from "../scripts/lib/paths.mjs";
 
-// Nothing here may touch the real ~/.aipex or the real global git config.
+// Nothing here may touch the real home, the real ~/.aipex or the real global git config.
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-home-"));
+process.env.HOME = process.env.USERPROFILE = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-realhome-"));
 process.env.AIPEX_HOME = HOME;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 process.env.GIT_CONFIG_GLOBAL = path.join(HOME, "gitconfig");
@@ -175,4 +177,156 @@ test("M4/M5: uninstall restores the file, drops empty files, gemini does not wri
   const e = ws();
   run(["--workspace", e, "--harness", "gemini"], q().log);
   assert.ok(!fs.existsSync(path.join(e, "AGENTS.md")));
+});
+
+// ---- Slice 0: layout step, manifests, --purge (015 §5, 021 §3.3) ----
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+const json = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+function tree(dir) {
+  const out = {};
+  const walk = (p) => {
+    for (const n of fs.readdirSync(p)) {
+      const f = path.join(p, n);
+      const st = fs.lstatSync(f);
+      if (st.isDirectory()) { out[path.relative(dir, f) + "/"] = "dir"; walk(f); }
+      else out[path.relative(dir, f)] = `${sha(fs.readFileSync(f))}:${st.mtimeMs}`;
+    }
+  };
+  if (fs.existsSync(dir)) walk(dir);
+  return out;
+}
+
+test("install stamps layout 1, writes workspace.json, the .gitignore block and both manifests", () => {
+  const d = ws();
+  fs.mkdirSync(stateDir(d), { recursive: true });
+  fs.writeFileSync(wsPath(d, "gitignore"), "mine.txt\n");
+  run(["--workspace", d, "--harness", "codex"], q().log);
+  assert.equal(json(wsPath(d, "layout")).layout, 1);
+  assert.equal(json(userPath(process.env, "layout")).layout, 1);
+  const w = json(wsPath(d, "workspace"));
+  assert.equal(w.schema, "aipex/workspace/1");
+  assert.match(w.id, /^[0-9a-f-]{36}$/);
+  const gi = read(d, ".aipex/.gitignore");
+  assert.ok(gi.startsWith("mine.txt\n") && gi.includes(SH_BEGIN) && gi.split("\n").includes("roles/"));
+  const m = json(wsPath(d, "manifest"));
+  assert.equal(m.schema, "aipex/manifest/1");
+  assert.equal(m.version, VERSION);
+  assert.deepEqual(m.harnesses, ["codex"]);
+  const by = Object.fromEntries(m.files.map((f) => [f.path, f]));
+  assert.equal(by["AGENTS.md"].kind, "block");
+  assert.equal(by[".aipex/config.json"].kind, "created");
+  assert.equal(by[".aipex/config.json"].sha256, sha(fs.readFileSync(wsPath(d, "config"))));
+  assert.equal(by[".aipex/workspace.json"].kind, "created");
+  assert.equal(by[".aipex/.gitignore"].kind, "block");
+  for (const f of m.files) assert.match(f.sha256, /^[0-9a-f]{64}$/);
+  const rm = json(path.join(runtimeDir(process.env, VERSION), "manifest.json"));
+  assert.equal(rm.schema, "aipex/manifest/1");
+  const pg = rm.files.find((f) => f.path === "scripts/pair-guard.mjs");
+  assert.equal(pg.kind, "runtime");
+  assert.equal(pg.sha256, sha(fs.readFileSync(path.join(runtimeDir(process.env, VERSION), "scripts", "pair-guard.mjs"))));
+});
+
+test("second install run changes no file and no mtime (workspace, runtime, manifests)", () => {
+  const d = ws();
+  run(["--workspace", d, "--harness", "codex,gemini"], q().log);
+  const before = [tree(d), tree(runtimeDir(process.env, VERSION)), tree(path.join(HOME, "state"))];
+  run(["--workspace", d, "--harness", "codex,gemini"], q().log);
+  assert.deepEqual([tree(d), tree(runtimeDir(process.env, VERSION)), tree(path.join(HOME, "state"))], before);
+});
+
+test("a phase-1 workspace upgrades through install: config kept, layout and .gitignore added", () => {
+  const d = ws();
+  fs.mkdirSync(stateDir(d), { recursive: true });
+  fs.writeFileSync(wsPath(d, "config"), "{\"pairs\":[[\"a.md\",\"b.md\"]]}\n");
+  run(["--workspace", d, "--harness", "codex"], q().log);
+  assert.equal(read(d, ".aipex/config.json"), "{\"pairs\":[[\"a.md\",\"b.md\"]]}\n");
+  assert.equal(json(wsPath(d, "layout")).layout, 1);
+  assert.ok(!json(wsPath(d, "manifest")).files.some((f) => f.path === ".aipex/config.json"), "a config the installer did not create is not listed");
+});
+
+test("plain folder: no .aipex, but the user tree gets layout.json", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-home-"));
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-"));
+  const r = spawnSync(process.execPath, [path.join(ROOT, "install.mjs"), "--workspace", d, "--harness", "codex"],
+    { encoding: "utf8", env: { ...process.env, AIPEX_HOME: home } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!fs.existsSync(stateDir(d)) && !fs.existsSync(aipeDir(d)));
+  assert.equal(json(path.join(home, "layout.json")).layout, 1);
+  assert.ok(fs.existsSync(path.join(runtimeDir({ AIPEX_HOME: home }, VERSION), "manifest.json")));
+});
+
+test("--dry-run writes nothing anywhere: workspace, HOME and AIPEX_HOME", () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-home-"));
+  const d = ws();
+  const snap = () => [tree(d), tree(home), tree(process.env.HOME)];
+  const before = snap();
+  for (const extra of [[], ["--uninstall"], ["--uninstall", "--purge"]]) {
+    const r = spawnSync(process.execPath, [path.join(ROOT, "install.mjs"), "--workspace", d, "--harness", "codex,gemini", "--dry-run", ...extra],
+      { encoding: "utf8", env: { ...process.env, AIPEX_HOME: home } });
+    assert.equal(r.status, 0, r.stderr);
+  }
+  assert.deepEqual(snap(), before);
+});
+
+test("--uninstall removes this version's runtime by its manifest, keeps .aipex/ and logs the kept config", () => {
+  const d = ws();
+  run(["--workspace", d, "--harness", "codex", "--lang", "en"], q().log);
+  const rt = runtimeDir(process.env, VERSION);
+  fs.writeFileSync(path.join(rt, "user-note.txt"), "mine\n");
+  const keep = tree(stateDir(d));
+  const { l, log } = q();
+  run(["--workspace", d, "--harness", "codex", "--uninstall", "--lang", "en"], log);
+  assert.deepEqual(fs.readdirSync(rt), ["user-note.txt"], "only unlisted files survive");
+  fs.rmSync(path.join(rt, "user-note.txt"));
+  assert.deepEqual(tree(stateDir(d)), keep);
+  assert.ok(l.some((s) => s.includes("kept") && s.includes("config.json")));
+});
+
+test("--uninstall --purge removes only unmodified manifest files, then the manifest; keeps edits, journal and unlisted files", () => {
+  const d = ws();
+  run(["--workspace", d, "--harness", "codex"], q().log);
+  fs.mkdirSync(wsPath(d, "roles"), { recursive: true });
+  fs.writeFileSync(path.join(wsPath(d, "roles"), "x.json"), "{}");
+  run(["--workspace", d, "--harness", "codex", "--uninstall", "--purge"], q().log);
+  assert.ok(!fs.existsSync(wsPath(d, "config")) && !fs.existsSync(wsPath(d, "workspace")) && !fs.existsSync(wsPath(d, "manifest")));
+  assert.ok(fs.existsSync(wsPath(d, "journal")) && fs.existsSync(wsPath(d, "layout")));
+  assert.ok(fs.existsSync(path.join(wsPath(d, "roles"), "x.json")));
+  const e = ws();
+  run(["--workspace", e, "--harness", "codex"], q().log);
+  fs.writeFileSync(wsPath(e, "config"), "{\"pairs\":[]}\n");
+  const { l, log } = q();
+  run(["--workspace", e, "--harness", "codex", "--uninstall", "--purge", "--lang", "en"], log);
+  assert.equal(read(e, ".aipex/config.json"), "{\"pairs\":[]}\n");
+  assert.ok(l.some((s) => s.includes("kept") && s.includes("config.json") && s.includes("edited")));
+  assert.ok(!fs.existsSync(wsPath(e, "manifest")));
+});
+
+test("--purge never follows a manifest entry outside the workspace or into .aipe/", () => {
+  const d = ws();
+  run(["--workspace", d, "--harness", "codex"], q().log);
+  const outside = path.join(path.dirname(d), `outside-${path.basename(d)}.txt`);
+  fs.writeFileSync(outside, "keep\n");
+  fs.writeFileSync(path.join(aipeDir(d), "brain.yaml"), "keep\n");
+  const m = json(wsPath(d, "manifest"));
+  m.files.push({ path: path.relative(d, outside), kind: "created", sha256: sha("keep\n") });
+  m.files.push({ path: outside, kind: "created", sha256: sha("keep\n") });
+  m.files.push({ path: ".aipe/brain.yaml", kind: "created", sha256: sha("keep\n") });
+  m.files.push({ path: ".aipex/journal.jsonl", kind: "created", sha256: sha(fs.readFileSync(wsPath(d, "journal"))) });
+  fs.writeFileSync(wsPath(d, "manifest"), JSON.stringify(m));
+  run(["--workspace", d, "--harness", "codex", "--uninstall", "--purge"], q().log);
+  assert.equal(fs.readFileSync(outside, "utf8"), "keep\n");
+  assert.equal(read(d, ".aipe/brain.yaml"), "keep\n");
+  assert.ok(fs.existsSync(wsPath(d, "journal")));
+});
+
+test("--purge alone is a usage error; aipex migrate is dispatched", () => {
+  const d = ws();
+  assert.throws(() => run(["--workspace", d, "--purge"], q().log), (e) => e.code === 2);
+  const r = spawnSync(process.execPath, [path.join(ROOT, "install.mjs"), "migrate", "--workspace", d, "--dry-run"],
+    { encoding: "utf8", env: { ...process.env, AIPEX_LANG: "en" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /layout\.json/);
+  assert.ok(!fs.existsSync(stateDir(d)));
 });

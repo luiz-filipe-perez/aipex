@@ -4,9 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { aipeDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable } from "./scripts/lib/paths.mjs";
+import { aipeDir, stateDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable } from "./scripts/lib/paths.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
-import { cli as migrateCli } from "./scripts/migrate.mjs";
+import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
+import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
+import crypto from "node:crypto";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock };
 
@@ -30,6 +32,9 @@ const T = {
     hookForeign: "the existing pre-commit hook is not a shell script; left untouched.",
     unplugin: "To remove the Claude Code plugin run:",
     badFlag: "unknown option", needValue: "option needs a value",
+    kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", edited: "edited since install",
+    noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
+    needUninstall: "--purge needs --uninstall",
   },
   pt: {
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
@@ -42,6 +47,9 @@ const T = {
     hookForeign: "o hook pre-commit existente nao e um script shell; nao foi tocado.",
     unplugin: "Para remover o plugin do Claude Code rode:",
     badFlag: "opcao desconhecida", needValue: "a opcao precisa de um valor",
+    kept: "mantido", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
+    noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
+    needUninstall: "--purge exige --uninstall",
   },
 };
 
@@ -59,14 +67,133 @@ export function renderFragment() {
   return tpl.replaceAll("{{RUNTIME}}", runtimeDisplay(version()));
 }
 
+const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+const posix = (p) => p.split(path.sep).join("/");
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const runtimeManifest = () => path.join(runtimeDir(), "manifest.json");
+
+function listFiles(base, rel) {
+  const p = path.join(base, rel);
+  if (!fs.statSync(p).isDirectory()) return [posix(rel)];
+  return fs.readdirSync(p).sort().flatMap((n) => listFiles(base, path.join(rel, n)));
+}
+
+/** Writes an `aipex/manifest/1` file unless only `installedAt` would change (second run: no mtime change). */
+function writeManifest(file, body) {
+  const next = { schema: "aipex/manifest/1", version: version(), installedAt: new Date().toISOString(), ...body };
+  const strip = (m) => JSON.stringify({ ...m, installedAt: null });
+  const cur = readJson(file);
+  if (cur && strip(cur) === strip(next)) return;
+  atomicWriteJson(file, next);
+}
+
+/** Records what the installer wrote, for the workspace manifest (021 §3.3). */
+function touch(opts, file, kind, content) {
+  if (opts.dry || opts.uninstall || !opts.touched) return;
+  opts.touched.push({ path: posix(path.relative(opts.workspace, file)), kind, sha256: sha(content) });
+}
+
 /** Copies the scripts and method docs to a stable place, so hooks never point into the npx cache. */
 export function installRuntime(opts, msg) {
   const dest = assertWritable(runtimeDir());
   if (opts.dry) return opts.log(`${msg.dry} ${msg.runtime} ${dest}`);
-  fs.mkdirSync(dest, { recursive: true });
-  for (const d of ["scripts", "method"]) fs.cpSync(path.join(MOD_DIR, d), path.join(dest, d), { recursive: true });
-  fs.copyFileSync(path.join(MOD_DIR, "package.json"), path.join(dest, "package.json"));
+  const files = [];
+  for (const rel of ["scripts", "method", "package.json"].flatMap((r) => listFiles(MOD_DIR, r))) {
+    const buf = fs.readFileSync(path.join(MOD_DIR, rel));
+    const to = path.join(dest, rel);
+    let same = false;
+    try { same = fs.readFileSync(to).equals(buf); } catch {}
+    if (!same) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, buf); }
+    files.push({ path: rel, kind: "runtime", sha256: sha(buf) });
+  }
+  writeManifest(runtimeManifest(), { files });
   opts.log(`${msg.runtime} ${dest}`);
+}
+
+/** Removes `rels` (relative to `base`) and then the directories left empty, never above `stop`. */
+function removeListed(base, rels, stop) {
+  const dirs = new Set();
+  for (const rel of rels) {
+    const f = path.resolve(base, rel);
+    if (path.isAbsolute(rel) || !inside(f, stop) || f === stop) continue;
+    fs.rmSync(assertWritable(f), { force: true });
+    for (let d = path.dirname(f); inside(d, stop); d = path.dirname(d)) { dirs.add(d); if (d === stop) break; }
+  }
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) { try { fs.rmdirSync(d); } catch {} }
+}
+
+/** --uninstall: this version's runtime, by its manifest only. */
+function removeRuntime(opts, msg) {
+  const dest = runtimeDir();
+  const m = readJson(runtimeManifest());
+  if (!m || !Array.isArray(m.files)) {
+    if (fs.existsSync(dest)) opts.log(`${msg.noRuntimeManifest} ${dest}`);
+    return;
+  }
+  if (opts.dry) return opts.log(`${msg.dry} ${msg.deleted} ${dest}`);
+  removeListed(dest, [...m.files.map((f) => f.path), "manifest.json"], dest);
+  opts.log(`${msg.deleted} ${dest}`);
+}
+
+/** --purge: `created` manifest entries inside .aipex/ whose hash still matches, then the manifest, last. */
+function purge(ws, opts, msg) {
+  const mf = wsPath(ws, "manifest");
+  const m = readJson(mf);
+  if (!m || !Array.isArray(m.files)) return opts.log(msg.noManifest);
+  const st = stateDir(ws);
+  const protect = new Set([wsPath(ws, "journal"), mf]);
+  const doomed = [];
+  for (const e of m.files) {
+    if (!e || e.kind !== "created" || typeof e.path !== "string" || path.isAbsolute(e.path)) continue;
+    const f = path.resolve(ws, e.path);
+    if (!inside(f, st) || f === st || protect.has(f) || path.basename(f) === "accounts.json") continue;
+    let cur;
+    try { assertWritable(f); cur = fs.readFileSync(f); } catch { continue; }
+    if (sha(cur) !== e.sha256) { opts.log(`${msg.kept} ${f}: ${msg.edited}`); continue; }
+    doomed.push(f);
+  }
+  for (const f of [...doomed, mf]) opts.log(`${opts.dry ? msg.dry + " " : ""}${msg.deleted} ${f}`);
+  if (opts.dry) return;
+  removeListed(ws, doomed.map((f) => path.relative(ws, f)), st);
+  removeListed(ws, [path.relative(ws, mf)], st);
+}
+
+export function uninstallState(ws, opts, msg) {
+  removeRuntime(opts, msg);
+  if (!fs.existsSync(aipeDir(ws))) return;
+  if (opts.purge) return purge(ws, opts, msg);
+  const cfg = wsPath(ws, "config");
+  if (fs.existsSync(cfg)) opts.log(`${msg.kept} ${cfg} ${msg.keptWhy}`);
+}
+
+/** Layout step (015 §5): workspace.json, step 0 -> 1 for both trees, the .gitignore block, the manifest. */
+export function applyLayout(ws, opts, msg) {
+  const isWs = fs.existsSync(aipeDir(ws));
+  if (isWs) {
+    const wf = wsPath(ws, "workspace");
+    if (!fs.existsSync(wf)) {
+      const c = JSON.stringify({ schema: "aipex/workspace/1", id: crypto.randomUUID(), preset: null }, null, 2) + "\n";
+      writeFile(wf, c, opts, msg);
+      touch(opts, wf, "created", c);
+    }
+  }
+  const code = migrateLayers({ ws: isWs ? ws : null, layers: isWs ? ["workspace", "user"] : ["user"],
+    dry: opts.dry, lang: pickLang(opts.lang), log: opts.log });
+  if (code) opts.code = code;
+  if (!isWs) return;
+  const gi = wsPath(ws, "gitignore");
+  const cur = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
+  const body = IGNORED.join("\n");
+  const next = upsertBlock(cur, SH_BEGIN, SH_END, body);
+  if (next !== cur) writeFile(gi, next, opts, msg);
+  touch(opts, gi, "block", body);
+  if (opts.dry) return;
+  const mf = wsPath(ws, "manifest");
+  const prev = readJson(mf) || {};
+  const files = new Map((Array.isArray(prev.files) ? prev.files : []).map((f) => [f.path, f]));
+  for (const f of opts.touched) files.set(f.path, f);
+  const harnesses = [...new Set([...(prev.harnesses || []), ...opts.harness])].sort();
+  writeManifest(mf, { harnesses, files: [...files.values()].sort((a, b) => (a.path < b.path ? -1 : 1)) });
 }
 
 function writeFile(file, content, opts, msg) {
@@ -90,6 +217,7 @@ export function applyMarkdown(file, opts, msg) {
     return opts.log(`${msg.removed} ${file}`);
   }
   const next = upsertBlock(cur, MD_BEGIN, MD_END, renderFragment());
+  touch(opts, file, "block", renderFragment());
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   writeFile(file, next, opts, msg);
 }
@@ -154,6 +282,7 @@ export function applyGitHook(ws, opts, msg) {
   const base = exists ? cur : "#!/bin/sh\n";
   // a top-level exit/exec would make anything appended after it dead code: insert before it
   const next = upsertBlock(base, SH_BEGIN, SH_END, GUARD_BODY(), /^(exit|exec)\b/m);
+  touch(opts, file, "block", GUARD_BODY());
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   if (opts.dry) return opts.log(`${msg.dry} ${msg.wrote} ${file}`);
   fs.mkdirSync(h.dir, { recursive: true });
@@ -171,7 +300,9 @@ export function applyConfig(ws, opts, msg) {
     _comment: "AIPEx workspace config. Edit `pairs`; keys starting with _ are ignored.",
     pairs: [["CLAUDE.md", "AGENTS.md"]],
   };
-  writeFile(file, JSON.stringify(cfg, null, 2) + "\n", opts, msg);
+  const c = JSON.stringify(cfg, null, 2) + "\n";
+  writeFile(file, c, opts, msg);
+  touch(opts, file, "created", c);
 }
 
 export function applyClaude(opts, msg) {
@@ -203,12 +334,14 @@ export function parseArgs(argv, msg = T.en) {
     const a = argv[i];
     if (a === "--dry-run") o.dry = true;
     else if (a === "--uninstall") o.uninstall = true;
+    else if (a === "--purge") o.purge = true;
     else if (a === "--workspace") o.workspace = path.resolve(val(i, a)), i++;
     else if (a === "--harness") o.harness = val(i, a).split(",").map((s) => s.trim()).filter(Boolean), i++;
     else if (a === "--lang") o.lang = val(i, a), i++;
     else if (a === "--scope") o.scope = val(i, a), i++;
     else throw new UsageError(`${msg.badFlag}: ${a}`);
   }
+  if (o.purge && !o.uninstall) throw new UsageError(msg.needUninstall);
   return o;
 }
 
@@ -216,7 +349,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
-  const opts = { ...o, log };
+  const opts = { ...o, log, touched: [], code: 0 };
   const ws = o.workspace;
   if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
@@ -229,8 +362,11 @@ export function run(argv, log = console.log) {
     if (!o.uninstall) installRuntime(opts, msg);
     applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
+    if (o.uninstall) uninstallState(ws, opts, msg);
+    else applyLayout(ws, opts, msg);
   }
   log(msg.done);
+  return opts.code;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
