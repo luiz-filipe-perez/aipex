@@ -43,6 +43,14 @@ default pair. It never creates a workspace from a plain folder
 (`install.mjs:185-195`). Uninstall removes owned blocks, deletes empty generated
 files, and preserves user text.
 
+Planned for phase 2 slice 0, not implemented: after `applyConfig` the installer runs
+the layout step and writes the nested `.aipex/.gitignore` block (Spec 015 §5); it
+writes `.aipex/manifest.json` and a runtime manifest; `--uninstall` also removes
+`~/.aipex/runtime/<this version>/` and keeps `.aipex/config.json`; `--uninstall --purge`
+removes manifest-listed files whose hash still matches (Spec 015 §5, Spec 021 §3.3).
+Harnesses beyond `claude`, `codex` and `gemini` follow the Tier 1/Tier 2 adapter
+contract of [Spec 020](020-harness-contract.md).
+
 ## 3. Limits
 
 - No push, PR, global hook edit or write outside the target workspace/runtime.
@@ -60,7 +68,7 @@ copy/fallback and cleanup of empty files.
 
 ## 5. Gaps
 
-- The installer has no manifest recording all touched files; uninstall relies on markers and current paths.
+- The installer has no manifest recording all touched files; uninstall relies on markers and current paths. Planned: Spec 021 §3.3.
 - Version changes create a new runtime directory; old runtime versions are not garbage-collected.
 - Claude subprocess exit statuses are not surfaced as installer failures after a command runs.
 

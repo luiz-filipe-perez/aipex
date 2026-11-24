@@ -26,12 +26,14 @@ returns `null`, not a created directory.
 
 `stateDir(ws)` is `<workspace>/.aipex/`. `userDir` is `AIPEX_HOME` when set,
 otherwise the OS home plus `.aipex`, with Windows equivalent
-`%USERPROFILE%\\.aipex` (`common-workspace.mjs:27-34`). `readUserConfig` reads
+`%USERPROFILE%\\.aipex` (`common-workspace.mjs:35-40`). `readUserConfig` reads
 only user `config.json`; malformed or missing data becomes `{}`. It is the only
-source for executable `liveSessionsCommand` and `sessionIdEnv`.
+source for executable `liveSessionsCommand` and `sessionIdEnv`. Planned (phase 2
+slice 0): `stateDir` and `userDir` move into `scripts/lib/paths.mjs`, and
+[Spec 015](015-state-paths-migration.md) owns the whole tree.
 
 `atomicWriteJson` creates parent directories, writes a PID/time temporary file,
-renames it, and removes the temporary file on error (`common-workspace.mjs:36-59`).
+renames it, and removes the temporary file on error (`common-workspace.mjs:52-62`).
 
 `common-i18n.mjs:2-10` chooses Portuguese when `AIPEX_LANG` or `LANG` starts
 with `pt`, otherwise English. `makeT` falls back to English, then the key.

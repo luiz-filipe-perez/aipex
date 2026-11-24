@@ -60,7 +60,9 @@ replaced, never duplicated, and an existing git hook is added to, never overwrit
   block goes into `.husky/pre-commit`. If the existing hook has a top-level `exit` or
   `exec`, the block is inserted before it.
 - Workspace state is in `<workspace>/.aipex/` (roles, `config.json` with `pairs`). It is
-  created only when `.aipe/` already exists.
+  created only when `.aipe/` already exists. AIPEx reads `.aipe/` (AIPe's folder) and
+  never writes there. The full list of files and owners, and the migration from earlier
+  layouts, is in `specs/015-state-paths-migration.md`.
 - User config is `~/.aipex/config.json` and is never read from a workspace:
   - `liveSessionsCommand`: an argv array, for example `["my-tool", "list-live"]`, printing
     live session ids. It runs without a shell, for `roster` and the session context.

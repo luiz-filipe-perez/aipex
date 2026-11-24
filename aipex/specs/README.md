@@ -27,6 +27,7 @@ future design.
 | [019](019-agentistics-adapter.md) | Agentistics adapter, Nay and hints | draft |
 | [020](020-harness-contract.md) | harness contract and degradation | draft |
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
+| [022](022-verification-release.md) | verification matrix and release criteria | draft |
 
 Read each retroactive spec with its cited source files and tests. Specs 010 and
 011 remain reserved for later work and are intentionally not implemented here.

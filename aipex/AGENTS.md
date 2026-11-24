@@ -22,6 +22,8 @@ the package requires Node 18 or newer. Run `git diff --check` before committing.
 - Load only the method/skill section relevant to the current task.
 - Never write outside this repository unless the installer explicitly targets a
   user runtime or a caller has authorized that target.
+- AIPEx state lives only in `.aipex/` and `~/.aipex/`; `.aipe/` is AIPe's and
+  read-only (`specs/015-state-paths-migration.md`).
 - Do not commit secrets, credentials, `.env` files or real customer/business data.
 - Keep paired instruction files synchronized when both exist; the pre-commit
   pair guard may block a partial change.
