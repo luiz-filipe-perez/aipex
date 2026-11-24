@@ -11,7 +11,7 @@ const AIPEX = '.aipex';
 export const WS_ROWS = Object.freeze({
   layout: 'layout.json', config: 'config.json', workspace: 'workspace.json', policy: 'policy.json',
   presets: 'presets', journal: 'journal.jsonl', adjustments: 'adjustments.md',
-  adjustmentsLocal: 'adjustments.local.md', manifest: 'manifest.json', roles: 'roles', handoffs: 'handoffs',
+  adjustmentsLocal: 'adjustments.local.md', manifest: 'manifest.json', personasCortex: 'personas.cortex.yaml', personas: 'personas', roles: 'roles', handoffs: 'handoffs',
   ledger: 'router/ledger.jsonl', upstream: 'upstream', nay: 'nay', gitignore: '.gitignore',
   migrate: '.migrate', lock: '.migrate.lock',
 });

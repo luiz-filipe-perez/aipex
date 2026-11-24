@@ -83,6 +83,7 @@ test('--check validates the whole registry', () => {
   assert.equal(r.json.coordinator, 'Lead');
   assert.equal(r.json.specialists, MATRIX.length);
   assert.equal(r.json.routes, MATRIX.length);
+  assert.deepEqual(r.json.warnings, []);
 });
 
 test('workspace is found from an ancestor and from CLAUDE_PROJECT_DIR', () => {
@@ -485,4 +486,81 @@ test('explicit --registry and --brain files are honoured', withWs((ws) => {
   assert.equal(r.code, 0, r.err);
   const missing = resolver(['--workspace', ws, '--registry', path.join(ws, 'nope.yaml'), '--check'], { cwd: os.tmpdir() });
   assert.equal(missing.code, 3);
+}));
+
+// ---- slice 2: Cortex role (023 §3.9) ----
+function addCortex(ws, { repoPersona = true, general = true } = {}) {
+  const put = (rel, body) => { fs.mkdirSync(path.dirname(path.join(ws, rel)), { recursive: true }); write(ws, rel, body); };
+  let yaml = 'personas:\n';
+  if (repoPersona) {
+    put('repo-a/.claude/skills/sage/SKILL.md', 'sage body\n');
+    put('.aipex/personas/repo-a/sage/SKILL.md', 'sage body\n');
+    yaml += '  - name: Sage\n    role: cortex\n    repo: repo-a\n    path: ./repo-a/.claude/skills/sage\n';
+  }
+  if (general) {
+    put('.claude/skills/oracle/SKILL.md', 'oracle body\n');
+    put('.aipex/personas/_general/oracle/SKILL.md', 'oracle body\n');
+    yaml += '  - name: Oracle\n    role: cortex\n    repo: null\n    path: ./.claude/skills/oracle\n';
+  }
+  put('.aipex/personas.cortex.yaml', yaml);
+}
+
+test('Cortex: repo persona, general fallback and general without --repo', withWs((ws) => {
+  addCortex(ws);
+  const env = { AIPEX_WORKSPACE: ws };
+  let r = resolver(['--repo', 'repo-a', '--role', 'cortex'], { cwd: ws, env });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual([r.json.persona, r.json.role, r.json.repo, r.json.dispatchable], ['Sage', 'cortex', 'repo-a', true]);
+  assert.deepEqual(r.json.warnings, []);
+  assert.equal(r.json.reference_skill_path, fs.realpathSync(path.join(ws, '.aipex/personas/repo-a/sage/SKILL.md')));
+  r = resolver(['--repo', 'repo-b', '--role', 'cortex'], { cwd: ws, env });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.persona, 'Oracle');
+  assert.equal(r.json.repo, null);
+  assert.equal(r.json.repo_path, null);
+  assert.deepEqual(r.json.warnings.map((w) => w.id), ['CORTEX_GENERAL_FALLBACK']);
+  r = resolver(['--role', 'cortex'], { cwd: ws, env });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.persona, 'Oracle');
+  assert.deepEqual(r.json.warnings, []);
+  r = resolver(['--persona', 'sage'], { cwd: ws, env });
+  assert.equal(r.json.role, 'cortex');
+}));
+
+test('Cortex: no overlay or no match is NOT_FOUND (4); phase-1 roles are unaffected', withWs((ws) => {
+  const env = { AIPEX_WORKSPACE: ws };
+  assert.equal(resolver(['--repo', 'repo-a', '--role', 'cortex'], { cwd: ws, env }).code, 4);
+  addCortex(ws, { general: false });
+  assert.equal(resolver(['--repo', 'repo-b', '--role', 'cortex'], { cwd: ws, env }).code, 4);
+  const r = resolver(['--repo', 'repo-a', '--role', 'dev'], { cwd: ws, env });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.json.warnings, []);
+  assert.equal(r.json.persona, 'Orion');
+  assert.equal(resolver(['--check'], { cwd: ws, env }).code, 0);
+  assert.equal(resolver(['--repo', 'repo-a', '--role', 'cortex', '--package', 'x'], { cwd: ws, env }).code, 2);
+}));
+
+test('Cortex: overlay errors exit 3 (diverging copy, wrong role, unknown repo, duplicate, symlink)', withWs((ws) => {
+  const env = { AIPEX_WORKSPACE: ws };
+  const ask = () => resolver(['--role', 'cortex'], { cwd: ws, env });
+  addCortex(ws);
+  assert.equal(ask().code, 0);
+  write(ws, '.aipex/personas/_general/oracle/SKILL.md', 'changed\n');
+  assert.equal(ask().code, 3);
+  write(ws, '.aipex/personas/_general/oracle/SKILL.md', 'oracle body\n');
+  mutate(ws, '.aipex/personas.cortex.yaml', 'role: cortex\n    repo: repo-a', 'role: qa\n    repo: repo-a');
+  assert.equal(ask().code, 3);
+  mutate(ws, '.aipex/personas.cortex.yaml', 'role: qa\n    repo: repo-a', 'role: cortex\n    repo: nope');
+  assert.equal(ask().code, 3);
+  mutate(ws, '.aipex/personas.cortex.yaml', 'repo: nope', 'repo: repo-a');
+  assert.equal(ask().code, 0);
+  mutate(ws, '.aipex/personas.cortex.yaml', 'name: Oracle', 'name: sage');
+  assert.equal(ask().code, 3, 'duplicate name');
+  mutate(ws, '.aipex/personas.cortex.yaml', 'name: sage', 'name: Orion');
+  assert.equal(ask().code, 3, 'name clashes with a specialist');
+  mutate(ws, '.aipex/personas.cortex.yaml', 'name: Orion', 'name: Oracle');
+  fs.rmSync(path.join(ws, '.aipex/personas/_general/oracle/SKILL.md'));
+  if (trySymlink(path.join(ws, '.claude/skills/oracle/SKILL.md'), path.join(ws, '.aipex/personas/_general/oracle/SKILL.md'))) {
+    assert.equal(ask().code, 3, 'reference copy symlink');
+  }
 }));

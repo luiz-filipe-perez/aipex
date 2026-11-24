@@ -206,3 +206,180 @@ test('context error path exits 0 with valid JSON', () => {
     assert.match(j.hookSpecificOutput.additionalContext, /AIPEx is active/);
   }
 });
+
+// ---- slice 2: task/handoff fields, core inherit (018 §3.2-3.4), Cortex role (023 §3.9) ----
+const inh = (ws, from, to, extra = []) => {
+  const r = run(ws, ['inherit', '--from', from, '--session', to, ...extra]);
+  return { ...r, json: r.stdout ? JSON.parse(r.stdout) : null };
+};
+const recFile = (ws, id) => path.join(wsPath(ws, 'roles'), `${id}.json`);
+
+test('set --task and --handoff are validated and stored', () => {
+  const ws = mkws();
+  assert.equal(setRole(ws, 'l1', 'leader', ['--task', 'T-42:a.b', '--handoff', 'handoffs/P-F.md']).status, 0);
+  const r = get(ws, 'l1');
+  assert.equal(r.task, 'T-42:a.b');
+  assert.equal(r.handoffDoc, 'handoffs/P-F.md');
+  assert.equal(setRole(ws, 'l2', 'leader').status, 0);
+  assert.equal('task' in get(ws, 'l2'), false);
+  for (const bad of ['has space', 'x'.repeat(129), 'a/b']) assert.equal(setRole(ws, 'l3', 'leader', ['--task', bad]).status, 2, bad);
+  for (const bad of ['../x.md', 'a/../../x.md', '/etc/passwd', 'C:\\x.md', '\\\\srv\\x']) {
+    assert.equal(setRole(ws, 'l3', 'leader', ['--handoff', bad]).status, 2, bad);
+  }
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'role-out-'));
+  fs.symlinkSync(out, path.join(ws, 'link'), 'dir');
+  assert.equal(setRole(ws, 'l3', 'leader', ['--handoff', 'link/x.md']).status, 2, 'symlink escape');
+  assert.equal(fs.existsSync(recFile(ws, 'l3')), false);
+});
+
+test('core inherit prints one envelope with handoff, local[] and subordinates[], no steps (S1)', () => {
+  const ws = mkws();
+  const cmd = [process.execPath, '-e', "console.log('old\\nw1\\nw2')"];
+  fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ liveSessionsCommand: cmd }));
+  try {
+    setRole(ws, 'mgr', 'manager');
+    setRole(ws, 'old', 'leader', ['--front', 'Core', '--superior', 'mgr', '--task', 'T-1', '--handoff', 'handoffs/h.md']);
+    for (const w of ['w1', 'w2', 'w3']) setRole(ws, w, 'worker', ['--superior', 'old']);
+    const r = inh(ws, 'old', 'new');
+    assert.equal(r.status, 0, r.stderr);
+    const j = r.json;
+    assert.equal(j.ok, true); assert.equal(j.command, 'role.inherit'); assert.equal(j.schemaVersion, 1);
+    assert.deepEqual(j.errors, []); assert.equal(j.needsApproval, null);
+    assert.deepEqual(j.data.handoff, { from: 'old', to: 'new', role: 'leader', product: 'P', front: 'Core',
+      superior: 'mgr', task: 'T-1', handoffDoc: 'handoffs/h.md' });
+    assert.deepEqual(j.data.local.map((c) => [c.change, c.id, c.status]), [
+      ['record.create', 'new', 'applied'], ['record.replacedBy', 'old', 'applied'],
+      ['subordinate.superior', 'w1', 'applied'], ['subordinate.superior', 'w2', 'applied'], ['subordinate.superior', 'w3', 'applied'],
+    ]);
+    assert.deepEqual(j.data.subordinates, [
+      { id: 'w1', role: 'worker', live: true }, { id: 'w2', role: 'worker', live: true }, { id: 'w3', role: 'worker', live: false }]);
+    assert.equal(j.data.method, 'method/leadership-handoff.md');
+    for (const k of ['steps', 'next', 'complete', 'closeAllowed']) assert.equal(k in j.data, false);
+    assert.deepEqual(j.warnings.map((w) => w.id), ['HANDOFF_DOC_MISSING']);
+    const n = get(ws, 'new');
+    assert.equal(n.task, 'T-1'); assert.equal(n.handoffDoc, 'handoffs/h.md'); assert.equal(n.superior, 'mgr');
+    assert.equal(n.inherited.from, 'old'); assert.ok(n.inherited.at);
+    assert.equal(get(ws, 'w1').superior, 'new');
+  } finally { fs.rmSync(path.join(HOME, 'config.json'), { force: true }); }
+});
+
+test('core inherit: unknown liveness gives live null; handoff doc present gives no warning', () => {
+  const ws = mkws();
+  fs.mkdirSync(path.join(ws, 'handoffs'));
+  fs.writeFileSync(path.join(ws, 'handoffs', 'h.md'), 'x');
+  setRole(ws, 'old', 'leader', ['--handoff', 'handoffs/h.md']);
+  setRole(ws, 'w1', 'worker', ['--superior', 'old']);
+  const j = inh(ws, 'old', 'new').json;
+  assert.deepEqual(j.data.subordinates, [{ id: 'w1', role: 'worker', live: null }]);
+  assert.deepEqual(j.warnings, []);
+});
+
+test('A5: rerun changes no file, keeps since and inherited.at', () => {
+  const ws = mkws();
+  setRole(ws, 'old', 'leader', ['--task', 'T-1']);
+  setRole(ws, 'w1', 'worker', ['--superior', 'old']);
+  const first = inh(ws, 'old', 'new');
+  const files = ['old', 'new', 'w1'].map((id) => fs.readFileSync(recFile(ws, id), 'utf8'));
+  const again = inh(ws, 'old', 'new');
+  assert.equal(again.status, 0);
+  assert.deepEqual(['old', 'new', 'w1'].map((id) => fs.readFileSync(recFile(ws, id), 'utf8')), files);
+  assert.deepEqual(again.json.data.handoff, first.json.data.handoff);
+  assert.deepEqual(again.json.data.local.map((c) => c.status), ['unchanged', 'unchanged']);
+  assert.deepEqual(again.json.data.subordinates, first.json.data.subordinates);
+});
+
+test('refusals write nothing and keep JSON on stdout', () => {
+  const ws = mkws();
+  setRole(ws, 'old', 'leader');
+  setRole(ws, 'w1', 'worker', ['--superior', 'old']);
+  const snap = () => ['old', 'w1'].map((id) => fs.readFileSync(recFile(ws, id), 'utf8')).join();
+  const before = snap();
+  let r = inh(ws, 'old', 'old');
+  assert.equal(r.status, 2); assert.equal(r.json.ok, false); assert.equal(r.json.errors[0].id, 'SAME_SESSION');
+  r = inh(ws, 'ghost', 'x');
+  assert.equal(r.status, 4); assert.equal(r.json.errors[0].id, 'PREDECESSOR_MISSING');
+  assert.equal(fs.existsSync(recFile(ws, 'x')), false);
+  // S12: second successor
+  assert.equal(inh(ws, 'old', 'n1').status, 0);
+  const after = snap();
+  r = inh(ws, 'old', 'n2');
+  assert.equal(r.status, 5); assert.equal(r.json.errors[0].id, 'ALREADY_INHERITED');
+  assert.equal(r.json.needsApproval.id, 'ALREADY_INHERITED');
+  assert.equal(fs.existsSync(recFile(ws, 'n2')), false);
+  assert.equal(snap(), after); assert.notEqual(after, before);
+  // successor already holds an unrelated role
+  setRole(ws, 'lead2', 'leader');
+  setRole(ws, 'busy', 'leader');
+  r = inh(ws, 'lead2', 'busy');
+  assert.equal(r.status, 5); assert.equal(r.json.errors[0].id, 'SUCCESSOR_HAS_ROLE');
+  assert.equal(get(ws, 'lead2').replaced_by, undefined);
+  assert.equal(inh(ws, 'old', '../bad').status, 2);
+  assert.equal(inh(ws, 'old', '../bad').json.ok, false);
+});
+
+test('ADAPTER_ONLY: --transport, --status and --ack exit 2 on the core command', () => {
+  const ws = mkws();
+  setRole(ws, 'old', 'leader');
+  for (const f of [['--transport', 'agentistics'], ['--status'], ['--ack', 'role=done']]) {
+    const r = inh(ws, 'old', 'new', f);
+    assert.equal(r.status, 2, f.join(' '));
+    assert.equal(r.json.errors[0].id, 'ADAPTER_ONLY');
+    assert.match(r.json.errors[0].hint, /leadership-handoff\.md/);
+    assert.equal(fs.existsSync(recFile(ws, 'new')), false);
+  }
+  assert.equal(run(ws, ['get', '--session', 'old', '--status']).status, 2);
+});
+
+test('more than 64 subordinates: exit 11 TOO_MANY_SUBORDINATES, nothing written', () => {
+  const ws = mkws();
+  setRole(ws, 'old', 'manager');
+  for (let i = 0; i < 65; i++) setRole(ws, `s${i}`, 'leader', ['--superior', 'old']);
+  const r = inh(ws, 'old', 'new');
+  assert.equal(r.status, 11);
+  assert.equal(r.json.errors[0].id, 'TOO_MANY_SUBORDINATES');
+  assert.equal(fs.existsSync(recFile(ws, 'new')), false);
+  assert.equal(get(ws, 's0').superior, 'old');
+});
+
+test('manager handoff re-points leaders (S13)', () => {
+  const ws = mkws();
+  setRole(ws, 'old', 'manager');
+  for (const l of ['a', 'b', 'c']) setRole(ws, `l-${l}`, 'leader', ['--superior', 'old']);
+  const j = inh(ws, 'old', 'new').json;
+  assert.deepEqual(j.data.subordinates.map((s) => s.role), ['leader', 'leader', 'leader']);
+  assert.equal(get(ws, 'l-b').superior, 'new');
+});
+
+test('Cortex: set requires a leader or manager superior and --consult-id', () => {
+  const ws = mkws();
+  setRole(ws, 'l1', 'leader'); setRole(ws, 'w1', 'worker'); setRole(ws, 'm1', 'manager');
+  const cx = (id, extra) => run(ws, ['set', '--session', id, '--role', 'cortex', ...extra]);
+  assert.equal(cx('c1', ['--superior', 'l1', '--consult-id', 'q-7']).status, 0);
+  const r = get(ws, 'c1');
+  assert.equal(r.role, 'cortex'); assert.equal(r.consultId, 'q-7'); assert.equal(r.superior, 'l1');
+  assert.equal(cx('c2', ['--superior', 'm1', '--consult-id', 'q-8']).status, 0);
+  assert.equal(cx('c3', ['--consult-id', 'q-9']).status, 2, 'superior required');
+  assert.equal(cx('c3', ['--superior', 'l1']).status, 2, 'consult-id required');
+  assert.equal(cx('c3', ['--superior', 'w1', '--consult-id', 'q-9']).status, 2, 'worker superior');
+  assert.equal(cx('c3', ['--superior', 'ghost', '--consult-id', 'q-9']).status, 2, 'unknown superior');
+  assert.equal(cx('c3', ['--superior', 'c1', '--consult-id', 'q-9']).status, 2, 'cortex superior');
+  assert.equal(cx('c3', ['--superior', 'l1', '--consult-id', '../x']).status, 2);
+  assert.equal(setRole(ws, 'x1', 'worker', ['--consult-id', 'q']).status, 2, 'consult-id only for cortex');
+  assert.equal(fs.existsSync(recFile(ws, 'c3')), false);
+});
+
+test('Cortex: SessionStart line, inside the 1,200 cap', () => {
+  const ws = mkws();
+  setRole(ws, 'l1', 'leader');
+  run(ws, ['set', '--session', 'c1', '--role', 'cortex', '--superior', 'l1', '--consult-id', 'q-7', '--product', 'P']);
+  const c = JSON.parse(run(ws, ['context'], { AIPEX_SESSION_ID: 'c1' }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(c, /Role: cortex for l1\. Read-only on code; one question; report at cortex\/q-7\/report\.md\./);
+  assert.doesNotMatch(c, /arrangement A/);
+  assert.ok(c.length <= 1200);
+  const pt = JSON.parse(run(ws, ['context'], { AIPEX_SESSION_ID: 'c1', AIPEX_LANG: 'pt' }).stdout).hookSpecificOutput.additionalContext;
+  assert.match(pt, /cortex\/q-7\/report\.md/);
+  const long = 'q'.repeat(64);
+  run(ws, ['set', '--session', 'x'.repeat(64), '--role', 'cortex', '--superior', 'l1', '--consult-id', long]);
+  const w = JSON.parse(run(ws, ['context'], { AIPEX_SESSION_ID: 'x'.repeat(64) }).stdout).hookSpecificOutput.additionalContext;
+  assert.ok(w.length <= 1200);
+});

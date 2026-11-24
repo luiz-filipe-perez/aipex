@@ -23,6 +23,8 @@ Run `git diff --check` before committing.
 
 ## Rules
 
+- `role.mjs inherit` prints a Spec 012 envelope on stdout for every exit code; human text goes to stderr.
+
 - Describe behavior from code and cite `file:line` in specs.
 - Keep fixed context and managed blocks within `specs/014-token-budget.md` limits.
 - Load only the method/skill section relevant to the current task.

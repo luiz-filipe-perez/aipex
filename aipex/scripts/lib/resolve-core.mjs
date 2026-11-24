@@ -5,10 +5,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pickLang } from './pair-i18n.mjs';
 import { findWorkspace } from './common-workspace.mjs';
-import { aipeDir } from './paths.mjs';
+import { aipeDir, wsPath } from './paths.mjs';
 
 export const SCHEMA = 'aipe.specialist-resolution/v1';
-export const ROLE_ALIASES = { dev: 'dev-fullstack', 'dev-fullstack': 'dev-fullstack', qa: 'qa' };
+export const ROLE_ALIASES = { dev: 'dev-fullstack', 'dev-fullstack': 'dev-fullstack', qa: 'qa', cortex: 'cortex' };
 const TAG = 'resolve-specialist';
 
 class RegistryError extends Error {}
@@ -163,7 +163,12 @@ const M = {
   roleOnlyRepo: [() => '--role and --package can only be used with --repo', () => '--role e --package só podem ser usados com --repo'],
   missingValue: [(o) => `argument ${o}: expected a value`, (o) => `argumento ${o}: valor ausente`],
   unknownArg: [(o) => `unrecognized argument: ${o}`, (o) => `argumento não reconhecido: ${o}`],
-  badRole: [(v) => `invalid --role '${v}' (choose dev, dev-fullstack, qa)`, (v) => `--role '${v}' inválido (use dev, dev-fullstack, qa)`],
+  badRole: [(v) => `invalid --role '${v}' (choose dev, dev-fullstack, qa, cortex)`, (v) => `--role '${v}' inválido (use dev, dev-fullstack, qa, cortex)`],
+  cortexNoPackage: [() => '--package cannot be used with --role cortex', () => '--package não pode ser usado com --role cortex'],
+  cortexRepoNull: [(n) => `cortex persona '${n}' has no repo and no general slot`, (n) => `persona cortex '${n}' sem repo`],
+  cortexDupScope: [(a, b, r) => `two Cortex personas for ${r}: '${a}' and '${b}'`, (a, b, r) => `duas personas Cortex para ${r}: '${a}' e '${b}'`],
+  cortexPkg: [(n) => `cortex persona '${n}' must not have a package`, (n) => `persona cortex '${n}' não pode ter package`],
+  cortexWsEscapes: [(n, p) => `cortex persona path '${n}' escapes the workspace: ${p}`, (n, p) => `path da persona cortex '${n}' escapa do workspace: ${p}`],
   noWorkspace: [
     () => 'no .aipe/ directory found (set AIPEX_WORKSPACE or use --workspace)',
     () => 'nenhum diretório .aipe/ encontrado (defina AIPEX_WORKSPACE ou use --workspace)',
@@ -396,9 +401,9 @@ export function personaSlug(name) {
   return ascii.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-function checkedPaths(record, workspace, repos) {
+function checkedPaths(record, workspace, repos, cortex = false) {
   const personaDir = realResolve(path.resolve(workspace, record.path));
-  const repoPath = repos.get(record.repo)._resolved;
+  const repoPath = record.repo === null ? workspace : repos.get(record.repo)._resolved;
   within(personaDir, repoPath, t('personaEscapes', record.name, record.repo, record.path));
   const slug = personaSlug(record.name);
   if (!slug || path.basename(personaDir) !== slug) {
@@ -412,9 +417,9 @@ function checkedPaths(record, workspace, repos) {
   const skillFile = realResolve(entry);
   within(skillFile, personaDir, t('skillEscapesDir', record.name));
   within(skillFile, repoPath, t('skillEscapesRepo', record.name, record.repo));
-  const refRoot = realResolve(path.join(aipeDir(workspace), 'personas'));
+  const refRoot = realResolve(cortex ? wsPath(workspace, 'personas') : path.join(aipeDir(workspace), 'personas'));
   within(refRoot, workspace, t('refRootEscapes'));
-  const refDir = realResolve(path.join(refRoot, record.repo, slug));
+  const refDir = realResolve(path.join(refRoot, record.repo === null ? '_general' : record.repo, slug));
   within(refDir, refRoot, t('refDirEscapes', record.name));
   const refEntry = path.join(refDir, 'SKILL.md');
   if (isSymlink(refEntry)) throw new RegistryError(t('refSymlink', record.name, refEntry));
@@ -509,10 +514,43 @@ function validateRecords(records, repos, coordinatorName, workspace) {
   return { specialists, aliases: resolvedAliases };
 }
 
-function resolution(record, workspace, registry, brain, repos, requestedPackage) {
-  const repoRecord = repos.get(record.repo);
+// Cortex overlay (Spec 005 §2, 023 §3.9): optional, read only for --role cortex and --persona.
+function loadCortex(workspace, repos, specialists, coordinatorName) {
+  const file = wsPath(workspace, 'personasCortex');
+  if (!fs.existsSync(file)) return [];
+  const taken = new Map(specialists.map((r) => [r.name.toLowerCase(), r._line]));
+  taken.set(coordinatorName.toLowerCase(), 0);
+  const scopes = new Map();
+  const out = [];
+  const paths = new Set();
+  for (const record of loadPersonas(file)) {
+    const name = nonEmpty(record, 'name');
+    const role = nonEmpty(record, 'role');
+    if (role !== 'cortex') throw new RegistryError(t('unknownRole', record._line, role));
+    const key = name.toLowerCase();
+    if (taken.has(key)) throw new RegistryError(t('ambigName', name, taken.get(key), record._line));
+    taken.set(key, record._line);
+    const repo = record.repo ?? null;
+    if (repo !== null && (typeof repo !== 'string' || !repo.trim())) throw new RegistryError(t('fieldString', record._line, 'repo'));
+    if (repo !== null && !repos.has(repo)) throw new RegistryError(t('repoNotInBrain', record._line, repo));
+    if (record.package != null) throw new RegistryError(t('cortexPkg', name));
+    const scope = repo === null ? 'the general Cortex' : `repo '${repo}'`;
+    if (scopes.has(repo)) throw new RegistryError(t('cortexDupScope', scopes.get(repo), name, scope));
+    scopes.set(repo, name);
+    const rec = { ...record, name, role, repo, path: nonEmpty(record, 'path'), package: null, package_group: null };
+    const c = checkedPaths(rec, workspace, repos, true);
+    if (paths.has(c.personaDir)) throw new RegistryError(t('dupRealPath', name, name, c.personaDir));
+    paths.add(c.personaDir);
+    Object.assign(rec, { _personaDir: c.personaDir, _skillFile: c.skillFile, _refSkill: c.refSkill, _sha: c.digest });
+    out.push(rec);
+  }
+  return out;
+}
+
+function resolution(record, workspace, registry, brain, repos, requestedPackage, warnings = []) {
+  const repoRecord = record.repo === null ? null : repos.get(record.repo);
   const selector = requestedPackage ?? record.package;
-  const brainPkg = repoRecord.packages.find((p) => p.name === selector) ?? null;
+  const brainPkg = (repoRecord && repoRecord.packages.find((p) => p.name === selector)) ?? null;
   let regPkgPath = null;
   let pkgPath = null;
   let pkgExists = null;
@@ -538,8 +576,8 @@ function resolution(record, workspace, registry, brain, repos, requestedPackage)
     requested_package: requestedPackage ?? null,
     package_selector: selector,
     package_group: record.package_group,
-    registered_repo_path: nonEmpty(repoRecord, 'path'),
-    repo_path: repoRecord._resolved,
+    registered_repo_path: repoRecord ? nonEmpty(repoRecord, 'path') : null,
+    repo_path: repoRecord ? repoRecord._resolved : null,
     registered_package_path: regPkgPath,
     package_path: pkgPath,
     package_path_exists: pkgExists,
@@ -552,6 +590,7 @@ function resolution(record, workspace, registry, brain, repos, requestedPackage)
     skill_sha256: record._sha,
     dispatch_repo: record.repo,
     dispatch_persona: slug,
+    warnings,
   };
 }
 
@@ -599,12 +638,14 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
   let args;
   try {
     args = parseArgs(argv);
-    const modes = Number(args.check) + Number(args.persona !== undefined) + Number(args.repo !== undefined && args.persona === undefined);
+    const cortexOnly = args.role === 'cortex' && args.repo === undefined && args.persona === undefined && !args.check;
+    if (args.role === 'cortex' && args.package !== undefined) throw new UsageError(t('cortexNoPackage'));
+    const modes = Number(args.check) + Number(args.persona !== undefined) + Number(args.repo !== undefined && args.persona === undefined) + Number(cortexOnly);
     if (modes !== 1) throw new UsageError(t('useOneMode'));
     if (args.repo !== undefined && args.persona === undefined && args.role === undefined) throw new UsageError(t('repoNeedsRole'));
     if (args.persona !== undefined && args.role !== undefined) throw new UsageError(t('roleWithPersona'));
     if (args.persona !== undefined && args.package !== undefined && args.repo === undefined) throw new UsageError(t('pkgPersonaRepo'));
-    if (args.repo === undefined && args.persona === undefined && (args.role !== undefined || args.package !== undefined)) {
+    if (!cortexOnly && args.repo === undefined && args.persona === undefined && (args.role !== undefined || args.package !== undefined)) {
       throw new UsageError(t('roleOnlyRepo'));
     }
   } catch (e) {
@@ -633,20 +674,30 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
         coordinator,
         specialists: specialists.length,
         routes: routes.size,
+        warnings: [],
       });
       return out;
     }
 
+    const cortexAsked = args.role === 'cortex' || args.persona !== undefined;
+    const cortex = cortexAsked ? loadCortex(workspace, repos, specialists, coordinator) : [];
+    const warnings = [];
     let matches;
     let named = [];
     const aliasOf = (repo, pkg) => (repo === undefined ? undefined : aliases.get(JSON.stringify([repo, pkg])));
     if (args.persona !== undefined) {
-      named = specialists.filter((r) => r.name.toLowerCase() === args.persona.toLowerCase());
+      named = [...specialists, ...cortex].filter((r) => r.name.toLowerCase() === args.persona.toLowerCase());
       matches = named;
       if (args.repo !== undefined) matches = matches.filter((r) => r.repo === args.repo);
       if (args.package !== undefined) {
         const canon = aliasOf(args.repo, args.package);
         matches = matches.filter((r) => canon !== undefined && r.package === canon);
+      }
+    } else if (args.role === 'cortex') {
+      matches = cortex.filter((r) => r.repo === (args.repo ?? null));
+      if (!matches.length && args.repo !== undefined) {
+        matches = cortex.filter((r) => r.repo === null);
+        if (matches.length) warnings.push({ id: 'CORTEX_GENERAL_FALLBACK', message: `no Cortex for repo '${args.repo}'; using the general Cortex` });
       }
     } else {
       const role = ROLE_ALIASES[args.role];
@@ -665,7 +716,7 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
           err(`NOT_FOUND: ${t('personaNotFound', args.persona)}`);
         }
       } else {
-        const scope = args.package ? `${args.repo}/${args.package}` : args.repo;
+        const scope = args.package ? `${args.repo}/${args.package}` : args.repo ?? 'general';
         err(`NOT_FOUND: ${t('noMatch', scope, ROLE_ALIASES[args.role])}`);
       }
       out.code = 4;
@@ -677,7 +728,7 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
       out.code = 5;
       return out;
     }
-    out.stdout = emit(resolution(matches[0], workspace, registry, brain, repos, args.package));
+    out.stdout = emit(resolution(matches[0], workspace, registry, brain, repos, args.package, warnings));
     return out;
   } catch (e) {
     if (!(e instanceof RegistryError)) throw e;

@@ -40,3 +40,5 @@ context is capped at 1,200 characters (spec 014).
 - [Spec 021: Phase 1 compatibility and budget](specs/021-phase1-compat-budget.md)
 - [Spec 022: Verification and release](specs/022-verification-release.md)
 - [Spec 023: Cortex, on-demand heavy-reasoning worker](specs/023-cortex.md)
+
+Role registry: `aipex-role set|get|inherit|roster|context` (roles manager, leader, worker, cortex); `inherit` prints one JSON envelope.

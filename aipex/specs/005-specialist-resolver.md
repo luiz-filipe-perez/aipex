@@ -21,7 +21,7 @@ dispatchable JSON result.
 ## 2. Contract
 
 CLI: `node scripts/resolve-specialist.mjs --check`, or
-`--repo REPO [--package PACKAGE] --role dev|dev-fullstack|qa`, or
+`--repo REPO [--package PACKAGE] --role dev|dev-fullstack|qa|cortex`, or
 `--persona NAME [--repo REPO --package PACKAGE]`
 (`scripts/lib/resolve-core.mjs:563-592`). `--workspace`, `--registry` and
 `--brain` override discovery. `dev` aliases `dev-fullstack`
@@ -49,6 +49,16 @@ paths, persona, role, package/group, `dispatchable`, and optional
 Exit codes: 0 resolved or valid `--check`; 2 usage; 3 invalid registry/path or
 workspace; 4 no match/not found/scope mismatch; 5 ambiguous selection
 (`scripts/resolve-specialist.mjs:3-9`, `scripts/lib/resolve-core.mjs:594-685`).
+
+Role `cortex` ([Spec 023](023-cortex.md) §3.9). AIPEx never writes `.aipe/`, so Cortex personas live in the
+overlay registry `personas.cortex.yaml` in the workspace state tree (`.aipex/personas.cortex.yaml`), with the record
+shape of `personas.yaml` and role `cortex`; the overlay is optional and is read only for `--role cortex` and for
+`--persona`. A repo persona sits in `<repo>/.claude/skills/<slug>/SKILL.md` with a byte-equal reference copy at
+`<workspace>/.aipex/personas/<repo>/<slug>/SKILL.md`. The general Cortex has `repo: null`, lives at
+`<workspace>/.claude/skills/<slug>/SKILL.md` and keeps its reference copy at `.aipex/personas/_general/<slug>/SKILL.md`.
+`--repo <r> --role cortex` returns that repo's Cortex, or the general one with warning `CORTEX_GENERAL_FALLBACK`;
+`--role cortex` without `--repo` returns the general one. The JSON gains `warnings: []` (always present, empty by
+default; the one field added to schema `aipe.specialist-resolution/v1`). Exits as above.
 
 ## 3. Limits
 

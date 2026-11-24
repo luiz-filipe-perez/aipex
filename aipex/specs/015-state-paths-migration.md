@@ -60,6 +60,8 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `adjustments.md` | 013 | committed | Shared project adjustments (`Spec 013 §3.1`). |
 | `adjustments.local.md` | 013 | ignored | One person's adjustments (`Spec 013 §3.1`). |
 | `manifest.json` | 008 / installer | committed | Files the installer touched, with hashes (`Spec 012 §7.1`; schema `aipex/manifest/1`; content per 021 §3.3). |
+| `personas.cortex.yaml` | 023, 005 / `resolve-core.mjs` | committed | Overlay registry of Cortex personas (023 §3.9); AIPEx never writes `.aipe/personas.yaml`. |
+| `personas/<repo>/<slug>/` | 023, 005 / `resolve-core.mjs` | committed | Reference copies of Cortex persona `SKILL.md` (the general Cortex uses `_general` as `<repo>`), byte-equal to the installed file (005 §2). |
 | `roles/<id>.json` | 004, 018 / `role.mjs` | ignored | Live role records (`role.mjs:71,93`). Session-bound, not for sharing. |
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |

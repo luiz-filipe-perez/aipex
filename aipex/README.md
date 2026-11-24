@@ -121,6 +121,15 @@ size comes from `capacityUnits` in `~/.aipex/plans.json`. Exit codes: 0 ok, 2 us
 the variables named in `sessionIdEnv`, and the `session_id` the Claude Code hook receives.
 The session start context prints the id it saw, so a session can pass `--session` itself.
 
+### Roles, tasks and handoff
+
+`aipex-role set --role manager|leader|worker|cortex` also takes `--task <id>` and `--handoff <workspace-relative path>`.
+A `cortex` needs `--superior <leader or manager session>` and `--consult-id <id>`. `aipex-role inherit --session NEW --from OLD`
+changes only local role records and prints one JSON document (`handoff`, `local[]`, `subordinates[]`); a rerun
+changes nothing. Exit 5 means the PE must decide (`ALREADY_INHERITED`, `SUCCESSOR_HAS_ROLE`); `--transport`, `--status`
+and `--ack` exit 2 `ADAPTER_ONLY`. The steps after it are in `method/leadership-handoff.md`.
+`aipex-resolve --role cortex [--repo R]` reads the overlay `.aipex/personas.cortex.yaml` and falls back to the general Cortex.
+
 ### Environment
 
 | Variable | Effect |
