@@ -16,7 +16,7 @@ Related: [Spec 012](012-config-management.md) (storage, layers, accounts, catalo
 
 ## 1. Problem
 
-AIPEx must slow down before an account runs out, with or without Agentistics, on subscriptions, pay-per-use APIs, prepaid credit, free tiers and local models. Today three documents name three sources and two storage paths and none says how to normalize them: `specs/012-config-management.md:317-326` (Agentistics only, `~/.aipex/state/limits.json`), the router design (Agentistics > CLI > ledger, another path or stdin) and the plan-economics research (a list of signals with no contract). A router fed by an ad-hoc shape per source either trusts a stale number or silently drops a harness that has no reading.
+AIPEx must slow down before an account runs out, with or without Agentistics, on subscriptions, pay-per-use APIs, prepaid credit, free tiers and local models. Today three documents name three sources and two storage paths and none says how to normalize them: `Spec 012 §8, §10` (Agentistics only, `~/.aipex/state/limits.json`), the router design (Agentistics > CLI > ledger, another path or stdin) and the plan-economics research (a list of signals with no contract). A router fed by an ad-hoc shape per source either trusts a stale number or silently drops a harness that has no reading.
 
 Prices have the same defect in time: cost order between models is not fixed. Example: on the Gemini 4 API, Argon becomes pricier than Neon from 2026-12-01. A stored ranking would route to the wrong model the day the price changes.
 
@@ -88,7 +88,7 @@ An adapter turns one source into observations: `{origin, harness, accountRef, ob
 | Origin | How it enters | Confidence | Notes |
 |---|---|---|---|
 | `agentistics` | the skill (not the script; scripts do not speak MCP) calls the plan-limits tool and pipes its JSON to `aipex limits ingest --origin agentistics -` | `measured` | mapping of fields and the tool's own `stale` flag is Spec 019. Plan labels and `recommendation` are discarded: billing is declared (D7) and advice is not a limit |
-| `cli` reported | per-harness reader declared in the harness contract (Spec 020): a usage/status command whose output gives percent or remaining | `measured` | runs only a command declared at the user layer or shipped by AIPEx (`specs/012-config-management.md:39`); timeout 5 s |
+| `cli` reported | per-harness reader declared in the harness contract (Spec 020): a usage/status command whose output gives percent or remaining | `measured` | runs only a command declared at the user layer or shipped by AIPEx (`Spec 012 §1.1`); timeout 5 s |
 | `cli` counted | the same reader counts tokens from the harness's local session files | `derived` | `usedPct = counted / limits.manualCaps[account][window]`; without a cap: `usedPct: null`, caveat `NO_CAP` |
 | `manual` | `aipex limits set <account> --window <id> --used <n> [--unit pct] [--reset <time>]` | `declared` | a person reading the real meter; also the only path for harnesses with no reader |
 | `ledger` | sums `outcome` lines of the AIPEx ledger inside each window; caps from the account's declared windows/budget or `limits.manualCaps` | `estimated` | always computable; always carries `LEDGER_BLIND_SPOT` |
@@ -130,7 +130,7 @@ For a window with `span` and `resetAt`: `elapsedPct = 100 * (now - (resetAt - sp
 
 ### 3.7 Thresholds the router consumes
 
-All are keys of the effective configuration object (Spec 016), stored and approved under Spec 012. Workspace may only tighten them (`specs/012-config-management.md:58`).
+All are keys of the effective configuration object (Spec 016), stored and approved under Spec 012. Workspace may only tighten them (`Spec 012 §1.2`).
 
 | Key | Default | Layers | Use |
 |---|---|---|---|
@@ -156,18 +156,18 @@ Catalog rungs (owned by Spec 012, `catalog.json`) carry `price: [{from, until?, 
 
 - `priceAt(rung, date)` returns the row with `from <= date < until` (open-ended `until` = latest `from`), or `null` → caller falls back to the catalog's cost index and says so.
 - `costOrder(rungs, date)` is computed on every call. No file stores an order.
-- `doctor` warns `PRICE_INVERSION_AHEAD` when a dated row within the next 14 days reverses the order of two rungs of the same class, naming both and the date. It never switches anything (`specs/012-config-management.md:235`).
+- `doctor` warns `PRICE_INVERSION_AHEAD` when a dated row within the next 14 days reverses the order of two rungs of the same class, naming both and the date. It never switches anything (`Spec 012 §8`).
 - Fixture: `model-b` costs less than `model-a` until 2026-11-30 and more from 2026-12-01; `costOrder` on each side of the date returns opposite orders from the same file.
 
 Prices apply to pay-per-use and credit accounts; for subscriptions the router weighs quota, not price (router spec).
 
 ### 3.9 Storage
 
-Raw observations live in the user state file named by Spec 015 under `~/.aipex/` (D1); the logical name is `state/limits.json`, schema `aipex/limits-observations/1`, one entry per `(origin, harness, accountRef)`, last write wins, atomic write per `specs/012-config-management.md:124`. Observations are state, not configuration: not journaled, no approval. The ledger location is Spec 015's. Nothing is written under `.aipe/` and nothing about limits is written to the workspace.
+Raw observations live in the user state file named by Spec 015 under `~/.aipex/` (D1); the logical name is `state/limits.json`, schema `aipex/limits-observations/1`, one entry per `(origin, harness, accountRef)`, last write wins, atomic write per `Spec 012 §3`. Observations are state, not configuration: not journaled, no approval. The ledger location is Spec 015's. Nothing is written under `.aipe/` and nothing about limits is written to the workspace.
 
 ### 3.10 CLI
 
-All commands accept the Spec 012 flags and JSON envelope (`specs/012-config-management.md:104-122`).
+All commands accept the Spec 012 flags and JSON envelope (`Spec 012 §2`).
 
 | Command | Behaviour |
 |---|---|

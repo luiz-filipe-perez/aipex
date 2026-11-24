@@ -20,9 +20,9 @@ A coordinator's context fills and a new session must take over at any moment. To
 
 | Finding | Current state | Effect |
 |---|---|---|
-| C5. Wrong document | `method/handoff-template.md:1-12,16-64` is a screen handoff for a developer. It has no leader, superior, task or workers, which `method/leadership.md:76-87` requires | The successor has no single place that tells it who it is, who it answers to and who is still working |
-| C6. Script promises less than the method | `scripts/role.mjs:173-187` copies the record, sets `replaced_by` and re-points `superior`. It prints nothing, lists no workers, and has no notion of an adapter. `skills/leadership/SKILL.md:19,57` says it "adopts the workers" | The successor believes workers were adopted when only a local field changed; in Agentistics their parent is still the old id |
-| C8. Native order not written down | The measured working order (role, then task link, then role with retire) is in no method file; `method/leadership.md:80-86` and `skills/leadership/SKILL.md:51-62` are silent on it and on the cross-repository case | Linking before the role is refused, retiring before the link is refused, and workers fall to "no leader" |
+| C5. Wrong document | `method/handoff-template.md:1-12,16-64` is a screen handoff for a developer. It has no leader, superior, task or workers, which `method/leadership.md §8` requires | The successor has no single place that tells it who it is, who it answers to and who is still working |
+| C6. Script promises less than the method | `scripts/role.mjs:173-187` copies the record, sets `replaced_by` and re-points `superior`. It prints nothing, lists no workers, and has no notion of an adapter. `skills/leadership/SKILL.md` ("Hand-off and adoption") says it "adopts the workers" | The successor believes workers were adopted when only a local field changed; in Agentistics their parent is still the old id |
+| C8. Native order not written down | The measured working order (role, then task link, then role with retire) is in no method file; `method/leadership.md §7, §8` and `skills/leadership/SKILL.md` ("Hand-off and adoption") are silent on it and on the cross-repository case | Linking before the role is refused, retiring before the link is refused, and workers fall to "no leader" |
 
 ## 2. Principles
 
@@ -52,10 +52,10 @@ A new method file. It holds the rules below and a fill-in skeleton. One instance
 | 8. Pending adapter steps | step ids left open by an unavailable adapter (section 3.6) | successor, only when needed |
 
 Rules the method file states:
-- Keep it current after every state change and commit it then; the swap can arrive mid-task (`method/leadership.md:80`).
+- Keep it current after every state change and commit it then; the swap can arrive mid-task (`method/leadership.md §8`).
 - At most 80 lines. No secrets, no customer data, no transcript, no copied rule text: point to the method file instead.
 - Section 4 mirrors the registry: dispatching a long-lived worker includes `aipex-role set --session <worker> --role worker --superior <me>` so `inherit` can find it. The document is for people; the registry is what the script reads. Section 4 and the registry must agree; `inherit` lists registry subordinates and the successor reconciles any difference by hand.
-- Worker handoff is not this contract: an overrun worker is reopened by its leader with the same brief plus a done-list (`method/leadership.md:86`).
+- Worker handoff is not this contract: an overrun worker is reopened by its leader with the same brief plus a done-list (`method/leadership.md §8`).
 
 `method/handoff-template.md` keeps only the screen handoff (section 8).
 
@@ -101,11 +101,11 @@ Refusals, with nothing written:
 | NEW already has a record not created by an `inherit` from OLD | 5 | `SUCCESSOR_HAS_ROLE`; `needsApproval` set |
 | `--ack` on an unknown step, or before its predecessors are done | 2 | `UNKNOWN_STEP` or `OUT_OF_ORDER` |
 
-Exit 5 reuses the Spec 012 meaning "needs human approval, nothing applied" (`specs/012-config-management.md:108-122`).
+Exit 5 reuses the Spec 012 meaning "needs human approval, nothing applied" (`Spec 012 §2.2`).
 
 ### 3.4 Output: one JSON document, Spec 012 envelope
 
-`inherit` always prints one JSON document on stdout using the envelope of `specs/012-config-management.md:104-106`; human text goes to stderr. Today it prints nothing (`role.mjs:173-187`), so no caller breaks.
+`inherit` always prints one JSON document on stdout using the envelope of `Spec 012 §2.1`; human text goes to stderr. Today it prints nothing (`role.mjs:173-187`), so no caller breaks.
 
 ```json
 {
@@ -261,7 +261,7 @@ Integration scenarios:
 All decided by author; owner may override.
 
 1. Where does handoff progress live? In the successor's role record (`inherited.steps`), not a new file: one record already identifies the handoff, and Spec 015 needs no new entry for it.
-2. Does `announce` precede the adapter steps? Yes. `method/leadership.md:81` says the successor announces at once, and the message needs no adapter.
+2. Does `announce` precede the adapter steps? Yes. `method/leadership.md §8` says the successor announces at once, and the message needs no adapter.
 3. How does `inherit` learn workers known only to the adapter? The runner registers them first (F7). The script stays adapter-free.
 4. JSON always, or only with `--json`? Always. `inherit` had no output, its callers are the model and the runner, and the Spec 012 envelope keeps one shape across AIPEx.
 5. `auto` before Spec 019 exists? `local`. Adapter steps appear only when a detector says the adapter is present.
@@ -277,17 +277,17 @@ Consolidated on 2026-11-24: document rows below are applied; code rows are track
 | `method/handoff-template.md:1-4` | After line 2 insert: `**Scope:** screens only. Passing a leader or manager role to a successor is `leadership-handoff.md`.` |
 | `method/leadership-handoff.md` (new) | Write it from section 3.1: rules, then the 8-section skeleton, at most 80 lines of skeleton |
 | `method/README.md:13` | Add row after it: `leadership-handoff.md` / What a leader or manager hands to its successor, and the order of the swap / When context fills or a role changes hands. Change row 13 "What it answers" to "What a screen handoff to the developer looks like (screens only)" |
-| `method/leadership.md:76-87` | Under the §8 title add: `The document and the step order live in `leadership-handoff.md`; `aipex-role inherit` prints the plan and records each step.` Replace item 6 (line 85) "it takes over as their parent" with "it runs the adopt step for each (Agentistics) or notifies each (local); a worker still pointing at the old parent is not adopted". Add item 9: `With Agentistics the order is: role leader, link to the task (no subtask), role leader with retire of the predecessor, group, adopt workers. A dead predecessor is normal (retire answers "not live").` |
-| `method/leadership.md:48` | "Write the hand-off of the front" becomes "Write the hand-off (`leadership-handoff.md`) of the front" |
+| `method/leadership.md §8` | Under the §8 title add: `The document and the step order live in `leadership-handoff.md`; `aipex-role inherit` prints the plan and records each step.` Replace item 6 (line 85) "it takes over as their parent" with "it runs the adopt step for each (Agentistics) or notifies each (local); a worker still pointing at the old parent is not adopted". Add item 9: `With Agentistics the order is: role leader, link to the task (no subtask), role leader with retire of the predecessor, group, adopt workers. A dead predecessor is normal (retire answers "not live").` |
+| `method/leadership.md §4` | "Write the hand-off of the front" becomes "Write the hand-off (`leadership-handoff.md`) of the front" |
 | `method/dispatch.md:45` | Append: `Leader or manager handoff: `leadership-handoff.md`.` |
-| `skills/leadership/SKILL.md:19` | Comment becomes `# take over a role: prints the handoff plan (JSON); then --ack each step`. Add line: `aipex-role inherit --session <me> --from <prev> --status   # predecessor: may I close?` |
-| `skills/leadership/SKILL.md:51-59` | Replace items 3-4 with: `3. Run inherit, then do each step in "next" order: announce, (with Agentistics) role, link, retire, group, adopt each worker, then notify each worker. Ack each result with --ack <step> --result ok|failed --code <code>. 4. The predecessor closes only when --status shows closeAllowed. A dead predecessor is fine.` Keep the body under the 120-line cap of Spec 014 |
+| `skills/leadership/SKILL.md` ("Hand-off and adoption") | Comment becomes `# take over a role: prints the handoff plan (JSON); then --ack each step`. Add line: `aipex-role inherit --session <me> --from <prev> --status   # predecessor: may I close?` |
+| `skills/leadership/SKILL.md` ("Hand-off and adoption") | Replace items 3-4 with: `3. Run inherit, then do each step in "next" order: announce, (with Agentistics) role, link, retire, group, adopt each worker, then notify each worker. Ack each result with --ack <step> --result ok|failed --code <code>. 4. The predecessor closes only when --status shows closeAllowed. A dead predecessor is fine.` Keep the body under the 120-line cap of Spec 014 |
 | `skills/dispatch/SKILL.md` (handoff checklist, ~line 40) | Add: `- [ ] long-lived worker registered: aipex-role set --session <worker> --role worker --superior <me>` |
 | `scripts/role.mjs:13` | `KNOWN` gains `task`, `handoff`, `transport`, `status`, `ack`, `result`, `code`; `FLAGS` gains `status` |
 | `scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 3.2 |
 | `scripts/role.mjs:173-187` | `inherit` implements 3.3 to 3.7: refusals, idempotent local changes keeping `since`, plan, `--status`, `--ack`, resets of F1 and F2, two-try stuck rule, JSON envelope on stdout |
 | `scripts/role.mjs:206-223` | `buildContext` adds the line of 3.8 |
-| `specs/004-role-registry.md:26,42-44` | `inherit` row points to this spec; exit codes add 5. Its line citations are stale against the current file (for example `inherit` is `role.mjs:173-187`, not `184-196`) and should be refreshed in the same edit |
+| `Spec 004 §2` | `inherit` row points to this spec; exit codes add 5. Its line citations are stale against the current file (for example `inherit` is `role.mjs:173-187`, not `184-196`) and should be refreshed in the same edit |
 | `specs/001-method.md:30` | Add a row for `method/leadership-handoff.md` (leader/manager handoff and swap order; read when handing over); mark `handoff-template.md` as screens only |
 | Spec 015 | List the committed handoff documents directory (proposed `handoffs/<product>-<front>.md` under the workspace state directory). No entry is needed for progress, which lives in role records |
 | Spec 019 | Implement the five operations and result vocabulary of 3.5, the `auto` detector of 3.3, and the F7 reconcile before `inherit` |

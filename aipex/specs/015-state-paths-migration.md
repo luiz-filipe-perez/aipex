@@ -23,7 +23,7 @@ Three documents name the product's state differently. What the grep over this re
 | Where | Path used | Verdict |
 |---|---|---|
 | Shipped code: `scripts/lib/common-workspace.mjs:35,38-40`, `scripts/lib/pair-core.mjs:11`, `install.mjs:81,149,151,188`, `scripts/role.mjs:71` | `<ws>/.aipex/`, `~/.aipex/` | Already correct. Phase 1 never wrote `.aipe/mod/` or `~/.aipe/`. |
-| `README.md:49-64`, specs 004, 006, 008, 009, 012, 013 | `.aipex/`, `~/.aipex/` | Correct. (The review quoted `012:5,22-27` as mixing `~/.aipe/`; the current text uses `~/.aipex/` everywhere, `012:5,25-26,71,126,140,186,323`.) |
+| `README.md:49-64`, specs 004, 006, 008, 009, 012, 013 | `.aipex/`, `~/.aipex/` | Correct. (The review quoted `Spec 012 §1` as mixing `~/.aipe/`; the current text uses `~/.aipex/` everywhere, throughout Spec 012.) |
 | Router design note (outside this repo) | `.aipe/mod/router/{catalog,policy,ledger}.json(l)` | Old. Writes into AIPe's folder. |
 | Router design note (outside this repo), `sync-upstream` | `.aipe/model-policy.yaml`, `.aipe/execution-policy.yaml` (written by `aipex sync-upstream`) | Old. Writes AIPe-owned files. |
 | Adapter design note (outside this repo) | `.aipe/mod/roles/`, `.aipe/mod/config.json`, `.aipe/mod/nay/` | Old. |
@@ -40,7 +40,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 3. A workspace is still "a folder that contains `.aipe/`" (`009:23`). That is the marker; nothing else is.
 4. One path module. Every path in section 3 is built by one helper (`scripts/lib/paths.mjs`, grown from `common-workspace.mjs:35-40`). No other file concatenates `.aipex` or `.aipe`.
 5. One owner per file. Other specs cite this table; they do not repeat the tree.
-6. Layers keep their meaning from 012: shared by git (workspace) never holds accounts, commands or secrets (`012:1.1`).
+6. Layers keep their meaning from 012: shared by git (workspace) never holds accounts, commands or secrets (`Spec 012 §1.1`).
 7. Migration is additive, idempotent, reversible and leaves AIPe's folder untouched.
 
 ## 3. Contract
@@ -53,13 +53,13 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 |---|---|---|---|
 | `layout.json` | 015 / migrate | committed | `{"schema":"aipex/layout/1","layout":1,"migratedAt":"...","from":[...]}`. Present means layout 1. Written last by a migration. |
 | `config.json` | 009, 006, 008 / `common-workspace.mjs`, `pair-core.mjs`, `install.mjs` | committed | Workspace-level tool settings. Today: `pairs`; later the tightening values of `agentistics.mode` and `nay.*` (019). Same file name as the user file, a different key allowlist (see 3.5). |
-| `workspace.json` | 012 / `aipex config` | committed | Workspace id, preset reference, schema version (`012:252`). |
-| `policy.json` | 012 / `aipex config --layer workspace` | committed | Tighten-only team policy (`012:1.2`). Contains no accounts. |
+| `workspace.json` | 012 / `aipex config` | committed | Workspace id, preset reference, schema version (`Spec 012 §7.1`). |
+| `policy.json` | 012 / `aipex config --layer workspace` | committed | Tighten-only team policy (`Spec 012 §1.2`). Contains no accounts. |
 | `presets/*.json` | 012 | committed | Team presets. |
-| `journal.jsonl` | 012 / `aipex config` | committed | Workspace-layer changes, append-only, no personal facts (`012:126`). |
-| `adjustments.md` | 013 | committed | Shared project adjustments (`013:34`). |
-| `adjustments.local.md` | 013 | ignored | One person's adjustments (`013:33`). |
-| `manifest.json` | 008 / installer | committed | Files the installer touched, with hashes (`012:252`; schema `aipex/manifest/1`; content per 021 §3.3). |
+| `journal.jsonl` | 012 / `aipex config` | committed | Workspace-layer changes, append-only, no personal facts (`Spec 012 §3`). |
+| `adjustments.md` | 013 | committed | Shared project adjustments (`Spec 013 §3.1`). |
+| `adjustments.local.md` | 013 | ignored | One person's adjustments (`Spec 013 §3.1`). |
+| `manifest.json` | 008 / installer | committed | Files the installer touched, with hashes (`Spec 012 §7.1`; schema `aipex/manifest/1`; content per 021 §3.3). |
 | `roles/<id>.json` | 004, 018 / `role.mjs` | ignored | Live role records (`role.mjs:71,93`). Session-bound, not for sharing. |
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |
@@ -81,9 +81,9 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `catalog.json`, `plans.json` | 012 (shipped default, local edits) | Model and plan facts, price with validity date (D4). |
 | `presets/*.json` | 012 | User presets and import target. |
 | `runtime/<version>/` | 008 / installer | Copied `scripts/`, `method/`, `package.json` (`install.mjs:80-92`), plus the runtime `manifest.json` of 021 §3.3. Hooks and the AGENTS block point here. |
-| `state/journal.jsonl` | 012 | User and session layer journal (`012:126`). |
-| `state/snapshots/<id>/` | 012 | Pre-write snapshots (`012:140`). |
-| `state/overrides.json` | 012 | Temporary overrides per workspace id (`012:186`). |
+| `state/journal.jsonl` | 012 | User and session layer journal (`Spec 012 §3`). |
+| `state/snapshots/<id>/` | 012 | Pre-write snapshots (`Spec 012 §3`). |
+| `state/overrides.json` | 012 | Temporary overrides per workspace id (`Spec 012 §5`). |
 | `state/limits.json` | 017 | Raw usage observations, `aipex/limits-observations/1` (017 §3.9). Path fixed here; shape owned by 017. Not journaled. |
 | `state/hints.json` | 019 | Cadence of the optional Agentistics hint, `aipex/hints/1` (019 §3.6). |
 | `state/migrations/<id>/` | 015 | Backup and report of user-tree migrations. |
@@ -161,7 +161,7 @@ No released version ever wrote `.aipe/mod/` or `~/.aipe/mod/`, so the map exists
 2. Plan: compute every action from the current disk. An action is skipped when the target already holds identical bytes (hash compare). Empty plan means "nothing to do", exit 0, no files written, no journal line.
 3. Back up every file that will be changed in place to `.aipex/.migrate/<id>/before/` (user tree: `~/.aipex/state/migrations/<id>/before/`). Backup of `.aipe/` is not needed: it is never modified.
 4. Apply each action with the atomic write of `common-workspace.mjs:52`. Target exists with different bytes and was not created by this migration: **do not overwrite**; keep the target, record `MIGRATE_CONFLICT` with both hashes, continue. Exit 3 at the end if any conflict.
-5. Append one journal entry per file (`actor.kind=migration`, hashes in `why`). Journal failure aborts before the write (`012:141`).
+5. Append one journal entry per file (`actor.kind=migration`, hashes in `why`). Journal failure aborts before the write (`Spec 012 §3`).
 6. Write `layout.json` **last**. A crash before this step leaves layout 0, and a rerun finishes the job; a crash after it leaves layout 1 and a rerun is a no-op.
 7. Write `.migrate/<id>/report.json` (actions, skips, conflicts, `UNMAPPED`) and print the plain-language summary in `en` or `pt`.
 
@@ -206,7 +206,7 @@ The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.
 | `install` / re-run, workspace has `.aipe/` | After `applyConfig` (`install.mjs:185-195`): run the 0->1 step for the workspace and the user tree (it is a no-op when already at 1), write `.aipex/.gitignore` block, create `config.json` only when absent (unchanged). Never creates `.aipex/` in a folder without `.aipe/` (`008`, `install.test.mjs:92-97`). |
 | `install`, no `.aipe/` | Unchanged: plugin and AGENTS/GEMINI blocks only. User tree is still created for `runtime/`; it gets `layout.json` too. |
 | Read-only commands and hooks (`context`, `roster`, `pair-guard`, `doctor`) on layout 0 | Work exactly as phase 1. They never migrate and never fail on layout 0. SessionStart outside a workspace stays at 0 characters (`014:36`). |
-| Commands of new features that write (012 `config set`, 013 adjustments, router ledger, 018 handoff) on layout 0 | Exit 8 "run `aipex migrate`" (`012:120`). |
+| Commands of new features that write (012 `config set`, 013 adjustments, router ledger, 018 handoff) on layout 0 | Exit 8 "run `aipex migrate`" (`Spec 012 §2.2`). |
 | `--uninstall` | Removes managed blocks and the git-hook block (as today, `install.mjs:104-112,160-170`) and, new, `~/.aipex/runtime/<this version>/`. Leaves `.aipex/` and the rest of `~/.aipex/` (user data, journals, accounts) untouched. |
 | `--uninstall --purge` | Also removes files listed in `.aipex/manifest.json` whose hash still matches what the installer wrote, and the directories left empty. Never removes `journal.jsonl`, `accounts.json` or anything the manifest does not list. `config.json` follows 021 §3.3 (review finding M4): plain `--uninstall` keeps it; `--purge` removes it only while its hash still matches what the installer wrote. Decided by consolidator; owner may override. |
 | Phase-1 workspace upgrade | Detected by: `.aipex/` exists, `layout.json` absent. Step 0->1 stamps layout, adds `.gitignore`, copies nothing. Prove with a workspace created by the current installer (section 8). |
@@ -259,7 +259,7 @@ Tests (`node --test`, no new dependency): P1 and P2 as `tests/paths.test.mjs`; P
 | 1 | Keep `.aipe/` as the workspace marker, or move to `.aipex/`? | Keep `.aipe/`. AIPEx is an add-on to AIPe; its state existing without AIPe would make "workspace" mean two things. |
 | 2 | Should migration delete `.aipe/mod/`? | No by default; only with `--remove-legacy` and confirmation (4.6). |
 | 3 | Ledger in git? | No. It is local and ignored; a team that wants a shared ledger exports it. |
-| 4 | Nested `.aipex/.gitignore` or root `.gitignore`? | Nested (3.4); this answers `013:117` differently from its proposal, see section 10. |
+| 4 | Nested `.aipex/.gitignore` or root `.gitignore`? | Nested (3.4); this answers `Spec 013 §7` differently from its proposal, see section 10. |
 | 5 | Store layout version inside `config.json`? | No. Users edit that file; `layout.json` is tool-owned. |
 | 6 | Should `~/.aipe/workspaces.json` be reused as a workspace registry? | No. It is AIPe's; AIPEx finds workspaces from the current folder only. |
 
@@ -273,9 +273,9 @@ Paths are relative to the repository root unless noted. The leader applies these
 |---|---|
 | `specs/README.md` (table) | Add row `015 | state paths and layout migration | draft`. |
 | `README.md:62-63` | Append: "The full list of files and owners, and the migration from earlier layouts, is in `specs/015-state-paths-migration.md`." Add `aipex migrate` and `--purge` to the install notes when 008 is revised. |
-| `specs/012-config-management.md:25-26` | Replace the file lists with a pointer to 015 section 3; add `layout.json`, `config.json` (workspace), `adjustments*.md`, `router/`, `upstream/`, `handoffs/`, `nay/` as existing. |
-| `specs/012-config-management.md:279-283` | Add: "Step `0 -> 1` is the layout migration defined in Spec 015 section 4; it is journaled like any schema migration." |
-| `specs/012-config-management.md:252` | Add `layout.json` (`aipex/layout/1`) to the schema table; keep `manifest.json` in the workspace. |
+| `Spec 012 §1` | Replace the file lists with a pointer to 015 section 3; add `layout.json`, `config.json` (workspace), `adjustments*.md`, `router/`, `upstream/`, `handoffs/`, `nay/` as existing. |
+| `Spec 012 §7.3` | Add: "Step `0 -> 1` is the layout migration defined in Spec 015 section 4; it is journaled like any schema migration." |
+| `Spec 012 §7.1` | Add `layout.json` (`aipex/layout/1`) to the schema table; keep `manifest.json` in the workspace. |
 | `specs/013-project-adjustments.md:117` | Change the proposed answer: the installer adds the exact path to the nested `.aipex/.gitignore` (015 3.4), not to the repository `.gitignore`. |
 | `specs/008-installer.md:34-41` | Add the layout step and `.gitignore` block after `applyConfig`; uninstall also removes `runtime/<version>`; add `--purge`; reference 015 section 5. |
 | `specs/009-workspace-and-i18n.md:27-29` | State that `stateDir`/`userDir` move into `scripts/lib/paths.mjs` and that 015 owns the tree. |
@@ -286,7 +286,7 @@ Paths are relative to the repository root unless noted. The leader applies these
 | `design note ROTEADOR-MODELOS.md (outside this repo):98,147,202,586,618` | `.aipe/mod/router/catalog.json` becomes `~/.aipex/catalog.json`; `policy.json` becomes `<ws>/.aipex/policy.json`; `ledger.jsonl` becomes `<ws>/.aipex/router/ledger.jsonl`; `limits.json` becomes `~/.aipex/state/limits.json` (017). |
 | same file `:478,570,575` | `sync-upstream` writes `.aipex/upstream/*.proposed.yaml` and a diff, never `.aipe/*.yaml` (015 3.6). |
 | `design note AGENTISTICS-ADAPTER.md (outside this repo):39,40,149,153,156` | `.aipe/mod/roles/` becomes `.aipex/roles/`; `.aipe/mod/config.json` becomes the user `~/.aipex/config.json` (`agentistics` key, workspace may only set `off`); `.aipe/mod/nay/` becomes `.aipex/nay/`. |
-| `design note REVISAO-CONJUNTO.md (outside this repo):13` | Mark C1 resolved by Spec 015; note that the cited `012:5,22-27` mixing is already fixed in the current text. |
+| `design note REVISAO-CONJUNTO.md (outside this repo):13` | Mark C1 resolved by Spec 015; note that the cited `Spec 012 §1` mixing is already fixed in the current text. |
 | Specs 016, 017, 018, 019, 021 (to be written) | Cite 015 section 3 for paths; 017 owns the shape of `~/.aipex/state/limits.json`; 018 owns `handoffs/`; 019 owns `nay/`; 021 decides the `config.json` purge question. |
 
 Left out: per-file JSON schemas and the byte-level format of `.migrate/<id>/report.json`, which belong to the code spec that implements the migration.

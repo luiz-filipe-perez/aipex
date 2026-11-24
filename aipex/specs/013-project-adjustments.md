@@ -56,7 +56,7 @@ Optional `route: preferHarness=<h>[,<h>] [kinds=<k>[,<k>]]` is parsed into Spec 
 | `promote <id>` | copies a local item to the team file only after a human yes; assigns a team id if needed |
 | `list [--effective]` | prints all applicable items and conflict notices |
 
-All writes use the atomic write, concurrent-change guard, journal entry, history, and undo behaviour from `specs/012-config-management.md:124`. JSON follows Spec 012's envelope and uses `needsApproval` when a confirmation is required.
+All writes use the atomic write, concurrent-change guard, journal entry, history, and undo behaviour from `Spec 012 §2.2, §3`. JSON follows Spec 012's envelope and uses `needsApproval` when a confirmation is required.
 
 ### 3.3 Conversation skill
 

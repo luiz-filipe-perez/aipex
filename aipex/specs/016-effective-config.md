@@ -16,7 +16,7 @@ Related: [012](012-config-management.md) owns storage, layers, journal and appro
 
 ## 1. Problem
 
-The router design keeps its own `policy.json` and `accounts.json`, in its own folder and format, while Spec 012 already defines layers, files, journal and approval for the same keys (`specs/012-config-management.md:20-45,243-255`). Spec 013 says configuration governs model choice (`specs/013-project-adjustments.md:3,79`), while the router design makes `route` choose class, effort, harness and rung. Two writers for one decision means a gate can be set in one file and missed by the reader of the other, silently.
+The router design keeps its own `policy.json` and `accounts.json`, in its own folder and format, while Spec 012 already defines layers, files, journal and approval for the same keys (`Spec 012 §1, §1.1, §7.1`). Spec 013 says configuration governs model choice (`Spec 013 header, §3.5`), while the router design makes `route` choose class, effort, harness and rung. Two writers for one decision means a gate can be set in one file and missed by the reader of the other, silently.
 
 Today no loader exists. The code reads only two loose files: the user `config.json` (`scripts/lib/common-workspace.mjs:38-50`) and the workspace `config.json` for `pairs` (`scripts/lib/pair-core.mjs:9-11`).
 
@@ -44,7 +44,7 @@ Today no loader exists. The code reads only two loose files: the user `config.js
 
 ### 3.1 Builder
 
-`loadEffectiveConfig({ workspace, env, now, lang }) → { ok, effective, errors[], warnings[] }`, exported by the Spec 012 library. Pure apart from reading the layer files that 015 locates. `now` is injected (`AIPEX_NOW` in tests). The same object is the `data` of `aipex config show --effective --json` inside the 012 envelope (`specs/012-config-management.md:104-106`), so humans, agents and the router see one shape.
+`loadEffectiveConfig({ workspace, env, now, lang }) → { ok, effective, errors[], warnings[] }`, exported by the Spec 012 library. Pure apart from reading the layer files that 015 locates. `now` is injected (`AIPEX_NOW` in tests). The same object is the `data` of `aipex config show --effective --json` inside the 012 envelope (`Spec 012 §2.1`), so humans, agents and the router see one shape.
 
 Build order:
 
@@ -177,7 +177,7 @@ Errors (no object; caller exits 3, or 8 for version):
 
 | id | When |
 |---|---|
-| 012 ids (`VAL_ENUM`, `VAL_RANGE`, `LAYER_FORBIDDEN`, `EXEC_FORBIDDEN`, `MIX_SUM`, `UNKNOWN_KEY` as error only inside `accounts`, `SCHEMA_NEWER`) | as in `specs/012-config-management.md:261-277` |
+| 012 ids (`VAL_ENUM`, `VAL_RANGE`, `LAYER_FORBIDDEN`, `EXEC_FORBIDDEN`, `MIX_SUM`, `UNKNOWN_KEY` as error only inside `accounts`, `SCHEMA_NEWER`) | as in `Spec 012 §7.2` |
 | `EFFECTIVE_VERSION` | the consumer does not accept this schema id |
 | `GATE_SYNTAX` | a gate ref that does not parse |
 | `POOL_BILLING` | `pool: true` on a billing other than `api-company` |
@@ -265,21 +265,21 @@ The leader applies these in series. Line numbers refer to the files as of 2026-1
 
 | File:line | Current | Proposed text |
 |---|---|---|
-| `specs/013-project-adjustments.md:3` | "configuration keys, spending, model choice and permissiveness remain governed by Spec 012" | "This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by Spec 012. Model choice belongs to the router (Spec 010), which uses the effective policy and approvals of Spec 012 through the object of Spec 016. An adjustment may only propose a project preference." |
-| `specs/013-project-adjustments.md:79` | "changes a config key, spending, model, cap, or permissiveness → route to Spec 012 and its approval flow" | "changes a config key, spending, cap, or permissiveness, or demands a model ("always use X") → route to Spec 012 and its approval flow. A soft harness preference may be saved with a `route` field (Spec 016 §3.4); it never chooses a model" |
-| `specs/013-project-adjustments.md:39-42` | record fields end at `until` | add: "Optional `route: preferHarness=<h>[,<h>] [kinds=<k>[,<k>]]`, parsed into Spec 016 `preferences[].route`; never injected into a session" |
-| `specs/012-config-management.md:4` (Related line) and `:5` | names user and workspace dirs inline | "Paths: see Spec 015, the single source of the tree. Effective object: Spec 016." |
-| `specs/012-config-management.md:12` | "Unknown stays `unknown` (treated as strictest) until a human sets it." | "Unknown stays `unknown` until a human sets it. `unknown` is never treated as any billing kind: such an account receives no routed work, and the router asks the billing question (Spec 016 §3.3)." |
-| `specs/012-config-management.md:25-26` | inline file lists under `~/.aipex/` and `<workspace>/.aipex/` | "user: user directory of Spec 015" / "workspace: project directory of Spec 015"; keep the file names in §7.1 only |
-| `specs/012-config-management.md:126,140,186,323` | literal `~/.aipex/state/...` and `<workspace>/.aipex/...` paths | replace with the Spec 015 names for journal, snapshots, overrides and limits (limits owned by Spec 017) |
-| `specs/012-config-management.md:35` | permissiveness as a scalar | add row note: "`policy.permissiveness` may be a scalar or a per-billing map; the effective object always holds the map (Spec 016)" |
-| `specs/012-config-management.md:51-58` (tighten-only table) | no `preset` row; permissiveness scalar only | add "`policy.preset` → `conservative` over `moderate` over `liberal`" and "`policy.permissiveness` → lower number, compared per billing kind" |
-| `specs/012-config-management.md:66-74` (§1.4) | display only | append: "`--effective --json` returns the Spec 016 object as `data`; the router receives the same object and never reads these files." |
-| `specs/012-config-management.md:164` | `accounts[id].billing=api` | "`accounts[id].billing=api-personal` or `api-company`, whichever the human says; if they did not say, ask" |
-| `specs/012-config-management.md:110-122` (exit codes) | no router codes | add: "10, 12 and 13 are reserved for the router (Spec 010); 11 is shared." |
-| `specs/012-config-management.md:271` (`BILLING_UNKNOWN`) | "treated as pay per use (strictest)" | en: "I do not know how `<account>` is paid, so I will not send it work. Tell me how you pay." pt: "Não sei como `<account>` é cobrada, então não mando trabalho para ela. Diga como você paga." |
-| `specs/012-config-management.md:243-255` (§7.1) | no output schema | add row "`effective` (output only, never stored) · built by the loader · `aipex/effective/1` (Spec 016)" |
+| `Spec 013 header` | "configuration keys, spending, model choice and permissiveness remain governed by Spec 012" | "This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by Spec 012. Model choice belongs to the router (Spec 010), which uses the effective policy and approvals of Spec 012 through the object of Spec 016. An adjustment may only propose a project preference." |
+| `Spec 013 §3.5` | "changes a config key, spending, model, cap, or permissiveness → route to Spec 012 and its approval flow" | "changes a config key, spending, cap, or permissiveness, or demands a model ("always use X") → route to Spec 012 and its approval flow. A soft harness preference may be saved with a `route` field (Spec 016 §3.4); it never chooses a model" |
+| `Spec 013 §3.1` | record fields end at `until` | add: "Optional `route: preferHarness=<h>[,<h>] [kinds=<k>[,<k>]]`, parsed into Spec 016 `preferences[].route`; never injected into a session" |
+| `Spec 012 header` (Related line) and `:5` | names user and workspace dirs inline | "Paths: see Spec 015, the single source of the tree. Effective object: Spec 016." |
+| `Spec 012 §0` | "Unknown stays `unknown` (treated as strictest) until a human sets it." | "Unknown stays `unknown` until a human sets it. `unknown` is never treated as any billing kind: such an account receives no routed work, and the router asks the billing question (Spec 016 §3.3)." |
+| `Spec 012 §1` | inline file lists under `~/.aipex/` and `<workspace>/.aipex/` | "user: user directory of Spec 015" / "workspace: project directory of Spec 015"; keep the file names in §7.1 only |
+| `Spec 012 §3, §5, §8` | literal `~/.aipex/state/...` and `<workspace>/.aipex/...` paths | replace with the Spec 015 names for journal, snapshots, overrides and limits (limits owned by Spec 017) |
+| `Spec 012 §1.1` | permissiveness as a scalar | add row note: "`policy.permissiveness` may be a scalar or a per-billing map; the effective object always holds the map (Spec 016)" |
+| `Spec 012 §1.2` (tighten-only table) | no `preset` row; permissiveness scalar only | add "`policy.preset` → `conservative` over `moderate` over `liberal`" and "`policy.permissiveness` → lower number, compared per billing kind" |
+| `Spec 012 §1.4` (§1.4) | display only | append: "`--effective --json` returns the Spec 016 object as `data`; the router receives the same object and never reads these files." |
+| `Spec 012 §4.2` | `accounts[id].billing=api` | "`accounts[id].billing=api-personal` or `api-company`, whichever the human says; if they did not say, ask" |
+| `Spec 012 §2.2` (exit codes) | no router codes | add: "10, 12 and 13 are reserved for the router (Spec 010); 11 is shared." |
+| `Spec 012 §7.2` (`BILLING_UNKNOWN`) | "treated as pay per use (strictest)" | en: "I do not know how `<account>` is paid, so I will not send it work. Tell me how you pay." pt: "Não sei como `<account>` é cobrada, então não mando trabalho para ela. Diga como você paga." |
+| `Spec 012 §7.1` (§7.1) | no output schema | add row "`effective` (output only, never stored) · built by the loader · `aipex/effective/1` (Spec 016)" |
 
-Note on C1 in 012: the review cites `specs/012-config-management.md:5,22-27` as mixing `~/.aipe/` and `~/.aipex/`. The current file names only `~/.aipex/` and `<workspace>/.aipex/` (checked by search); the remaining fix is the rows above that defer the tree to Spec 015.
+Note on C1 in 012: the review cites `Spec 012 §1` as mixing `~/.aipe/` and `~/.aipex/`. The current file names only `~/.aipex/` and `<workspace>/.aipex/` (checked by search); the remaining fix is the rows above that defer the tree to Spec 015.
 
 Constraints for Spec 010 when it is written: take the effective object, not files (§3.7); 13 for a catalog gap; questionnaire answers go through `aipex config set` to the 012 owning layer, not into a workspace policy file; record `fingerprint` in each decision line.

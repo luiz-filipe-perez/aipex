@@ -29,7 +29,7 @@ that remain authoritative.
 `operate-laws` announces itself, declares mode, keeps the coordinator from
 editing, applies the small-change carve-out, and requires evidence for
 `delivered` and `verified` (`operate-laws/SKILL.md:1-94`). `leadership` gives
-the A/B chain, worker reporting and adoption sequence (`leadership/SKILL.md:9-60`).
+the A/B chain, worker reporting and adoption sequence (`leadership/SKILL.md:11-89`).
 
 `dispatch` classifies roles as interface-behavior, visual-polish,
 mirror-and-docs or sweep, then requires an exclusive scope, sources, proof,

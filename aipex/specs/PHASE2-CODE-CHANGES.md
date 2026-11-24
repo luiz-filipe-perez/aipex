@@ -26,7 +26,7 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | `scripts/role.mjs:173-187` | `inherit` per 018 §3.3-3.7: refusals (exit 5), idempotent local changes keeping `since`, plan JSON, `--status`, `--ack`, F1/F2 resets, two-try stuck rule | 018 §3.3-3.7 | 2 |
 | `scripts/role.mjs:206-223` | `buildContext` adds the incomplete-handoff line | 018 §3.8 | 2 |
 | `tests/role.test.mjs`, new `tests/handoff.test.mjs`, fake adapter in `tests/fixtures/` | Scenarios S1-S13 | 018 §6 | 2, 3 |
-| `skills/leadership/SKILL.md:19,51-62` | Add `--status` and `--ack` usage when the code lands (document deferred, see section 2) | 018 §8 | 2 |
+| `skills/leadership/SKILL.md` ("Hand-off and adoption") | Add `--status` and `--ack` usage when the code lands (document deferred, see section 2) | 018 §8 | 2 |
 | `scripts/role.mjs:119-126` | `sessionId()` falls back to `AGENTOP_MANAGED_ID` | 019 §3.1 | 3 |
 | `scripts/role.mjs:109-116` | `liveIds()` falls back to `agentop session ls --json` when `agentistics.mode` is not `off` (5 s, no shell) | 019 §3.2 | 3 |
 | `scripts/role.mjs:206-223` | `ROLE_MISMATCH` line when the native label disagrees | 019 §3.2 | 3 |
