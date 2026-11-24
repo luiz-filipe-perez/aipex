@@ -109,6 +109,21 @@ fica só em `~/.aipex/state/limits.json`, com ids de conta em hash. Tamanho do p
 cobrança vêm das suas respostas, nunca de uma leitura. `aipex doctor [--json]` relata
 `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` e `CAPACITY_UNKNOWN` (sai com 4 se achar algo).
 
+### Roteador de modelos
+
+`aipex route --kind <k> [--signals s,s] [--harness h] [--reason "<texto>"] [--dry-run] [--json]` escolhe
+assistente, conta, modelo e esforço para um worker (`specs/010-router.md`, fatia F1). Lê só a sua configuração
+efetiva, o catálogo e os limites de uso, nunca adivinha como uma conta é cobrada e sempre diz um modelo: sai
+com 0 para despachar com `launch`; 10 precisa de um sim (`aipex route approve --id <id> --quote "<palavras da
+pessoa>"`; quem aprova uma conta da empresa confirma com um token que só aparece no terminal) ou de um motivo
+escrito; 12 pergunta como a conta é cobrada; 13 é uma lacuna do catálogo. Cada decisão vira uma linha em
+`.aipex/router/ledger.jsonl` (sem cobrança, rótulo ou caminho; `--dry-run` não escreve nada). Liderança não é
+roteada. `aipex catalog show|validate` lê o catálogo de fábrica somado a `~/.aipex/catalog.json` (preços com
+data, nunca uma ordem guardada); os modelos de fábrica são apelidos que o assistente documenta, senão `null`
+até você preencher. No Claude Code um hook PreToolUse recusa subagente ou abertura de assistente sem modelo
+explícito; os outros assistentes recebem uma linha no bloco de instruções. `aipex doctor` também relata
+`CATALOG_GAP`.
+
 ### Onde ficam os arquivos
 
 - O instalador copia `scripts/` e `method/` para `~/.aipex/runtime/<version>/`

@@ -14,6 +14,7 @@ Core rules:
 - Give every handoff a goal, the files in scope, what is out of scope and the expected report.
 - Keep write scopes disjoint between parallel workers; serialize merges in one place.
 - QA comes from a different model than the dev and runs the suites itself.
+- Every dispatch names its model, taken from `aipex route` (Spec 010); never the harness default.
 - Scale ceremony to risk: a visual tweak the owner judges on screen needs no QA gate;
   behavior, data, contracts and access do.
 - Never put real customer data, credentials or `.env` files in a commit.

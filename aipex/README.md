@@ -111,6 +111,20 @@ read yourself, `aipex limits clear <account> [--origin o]` removes them. State i
 answers, never from a reading. `aipex doctor [--json]` reports `LIMITS_STALE`, `ACCOUNT_UNMAPPED`,
 `PRICE_INVERSION_AHEAD` and `CAPACITY_UNKNOWN` (exit 4 when it finds any).
 
+### Model router
+
+`aipex route --kind <k> [--signals s,s] [--harness h] [--reason "<text>"] [--dry-run] [--json]` picks harness,
+account, model and effort for one worker (`specs/010-router.md`, slice F1). It reads only your effective
+configuration, the catalog and usage limits, never guesses how an account is paid, and always names a model:
+exit 0 dispatch with `launch`; 10 needs a yes (`aipex route approve --id <id> --quote "<the person's words>"`;
+the approver of a company account confirms with a terminal-only token) or a written reason; 12 asks how an
+account is paid; 13 is a catalog gap. Each decision is one line in `.aipex/router/ledger.jsonl` (no billing,
+label or path; `--dry-run` writes nothing). Leadership is not routed. `aipex catalog show|validate` reads the
+shipped catalog merged with `~/.aipex/catalog.json` (dated prices, never a stored order); shipped models are
+aliases a harness documents, else `null` until you fill them in. In Claude Code a PreToolUse hook refuses a
+subagent or a harness launch with no explicit model; other harnesses get one line in the instruction block.
+`aipex doctor` also reports `CATALOG_GAP`.
+
 ### Where things live
 
 - The installer copies `scripts/` and `method/` to `~/.aipex/runtime/<version>/`
