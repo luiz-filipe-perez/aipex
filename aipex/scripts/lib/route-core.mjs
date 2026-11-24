@@ -445,7 +445,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
     const level = policy.permissiveness[p.account.billing] ?? 0;
     let approval = approvalOf({
       cls: p.rung.class, billing: p.account.billing, pool: p.account.pool, level,
-      band: bandOf.get(p.account.id), paceOver: paceOver.get(p.account.id),
+      band: bandOf.get(p.account.id), paceOver: (((recOf.get(p.account.id) || {}).windows) || []).some((w) => w.pace === 'over'), // 3.7 floor: any window ahead of pace
     });
     const over = mixOver(p);
     const noMix = poolNoMix(p);
