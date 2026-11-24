@@ -124,16 +124,14 @@ export function askAccount(q, { harness, label, identifier = null, offers = [], 
     }
   }
   if (parts.approver) {
-    // Enter keeps the stored answer; with none stored it means "you" (the 010 §4.2 default)
-    const stored = cur && cur.approver !== undefined ? cur.approver : 'self';
-    const kept = stored === 'self' ? 0 : stored === null ? 2 : 1;
-    const keptLabel = kept === 1 ? (approvers[stored] && approvers[stored].label) || String(stored) : null;
-    const i = q.pick(q.t('Q_APPROVER'), [q.t('KEY_YOU'), q.t('KEY_OTHER'), q.t('KEY_NOBODY')], { fallback: kept });
+    // Enter changes nothing when an answer is stored; with none stored it means "you" (the 010 §4.2 default).
+    // "Another person" always asks for a name: it never reuses the stored one.
+    const has = !!(cur && cur.approver !== undefined);
+    const i = q.pick(q.t('Q_APPROVER'), [q.t('KEY_YOU'), q.t('KEY_OTHER'), q.t('KEY_NOBODY')], { fallback: has ? -1 : 0 });
     if (i === null) return null;
     if (i === 0) out.approver = 'you';
     else if (i === 2) out.approver = 'nobody';
-    else if (i === kept && keptLabel) out.approver = { label: keptLabel };
-    else {
+    else if (i === 1) {
       const l = q.ask(q.t('Q_APPROVER_LABEL'));
       if (!l) return null;
       out.approver = { label: l };

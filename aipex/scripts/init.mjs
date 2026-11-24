@@ -26,6 +26,27 @@ function ptLabel(key, accountLabel, field) {
   if (key.startsWith('approvers.')) return key === 'approvers.self' ? 'quem aprova: você' : `quem aprova: ${key.slice(10)}`;
   return key;
 }
+const PT_BILLING = { subscription: 'Assinatura', 'api-company': 'Pago por uso, pela empresa', 'api-personal': 'Pago por uso, por você', free: 'Plano gratuito', local: 'Modelo nesta máquina', unknown: 'Não sei' };
+const PT_PRESET = { liberal: 'Qualidade', moderate: 'Equilíbrio', conservative: 'Economia' };
+const PT_WORDS = { strongest: 'um só, no modelo mais forte', multimodel: 'vários, em ordem', human: 'você', self: 'você', week: 'semana', day: 'dia', month: 'mês' };
+const PT_PERM = ['Sempre perguntar', 'Perguntar antes do que é caro', 'Decidir e avisar', 'Decidir dentro dos limites'];
+const pad = (n) => String(n).padStart(2, '0');
+/** Plain-words value for the pt diff: the words of the questions, a dd/mm/aaaa hh:mm date (UTC), sim/não. */
+function ptValue(key, v) {
+  if (v === null || v === undefined) return '-';
+  if (typeof v === 'boolean') return v ? 'sim' : 'não';
+  if (Array.isArray(v)) return v.length ? v.map((x) => ptValue(key, x)).join(', ') : '-';
+  if (typeof v === 'object') {
+    if (v.amount !== undefined) return `${v.amount}/${PT_WORDS[v.per] || v.per}`;
+    if (typeof v.label === 'string') return v.label;
+    return JSON.stringify(v);
+  }
+  if (typeof v === 'number') return key === 'policy.permissiveness' ? PT_PERM[v] || String(v) : String(v);
+  if (/\.billing$/.test(key)) return PT_BILLING[v] || v;
+  if (key === 'policy.preset') return PT_PRESET[v] || v;
+  if (/^\d{4}-\d\d-\d\dT/.test(v)) { const d = new Date(v); return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; }
+  return PT_WORDS[v] || v;
+}
 const isObjLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const VALUE = { '--only': 'only', '--answers': 'answers', '--harness': 'harness', '--lang': 'lang' };
 const FLAG = { '--full': 'full', '--edit': 'edit', '--dry-run': 'dryRun', '--json': 'json' };
@@ -68,7 +89,7 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (!o.json) {
     log(onboardText('DIFF_TITLE', lang));
     if (!plan.changes.length && !plan.kept.length) log(`  ${onboardText('DIFF_NONE', lang)}`);
-    for (const c of plan.changes) log(`  ${label(c.key)}  ${show(c.from)} -> ${show(c.to)}`);
+    for (const c of plan.changes) log(lang === 'pt' ? `  ${label(c.key)}  ${ptValue(c.key, c.from)} -> ${ptValue(c.key, c.to)}` : `  ${label(c.key)}  ${show(c.from)} -> ${show(c.to)}`);
     for (const k of plan.kept) log(`  ${label(k)}  ${onboardText('KEPT', lang)}`);
     if (derived.leadership && derived.leadership.harness) log(onboardText('SUMMARY_LEAD', lang, { harness: derived.leadership.harness }));
   }

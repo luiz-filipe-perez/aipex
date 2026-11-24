@@ -184,13 +184,14 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
   const approvers = isObj(A.approvers) ? A.approvers : (A.approvers = {});
   for (const x of intent.accounts || []) {
     const id = accountId(x.harness, x.identifier);
-    let entry = A.accounts.find((e) => e && e.id === id);
+    let entry = A.accounts.find((e) => e && (e.id || accountId(e.harness, e.identifier)) === id);
     const isNew = !entry;
     if (isNew) { entry = { id }; A.accounts.push(entry); }
     const k = (f) => `accounts[${id}].${f}`;
     const set = (f, to, human = true, raises = false) => {
       const from = entry[f];
       if (from !== undefined && same(from, to)) return;
+      if (!isNew && from === undefined && (to === null || to === false || (Array.isArray(to) && !to.length))) return; // an empty answer for a field the entry never had stores nothing
       entry[f] = to;
       changes.push({ file: 'accounts', key: k(f), from: from === undefined ? null : clone(from), to: clone(to), human, raises });
     };

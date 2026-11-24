@@ -532,3 +532,59 @@ test('pt: the diff has no raw key and no English "account"; the prompts use the 
   assert.match(r.out, /Pago por uso, pela empresa/);
   assert.doesNotMatch(r.out + r.errs, /API|—/);
 });
+
+// ---- QA slice 6, second round
+
+test('N1: the exit 12 store answers an entry that has billing and answeredAt but no answeredBy; route stops exiting 12', () => {
+  const id = accountId('h-a', null);
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ id, harness: 'h-a', label: 'h-a', billing: 'api-personal', plan: null, windows: [], pool: false, hardLimit: null, approver: 'self', answeredAt: '2026-11-01T00:00:00.000Z' }], approvers: { self: 'self' } } } });
+  assert.equal(routeJson(s, ['--kind', 'docs', '--dry-run']).code, 12);
+  // the person picks "your own API" on purpose: option 5 (two plan offers come first), no ceiling, you approve
+  const r = runAccount(s, ['add', '--id', id], { input: ['5', '', '', 'y'] });
+  assert.equal(r.code, 0, r.errs + r.out);
+  assert.doesNotMatch(r.out, /Nothing to change/);
+  const a = accountsOf(s)[0];
+  assert.deepEqual([a.billing, a.answeredBy, a.answeredAt], ['api-personal', 'human', '2026-11-24T14:05:00.000Z']);
+  assert.equal(eff(s).accounts[0].billing, 'api-personal');
+  assert.notEqual(routeJson(s, ['--kind', 'docs', '--dry-run']).code, 12);
+});
+
+test('N2: Enter on the approver question changes nothing; "2" always asks for a new name', () => {
+  const id = accountId('h-a', null);
+  const accounts = { accounts: [{ id, harness: 'h-a', label: 'h-a', billing: 'api-company', approver: 'flagship', ...HUMAN }], approvers: { flagship: 'self' } };
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': accounts } });
+  const r = runInit(s, ['--only', 'approvers'], { input: [''] });
+  assert.equal(r.code, 0, r.errs + r.out);
+  assert.match(r.out, /Nothing to change/);
+  assert.deepEqual(readJson(userPath(s.env, 'accounts')).approvers, { flagship: 'self' });
+  // "2" names someone new, even when someone is stored already
+  const t = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ id, harness: 'h-a', label: 'h-a', billing: 'api-company', approver: 'pat-lee', ...HUMAN }], approvers: { 'pat-lee': { label: 'Pat Lee' } } } } });
+  const w = runInit(t, ['--only', 'approvers'], { input: ['2', 'Sam Roe', 'y'] });
+  assert.equal(w.code, 0, w.errs + w.out);
+  assert.equal(accountsOf(t)[0].approver, 'sam-roe');
+});
+
+test('N3: the pt diff shows values in the words of the questions, a plain date, and plain examples', () => {
+  const s = world();
+  const r = runInit(s, ['--lang', 'pt'], { input: ['1', '6', 'y'] });
+  assert.equal(r.code, 0, r.errs);
+  const diff = r.out.split('Mudanças')[1].split('Salvo')[0];
+  assert.doesNotMatch(diff, /strongest|moderate|subscription|unknown|human|\bself\b|"5h"|\bweek\b|T\d\d:\d\d|true|false/);
+  assert.match(diff, /24\/11\/2026 14:05/);
+  assert.match(diff, /Assinatura/);
+  assert.match(diff, /Equilíbrio/);
+  const full = runInit(world(), ['--lang', 'pt', '--only', 'mix'], { input: [''] });
+  assert.match(full.out, /Digite o nome do modelo, como/);
+  assert.doesNotMatch(full.out, /degrau|faixa|assistente:classe|grupo=%/);
+});
+
+test('M7: an account labelled like a plan, with a billing nobody answered, is unknown in the loader and after a real init', () => {
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ harness: 'h-a', label: 'plan-m max 20x', billing: 'subscription', plan: 'plan-m' }] } } });
+  assert.equal(eff(s).accounts[0].billing, 'unknown');
+  assert.equal(eff(s).warnings.some((w) => w.id === 'BILLING_NOT_HUMAN'), true);
+  const r = runInit(s, [], { input: ['8', 'y'] }); // "I don't know"
+  assert.equal(r.code, 0, r.errs + r.out);
+  assert.equal(accountsOf(s).length, 1);
+  assert.deepEqual([accountsOf(s)[0].billing, accountsOf(s)[0].answeredBy], ['unknown', 'human']);
+  assert.equal(eff(s).accounts[0].billing, 'unknown');
+});
