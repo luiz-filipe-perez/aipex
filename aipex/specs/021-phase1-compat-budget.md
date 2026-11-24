@@ -19,7 +19,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 
 1. **I9 (Node 18 unverified):** `package.json:9,15` declares `"engines": { "node": ">=18" }`, and `bin/aipex-role:1-2` and `bin/aipex-resolve:1-2` use dynamic `import()`, but Phase 1 QA only ran on Node >= 20.10.
 2. **M4 (`--uninstall` leaves `.aipex/config.json`):** `install.mjs:185-195` returns early when `opts.uninstall` is true, leaving `.aipex/config.json` behind without documenting whether that is intentional.
-3. **M14 (missing marketplace icon):** `.claude-plugin/marketplace.json:5-11` has no `icon` field; this is a release decision, not a runtime bug.
+3. **M14 (missing marketplace icon):** `.claude-plugin/marketplace.json:5-11` has no `icon` field. The marketplace then shows a generic icon next to the plugin; nothing technical requires one. It is finishing work, not a release gate (owner decision 2026-11-24).
 4. **Missing budget test:** `specs/014-token-budget.md:72-74,103-108` promises `tests/budget.test.mjs` wired into `npm test`, but `tests/` has no budget test yet.
 5. **Context cap mismatch:** `scripts/role.mjs:12,238-239` truncates `additionalContext` silently at `MAX_CTX = 10000`, whereas `specs/014-token-budget.md:78,92` sets a 1,200-character ceiling and forbids silent truncation.
 6. **Installer has no manifest and repo has single `AGENTS.md`:** `install.mjs:85-115,172-183,247-251` tracks nothing it writes (`specs/008-installer.md:63`), and the repository root has `AGENTS.md:1-31` with no `CLAUDE.md` sibling (`specs/006-pair-guard.md:23-25,47`).
@@ -58,7 +58,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 
 ### 3.4 Marketplace icon (M14) and single `AGENTS.md` pair
 
-1. `.claude-plugin/marketplace.json:5-11` requires an `icon` entry only as a release-gate item before public marketplace publishing; local and CLI installs remain unblocked without it.
+1. The `icon` entry in `.claude-plugin/marketplace.json:5-11` is finishing work, not a release gate (owner decision 2026-11-24). Without it the marketplace shows a generic icon; no install, validation or release step depends on it. AIPEx has no icon yet; one is to be created and added when ready.
 2. `AGENTS.md:1-31` without a sibling `CLAUDE.md` is valid: `specs/006-pair-guard.md:23-24,47` already skips pairs with fewer than two existing members. Keep `AGENTS.md` as the single root file unless Claude-specific repo rules diverge.
 
 ## 4. Limits
@@ -78,7 +78,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 - A2. `bin/aipex-role` and `bin/aipex-resolve` execute cleanly on Node 18 LTS.
 - A3. `scripts/role.mjs context` enforces the 1,200-character ceiling without silent truncation at 10,000 characters.
 - A4. `install.mjs` writes `.aipex/manifest.json` on install; `--uninstall` preserves `.aipex/config.json` and logs it, while `--uninstall --purge` removes the manifest and an unmodified `config.json`, and keeps an edited one.
-- A5. Release checklist explicitly gates public marketplace submission on adding `icon` to `.claude-plugin/marketplace.json`.
+- A5. The release checklist lists the marketplace `icon` as a finishing item; a release without it is not blocked (owner decision 2026-11-24).
 - A6. Repository root `AGENTS.md` without `CLAUDE.md` passes pre-commit pair-guard checks as documented.
 
 ## 6. Test plan
@@ -94,7 +94,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 
 1. **Node 18 support:** Keep `>=18` or bump to `>=20`? **Decision:** keep `>=18` and verify with a real Node 18 LTS run in the Phase 2 verification matrix (`specs/022-verification-release.md`); bump only if a concrete Node 18 incompatibility is found. *(decided by author; owner may override)*
 2. **`.aipex/config.json` on `--uninstall`:** Remove or preserve? **Decision:** preserve by default to protect user `pairs` config, and add `--purge` for full cleanup. *(decided by author; owner may override)*
-3. **Marketplace `icon`:** Block Phase 2 or gate release? **Decision:** gate public marketplace release only; do not block Phase 2 implementation. *(decided by author; owner may override)*
+3. **Marketplace `icon`:** Block Phase 2 or gate release? **Decision:** neither. The icon only replaces the generic one the marketplace shows; it is finishing work and gates nothing. *(owner decision 2026-11-24)*
 4. **Root `AGENTS.md` without `CLAUDE.md`:** Add a stub `CLAUDE.md` or keep single file? **Decision:** keep `AGENTS.md` alone; `pair-core` already handles single-file repos cleanly. *(decided by author; owner may override)*
 
 ## Changes required elsewhere
@@ -107,7 +107,7 @@ Consolidated on 2026-11-24: document rows below are applied; code rows are track
 | `specs/007-plugin-and-hooks.md:44,58` | Update note once `scripts/role.mjs:12` is aligned to `1200`. |
 | `install.mjs:185-195,215-251` | Add manifest writing (`.aipex/manifest.json` and runtime manifest) and `--purge` flag handling for `.aipex/config.json`. |
 | `specs/008-installer.md:22-24,41-44,63` | Document `--purge`, default `config.json` preservation on `--uninstall`, and the install manifest. |
-| `.claude-plugin/marketplace.json:5-11` | Add `icon` before public marketplace release. |
+| `.claude-plugin/marketplace.json:5-11` | Add `icon` and its asset once AIPEx has one (to be created); finishing work, not a release gate (owner decision 2026-11-24). |
 | `specs/README.md:22` | Add row for `021-phase1-compat-budget.md` (`draft`). |
 
 *Left out (ponytail):* old runtime version garbage collection (`specs/008-installer.md:64`) and `doctor --budget` implementation (`specs/014-token-budget.md:84-86`), which belong to Phase 2 slices.

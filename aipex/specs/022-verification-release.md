@@ -22,7 +22,7 @@ AIPEx verification requirements are currently scattered across `specs/007-plugin
 1. **Disposability first:** every E2E and QA check runs in a throwaway `HOME`, `AIPEX_HOME`, and workspace; never mutate the real user environment or global git config (`install.mjs:130-140`).
 2. **One owner per row:** every verification row points to the spec that owns its contract; Spec 022 aggregates gates without duplicating feature rules.
 3. **No silent skips:** unexecuted environments (such as Node 18, Windows, or `claude plugin validate`) are recorded as `pending` or `blocked`, never reported as passing.
-4. **Release decisions upfront:** packaging items like the plugin icon (`M14`) and `config.json` retention on `--uninstall` (`M4`) are explicit release gates, not QA surprises.
+4. **Release decisions upfront:** packaging items like `config.json` retention on `--uninstall` (`M4`) are explicit release gates, not QA surprises. The plugin icon (`M14`) is decided too: finishing work, not a gate (owner decision 2026-11-24).
 5. **Independent QA:** a release candidate requires verification by a different model/harness than the author, plus zero-leakage scans across tree and git history.
 
 ## 3. Contract
@@ -76,7 +76,7 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 1. **Automated suite:** `npm test` (including `tests/budget.test.mjs` and, from Slice 9, `tests/harness-contract.test.mjs`) passes on both Node 18 and current Node.
 2. **E2E disposable run:** fresh workspace + disposable `HOME` passes install, second-run idempotency, `doctor --budget`, migration from Phase 1 fixture, and `--uninstall`.
 3. **Windows check:** `win32` path/EOL/shell behavior verified (at minimum unit-tested on Linux + one `win32` execution before release).
-4. **Plugin icon & manifest (`M14`):** `.claude-plugin/marketplace.json` / `.claude-plugin/plugin.json` either includes a valid `icon` asset or has an explicit owner waiver recorded in release notes; `claude plugin validate` passes where `claude` CLI is installed.
+4. **Plugin manifest:** `claude plugin validate` passes where `claude` CLI is installed. The `icon` (`M14`) is not a criterion: without it the marketplace shows a generic icon, so it is added as finishing work when ready and its absence blocks nothing (owner decision 2026-11-24).
 5. **Hygiene & privacy:** `git diff --check` is clean, paired docs (`CLAUDE.md`/`AGENTS.md`) pass pair-guard, and tree + `git log -p --all` grep shows zero company names, client data, credentials, or local user paths.
 6. **Independent QA:** sign-off by a different model/harness than the author, plus owner approval.
 
@@ -91,7 +91,7 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 - A1. Every item in section 3.1 (Node 18, Windows, no Agentistics, Phase 1 migration, `doctor`, `--uninstall`, 2nd-run idempotency, Spec 014 budget) has a named command, pass condition, and owner spec.
 - A2. Every Tier 1 harness and degradation mode in section 3.2 maps to `tests/harness-contract.test.mjs` and Spec 020.
 - A3. Every Phase 2 slice (0–10) has an explicit verification gate before the next slice starts.
-- A4. Plugin icon (`M14`) and `config.json` uninstall (`M4`) are explicit release/contract decisions rather than unowned QA findings.
+- A4. `config.json` uninstall (`M4`) is an explicit release/contract decision, and the plugin icon (`M14`) is explicitly recorded as finishing work that gates nothing (owner decision 2026-11-24), rather than unowned QA findings.
 
 ## 6. Test plan
 
@@ -100,21 +100,21 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 | Matrix audit | Review links every row in sections 3.1–3.3 to an existing spec (`001`–`009`, `010`, `012`–`021`). |
 | Automated CI/local | `npm test` on Node 18 and current Node covers unit, `tests/budget.test.mjs`, and `tests/harness-contract.test.mjs`. |
 | E2E disposable script | Single disposable `HOME` script exercises Phase 1 fixture → migrate → install → 2nd run → `doctor --budget` → `--uninstall`. |
-| Release checklist | Dry-run release gate verifies `claude plugin validate`, `M14` icon decision, `git diff --check`, and leakage grep across `git log -p --all`. |
+| Release checklist | Dry-run release gate verifies `claude plugin validate`, `git diff --check`, and leakage grep across `git log -p --all`; the `M14` icon is listed as finishing, never as a gate (owner decision 2026-11-24). |
 
 ## 7. Open questions
 
 1. **Windows verification when developing on Linux/WSL:**
    *Decided by author; owner may override:* Automated unit tests for path normalization, `shell: true`, and LF line endings run on Linux in `npm test`, and at least one real `win32` Node run is required as a release gate before tagging.
 2. **Plugin icon (`M14`) blocking status:**
-   *Decided by author; owner may override:* Missing `icon` in `.claude-plugin/marketplace.json` blocks public marketplace release unless the owner records an explicit pre-release waiver.
+   *Owner decision 2026-11-24:* not blocking. The marketplace shows a generic icon when `icon` is missing; nothing technical requires it. The icon is finishing work: AIPEx has none yet, one is to be created and added when ready.
 
 ## 8. Changes required elsewhere
 
 Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
 
 - `specs/README.md:7-22`: add entries for Specs `015`–`022` (including `022-verification-release.md`) when accepted by the leader.
-- `.claude-plugin/marketplace.json:5-11` and `.claude-plugin/plugin.json:1-8`: add `icon` field (and asset) or document owner waiver before marketplace release (`M14`).
+- `.claude-plugin/marketplace.json:5-11` and `.claude-plugin/plugin.json:1-8`: add the `icon` field and asset once created (`M14`); finishing work, not a release gate (owner decision 2026-11-24).
 - `package.json:15`: ensure `npm test` (`node --test`) discovers `tests/budget.test.mjs` and `tests/harness-contract.test.mjs` as Slices 0 and 9 land.
 - `scripts/role.mjs:12,238`: lower `MAX_CTX` from `10000` to `1200` (or enforce Spec 014's 1,200-character `additionalContext` cap) in Slice 0.
 

@@ -52,7 +52,7 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | `aipex doctor` | `LEGACY_PATH_PRESENT`, `STRAY_USER_ROLES` | 015 §4.5 | 8-9 |
 | `scripts/role.mjs:158-187` | Write `.aipex/nay/roster.json` and `README.md` on `set` and `inherit` only when `nay.enabled` | 019 §3.5 | 10 |
 | `aipex status`, `limits`, `doctor` | Optional hint, `~/.aipex/state/hints.json`, alias `aipex hints off` | 019 §3.6 | 10 |
-| `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset, or an owner waiver | 021 §3.4, 022 §3.4 | release |
+| `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset once created; finishing work, not a release gate (owner decision 2026-11-24) | 021 §3.4, 022 §3.4 | finishing |
 
 ## 2. Decided by consolidator; owner may override
 
