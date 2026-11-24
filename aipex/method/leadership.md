@@ -23,6 +23,8 @@ The PE declares the arrangement when opening the session. It is never inferred.
 A product request from the PE to a manager becomes an order to the front's leader at once. A manager that catches itself searching product code is out of role: stop and dispatch.
 A manager may open workers only for its own work (reading, reviewing a document), on the cheapest model that can do it.
 
+**Model of the coordinators (owner decision 2026-11-24).** Managers and leaders run on the strongest model: that is the method's default. Only when the user chooses multimodel leadership may a coordinator run on another model the user listed (`policy.leadership.mode: multimodel`, `specs/010-router.md` §4.4). Never switch to it on your own.
+
 ### 2.1 Nay (optional personal assistant, Agentistics only)
 
 Off unless the user turns on `nay.enabled`. Nay is parallel to the manager, never above it and never a mandatory step: the PE still talks to any session directly. In B she talks to the manager before front leaders; in A she may coordinate cross-front questions (quota, QA queue, merge order) without changing anyone's role or superior. She opens a manager session only when `nay.openManager` is on (a human yes) and two or more live fronts contend, and announces it in one line; otherwise she only suggests it. She never changes an existing session's role, never edits product repos, and never hides or delays a PE decision. Contract: `specs/019-agentistics-adapter.md` §3.5.

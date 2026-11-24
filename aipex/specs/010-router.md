@@ -38,7 +38,7 @@ Specs 016 and 017 already define the inputs (effective object, limit records, da
 4. **Cost order is computed per date.** The catalog stores dated prices, never a rank (017 §3.8).
 5. **Save where the error shows, spend where it is silent.** No profile, preset or preference lowers a kind marked `silent` or `startsStrong`.
 6. **Floors only tighten.** Billing floors are code constants; no preset, level, override or preference goes below them.
-7. **Leadership is not routed.** Coordinators (manager, leader) run on the strongest harness the owner chose, opened by the owner. `route` routes workers only.
+7. **Leadership is not routed.** Coordinators (manager, leader) run on the strongest model of the harness the owner chose, opened by the owner; that is the method's default. Only when the user chooses multimodel leadership may coordinators run on other models the user listed (§4.4; owner decision 2026-11-24). `route` routes workers only.
 8. **Deterministic and explained.** Same inputs, same decision; every decision lists why it picked and why it skipped, with stable codes.
 
 ### 2.1 Owners
@@ -329,7 +329,7 @@ The profile is `effective.accounts[]` (016 §3.2, §3.3): `id` (hash of harness 
 | # | Question (plain words, en and pt in the 012 catalog) | Default | Key and layer |
 |---|---|---|---|
 | 1 | Which assistants may I use? (detected list) | all detected | `policy.harnesses.disabled` (user) |
-| 2 | Which one leads, coordinating the others? | the one running `init` | `policy.leadership.harness` (user) |
+| 2 | Which one leads, coordinating the others? One, on its strongest model, or several (multimodel leadership)? | the one running `init`, strongest model | `policy.leadership.harness`, `policy.leadership.mode`, `policy.leadership.harnesses` (user; §4.4) |
 | 3 | For each account: how is it paid? Subscription with a usage window, company API, your own API, free tier, a model on this machine, or "I don't know" | **none**; "I don't know" stores `unknown` | `accounts[id].billing` (user) |
 | 4 | (company API only) Are these credits shared with a team? | no | `accounts[id].pool` |
 | 5 | Is there a ceiling you must not pass (per day or month)? | no | `accounts[id].hardLimit`, a 017 `budget` window |
@@ -357,6 +357,20 @@ Rules:
 
 The coordinator asks the person in one line, stores the answer with the `store` command, then routes again. It never picks an option itself. Payload goes to stdout only; the ledger gets no line for exit 12.
 
+### 4.4 Leadership mode (owner decision 2026-11-24)
+
+Leadership on the strongest model is the method's default. Multimodel leadership exists only as the user's own choice.
+
+| `policy.leadership.mode` | Coordinators run on | Set by |
+|---|---|---|
+| `strongest` (default) | the strongest model of `policy.leadership.harness` | default; quick path of `init` |
+| `multimodel` | any entry of `policy.leadership.harnesses`, an ordered list of harness ids (that harness's strongest model) or rung ids (that model); the user names the entry when opening each coordinator, else the first entry | the user, in their own words (question 2 of the full path, or `aipex config set`); the AI may propose it only when the user asks for it |
+
+Rules:
+- The router still routes no coordinator in either mode (principle 7); the mode only says which models a coordinator may be opened on, and which accounts get the F2 reserve (§5.2).
+- `multimodel` with an empty or unknown `harnesses` list falls back to `strongest` with warning `LEADERSHIP_EMPTY` (016 §3.6); it never blocks a session.
+- User and session layers only; a workspace value is ignored (`WORKSPACE_LOOSENS`, 012 §1.1).
+
 ## 5. Contract level: F2 brakes and mix
 
 Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; everything in section 3 stays.
@@ -377,7 +391,7 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 | band `limit` or `unknown` (017: unknown acts as limit) | candidate ordered after any `clear` candidate; when `parallelLive >= maxFronts` of that brake, removed | `BRAKE_LIMIT` |
 | any window pace `over` | kinds without `silent`/`startsStrong` go one class down (floor `fast`) before step 1 of 3.5 | `PACE_DOWNSHIFT` |
 | `stale` record | one band tighter (017 `band` rule 3); `quota` shows age | `STALE` |
-| account where the coordinator runs (`--coordinator`, else `policy.leadership.harness`) | used for workers only while its band is `clear`, so workers never starve the coordinator | `LEADER_RESERVE` |
+| account where the coordinator runs (`--coordinator`, else `policy.leadership.harness`; with `policy.leadership.mode: multimodel`, every entry of `policy.leadership.harnesses`, §4.4) | used for workers only while its band is `clear`, so workers never starve the coordinator | `LEADER_RESERVE` |
 | bucket share > target + tolerance (`policy.mix.<harness>`) | candidate ordered last; if it is still the pick, approval at least `ask` (levels 0-2) or `notify` (level 3) | `MIX_OVER` |
 | pool account without `mix` | every bucket but the cheapest needs `ask` | `POOL_NO_MIX` |
 | `parallelLive >= caps.parallel.max` (or `withBrowser`) | exit 11 | `CAP_PARALLEL` |
@@ -490,6 +504,7 @@ No network, no real harness, no Agentistics in any test (022 §4).
 9. A sixth pure input (`ledgerSummary`) from F2 instead of reading the ledger inside `route`. Decided by author; owner may override.
 10. No environment bypass for the guard. Decided by author; owner may override.
 11. Should the leadership harness be a key at all, when leadership is not routed? Decided by author; owner may override: yes, `policy.leadership.harness`, used only for the F2 reserve, onboarding summary and display.
+12. Must leadership always run on the strongest model? Owner decision 2026-11-24: it is the method's default (`policy.leadership.mode: strongest`); the user may choose `multimodel` instead (§4.4). AIPEx never switches the mode on its own.
 
 ## 12. Changes required elsewhere
 

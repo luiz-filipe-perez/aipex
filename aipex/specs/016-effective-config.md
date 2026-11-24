@@ -85,7 +85,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
     "escalation": { "afterFailures": 2, "maxStepsUp": 2, "preferCrossHarness": true },
     "qa": { "differentModel": true, "preferDifferentHarness": true, "depth": "risk" },
     "learning": { "enabled": true, "window": "14d", "apply": "propose" },
-    "leadership": { "harness": "h-a" }
+    "leadership": { "mode": "strongest", "harness": "h-a", "harnesses": [] }
   },
   "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "agentistics": { "mode": "auto" },
@@ -122,6 +122,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `preset` | `conservative`, `moderate`, `liberal`. Kept for display; every value it implies is already resolved in `policy` |
 | `policy.*` | the 012 `policy` schema after merge; vocabulary (class, effort, kinds, brakes) is Spec 010 §3.3's |
 | `policy.leadership.harness` | a harness id; display, onboarding and the Spec 010 F2 reserve; never routes a coordinator |
+| `policy.leadership.mode`, `policy.leadership.harnesses` | `strongest` (default) or `multimodel`; ordered list of harness or rung ids, read only in `multimodel`. User and session layers only. `multimodel` with an empty or unknown list resolves to `strongest` with warning `LEADERSHIP_EMPTY`. Spec 010 §4.4 (owner decision 2026-11-24) |
 | `policy.permissiveness` | always the per-billing map, values 0 to 3. Billing floors are not applied here; the router applies them (010) |
 | gate refs | `<harness or *>:<class or bucket>` or a rung id. Bad syntax is an error; a target missing from the catalog is a warning |
 | `policy.learning.apply` | `propose` or `apply-notify`. Learned floors are router state (010), never written into a layer |
@@ -198,6 +199,7 @@ Warnings (object returned, ids copied into routing reasons):
 | `GATE_TARGET_UNKNOWN` | gate ref names nothing in the current catalog |
 | `PREF_UNKNOWN_HARNESS`, `PREF_CONFLICT` | §3.4 |
 | `UNKNOWN_KEY` outside `accounts` | preserved under `x-unknown` (012 §7.3) |
+| `LEADERSHIP_EMPTY` | `policy.leadership.mode: multimodel` with an empty or unknown `harnesses` list; resolved to `strongest` (Spec 010 §4.4, owner decision 2026-11-24) |
 
 Messages are the 012 catalog, en and pt, never with secret values.
 

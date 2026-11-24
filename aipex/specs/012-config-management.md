@@ -32,7 +32,7 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 
 | Content | default | user | workspace | session |
 |---|---|---|---|---|
-| Profile name, `policy.leadership.harness` (user and session only), permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
+| Profile name, `policy.leadership.harness`, `policy.leadership.mode`, `policy.leadership.harnesses` (user and session only; mode per Spec 010 §4.4, owner decision 2026-11-24), permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
 | `agentistics.mode`, `nay.enabled`, `nay.openManager` (Spec 019 §3.1) | yes | yes | `off` / `false` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
