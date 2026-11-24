@@ -9,6 +9,7 @@ import { wsPath, userConfigDisplay, assertContained } from './lib/paths.mjs';
 import { fitContext } from './lib/context-budget.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { probeAgentop, liveFromSessions } from './lib/agentistics-core.mjs';
+import { openSummary } from './lib/handoff-core.mjs';
 
 const ROLES = ['manager', 'leader', 'worker', 'cortex'];
 const COORDINATORS = ['manager', 'leader'];
@@ -66,6 +67,7 @@ const T = makeT({
     ctxSupDead: 'Superior {sup} is not live; the PE decides who replaces it.',
     ctxCortex: 'Role: cortex for {sup}. Read-only on code; one question; report at cortex/{id}/report.md.',
     ctxA: 'In arrangement A the session reports to the PE.',
+    ctxHandoff: 'Handoff from {old} is incomplete: {n} steps open, next "{step}".',
     ctxMismatch: 'ROLE_MISMATCH: registered as {role}, but the Agentistics label lacks [ LEADER ]. Nothing was changed.',
     ctxOver: 'AIPEx context not injected: OVER_BUDGET, {actual} of {limit} characters (+{excess}). Run aipex-role get --session <id> to read the role.',
   },
@@ -98,6 +100,7 @@ const T = makeT({
     ctxSupDead: 'O superior {sup} nao esta vivo; o PE decide quem o substitui.',
     ctxCortex: 'Papel: cortex de {sup}. Somente leitura no codigo; uma pergunta; relatorio em cortex/{id}/report.md.',
     ctxA: 'No arranjo A a sessao responde ao PE.',
+    ctxHandoff: 'A passagem de {old} esta incompleta: {n} passos abertos, proximo "{step}".',
     ctxMismatch: 'ROLE_MISMATCH: registrada como {role}, mas o rotulo no Agentistics nao tem [ LÍDER ]. Nada foi alterado.',
     ctxOver: 'Contexto do AIPEx nao injetado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Rode aipex-role get --session <id> para ler o papel.',
   },
@@ -366,6 +369,9 @@ function buildContext(ws, id) {
     const live = liveIds(ws);
     if (live && !live.has(r.superior)) lines.push(T('ctxSupDead', { sup: r.superior }));
   } else lines.push(T('ctxA'));
+  // 018 §3.8: only from steps the adapter engine recorded, and never with the adapter off.
+  const open = adapterMode(ws) !== 'off' ? openSummary(r) : null;
+  if (open) lines.push(T('ctxHandoff', { old: open.from, n: open.open, step: open.next }));
   // 019 §3.2: a coordinator whose native label lacks the leader tag gets one factual line; nothing is mutated.
   if (COORDINATORS.includes(r.role)) {
     const own = (agentopSessions(ws) || []).find((s) => s.id === id);

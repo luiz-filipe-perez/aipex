@@ -300,6 +300,24 @@ test('A11: core inherit first, then the adapter: core changes unchanged, steps a
   assert.equal(h.record(NEW).inherited.transport, 'agentistics');
 });
 
+test('A13 (018 §3.8): the SessionStart line appears only while an adapter handoff is incomplete', () => {
+  const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  const ctx = (env = h.agentistics) => JSON.parse(h.role(['context'], { ...env, AIPEX_SESSION_ID: NEW }).stdout).hookSpecificOutput.additionalContext;
+  assert.equal(h.role(['inherit', '--session', NEW, '--from', OLD]).status, 0);
+  assert.doesNotMatch(ctx(), /Handoff from/); // core-only inherited: no line
+  h.run();
+  assert.match(ctx(), new RegExp(`Handoff from ${OLD} is incomplete: 11 steps open, next "announce"\\.`));
+  h.run('--ack', 'announce', '--result', 'ok');
+  assert.match(ctx(), /10 steps open, next "clear"/);
+  assert.match(JSON.parse(h.role(['context'], { ...h.agentistics, AIPEX_SESSION_ID: NEW, AIPEX_LANG: 'pt' }).stdout).hookSpecificOutput.additionalContext,
+    /A passagem de lead-a1 esta incompleta: 10 passos abertos, proximo "clear"\./);
+  fs.writeFileSync(path.join(h.home, 'config.json'), JSON.stringify({ agentistics: { mode: 'off' } }));
+  assert.doesNotMatch(ctx(), /Handoff from/);
+  fs.writeFileSync(path.join(h.home, 'config.json'), '{}');
+  drive(h, fakeFront());
+  assert.doesNotMatch(ctx(), /Handoff from/); // complete
+});
+
 test('usage: --status before any handoff exits 4; bad flags exit 2; the installer dispatches the command', () => {
   const h = setup({ records: front(), live: [] });
   assert.equal(h.run('--status').json.errors[0].id, 'HANDOFF_NOT_STARTED');
