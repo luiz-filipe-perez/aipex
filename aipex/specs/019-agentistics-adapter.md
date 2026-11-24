@@ -1,0 +1,208 @@
+# Spec 019: Optional Agentistics adapter, Nay and occasional hint
+
+Status: draft. Scope: optional integration between AIPEx and Agentistics (roles, tasks, subtasks, groups, handbacks, leadership handoff actions, usage-limit ingestion), the Nay personal assistant parallel to the manager, and an occasional command-output hint for Agentistics. Everything in AIPEx works without Agentistics. Resolves review findings C6 and C7. No code in this spec.
+Related: [Spec 004](004-role-registry.md) (role registry), [Spec 012](012-config-management.md) (configuration layers, journal, approval), [Spec 014](014-token-budget.md) (context budget), [Spec 015](015-state-paths-migration.md) (state paths), [Spec 016](016-effective-config.md) (effective configuration), [Spec 017](017-usage-limits.md) (usage-limit record), [Spec 018](018-leadership-handoff.md) (leadership handoff over two transports), [Spec 022](022-verification-release.md) (verification matrix).
+
+## Index
+
+1. [Problem](#1-problem)
+2. [Principles](#2-principles)
+3. [Contract](#3-contract)
+4. [Limits](#4-limits)
+5. [Acceptance criteria](#5-acceptance-criteria)
+6. [Test plan](#6-test-plan)
+7. [Open questions](#7-open-questions)
+8. [Changes required elsewhere](#8-changes-required-elsewhere)
+
+## 1. Problem
+
+AIPEx can run alone or alongside Agentistics (`agentop` CLI and `agentistics_*` MCP tools). Today three gaps prevent a clean, optional boundary:
+
+| Finding | Current state | Effect |
+|---|---|---|
+| C6. Adapter promises exceed local script | `scripts/role.mjs:173-187` updates local role files only (`specs/004-role-registry.md:26`), while `skills/leadership/SKILL.md:19,57` says `inherit` adopts live workers. Spec 018 §3.5 defines five abstract adapter operations, and Spec 017 §3.2 defines an `agentistics` limits origin, both waiting on this concrete mapping | Without a concrete mapping and result vocabulary, a leader swap leaves workers under the old parent in Agentistics and limits readings remain unnormalized |
+| C7. Nay and leadership conflict | `method/leadership.md:13,30-45` says the PE chooses arrangement A or B and nobody promotes itself; an unguarded assistant could act as an unapproved manager or override an existing session's role | Who coordinates, who talks to whom, and who may open a manager session become ambiguous |
+| Unbounded hint risk | An integration hint placed in `SessionStart` or repeated on every command would burn fixed context (`specs/014-token-budget.md:92`) and nag users who chose not to install Agentistics | Violates the token budget and the zero-cost rule for unused features |
+
+## 2. Principles
+
+1. **Strictly optional and additive.** Every AIPEx command, hook, skill, role transition and limit check works when Agentistics is absent or `"off"`. No command fails because `agentop` or `agentistics_*` is missing.
+2. **Scripts never speak MCP.** Node scripts (`scripts/role.mjs`, `aipex limits`, `aipex config`) read and write local state (`Spec 015`) and emit JSON plans or accept piped JSON. The model (guided by the `agentistics` skill) or a thin CLI runner invokes MCP tools and feeds results back (`Spec 018 §2.2`, `Spec 017 §3.2`).
+3. **One source of truth per fact.** The AIPEx registry (`.aipex/roles/` per `Spec 015 §3.1`) owns `role` (including `manager`), `superior`, `product` and `front`. Agentistics owns live session state, native parent (`startedBy`), task/subtask filing and sidebar group. Divergences are surfaced as warnings, never auto-mutated silently.
+4. **Nay is parallel, never a self-appointed boss (D6).** Nay is an optional personal assistant parallel to the manager. When enabled, she reads summaries, talks to the manager before front leaders, and may open a new manager session when multi-front contention requires one—after announcing in one line—while never changing an existing session's role or hiding the owner's decision.
+5. **Zero injected context for hints or disabled features.** Both Nay and the occasional hint default to `false` (`off`). When disabled, they add 0 characters to `SessionStart` and write no files. Even when enabled, the occasional hint appears only in interactive human CLI output, never in `SessionStart`, skill bodies or `--json` stdout.
+
+## 3. Contract
+
+### 3.1 Configuration and detection
+
+Configuration keys are owned by [Spec 012](012-config-management.md) and stored in `config.json` (`Spec 015 §3.1–3.2`):
+
+| Key | Type & Default | Allowed layers (`Spec 012 §1.1`) | Meaning |
+|---|---|---|---|
+| `agentistics.mode` | `"auto" \| "on" \| "off"`, default `"auto"` | `user`; `workspace` may only set `"off"` (tighten-only, `Spec 015 §3.5`) | Master switch for the adapter |
+| `nay.enabled` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Enables `.aipex/nay/` roster sync and Nay coordination rules |
+| ` nay.openManager` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Allows Nay to open a new manager session when >=2 live fronts contend (D6; raises spend, requires human `yes` per `Spec 012 §4.3`) |
+| `hints.agentistics` | `boolean`, default `false` | `user` only | Enables the occasional CLI stdout hint (§3.6) |
+| `hints.periodDays` | `integer`, range `7..365`, default `30` | `user` only | Minimum days between two hints |
+
+**Detection (`auto` resolution):**
+
+1. If effective `agentistics.mode === "off"`, the adapter is **inactive** (`transport = "local"` in `Spec 018 §3.3`).
+2. Otherwise, check three signals without network calls:
+   - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also added to default `sessionIdEnv` lookup in `scripts/role.mjs:119-126`).
+   - **S2 (CLI liveness):** `agentop` binary resolves on `PATH` and `agentop session ls --json` exits 0 within 5 seconds (`scripts/role.mjs:113`).
+   - **S3 (MCP tools):** `agentistics_*` tools are present in the session's tool declarations (visible to the model/skill).
+3. In `"auto"`, any of S1, S2 or S3 activates the corresponding capability (S1/S2 for CLI liveness and `inherit --transport auto` → `"agentistics"`; S3 for MCP mirroring). In `"on"`, missing signals produce warning `AGENTISTICS_UNAVAILABLE` and fall back to local behavior without crashing.
+
+### 3.2 Core adapter mapping: role, task, subtask, group, handback and liveness
+
+| AIPEx concept | Agentistics primitive | Adapter rule |
+|---|---|---|
+| **Session ID** | `AGENTOP_MANAGED_ID` or `conversationId` | Recognized automatically by `sessionId()` (`scripts/role.mjs:119-126`) when present |
+| **Liveness (`liveIds`)** | `agentop session ls --json` | When user `liveSessionsCommand` (`scripts/role.mjs:109-116`) is unset and S2 holds, the adapter filters `sessions[]` where `status === "running"` and returns their `id` set |
+| **Role (`leader`, `worker`)** | `agentistics_session_role(role="leader"\|"worker")` | After `aipex-role set`, the skill mirrors `leader` or `worker` to `agentistics_session_role`. Before claiming `leader`, check `agentistics_sessions` for an existing live leader on the same task |
+| **Role (`manager`, B)** | `agentistics_session_role(role="leader")` + `agentistics_session_leads` | Agentistics has no native `manager` role. The adapter sets local role `manager`, calls `agentistics_session_role(role="leader")`, files the session on a management task (`label: "aipex:manager"`), and declares led front tasks via `agentistics_session_leads(add=[...])` |
+| **Front & Task** | `agentistics_task_create`, `agentistics_task_session` | One Agentask task per front (arrangement B adds one `Management` task). The front leader files directly on the task (`agentistics_task_session(ref=taskId, sessionId=leaderId)` with **no** `subtaskId`) |
+| **Unit & Subtask** | `agentistics_task_subtask`, `agentistics_task_session` | One subtask (or subtask group, `isGroup: true`) per work unit. A worker is **always** filed with `subtaskId` (`agentistics_task_session(ref=taskId, sessionId=workerId, subtaskId=unitId)`). Filing a worker on the task root is refused (`leader_only`); filing on a subtask that has `parentGroupId` is refused (`subtask_in_group`—file on the group id instead) |
+| **Cross-repo worker (F3)** | Spawn without `--task`, then `agentistics_task_session` | When a worker runs in a repository different from the task's inherited repo, spawn without `--task` and link afterwards via `agentistics_task_session(ref=taskId, sessionId=workerId, subtaskId=unitId)` (`Spec 018 §3.6 F3`) |
+| **Sidebar Group** | `agentistics_session_groups`, `agentistics_session_group_create`, `agentistics_session_group_edit` | Naming convention `<Product>/<Front>` (or `<Product>/Management` in B). Always call `agentistics_session_groups` first and reuse an existing group before creating one |
+| **Handback & Status** | `agentistics_session_message(to, kind="handback"\|"block"\|"question", body, awaiting?)`, `agentistics_task_status` | Start unit → `in_progress`; milestone → `agentistics_task_comment` on the `subtaskId`; partial pause → `kind="handback"` with one-line `awaiting` (<=200 chars, keeps worker open and `in_progress`); final worker delivery → `kind="handback"` without `awaiting` (moves subtask to `in_review`). **Never** set `done` from an agent; only the owner marks `done` |
+| **Roster & Context** | `role.mjs roster`, `role.mjs context` | When S2 provides task/group metadata, `roster` appends `GROUP` and `TASK` columns (`scripts/role.mjs:191`). In `SessionStart` (`scripts/role.mjs:206-223`), if local role is `leader`/`manager` but the native session label lacks `[ LEADER ]` / `[ LÍDER ]`, emit a one-line factual warning (`ROLE_MISMATCH`); never auto-mutate |
+
+### 3.3 Implementing Spec 018 abstract handoff operations (C6, C8, D5)
+
+This section implements the five abstract adapter operations required by [Spec 018 §3.5](018-leadership-handoff.md) in the exact measured order: `role` → `link` → `retire` → `group` → `adopt:<id>`.
+
+| Spec 018 Operation | Agentistics call(s) | Normalized result code mapping (`--ack <step> --result ok\|failed --code <code>`) |
+|---|---|---|
+| `session.setRole(session=NEW, role)` | `agentistics_session_role(ref=NEW, role="leader")` (both `leader` and `manager` map to `"leader"` natively) | `changed: true` → `ok`; `changed: false` / already leader → `already`; tool missing/timeout → `unavailable`; permission refusal → `denied`; other error → `error` |
+| `task.linkSession(task, session=NEW)` | If `task` is `{ ledBy: OLD }`, resolve `task` from `agentistics_tasks` / `agentistics_sessions` where `OLD` was filed on the task root. Then call `agentistics_task_session(ref=task, sessionId=NEW)` (omit `subtaskId`). If `role === "manager"`, also call `agentistics_session_leads(add=oldLeads)` | Linked (`movedFrom` null or DIFFERENT) → `ok`; already filed on same task → `already`; 422 `leader_only` → `leader_only` (triggers `Spec 018 F1` reset of `role`); 422 `no_such_task` → `no_such_task`; permission refusal → `denied`; tool absent → `unavailable` |
+| `session.setRole(session=NEW, role, retirePredecessor=OLD)` | `agentistics_session_role(ref=NEW, role="leader", retirePredecessor=OLD)` | Retired or `retire.held` (queued for turn end) → `ok`; already retired → `already`; `no_task` refusal → `no_task` (triggers `Spec 018 F2` reset of `link`); `OLD` not live / not found → `not_live` (tolerated per `Spec 018 F4`); tool absent → `unavailable` |
+| `group.join(session=NEW, like=OLD)` | Read `agentistics_session_groups`; find group containing `OLD` (or matching `<product>/<front>`). If found, `agentistics_session_group_edit(id=groupId, addSessions=[NEW])` | Added → `ok`; `NEW` already in group → `already`; `OLD` had no group → `no_group` (tolerated); tool absent → `unavailable` |
+| `session.adopt(child=<id>, parent=NEW)` | If a native reparent tool (`agentistics_session_adopt` or `agentop session reparent <id> --to <NEW>`) exists, call it; otherwise do **not** edit Agentistics server files directly—return `unsupported` | Native reparent succeeded → `ok`; `startedBy.id === NEW` already → `already`; child dead/stopped → `not_live` (tolerated); no native reparent API → `unsupported` (tolerated with warning `WORKER_PARENT_STALE` per `Spec 018 F5`, and `notify:<id>` instructs the worker to pass `to=NEW` in `agentistics_session_message`) |
+| `session.listChildren(OLD)` | Read `agentistics_sessions(limit=50)` (and `agentop session ls --json` if available); filter live sessions with `startedBy.id === OLD` | Returns `[{ id, live: true }]` for pre-`inherit` reconciliation (`Spec 018 §3.6 F7`), or `unavailable` |
+
+**Ban on server-file mutation:** The adapter MUST NOT directly edit internal Agentistics server files (such as `managed-sessions.json`, which the server overwrites). Until native reparenting lands in Agentistics, `session.adopt` returns `unsupported` cleanly and relies on `Spec 018`'s mandatory `notify:<id>` step so every live worker hands back to `to=NEW`.
+
+### 3.4 Implementing Spec 017 usage-limit ingestion
+
+When `agentistics` is enabled in `limits.sources` (`Spec 017 §3.7`), the skill calls `agentistics_plan_limits` and pipes the JSON to `aipex limits ingest --origin agentistics -` (`Spec 017 §3.2, §3.10`).
+
+**Field mapping to `aipex/limits-observations/1`:**
+
+| `agentistics_plan_limits` field | Spec 017 observation field | Rule |
+|---|---|---|
+| Per-harness / per-account entry (`harness`, account id/label) | `harness`, `accountRef = sha256(harness + ":" + sourceAccountId)` | Matched against effective `accounts[].id` (`Spec 017 §3.4`). Unmapped → failure `ACCOUNT_UNMAPPED` |
+| `fiveHourPct` (0..100), `fiveHourResetAt` | `windows[]` entry `{ id: "5h", kind: "rolling", span: "PT5H", unit: "pct", used: fiveHourPct, cap: 100, usedPct: fiveHourPct, remainingPct: 100 - fiveHourPct, remaining: 100 - fiveHourPct, resetAt }` | If `fiveHourPct` is null/absent for a harness (`no-reading`), emit failure `NO_READING` for that harness |
+| `weekPct` (0..100), `weekResetAt` | `windows[]` entry `{ id: "week", kind: "fixed", span: "P7D", unit: "pct", used: weekPct, cap: 100, usedPct: weekPct, remainingPct: 100 - weekPct, remaining: 100 - weekPct, resetAt }` | Included when present |
+| `paceStatus` (`"over" \| "on" \| "under"`) | `windows[].pace` | Mapped directly (`Spec 017 §3.6`) |
+| `status === "hold"` | `blocked: true` | Else `blocked: false` (`Spec 017 §3.1`) |
+| `stale: true` or timestamp | `observedAt` | If `stale: true` is flagged by the tool and no older timestamp is given, backdate `observedAt` past `limits.ttlMinutes.agentistics` so `Spec 017 §3.5` classifies it as `stale` |
+| Plan names / billing labels | **Discarded** | Billing is never inferred from `plan_limits` (`D7`, `Spec 017 §2.5, §3.2`) |
+| `recommendation` (`harness`, `model`, `cadence.parallel`) | **Discarded from limits record** | `Spec 017 §3.2`: advice is not a limit. The router (`Spec 010`) decides model and parallelism from effective policy (`Spec 016`) and normalized limits (`Spec 017`); if the router's choice differs from `recommendation`, the router logs `agentisticsDisagreed: true` in its ledger |
+
+### 3.5 Nay: personal assistant parallel to the manager (C7, D6)
+
+Nay is Agentistics's built-in personal assistant (`own-agent` chat and `agentistics_nay_call`). In AIPEx she is governed by an explicit exception in `method/leadership.md`:
+
+| Situation | Nay's role and behavior |
+|---|---|
+| **Default (`nay.enabled: false`)** | Inactive. Zero files in `.aipex/nay/`, zero context added, no interaction with AIPEx roles |
+| **Enabled (`nay.enabled: true`), always** | Personal assistant to the owner, **parallel** to the manager—never above the manager and never a mandatory bottleneck. The owner may talk directly to any manager or leader at any time |
+| **What Nay reads** | Summaries only: `.aipex/nay/roster.json`, Agentask board rollups (`agentistics_tasks`), session states (`agentistics_sessions`), handoff docs (`method/leadership-handoff.md`), and `aipex limits` / `plan_limits`. She **never** reads full session transcripts (`Spec 014`) or secret values (`vault://` references only) |
+| **Arrangement B (a live manager exists)** | Nay **talks to the manager before talking to front leaders** (`agentistics_session_message` to the manager session). She never bypasses a live manager to reorder a front leader's work |
+| **Arrangement A (leaders only, no live manager)** | Nay may coordinate cross-front questions (quota contention, QA queue order, merge order across fronts) as an assistant to the leaders without changing their `role` or `superior` |
+| **Missing manager when fronts contend (`nay.openManager: true`)** | When **two or more live fronts** contend for quota, shared files or merge order and no live `manager` exists in `.aipex/nay/roster.json`, Nay may open **one** new manager session (using the router's `lead` route), register it as `role: "manager"`, and notify the owner in one line (`"Opened manager <id> for fronts X and Y (<reason>)."`). If `nay.openManager` is `false`, she may only **suggest** opening one in one line to the owner |
+| **Hard prohibitions (D6, C7)** | Nay MUST NOT: (1) change the `role` of an existing session (never promote a leader to manager or demote a manager); (2) edit product repositories or dispatch front workers; (3) close a leader that has live workers or subagents; (4) hide, override or delay an owner decision—if Nay and the manager disagree, the owner's word wins immediately |
+
+**Files written under `<workspace>/.aipex/nay/` (`Spec 015 §3.1`, git-ignored, written ONLY when `nay.enabled === true`):**
+
+1. `.aipex/nay/roster.json` (schema `aipex/nay-roster/1`), updated atomically by `role.mjs` on `set` and `inherit` when `nay.enabled` is true:
+   ```json
+   {
+     "schema": "aipex/nay-roster/1",
+     "updatedAt": "2026-11-24T14:00:00Z",
+     "workspaceId": "ws-7f2c",
+     "arrangement": "B",
+     "manager": "mgr-01",
+     "fronts": [
+       { "product": "Demo", "front": "Billing", "leader": "lead-b2", "task": "t-101", "handoffDoc": ".aipex/handoffs/Demo-Billing.md", "workers": ["wrk-7"] }
+     ]
+   }
+   ```
+2. `.aipex/nay/README.md` (<=40 lines, English/Portuguese via `AIPEX_LANG`): concise contract for Nay's `own-agent` instructions (referenced by `@.aipex/nay/README.md` by the user; AIPEx never writes into Agentistics's own boot directory).
+
+### 3.6 Occasional Agentistics hint
+
+For users running AIPEx without Agentistics who explicitly opt in (`hints.agentistics: true`), AIPEx may print a single-line hint about Agentistics.
+
+| Rule | Requirement |
+|---|---|
+| **Default** | **Off** (`hints.agentistics: false` in default config). A fresh install never prints the hint unless the user turns it on |
+| **Where it may appear** | Only at the end of human-readable CLI output of `aipex status`, `aipex limits` or `aipex doctor`, when stdout is an interactive TTY, `--json` is **not** set, `--quiet` is **not** set, and Agentistics is **not** detected (none of S1, S2, S3) |
+| **Where it MUST NEVER appear** | Never in `SessionStart` (`role.mjs context`), never in `PreToolUse` or git hooks, never in skill or agent files, never in `--json` output, and never when `agentistics.mode === "off"` |
+| **Cadence** | At most once per `hints.periodDays` (default 30 days), tracked across the user account in `~/.aipex/state/hints.json` (`{ "schema": "aipex/hints/1", "agentistics": { "lastShownAt": "2026-11-24T14:00:00Z", "count": 1 } }`) evaluated against `now` (`AIPEX_NOW` in tests) |
+| **Format & one-line `off`** | Exactly two lines max (one sentence + the `off` command):<br>`Tip: Agentistics adds live session liveness, task rollups and quota meters to AIPEx. Turn this tip off: aipex config set hints.agentistics false` (or `aipex hints off`, which is an alias for `aipex config set hints.agentistics false`) |
+
+## 4. Limits
+
+- **Context budget (`Spec 014 §5`):**
+  - If `skills/agentistics/SKILL.md` is added, its front-matter `description` MUST be <=300 Unicode characters and its body <=120 lines; detailed mapping tables live in `method/agentistics-adapter.md` (demand-loaded).
+  - `SessionStart` (`role.mjs context`) adds 0 characters when Agentistics is absent or `"off"`, and at most one factual mismatch warning line (<=120 characters) when active and mismatched, staying strictly inside the 1,200-character total cap (`Spec 014:92`, `Spec 021 §3.2`).
+  - The occasional hint adds **0 characters** to any injected context under all configurations.
+- **Subprocess timeout:** `agentop session ls --json` in `liveIds()` has a hard 5-second timeout, runs with `execFileSync` (no shell), and returns `null` on any failure (`scripts/role.mjs:113-115`).
+- **Write confinement (`Spec 015 §3.7`):** `.aipex/nay/` is written only inside the workspace state directory when `nay.enabled === true`; `~/.aipex/state/hints.json` is written only in the user state directory. Nothing is written to `.aipe/` or to Agentistics's installation directories.
+- **Ports and services:** AIPEx scripts never bind, probe or stop Agentistics ports (`47291`, `47292`) and never run `agentop upgrade`.
+
+## 5. Acceptance criteria
+
+- A1. **Works without Agentistics:** With `agentop` absent from `PATH`, `AGENTOP_MANAGED_ID` unset, and no `agentistics_*` tools, every AIPEx command (`role.mjs`, `install.mjs`, `limits`, `config`, `route`, `doctor`) succeeds with exit 0 and identical local behavior.
+- A2. **Spec 018 handoff operations & C8 order:** Given a fake Agentistics runner, `inherit --transport auto` selects `"agentistics"` when S1/S2 is present, executes `role` → `link` → `retire` → `group` → `adopt:<id>`, maps `leader_only` and `no_task` to the Spec 018 reset rules (F1, F2), and tolerates `not_live` (F4) and `unsupported` on `adopt` (F5) without touching server files.
+- A3. **Cross-repo worker link (F3):** Linking a worker to a subtask (`task_session` with `subtaskId`) after spawning without `--task` succeeds; attempting to link a worker without `subtaskId` surfaces `leader_only`.
+- A4. **Spec 017 limits ingestion:** `aipex limits ingest --origin agentistics -` maps `fiveHourPct`, `weekPct`, `paceStatus`, `status: "hold"` → `blocked: true`, and `stale: true` into a valid `aipex/limits-observations/1` entry, and discards plan labels and `recommendation` (static and fixture check).
+- A5. **Nay off by default:** With default config (`nay.enabled: false`), `role.mjs set` and `inherit` create no `.aipex/nay/` directory or files.
+- A6. **Nay parallel contract & D6:** With `nay.enabled: true`, `role.mjs set` and `inherit` write `.aipex/nay/roster.json` and `.aipex/nay/README.md`. The documented and tested rules enforce that Nay messages the manager before front leaders in arrangement B, never mutates an existing session's role, and opens a manager session only when `nay.openManager === true` (human-approved) and >=2 live fronts contend.
+- A7. **Hint off by default & zero context:** With default config (`hints.agentistics: false`), no hint is ever printed. With `hints.agentistics: true` and no Agentistics present, the hint prints at most once per `hints.periodDays` on interactive TTY CLI output, never prints with `--json`, `--quiet`, or in `SessionStart` context, and `aipex hints off` (or `aipex config set hints.agentistics false`) disables it in one line.
+- A8. **Spec 014 budget compliance:** `tests/budget.test.mjs` passes with `skills/agentistics/SKILL.md` (`description <= 300` chars, body `<= 120` lines) and `role.mjs context` (`<= 1,200` chars).
+
+## 6. Test plan
+
+| Layer | Proof |
+|---|---|
+| Unit (`tests/agentistics-adapter.test.mjs`) | Detection logic (`auto`/`on`/`off` x S1/S2/S3); Spec 018 result code normalizer (`ok`, `already`, `leader_only`, `no_task`, `not_live`, `unsupported`, `unavailable`); Spec 017 `plan_limits` JSON transformer (including discarding billing labels and `recommendation`); Nay roster builder; hint cadence and TTY/JSON gates with fake clock `AIPEX_NOW` |
+| Handoff integration (`tests/handoff.test.mjs`) | Wire the Spec 019 operation mapper into Spec 018's S1–S13 scenarios (happy path D5 order, F1 `leader_only`, F2 `no_task`, F3 cross-repo, F4 dead predecessor, F5 `unsupported` adopt, F7 unregistered child reconciliation, S9 mid-flight `unavailable`) |
+| CLI & filesystem (`node --test`) | Temp `AIPEX_HOME` and workspace: verify `.aipex/nay/` is absent when `nay.enabled=false` and populated when `true`; verify `~/.aipex/state/hints.json` cadence across +29d (suppressed) and +31d (shown once), and immediate suppression after `aipex hints off` |
+| Context & budget (`tests/budget.test.mjs`) | Assert `role.mjs context` never contains the hint string under any config, and `skills/agentistics/SKILL.md` satisfies the 300-char / 120-line ceilings |
+
+No test invokes a real Agentistics server or network socket; CLI probes use a local stub script in a temp directory.
+
+## 7. Open questions
+
+All decided by author; owner may override:
+
+1. **How should `session.adopt` behave while Agentistics lacks a native reparent API (`L1`)?**
+   *Decision:* Return `unsupported` (which Spec 018 tolerates with warning `WORKER_PARENT_STALE`) and rely on `notify:<id>` to tell each live worker to address its handback to `to=<new-leader>`. Never edit Agentistics's internal `managed-sessions.json` file. *(decided by author; owner may override)*
+2. **Where does the concrete Agentistics workflow live so `skills/leadership/SKILL.md` stays under 120 lines?**
+   *Decision:* Add a dedicated demand-loaded skill `skills/agentistics/SKILL.md` (<=120 lines, `description` <=300 chars) backed by `method/agentistics-adapter.md`. Sessions without Agentistics never load it. *(decided by author; owner may override)*
+3. **Should `nay.openManager` require human approval when enabled via `aipex config set`?**
+   *Decision:* Yes. Opening a manager session spawns an extra coordinator session (`raises-spend` in `Spec 012 §4.3`), so turning `nay.openManager` to `true` requires a human `yes` at all permissiveness levels. *(decided by author; owner may override)*
+4. **Which commands may display the occasional hint when `hints.agentistics: true`?**
+   *Decision:* Only `aipex status`, `aipex limits` and `aipex doctor` on an interactive TTY without `--json` or `--quiet`, at most once per `hints.periodDays` (default 30 days). Never on plumbing commands (`role.mjs`, `pair-guard.mjs`, `resolve-specialist.mjs`). *(decided by author; owner may override)*
+
+## 8. Changes required elsewhere
+
+The leader applies these in series.
+
+| File and line | Proposed change |
+|---|---|
+| `specs/README.md:25` | Add row: `\| [019](019-agentistics-adapter.md) \| optional Agentistics adapter, Nay and occasional hint \| draft \|` |
+| `specs/012-config-management.md:247` | In `config.json` schema description, include `agentistics.mode`, `nay.enabled`, `nay.openManager` (`x-risk: raises-spend`), `hints.agentistics`, `hints.periodDays`, and add CLI alias `aipex hints off` → `aipex config set hints.agentistics false`. |
+| `specs/012-config-management.md:317-326` | Replace section 10 table body with a pointer to [Spec 019](019-agentistics-adapter.md) and [Spec 017](017-usage-limits.md). |
+| `specs/015-state-paths-migration.md:67,87` | Reference Spec 019 §3.5 for `<ws>/.aipex/nay/{roster.json,README.md}` and Spec 019 §3.6 for `~/.aipex/state/hints.json` (`aipex/hints/1`). |
+| `method/leadership.md:15-25` | Add subsection `### 2.1 Nay (optional personal assistant, Agentistics only)`: state that when `nay.enabled` is on, Nay is parallel to the manager, talks to the manager before front leaders in B, coordinates cross-front queue/limits in A without changing roles, and may open a manager session only when `nay.openManager` is on and >=2 live fronts contend, announcing it in one line (citing `method/agentistics-adapter.md`). |
+| `method/agentistics-adapter.md` (new, Phase 2 Slice 3/10) | Demand-loaded method doc with the tool tables of §3.2–§3.5 so skills stay under 120 lines. |
+| `skills/agentistics/SKILL.md` (new, Phase 2 Slice 3/10) | Short operational skill (`description` <=300 chars, body <=120 lines) triggered when `AGENTOP_MANAGED_ID` or `agentistics_*` tools exist; links to `method/agentistics-adapter.md` and `method/leadership-handoff.md`. |
+| `scripts/role.mjs:109-126,158-223` (Phase 2 Slice 3/10) | Add `AGENTOP_MANAGED_ID` fallback in `sessionId()`, `agentop session ls --json` fallback in `liveIds()` when `agentistics.mode != "off"`, `.aipex/nay/roster.json` writer when `nay.enabled` is true, and the `ROLE_MISMATCH` warning line in `buildContext()`. |
+
+*Left out on purpose (ponytail):* Agentistics dashboard custom layout/panel publishing (`Spec 012 §10` row 2), automated tmux screen scraping, and upstream Agentistics feature requests (`L1–L8`, which belong to Agentistics itself rather than AIPEx).
