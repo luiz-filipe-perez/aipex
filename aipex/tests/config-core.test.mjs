@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
 import { userPath, wsPath, aipeDir } from '../scripts/lib/paths.mjs';
 
@@ -166,6 +167,98 @@ test('A1: provenance names the winning layer and the overridden ones', () => {
   assert.match(p.file, /policy\.json$/);
   assert.equal(p.line, null);
   assert.deepEqual(p.overrode, [{ layer: 'user', value: 2 }, { layer: 'default', value: 3 }]);
+});
+
+// ---- step 2: accounts, billing, capacity
+
+const PLANS = { schema: 'aipex/plans/1', harnesses: { 'h-a': { offers: [
+  { id: 'plan-s', billing: 'subscription', capacityUnits: 1 },
+  { id: 'plan-m', billing: 'subscription', capacityUnits: 5 },
+  { id: 'plan-x', billing: 'subscription' },
+] } } };
+const acct = (o) => ({ harness: 'h-a', label: 'mine', answeredBy: 'human', answeredAt: '2026-11-20', ...o });
+
+test('A6: billing is copied only from a human answer; otherwise unknown with a warning', () => {
+  const s = setup({ 'user:accounts': { accounts: [
+    acct({ identifier: 'a1', billing: 'subscription', plan: 'plan-m' }),
+    acct({ identifier: 'a2', billing: 'api-personal', answeredBy: 'ai' }),
+    acct({ identifier: 'a3' }),
+    acct({ identifier: 'a4', billing: 'pay-as-you-go' }),
+  ] }, 'user:plans': PLANS });
+  const r = load(s);
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.deepEqual(r.effective.accounts.map((a) => a.billing), ['subscription', 'unknown', 'unknown', 'unknown']);
+  assert.deepEqual(r.warnings.filter((w) => w.id === 'BILLING_NOT_HUMAN').map((w) => w.key), ['accounts[1].billing']);
+  assert.deepEqual(r.warnings.filter((w) => w.id === 'BILLING_UNKNOWN').map((w) => w.key), ['accounts[1].billing', 'accounts[2].billing', 'accounts[3].billing']);
+});
+
+test('account id is sha256(harness:identifier), "default" when none; contacts and identifiers never enter', () => {
+  const s = setup({ 'user:accounts': {
+    accounts: [acct({ identifier: 'someone@example.com', billing: 'api-personal', approver: 'boss' }), acct({ harness: 'h-b', billing: 'local' })],
+    approvers: { boss: { label: 'budget owner', contact: 'boss@example.com' }, me: 'self' },
+  } });
+  const e = load(s).effective;
+  const sha = (x) => `sha256:${crypto.createHash('sha256').update(x).digest('hex')}`;
+  assert.equal(e.accounts[0].id, sha('h-a:someone@example.com'));
+  assert.equal(e.accounts[1].id, sha('h-b:default'));
+  assert.deepEqual(e.approvals.approvers, { boss: { label: 'budget owner' }, me: 'self' });
+  assert.deepEqual(Object.keys(e.accounts[0]).sort(), ['answeredAt', 'answeredBy', 'approver', 'billing', 'capacity', 'hardLimit', 'harness', 'id', 'label', 'plan', 'pool', 'windows']);
+  assert.doesNotMatch(JSON.stringify(e), /example\.com/);
+});
+
+test('capacity: plan capacityUnits, spend cap or credit, else one unit with CAPACITY_UNKNOWN on a subscription', () => {
+  const s = setup({ 'user:accounts': { accounts: [
+    acct({ identifier: '1', billing: 'subscription', plan: 'plan-m' }),
+    acct({ identifier: '2', billing: 'subscription', plan: 'plan-s' }),
+    acct({ identifier: '3', billing: 'subscription', plan: null }),
+    acct({ identifier: '4', billing: 'subscription', plan: 'plan-x' }),
+    acct({ identifier: '5', billing: 'api-personal', hardLimit: { per: 'month', amount: 200, currency: 'usd' } }),
+    acct({ identifier: '6', billing: 'api-company', hardLimit: { per: 'credit', amount: 50, currency: 'usd' } }),
+    acct({ identifier: '7', billing: 'api-company' }),
+  ] }, 'user:plans': PLANS });
+  const r = load(s);
+  assert.deepEqual(r.effective.accounts.map((a) => a.capacity), [
+    { units: 5, source: 'plan' }, { units: 1, source: 'plan' }, { units: 1, source: 'none' }, { units: 1, source: 'none' },
+    { units: 1, source: 'spendCap' }, { units: 1, source: 'credit' }, { units: 1, source: 'none' },
+  ]);
+  assert.deepEqual(r.warnings.filter((w) => w.id === 'CAPACITY_UNKNOWN').map((w) => w.key), ['accounts[2]', 'accounts[3]']);
+});
+
+test('POOL_BILLING, ACCOUNT_DUPLICATE and unknown account fields are errors', () => {
+  for (const [accounts, id] of [
+    [[acct({ billing: 'api-personal', pool: true })], 'POOL_BILLING'],
+    [[acct({ billing: 'local' }), acct({ billing: 'free' })], 'ACCOUNT_DUPLICATE'],
+    [[acct({ billing: 'local', apiKey: 'x' })], 'UNKNOWN_KEY'],
+    [[acct({ billing: 'local', approver: 'nobody' })], 'VAL_ENUM'],
+  ]) {
+    const r = load(setup({ 'user:accounts': { accounts } }));
+    assert.equal(r.ok, false, id);
+    assert.ok(ids(r.errors).includes(id), `${id}: ${JSON.stringify(r.errors)}`);
+  }
+  assert.equal(load(setup({ 'user:accounts': { accounts: [acct({ billing: 'api-company', pool: true })] } })).ok, true);
+});
+
+test('workspace files may not hold accounts, approvers, manual caps or commands (012 §1.2, 016 §3.6)', () => {
+  for (const [files, id] of [
+    [{ 'ws:policy': { accounts: [] } }, 'LAYER_FORBIDDEN'],
+    [{ 'ws:config': { approvers: {} } }, 'LAYER_FORBIDDEN'],
+    [{ 'ws:config': { limits: { manualCaps: {} } } }, 'LAYER_FORBIDDEN'],
+    [{ 'ws:config': { limits: { cli: { 'h-a': { command: ['x'] } } } } }, 'EXEC_FORBIDDEN'],
+    [{ 'ws:config': { liveSessionsCommand: ['x'] } }, 'EXEC_FORBIDDEN'],
+  ]) {
+    const r = load(setup(files));
+    assert.equal(r.ok, false, JSON.stringify(files));
+    assert.deepEqual(ids(r.errors), [id]);
+  }
+  const user = load(setup({ 'user:config': { liveSessionsCommand: ['x'], limits: { cli: { 'h-a': { command: ['x'] } }, manualCaps: {} }, language: 'pt' } }));
+  assert.equal(user.ok, true, 'the user layer may hold them; they stay out of the object');
+  assert.doesNotMatch(JSON.stringify(user.effective), /command|manualCaps|liveSessions/i);
+});
+
+test('A7: an env var for an account key is refused with LAYER_FORBIDDEN', () => {
+  const r = load(setup(), { env: { AIPEX_ACCOUNTS_0_BILLING: 'subscription' } });
+  assert.equal(r.ok, false);
+  assert.deepEqual(ids(r.errors), ['LAYER_FORBIDDEN']);
 });
 
 test('validation errors fail the whole load (A5)', () => {

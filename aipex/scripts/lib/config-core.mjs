@@ -196,7 +196,7 @@ const CONFIG_SKIP = ['language', 'lang', 'editor', 'color', 'telemetry', 'pairs'
 function forbidShared(obj, ctx, prefix = '') {
   for (const [k, v] of Object.entries(obj)) {
     const key = prefix ? `${prefix}.${k}` : k;
-    if (['accounts', 'approvers', 'limits.manualCaps'].includes(key)) ctx.err('LAYER_FORBIDDEN', key);
+    if (['accounts', 'approvers'].includes(k) || key === 'limits.manualCaps') ctx.err('LAYER_FORBIDDEN', key);
     else if (/command/i.test(k) || key === 'limits.cli') ctx.err('EXEC_FORBIDDEN', key);
     else if (isObj(v)) forbidShared(v, ctx, key);
   }
