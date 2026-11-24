@@ -23,6 +23,7 @@ future design.
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | draft |
 | [016](016-effective-config.md) | effective configuration contract | draft |
 | [017](017-usage-limits.md) | usage limits and sources | draft |
+| [018](018-leadership-handoff.md) | leadership handoff over two transports | draft |
 | [020](020-harness-contract.md) | harness contract and degradation | draft |
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
 
