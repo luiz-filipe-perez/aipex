@@ -42,11 +42,42 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 ```
 
 Opções: `--dry-run` (não escreve nada), `--uninstall` (remove apenas o que foi adicionado),
-`--lang en|pt`, `--scope user|project`, `--workspace <dir>`, `--harness claude,codex,gemini`.
+`--uninstall --purge` (veja abaixo), `--lang en|pt`, `--scope user|project`,
+`--workspace <dir>`, `--harness claude,codex,gemini`.
 Uma opção desconhecida para o instalador com código de saída 2. Codex e Antigravity leem
 `AGENTS.md` (`--harness codex`); Gemini CLI lê `GEMINI.md` (`--harness gemini`).
 Executar novamente é seguro: blocos gerenciados (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`)
-são substituídos, nunca duplicados. Um git hook existente recebe a adição, nunca é sobrescrito.
+são substituídos, nunca duplicados. Um git hook existente recebe a adição, nunca é sobrescrito,
+e uma segunda execução não muda nenhum arquivo.
+
+Desinstalar:
+
+- `--uninstall` remove os blocos gerenciados, o bloco do git hook e o
+  `~/.aipex/runtime/<version>/` desta versão (só os arquivos que o manifesto dele lista).
+  Mantém `.aipex/` e o resto de `~/.aipex/`, e avisa que o `config.json` foi mantido.
+- `--uninstall --purge` também remove os arquivos listados em `.aipex/manifest.json` cujo
+  hash ainda é o que o instalador gravou (inclusive um `config.json` não editado), depois o
+  manifesto e as pastas que ficaram vazias. Um arquivo editado é mantido e avisado;
+  `journal.jsonl`, `accounts.json` e o que o manifesto não lista nunca são removidos.
+
+### Migração de layout
+
+`aipex migrate` (ou `node install.mjs migrate`) leva o workspace e a pasta do usuário ao
+layout 1 (`specs/015-state-paths-migration.md`). O instalador também a executa. Um workspace
+da fase 1 só ganha `layout.json` e `.aipex/.gitignore`. Estado deixado por desenhos antigos
+dentro da pasta do AIPe é copiado, nunca movido, e a pasta do AIPe fica idêntica byte a byte.
+
+| Opção | Efeito |
+|---|---|
+| `--dry-run` | mostra o plano, não grava nada |
+| `--layer workspace\|user` | migra só uma das árvores |
+| `--rollback <id>` | desfaz uma execução; arquivos editados depois são mantidos e avisados |
+| `--remove-legacy --yes` | apaga as pastas legadas depois de uma migração sem conflito |
+| `--workspace <dir>`, `--lang en\|pt` | como no instalador |
+
+Códigos de saída: 0 feito ou nada a fazer, 2 uso, 3 conflito (o destino é mantido e os dois
+hashes aparecem) ou layout mais novo que esta versão, 5 `--remove-legacy` sem `--yes`,
+8 ainda não migrado, 9 outra migração está com a trava.
 
 ### Onde ficam os arquivos
 
@@ -59,8 +90,9 @@ são substituídos, nunca duplicados. Um git hook existente recebe a adição, n
   instalador não toca nele e imprime a linha única para você adicionar manualmente. Com o husky v9,
   o bloco vai para `.husky/pre-commit`. Se o hook existente tiver um `exit` ou `exec` de nível
   superior, o bloco é inserido antes dele.
-- O estado do workspace fica em `<workspace>/.aipex/` (papéis, `config.json` com `pairs`). Ele é
-  criado apenas quando `.aipe/` já existe. O AIPEx lê `.aipe/` (a pasta do AIPe) e nunca
+- O estado do workspace fica em `<workspace>/.aipex/` (papéis, `config.json` com `pairs`,
+  `workspace.json`, `layout.json`, `manifest.json` e um `.gitignore` para as pastas só locais,
+  como `roles/`). Ele é criado apenas quando `.aipe/` já existe. O AIPEx lê `.aipe/` (a pasta do AIPe) e nunca
   escreve lá. A lista completa de arquivos e responsáveis, além da migração de layouts
   anteriores, está em `specs/015-state-paths-migration.md`.
 - A configuração do usuário fica em `~/.aipex/config.json` e nunca é lida de um workspace:
@@ -105,7 +137,7 @@ Agentistics está presente. Sem ele, o AIPEx os perde sem quebrar. Planejados pa
 | Caminho | Finalidade |
 |---|---|
 | `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
-| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual |
+| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado) |
 | `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |

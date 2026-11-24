@@ -41,7 +41,7 @@ common helpers.
 - The hook is Claude-specific; Codex and Gemini receive installer Markdown blocks. Other harnesses, their hooks and the degradation matrix: [Spec 020](020-harness-contract.md).
 - The hook must stay valid JSON and factual; missing role data is not an order.
 - `${CLAUDE_PLUGIN_ROOT}` is resolved by the harness, so a clone path is not embedded.
-- Role context is capped by implementation at 10,000 characters and by Spec 014 at 1,200. Spec 021 §3.2 aligns the code to 1,200 (phase 2 slice 0).
+- Role context is capped at 1,200 characters (Spec 014): `scripts/lib/context-budget.mjs` replaces an over-budget context with one explicit `OVER_BUDGET` line, never a cut text (Spec 021 §3.2, phase 2 slice 0).
 
 ## 4. Acceptance criteria
 
@@ -55,7 +55,7 @@ common helpers.
 
 - No test invokes Claude's marketplace parser or simulates each SessionStart matcher.
 - The hook manifest has no explicit timeout or error policy; failure behavior is left to the harness.
-- The 1,200-character budget is documented in Spec 014 but not enforced in this manifest. Enforcement: Spec 021 §3.2 (`tests/budget.test.mjs`).
+- The 1,200-character budget is enforced by `scripts/role.mjs context` and by `tests/budget.test.mjs` (Spec 021 §3.2).
 
 ## 6. Context cost
 

@@ -1,0 +1,55 @@
+// The only place AIPEx writes or removes files. Every call checks assertWritable against its allowed roots.
+import fs from 'node:fs';
+import path from 'node:path';
+import { assertWritable, assertContained } from './paths.mjs';
+
+/**
+ * Writes `data` to `file`, inside `roots` only. Default: atomic (temp file + rename).
+ * `append` appends; `exclusive` fails with EEXIST when the file exists; `mode` sets permissions.
+ */
+export function writeGuarded(file, data, roots, { append = false, exclusive = false, mode } = {}) {
+  assertWritable(file, { roots });
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (mode === undefined) { try { mode = fs.statSync(file).mode & 0o7777; } catch {} } // keep an existing file's mode
+  if (append) fs.appendFileSync(file, data);
+  else if (exclusive) fs.writeFileSync(file, data, { flag: 'wx' });
+  else {
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmp, data);
+      fs.renameSync(tmp, file);
+    } catch (e) {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+      throw e;
+    }
+  }
+  if (mode !== undefined) { try { fs.chmodSync(file, mode); } catch {} }
+}
+
+/** Removes one file (missing is fine), inside `roots` only. */
+export function removeGuarded(file, roots) {
+  assertWritable(file, { roots });
+  fs.rmSync(file, { force: true });
+}
+
+/**
+ * Spec 015 §4.6, the one exception to "never write in AIPe's folders": checks that `dir` is
+ * exactly `<legacyRoot>/mod`, is a real folder (not a symlink), and stays inside `legacyRoot` after realpath.
+ */
+export function checkLegacyTree(dir, legacyRoot) {
+  if (path.resolve(dir) !== path.join(path.resolve(legacyRoot), 'mod')) throw new Error(`not the legacy folder of ${legacyRoot}`);
+  if (fs.lstatSync(dir).isSymbolicLink()) throw new Error('the legacy folder is a symlink');
+  assertContained(dir, [legacyRoot]);
+}
+
+/** Removes the legacy folder after checkLegacyTree passes (checked again here, right before the recursive removal). */
+export function removeLegacyTree(dir, legacyRoot) {
+  checkLegacyTree(dir, legacyRoot);
+  fs.rmSync(dir, { recursive: true });
+}
+
+/** Removes `dir` when it is empty, inside `roots` only; returns whether it was removed. */
+export function removeEmptyDir(dir, roots) {
+  assertWritable(dir, { roots });
+  try { fs.rmdirSync(dir); return true; } catch { return false; }
+}

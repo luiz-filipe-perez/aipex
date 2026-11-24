@@ -13,7 +13,10 @@ documents, skills and a multi-harness installer.
 ## Tests
 
 Run `npm test` from the repository root. Tests use Node's built-in test runner;
-the package requires Node 18 or newer. Run `git diff --check` before committing.
+the package requires Node 18 or newer, so run the suite on Node 18 and on current Node.
+`tests/budget.test.mjs` enforces the caps of `specs/014-token-budget.md`. A test that
+installs, migrates or purges sets `HOME`, `AIPEX_HOME` and the workspace to temp folders
+it creates. Run `git diff --check` before committing.
 
 ## Rules
 
@@ -23,7 +26,9 @@ the package requires Node 18 or newer. Run `git diff --check` before committing.
 - Never write outside this repository unless the installer explicitly targets a
   user runtime or a caller has authorized that target.
 - AIPEx state lives only in `.aipex/` and `~/.aipex/`; `.aipe/` is AIPe's and
-  read-only (`specs/015-state-paths-migration.md`).
+  read-only (`specs/015-state-paths-migration.md`). Build every state path with
+  `scripts/lib/paths.mjs` and call its `assertWritable` before any write;
+  `tests/paths.test.mjs` fails on a hand-built path.
 - Do not commit secrets, credentials, `.env` files or real customer/business data.
 - Keep paired instruction files synchronized when both exist; the pre-commit
   pair guard may block a partial change.

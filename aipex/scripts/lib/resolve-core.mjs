@@ -5,6 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pickLang } from './pair-i18n.mjs';
 import { findWorkspace } from './common-workspace.mjs';
+import { aipeDir } from './paths.mjs';
 
 export const SCHEMA = 'aipe.specialist-resolution/v1';
 export const ROLE_ALIASES = { dev: 'dev-fullstack', 'dev-fullstack': 'dev-fullstack', qa: 'qa' };
@@ -411,7 +412,7 @@ function checkedPaths(record, workspace, repos) {
   const skillFile = realResolve(entry);
   within(skillFile, personaDir, t('skillEscapesDir', record.name));
   within(skillFile, repoPath, t('skillEscapesRepo', record.name, record.repo));
-  const refRoot = realResolve(path.join(workspace, '.aipe', 'personas'));
+  const refRoot = realResolve(path.join(aipeDir(workspace), 'personas'));
   within(refRoot, workspace, t('refRootEscapes'));
   const refDir = realResolve(path.join(refRoot, record.repo, slug));
   within(refDir, refRoot, t('refDirEscapes', record.name));
@@ -614,10 +615,10 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
   const found = args.workspace ? path.resolve(cwd, args.workspace) : findWorkspace(env, cwd);
   if (!found) return { code: 3, stdout: '', stderr: `${TAG}: REGISTRY_INVALID: ${t('registryInvalid', t('noWorkspace'))}\n` };
   const workspace = realResolve(found);
-  const registry = realResolve(args.registry ? path.resolve(cwd, args.registry) : path.join(workspace, '.aipe', 'personas.yaml'));
+  const registry = realResolve(args.registry ? path.resolve(cwd, args.registry) : path.join(aipeDir(workspace), 'personas.yaml'));
   const err = (s) => (out.stderr += `${TAG}: ${s}\n`);
   try {
-    const brain = realResolve(args.brain ? path.resolve(cwd, args.brain) : path.join(workspace, '.aipe', 'brain.yaml'));
+    const brain = realResolve(args.brain ? path.resolve(cwd, args.brain) : path.join(aipeDir(workspace), 'brain.yaml'));
     const { coordinator, repos } = loadBrain(brain);
     validateBrainPaths(repos, workspace);
     const { specialists, aliases } = validateRecords(loadPersonas(registry), repos, coordinator, workspace);

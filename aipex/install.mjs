@@ -4,13 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { userDir } from "./scripts/lib/common-workspace.mjs";
+import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
+import { writeGuarded, removeGuarded, removeEmptyDir } from "./scripts/lib/safe-fs.mjs";
+import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
+import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
+import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
+import crypto from "node:crypto";
+
+export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock };
 
 const MOD_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const MD_BEGIN = "<!-- aipex:begin -->";
-export const MD_END = "<!-- aipex:end -->";
-export const SH_BEGIN = "# aipex:begin";
-export const SH_END = "# aipex:end";
 const MARKET = "luiz-filipe-perez/aipex";
 const PLUGIN = "aipex@aipex";
 
@@ -30,6 +33,9 @@ const T = {
     hookForeign: "the existing pre-commit hook is not a shell script; left untouched.",
     unplugin: "To remove the Claude Code plugin run:",
     badFlag: "unknown option", needValue: "option needs a value",
+    kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", edited: "edited since install",
+    noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
+    needUninstall: "--purge needs --uninstall",
   },
   pt: {
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
@@ -42,6 +48,9 @@ const T = {
     hookForeign: "o hook pre-commit existente nao e um script shell; nao foi tocado.",
     unplugin: "Para remover o plugin do Claude Code rode:",
     badFlag: "opcao desconhecida", needValue: "a opcao precisa de um valor",
+    kept: "mantido", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
+    noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
+    needUninstall: "--purge exige --uninstall",
   },
 };
 
@@ -51,73 +60,168 @@ export function pickLang(arg, env = process.env) {
   return /^pt/i.test(e) ? "pt" : "en";
 }
 
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export function stripBlock(text, begin, end) {
-  const re = new RegExp(`\\n*${esc(begin)}[\\s\\S]*?${esc(end)}\\n?`);
-  const m = re.exec(text);
-  if (!m) return text;
-  const before = text.slice(0, m.index).replace(/\n+$/, "");
-  const after = text.slice(m.index + m[0].length).replace(/^\n+/, "");
-  return (before ? before + "\n" : "") + after;
-}
-
-/** Replaces an existing block, or inserts it: before `beforeRe`'s first match when given, else at the end. */
-export function upsertBlock(text, begin, end, body, beforeRe = null) {
-  const block = `${begin}\n${body.replace(/\n+$/, "")}\n${end}\n`;
-  const re = new RegExp(`${esc(begin)}[\\s\\S]*?${esc(end)}\\n?`);
-  if (re.test(text)) return text.replace(re, () => block);
-  const at = beforeRe ? text.search(beforeRe) : -1;
-  if (at >= 0) return text.slice(0, at) + block + text.slice(at);
-  const sep = text === "" ? "" : text.endsWith("\n") ? "\n" : "\n\n";
-  return text + sep + block;
-}
-
 const version = () => JSON.parse(fs.readFileSync(path.join(MOD_DIR, "package.json"), "utf8")).version;
-const runtimeDir = (env = process.env) => path.join(userDir(env), "runtime", version());
+const runtimeDir = (env = process.env) => runtimeDirOf(env, version());
 
 export function renderFragment() {
   const tpl = fs.readFileSync(path.join(MOD_DIR, "templates", "AGENTS.fragment.md"), "utf8");
-  return tpl.replaceAll("{{RUNTIME}}", `~/.aipex/runtime/${version()}`);
+  return tpl.replaceAll("{{RUNTIME}}", runtimeDisplay(version()));
+}
+
+const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+const posix = (p) => p.split(path.sep).join("/");
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const runtimeManifest = () => path.join(runtimeDir(), "manifest.json");
+
+function listFiles(base, rel) {
+  const p = path.join(base, rel);
+  if (!fs.statSync(p).isDirectory()) return [posix(rel)];
+  return fs.readdirSync(p).sort().flatMap((n) => listFiles(base, path.join(rel, n)));
+}
+
+/** Writes an `aipex/manifest/1` file unless only `installedAt` would change (second run: no mtime change). */
+function writeManifest(file, body, roots) {
+  const next = { schema: "aipex/manifest/1", version: version(), installedAt: new Date().toISOString(), ...body };
+  const strip = (m) => JSON.stringify({ ...m, installedAt: null });
+  const cur = readJson(file);
+  if (cur && strip(cur) === strip(next)) return;
+  atomicWriteJson(file, next, roots);
+}
+
+/** Records what the installer wrote, for the workspace manifest (021 §3.3). */
+function touch(opts, file, kind, content) {
+  if (opts.dry || opts.uninstall || !opts.touched) return;
+  opts.touched.push({ path: posix(path.relative(opts.workspace, file)), kind, sha256: sha(content) });
 }
 
 /** Copies the scripts and method docs to a stable place, so hooks never point into the npx cache. */
 export function installRuntime(opts, msg) {
-  const dest = runtimeDir();
+  const dest = assertWritable(runtimeDir());
   if (opts.dry) return opts.log(`${msg.dry} ${msg.runtime} ${dest}`);
-  fs.mkdirSync(dest, { recursive: true });
-  for (const d of ["scripts", "method"]) fs.cpSync(path.join(MOD_DIR, d), path.join(dest, d), { recursive: true });
-  fs.copyFileSync(path.join(MOD_DIR, "package.json"), path.join(dest, "package.json"));
+  const files = [];
+  for (const rel of ["scripts", "method", "package.json"].flatMap((r) => listFiles(MOD_DIR, r))) {
+    const buf = fs.readFileSync(path.join(MOD_DIR, rel));
+    const to = path.join(dest, rel);
+    let same = false;
+    try { same = fs.readFileSync(to).equals(buf); } catch {}
+    if (!same) writeGuarded(to, buf, [userDir()]);
+    files.push({ path: rel, kind: "runtime", sha256: sha(buf) });
+  }
+  writeManifest(runtimeManifest(), { files }, [userDir()]);
   opts.log(`${msg.runtime} ${dest}`);
 }
 
+/** Removes `rels` (relative to `base`) and then the directories left empty, never above `stop`. */
+function removeListed(base, rels, stop) {
+  const dirs = new Set();
+  for (const rel of rels) {
+    const f = path.resolve(base, rel);
+    if (path.isAbsolute(rel) || !inside(f, stop) || f === stop) continue;
+    removeGuarded(f, [stop]);
+    for (let d = path.dirname(f); inside(d, stop); d = path.dirname(d)) { dirs.add(d); if (d === stop) break; }
+  }
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) removeEmptyDir(d, [stop]);
+}
+
+/** --uninstall: this version's runtime, by its manifest only. */
+function removeRuntime(opts, msg) {
+  const dest = runtimeDir();
+  const m = readJson(runtimeManifest());
+  if (!m || !Array.isArray(m.files)) {
+    if (fs.existsSync(dest)) opts.log(`${msg.noRuntimeManifest} ${dest}`);
+    return;
+  }
+  if (opts.dry) return opts.log(`${msg.dry} ${msg.deleted} ${dest}`);
+  removeListed(dest, [...m.files.map((f) => f.path), "manifest.json"], dest);
+  opts.log(`${msg.deleted} ${dest}`);
+}
+
+/** --purge: `created` manifest entries inside .aipex/ whose hash still matches, then the manifest, last. */
+function purge(ws, opts, msg) {
+  const mf = wsPath(ws, "manifest");
+  const m = readJson(mf);
+  if (!m || !Array.isArray(m.files)) return opts.log(msg.noManifest);
+  const st = stateDir(ws);
+  const protect = new Set([wsPath(ws, "journal"), mf]);
+  const doomed = [];
+  for (const e of m.files) {
+    if (!e || e.kind !== "created" || typeof e.path !== "string" || path.isAbsolute(e.path)) continue;
+    const f = path.resolve(ws, e.path);
+    if (!inside(f, st) || f === st || protect.has(f) || path.basename(f) === "accounts.json") continue;
+    let cur;
+    try { assertWritable(f, { roots: [st] }); cur = fs.readFileSync(f); } catch { continue; }
+    if (sha(cur) !== e.sha256) { opts.log(`${msg.kept} ${f}: ${msg.edited}`); continue; }
+    doomed.push(f);
+  }
+  for (const f of [...doomed, mf]) opts.log(`${opts.dry ? msg.dry + " " : ""}${msg.deleted} ${f}`);
+  if (opts.dry) return;
+  removeListed(ws, doomed.map((f) => path.relative(ws, f)), st);
+  removeListed(ws, [path.relative(ws, mf)], st);
+}
+
+export function uninstallState(ws, opts, msg) {
+  removeRuntime(opts, msg);
+  if (!fs.existsSync(aipeDir(ws))) return;
+  if (opts.purge) return purge(ws, opts, msg);
+  const cfg = wsPath(ws, "config");
+  if (fs.existsSync(cfg)) opts.log(`${msg.kept} ${cfg} ${msg.keptWhy}`);
+}
+
+/** Layout step (015 §5): workspace.json, step 0 -> 1 for both trees, the .gitignore block, the manifest. */
+export function applyLayout(ws, opts, msg) {
+  const isWs = fs.existsSync(aipeDir(ws));
+  if (isWs) {
+    const wf = wsPath(ws, "workspace");
+    if (!fs.existsSync(wf)) {
+      const c = JSON.stringify({ schema: "aipex/workspace/1", id: crypto.randomUUID(), preset: null }, null, 2) + "\n";
+      writeFile(wf, c, opts, msg);
+      touch(opts, wf, "created", c);
+    }
+  }
+  const code = migrateLayers({ ws: isWs ? ws : null, layers: isWs ? ["workspace", "user"] : ["user"],
+    dry: opts.dry, lang: pickLang(opts.lang), log: opts.log });
+  if (code) opts.code = code;
+  if (!isWs) return;
+  const gi = wsPath(ws, "gitignore");
+  const cur = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
+  const body = IGNORED.join("\n");
+  const next = upsertBlock(cur, SH_BEGIN, SH_END, body);
+  if (next !== cur) writeFile(gi, next, opts, msg);
+  touch(opts, gi, "block", body);
+  if (opts.dry) return;
+  const mf = wsPath(ws, "manifest");
+  const prev = readJson(mf) || {};
+  const files = new Map((Array.isArray(prev.files) ? prev.files : []).map((f) => [f.path, f]));
+  for (const f of opts.touched) files.set(f.path, f);
+  const harnesses = [...new Set([...(prev.harnesses || []), ...opts.harness])].sort();
+  writeManifest(mf, { harnesses, files: [...files.values()].sort((a, b) => (a.path < b.path ? -1 : 1)) }, [ws]);
+}
+
 function writeFile(file, content, opts, msg) {
+  assertWritable(file, { roots: [opts.workspace] });
   if (opts.dry) { opts.log(`${msg.dry} ${msg.wrote} ${file}`); return; }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
+  writeGuarded(file, content, [opts.workspace]);
   opts.log(`${msg.wrote} ${file}`);
 }
 
 export function applyMarkdown(file, opts, msg) {
+  assertWritable(file, { roots: [opts.workspace] });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
     if (!exists || !cur.includes(MD_BEGIN)) return;
     const next = stripBlock(cur, MD_BEGIN, MD_END);
     if (opts.dry) return opts.log(`${msg.dry} ${msg.removed} ${file}`);
-    if (next.trim() === "") { fs.rmSync(file); return opts.log(`${msg.deleted} ${file}`); }
-    fs.writeFileSync(file, next);
+    if (next.trim() === "") { removeGuarded(file, [opts.workspace]); return opts.log(`${msg.deleted} ${file}`); }
+    writeGuarded(file, next, [opts.workspace]);
     return opts.log(`${msg.removed} ${file}`);
   }
   const next = upsertBlock(cur, MD_BEGIN, MD_END, renderFragment());
+  touch(opts, file, "block", renderFragment());
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   writeFile(file, next, opts, msg);
 }
 
-const inside = (child, parent) => {
-  const r = path.relative(parent, child);
-  return r === "" || (!r.startsWith("..") && !path.isAbsolute(r));
-};
 const gitOut = (ws, args) => {
   const r = spawnSync("git", args, { cwd: ws, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -131,7 +235,9 @@ export function hooksDir(ws) {
   const top = gitOut(ws, ["rev-parse", "--show-toplevel"]);
   if (top === null) return null;
   const common = path.resolve(ws, gitOut(ws, ["rev-parse", "--git-common-dir"]) || ".git");
-  const ok = (p) => inside(p, path.resolve(top)) || inside(p, common);
+  // The repository and its git dir are the only roots a hook write may touch.
+  const roots = [path.resolve(top), common];
+  const ok = (p) => roots.some((r) => inside(p, r));
   const local = gitOut(ws, ["config", "--local", "--get", "core.hooksPath"]);
   const any = gitOut(ws, ["config", "--get", "core.hooksPath"]);
   const configured = local ?? any;
@@ -139,16 +245,16 @@ export function hooksDir(ws) {
     const resolved = path.resolve(top, configured.replace(/^~(?=$|\/)/, process.env.HOME || "~"));
     if (local === null || !ok(resolved)) return { outside: resolved };
     // husky v9: hooksPath is .husky/_, and the editable hooks sit in .husky/
-    if (path.basename(resolved) === "_" && path.basename(path.dirname(resolved)) === ".husky") return { dir: path.dirname(resolved) };
-    return { dir: resolved };
+    if (path.basename(resolved) === "_" && path.basename(path.dirname(resolved)) === ".husky") return { dir: path.dirname(resolved), roots };
+    return { dir: resolved, roots };
   }
-  return { dir: path.resolve(ws, gitOut(ws, ["rev-parse", "--git-path", "hooks"])) };
+  return { dir: path.resolve(ws, gitOut(ws, ["rev-parse", "--git-path", "hooks"])), roots };
 }
 
 const GUARD_LINE = () =>
-  `node "\${AIPEX_HOME:-$HOME/.aipex}/runtime/${version()}/scripts/pair-guard.mjs" || exit $?`;
+  `node "${runtimeShell(version())}/scripts/pair-guard.mjs" || exit $?`;
 const GUARD_BODY = () =>
-  `g="\${AIPEX_HOME:-$HOME/.aipex}/runtime/${version()}/scripts/pair-guard.mjs"\n` +
+  `g="${runtimeShell(version())}/scripts/pair-guard.mjs"\n` +
   `if [ -f "$g" ]; then node "$g" || exit $?; else echo "aipex: guard not found, skipped" >&2; fi`;
 
 export function applyGitHook(ws, opts, msg) {
@@ -158,7 +264,7 @@ export function applyGitHook(ws, opts, msg) {
     if (!opts.uninstall) opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE()}`);
     return;
   }
-  const file = path.join(h.dir, "pre-commit");
+  const file = assertWritable(path.join(h.dir, "pre-commit"), { roots: h.roots });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
@@ -166,7 +272,7 @@ export function applyGitHook(ws, opts, msg) {
     const next = stripBlock(cur, SH_BEGIN, SH_END);
     const onlyShebang = next.replace(/^#!.*\n?/, "").trim() === "";
     if (opts.dry) return opts.log(`${msg.dry} ${msg.removed} ${file}`);
-    if (onlyShebang) fs.rmSync(file); else fs.writeFileSync(file, next);
+    if (onlyShebang) removeGuarded(file, h.roots); else writeGuarded(file, next, h.roots);
     return opts.log(`${msg.removed} ${file}`);
   }
   const shebang = /^#!(.*)\n/.exec(cur);
@@ -174,24 +280,25 @@ export function applyGitHook(ws, opts, msg) {
   const base = exists ? cur : "#!/bin/sh\n";
   // a top-level exit/exec would make anything appended after it dead code: insert before it
   const next = upsertBlock(base, SH_BEGIN, SH_END, GUARD_BODY(), /^(exit|exec)\b/m);
+  touch(opts, file, "block", GUARD_BODY());
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   if (opts.dry) return opts.log(`${msg.dry} ${msg.wrote} ${file}`);
-  fs.mkdirSync(h.dir, { recursive: true });
-  fs.writeFileSync(file, next);
-  try { fs.chmodSync(file, 0o755); } catch {}
+  writeGuarded(file, next, h.roots, { mode: 0o755 });
   opts.log(`${msg.wrote} ${file}`);
 }
 
 export function applyConfig(ws, opts, msg) {
   if (opts.uninstall) return;
-  if (!fs.existsSync(path.join(ws, ".aipe"))) return; // never turn a plain folder into a workspace
-  const file = path.join(ws, ".aipex", "config.json");
+  if (!fs.existsSync(aipeDir(ws))) return; // never turn a plain folder into a workspace
+  const file = wsPath(ws, "config");
   if (fs.existsSync(file)) return;
   const cfg = {
     _comment: "AIPEx workspace config. Edit `pairs`; keys starting with _ are ignored.",
     pairs: [["CLAUDE.md", "AGENTS.md"]],
   };
-  writeFile(file, JSON.stringify(cfg, null, 2) + "\n", opts, msg);
+  const c = JSON.stringify(cfg, null, 2) + "\n";
+  writeFile(file, c, opts, msg);
+  touch(opts, file, "created", c);
 }
 
 export function applyClaude(opts, msg) {
@@ -223,21 +330,24 @@ export function parseArgs(argv, msg = T.en) {
     const a = argv[i];
     if (a === "--dry-run") o.dry = true;
     else if (a === "--uninstall") o.uninstall = true;
+    else if (a === "--purge") o.purge = true;
     else if (a === "--workspace") o.workspace = path.resolve(val(i, a)), i++;
     else if (a === "--harness") o.harness = val(i, a).split(",").map((s) => s.trim()).filter(Boolean), i++;
     else if (a === "--lang") o.lang = val(i, a), i++;
     else if (a === "--scope") o.scope = val(i, a), i++;
     else throw new UsageError(`${msg.badFlag}: ${a}`);
   }
+  if (o.purge && !o.uninstall) throw new UsageError(msg.needUninstall);
   return o;
 }
 
 export function run(argv, log = console.log) {
+  if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
-  const opts = { ...o, log };
+  const opts = { ...o, log, touched: [], code: 0 };
   const ws = o.workspace;
-  if (!fs.existsSync(path.join(ws, ".aipe"))) log(msg.noAipe);
+  if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
     if (h === "claude") applyClaude(opts, msg);
     else if (h === "codex") applyMarkdown(path.join(ws, "AGENTS.md"), opts, msg);
@@ -248,13 +358,16 @@ export function run(argv, log = console.log) {
     if (!o.uninstall) installRuntime(opts, msg);
     applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
+    if (o.uninstall) uninstallState(ws, opts, msg);
+    else applyLayout(ws, opts, msg);
   }
   log(msg.done);
+  return opts.code;
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try {
-    run(process.argv.slice(2));
+    process.exitCode = run(process.argv.slice(2)) || 0;
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
     console.error(`aipex: ${e.message}`);

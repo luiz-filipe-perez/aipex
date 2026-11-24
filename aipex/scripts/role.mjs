@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeT } from './lib/common-i18n.mjs';
-import { findWorkspace, stateDir, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
+import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
+import { wsPath, userConfigDisplay } from './lib/paths.mjs';
+import { fitContext } from './lib/context-budget.mjs';
 
 const ROLES = ['manager', 'leader', 'worker'];
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const NAME_RE = /^[\p{L}\p{N} ._-]{1,40}$/u;
-const MAX_CTX = 10000;
 const KNOWN = new Set(['session', 'role', 'product', 'front', 'superior', 'from', 'all', 'stdin']);
 const FLAGS = new Set(['all', 'stdin']);
 
@@ -22,7 +23,7 @@ const T = makeT({
     oldMissing: 'role of old session "{id}" not found',
     unreadable: 'unreadable role file {file}',
     unknownCmd: 'usage: role.mjs set|get|inherit|roster|context',
-    unknownLive: 'liveness unknown (no liveSessionsCommand in ~/.aipex/config.json); showing all',
+    unknownLive: 'liveness unknown (no liveSessionsCommand in {cfg}); showing all',
     noWorkspace: 'no AIPe workspace found (no .aipe/ directory; set AIPEX_WORKSPACE)',
     unknownFlag: 'unknown option --{field}',
     none: '(no roles registered)',
@@ -37,6 +38,7 @@ const T = makeT({
     ctxSup: 'Its superior is session {sup}, which receives its reports instead of the PE.',
     ctxSupDead: 'Superior {sup} is not live; the PE decides who replaces it.',
     ctxA: 'In arrangement A the session reports to the PE.',
+    ctxOver: 'AIPEx context not injected: OVER_BUDGET, {actual} of {limit} characters (+{excess}). Run aipex-role get --session <id> to read the role.',
   },
   pt: {
     badId: '{field} ausente ou invalido',
@@ -46,7 +48,7 @@ const T = makeT({
     oldMissing: 'papel da sessao antiga "{id}" nao encontrado',
     unreadable: 'arquivo de papel ilegivel {file}',
     unknownCmd: 'uso: role.mjs set|get|inherit|roster|context',
-    unknownLive: 'vivacidade desconhecida (sem liveSessionsCommand em ~/.aipex/config.json); mostrando tudo',
+    unknownLive: 'vivacidade desconhecida (sem liveSessionsCommand em {cfg}); mostrando tudo',
     noWorkspace: 'workspace do AIPe nao encontrado (sem pasta .aipe/; defina AIPEX_WORKSPACE)',
     unknownFlag: 'opcao desconhecida --{field}',
     none: '(nenhum papel registrado)',
@@ -61,6 +63,7 @@ const T = makeT({
     ctxSup: 'O superior e a sessao {sup}, que recebe os relatos no lugar do PE.',
     ctxSupDead: 'O superior {sup} nao esta vivo; o PE decide quem o substitui.',
     ctxA: 'No arranjo A a sessao responde ao PE.',
+    ctxOver: 'Contexto do AIPEx nao injetado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Rode aipex-role get --session <id> para ler o papel.',
   },
 });
 
@@ -68,7 +71,7 @@ class RoleError extends Error {
   constructor(msg, code = 2) { super(msg); this.code = code; }
 }
 
-const rolesDir = (ws) => path.join(stateDir(ws), 'roles');
+const rolesDir = (ws) => wsPath(ws, 'roles');
 
 function checkId(v, field) {
   if (typeof v !== 'string' || !ID_RE.test(v)) throw new RoleError(T('badId', { field }), 2);
@@ -90,7 +93,7 @@ function readRecord(ws, id) {
     throw new RoleError(T('unreadable', { file: `${id}.json` }), 3);
   }
 }
-const writeRecord = (ws, r) => atomicWriteJson(path.join(rolesDir(ws), `${r.id}.json`), r);
+const writeRecord = (ws, r) => atomicWriteJson(path.join(rolesDir(ws), `${r.id}.json`), r, [ws]);
 
 function allRecords(ws) {
   let names = [];
@@ -197,7 +200,7 @@ function cmdRoster(o, ws) {
     if (!o.all && state.startsWith('dead')) continue;
     rows.push([r.product || '-', r.front || '-', r.role, r.id, r.superior || '-', state]);
   }
-  if (!live) console.log(T('unknownLive'));
+  if (!live) console.log(T('unknownLive', { cfg: userConfigDisplay }));
   if (rows.length === 1) console.log(T('none'));
   const w = rows[0].map((_, i) => Math.max(...rows.map((x) => x[i].length)));
   if (rows.length > 1) for (const x of rows) console.log(x.map((c, i) => c.padEnd(w[i])).join('  ').trimEnd());
@@ -235,7 +238,8 @@ function cmdContext(argv) {
   } catch {
     lines = [T('ctxActive'), T('ctxFail')];
   }
-  const text = lines.join('\n').slice(0, MAX_CTX);
+  const { text, over } = fitContext(lines.join('\n'), (o) => T('ctxOver', o));
+  if (over) process.stderr.write(`aipex: OVER_BUDGET SessionStart additionalContext ${over.actual} > ${over.limit} (+${over.excess})\n`);
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }
 
