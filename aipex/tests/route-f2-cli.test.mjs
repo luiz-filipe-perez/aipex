@@ -66,6 +66,16 @@ test('--parallel-live at caps.parallel.max exits 11 with brake CAP_PARALLEL; the
   assert.equal(run(s, ['--kind', 'docs', '--parallel-live', '1', '--browser', '--json']).code, 0);
 });
 
+test('QA N2: route outcome refuses a decision that exited 11 (nothing was dispatched) and writes nothing', () => {
+  const s = env0();
+  const id = run(s, ['--kind', 'docs', '--parallel-live', '3', '--json']).json().data.id;
+  const before = ledger(s).length;
+  const r = run(s, ['outcome', '--id', id, '--result', 'ok', '--tokens', '10', '--json']);
+  assert.deepEqual([r.code, r.json().errors[0].id], [2, 'OUTCOME_NOT_DISPATCHED']);
+  assert.match(r.json().errors[0].message_pt, /não despachou/);
+  assert.equal(ledger(s).length, before);
+});
+
 test('--coordinator reserves that harness for workers while its band is not clear (A24 through the shell)', () => {
   const s = env0({ accounts: [acct('h-a', 'subscription'), acct('h-b', 'subscription')] });
   assert.equal(run(s, ['--kind', 'docs', '--dry-run', '--json']).json().data.harness, 'h-b'); // both unknown: cheaper h-b

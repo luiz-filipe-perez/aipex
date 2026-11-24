@@ -45,6 +45,7 @@ const TEXT = {
   APPROVAL_TOKEN_SENT: ['This decision needs its approver. A single-use token was written to the terminal; run again with AIPEX_HUMAN_APPROVAL=<token>.',
     'Esta decisão precisa de quem aprova. Um token de uso único foi escrito no terminal; rode de novo com AIPEX_HUMAN_APPROVAL=<token>.'],
   NO_TERMINAL: ['This decision needs its approver at an interactive terminal; none is attached.', 'Esta decisão precisa de quem aprova num terminal interativo; não há nenhum.'],
+  OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (a brake or cap stopped it), so it has no outcome.', 'Esta decisão não despachou nada (um freio ou teto parou), então não tem resultado.'],
   BRAKE: ['A brake or cap is on: open nothing new until it clears.', 'Um freio ou teto está ativo: não abra nada novo até ele liberar.'],
   APPROVAL_INVALID: ['The approval token is not valid for this decision.', 'O token de aprovação não vale para esta decisão.'],
 };
@@ -170,7 +171,9 @@ function outcomeCmd(o, env, now) {
   const ws = findWorkspace(env);
   ledgerWritable(ws);
   const lines = readLines(wsPath(ws, 'ledger'));
-  if (!lines.some((l) => l.t === 'decision' && l.id === o.id)) throw new Exit(2, 'ROUTE_UNKNOWN_ID');
+  const d = lines.find((l) => l.t === 'decision' && l.id === o.id);
+  if (!d) throw new Exit(2, 'ROUTE_UNKNOWN_ID');
+  if (!d.rung || !d.account) throw new Exit(2, 'OUTCOME_NOT_DISPATCHED'); // exit 11: nothing was dispatched
   if (lines.some((l) => l.t === 'outcome' && l.id === o.id)) return { id: o.id, recorded: false, already: true };
   append(ws, { t: 'outcome', id: o.id, at: now, result: o.result, qa: o.qa ?? null, tokens: o.tokens ?? null, minutes: o.minutes ?? null, cost: o.cost ?? null, estimated: !!o.estimated });
   return { id: o.id, recorded: true };
