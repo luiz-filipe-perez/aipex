@@ -1,0 +1,44 @@
+{
+  "schema": "aipex/catalog/1",
+  "version": 1,
+  "updated": "2026-11-24",
+  "note": "Facts only (Spec 010 §3.4). Models are stable aliases a harness documents, else null (a gap: fill it in the user catalog file). Prices are dated rows; checkedAt null means not yet checked against the provider page.",
+  "harnesses": {
+    "claude": {
+      "launch": { "command": ["claude", "-p"], "model": ["--model", "{model}"], "effort": { "how": "frontmatter" } },
+      "preToolHook": true
+    },
+    "codex": {
+      "launch": {
+        "command": ["codex", "exec"], "model": ["-m", "{model}"],
+        "effort": { "how": "arg", "arg": ["-c", "model_reasoning_effort={effort}"], "map": { "max": "xhigh" } },
+        "readOnly": ["-s", "read-only"]
+      },
+      "preToolHook": false
+    },
+    "gemini": {
+      "launch": { "command": ["gemini"], "model": ["-m", "{model}"], "effort": { "how": "none" } },
+      "preToolHook": false
+    }
+  },
+  "rungs": [
+    { "id": "claude-small", "harness": "claude", "model": "haiku", "family": "claude-haiku", "class": "fast", "capability": 3,
+      "efforts": ["low", "medium", "high"], "bucket": "light", "costIndex": 1,
+      "price": [ { "from": "2026-11-24", "in": 1, "out": 5, "unit": "usd/Mtok", "source": "provider pricing page", "checkedAt": null } ],
+      "agents": { "low": "sweep" } },
+    { "id": "claude-mid", "harness": "claude", "model": "sonnet", "family": "claude-sonnet", "class": "standard", "capability": 6,
+      "efforts": ["low", "medium", "high"], "bucket": "mid", "costIndex": 3,
+      "price": [ { "from": "2026-11-24", "in": 3, "out": 15, "unit": "usd/Mtok", "source": "provider pricing page", "checkedAt": null } ],
+      "agents": { "medium": "mirror-and-docs" } },
+    { "id": "claude-strong", "harness": "claude", "model": "opus", "family": "claude-opus", "class": "reasoning", "capability": 8,
+      "efforts": ["low", "medium", "high"], "bucket": "strong", "costIndex": 5,
+      "price": [ { "from": "2026-11-24", "in": 5, "out": 25, "unit": "usd/Mtok", "source": "provider pricing page", "checkedAt": null } ],
+      "agents": { "high": "interface-behavior" } },
+    { "id": "codex-small", "harness": "codex", "model": null, "class": "fast", "capability": 3, "efforts": ["low", "medium", "high"], "bucket": "light", "costIndex": 1 },
+    { "id": "codex-mid", "harness": "codex", "model": null, "class": "standard", "capability": 6, "efforts": ["low", "medium", "high"], "bucket": "mid", "costIndex": 3 },
+    { "id": "codex-strong", "harness": "codex", "model": null, "class": "reasoning", "capability": 8, "efforts": ["low", "medium", "high", "max"], "bucket": "strong", "costIndex": 5 },
+    { "id": "gemini-small", "harness": "gemini", "model": null, "class": "fast", "capability": 3, "efforts": ["medium"], "bucket": "light", "costIndex": 1 },
+    { "id": "gemini-mid", "harness": "gemini", "model": null, "class": "standard", "capability": 6, "efforts": ["medium"], "bucket": "mid", "costIndex": 3 },
+    { "id": "gemini-strong", "harness": "gemini", "model": null, "class": "reasoning", "capability": 8, "efforts": ["medium"], "bucket": "strong", "costIndex": 5 }
+  ]
+}

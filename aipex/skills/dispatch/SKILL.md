@@ -10,6 +10,8 @@ The full method is `${CLAUDE_PLUGIN_ROOT}/method/dispatch.md`. The brief templat
 
 ## 1. Pick the role, not the default
 
+Before any dispatch run `aipex route --kind <k>` and use only its JSON: 0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog, never the harness default.
+
 A subagent without a role inherits the session's model, which is usually the most
 expensive. Not choosing is choosing the costliest. Pick one:
 

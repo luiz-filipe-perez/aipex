@@ -18,6 +18,8 @@ Do it yourself when the task is one or two commands (read a file, grep, count), 
 | **Mid** | A model exists to follow. Mirroring one screen onto another, applying an already decided measure, writing a document, recording a rule, editing a test tool, visual finish with the value written in the brief | Mirror the desktop screen onto mobile; apply "2 px thinner"; update a measuring script |
 | **Light** | Simple sweeps | Find which file contains a term; count how often a class repeats; check a text exists |
 
+With the router installed the class comes from `aipex route` (Spec 010); this table is the reasoning behind it.
+
 Effort follows the same line: high only where the error is costly and silent. Set model and effort per role in a role file (for example `agents/<role>.md`), so a dispatch never falls back to the session default.
 Other harnesses (Codex, Gemini-style CLIs): always pass the model explicitly. Without it they use the default of the moment. Keep the model names in your own configuration, not in this method.
 The most expensive tiers need the PE's yes.

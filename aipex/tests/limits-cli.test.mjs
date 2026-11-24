@@ -9,6 +9,7 @@ import { setup } from './config-fixture.mjs';
 import { cli as limits } from '../scripts/limits.mjs';
 import { cli as doctor } from '../scripts/doctor.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
+import { CATALOG as ROUTER_CATALOG } from './fixtures/router/fixture.mjs';
 
 const sha = (h, ident) => `sha256:${crypto.createHash('sha256').update(`${h}:${ident}`).digest('hex')}`;
 const NOW = '2026-11-24T12:00:00Z';
@@ -302,7 +303,7 @@ test('A12: doctor warns PRICE_INVERSION_AHEAD from 2026-11-17, not before, never
 });
 
 test('doctor: clean setup exits 0 and writes nothing', () => {
-  const s = env0();
+  const s = env0({ 'user:catalog': { ...ROUTER_CATALOG, rungs: ROUTER_CATALOG.rungs.filter((r) => r.id !== 'h-b-strong-1') } }); // no gap, no inversion
   feed(s, [budget(), budget({ harness: 'h-b', account: 'acct-beta' })]);
   const before = tree(s.root);
   const r = drun(s);

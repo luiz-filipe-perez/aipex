@@ -12,6 +12,8 @@ import { cli as configCli } from "./scripts/config.mjs";
 import { cli as limitsCli } from "./scripts/limits.mjs";
 import { cli as doctorCli } from "./scripts/doctor.mjs";
 import { cli as agentisticsCli } from "./scripts/agentistics.mjs";
+import { cli as routeCli } from "./scripts/route.mjs";
+import { cli as catalogCli } from "./scripts/catalog.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import crypto from "node:crypto";
 
@@ -40,6 +42,7 @@ const T = {
     kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", edited: "edited since install",
     noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
     needUninstall: "--purge needs --uninstall",
+    guardNote: "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
   },
   pt: {
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
@@ -55,6 +58,7 @@ const T = {
     kept: "mantido", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
     needUninstall: "--purge exige --uninstall",
+    guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
   },
 };
 
@@ -315,12 +319,14 @@ export function applyClaude(opts, msg) {
   if (opts.uninstall || !have) {
     opts.log(opts.dry ? `${msg.dry} ${msg.run}:` : opts.uninstall ? msg.unplugin : msg.claudeMissing);
     for (const c of cmds) opts.log("  claude " + c.join(" "));
+    if (!opts.uninstall) opts.log(msg.guardNote);
     return;
   }
   for (const c of cmds) {
     opts.log(`${msg.run}: claude ${c.join(" ")}`);
     spawnSync("claude", c, { stdio: "inherit", shell, cwd: opts.workspace });
   }
+  opts.log(msg.guardNote);
 }
 
 export function parseArgs(argv, msg = T.en) {
@@ -351,6 +357,8 @@ export function run(argv, log = console.log) {
   if (argv[0] === "limits") return limitsCli(argv.slice(1), { log });
   if (argv[0] === "doctor") return doctorCli(argv.slice(1), { log });
   if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
+  if (argv[0] === "route") return routeCli(argv.slice(1), { log });
+  if (argv[0] === "catalog") return catalogCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };

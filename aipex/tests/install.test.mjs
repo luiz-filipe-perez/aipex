@@ -92,6 +92,17 @@ test("--dry-run writes nothing and prints claude commands", () => {
   assert.ok(l.some((s) => s.includes("aipex@aipex")));
 });
 
+test("N1: the Claude install says the model guard turns on by itself after onboarding, en and pt", () => {
+  for (const [lang, re] of [["en", /model guard turns on by itself/], ["pt", /guarda de modelo liga sozinha/]]) {
+    const { l, log } = q();
+    run(["--workspace", ws(), "--harness", "claude", "--dry-run", "--lang", lang], log);
+    assert.ok(l.some((x) => re.test(x)), lang);
+  }
+  const { l, log } = q();
+  run(["--workspace", ws(), "--harness", "codex", "--dry-run", "--lang", "en"], log);
+  assert.ok(!l.some((x) => /model guard/.test(x)));
+});
+
 test("warns when .aipe is absent and does not create .aipe or .aipex", () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-"));
   const { l, log } = q();

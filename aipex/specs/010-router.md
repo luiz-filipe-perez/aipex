@@ -313,7 +313,7 @@ No billing, label, contact, prompt text or path. A write on layout 0 exits 8 (01
 
 A harness whose launch has no model argument (Spec 020 §3.2) is not routable: its rungs carry `model: null`, so a route to it exits 13; `inherit` is never a routing choice.
 
-The guard checks that a model is explicit; it does not require that `route` chose it. It reads the catalog through the 012 library, never a hard-coded command list. No environment bypass exists; removing the hook is the person's explicit act.
+The guard checks that a model is explicit; it does not require that `route` chose it. It reads the catalog through the 012 library, never a hard-coded command list. No environment bypass exists; removing the hook is the person's explicit act. The guard refuses only once the router can answer, when the effective object holds at least one account with a known billing; before onboarding it allows every call silently and the Spec 020 §3.2 instruction-block line stands in (leader decision 2026-11-24; owner may revert).
 
 ## 4. Contract: F1b account profile and onboarding
 
