@@ -119,6 +119,15 @@ inválido (nada é montado). `--workspace <dir>` e `--lang en|pt` como acima.
 as variáveis nomeadas em `sessionIdEnv` e o `session_id` que o hook do Claude Code recebe.
 O contexto de início da sessão imprime o id que encontrou, então a própria sessão pode passar `--session`.
 
+### Papéis, tarefa e passagem
+
+`aipex-role set --role manager|leader|worker|cortex` também aceita `--task <id>` e `--handoff <caminho relativo ao workspace>`.
+Um `cortex` exige `--superior <sessão leader ou manager>` e `--consult-id <id>`. `aipex-role inherit --session NOVA --from ANTIGA`
+muda só os registros de papel locais e imprime um documento JSON (`handoff`, `local[]`, `subordinates[]`); repetir
+não muda nada. Saída 5 significa que o PE decide (`ALREADY_INHERITED`, `SUCCESSOR_HAS_ROLE`); `--transport`, `--status`
+e `--ack` saem com 2 `ADAPTER_ONLY`. Os passos seguintes estão em `method/leadership-handoff.md`.
+`aipex-resolve --role cortex [--repo R]` lê o overlay `.aipex/personas.cortex.yaml` e cai no Cortex geral.
+
 ### Variáveis de ambiente
 
 | Variável | Efeito |
