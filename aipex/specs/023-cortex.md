@@ -74,14 +74,14 @@ Caller: a session whose role record (Spec 004) is `leader` or `manager`. Any oth
 
 Triggers: the moments a coordinator should consider a Cortex (CX10). Each maps to the router kind used to size it (§3.4).
 
-| # | Trigger | Router kind | Counted for the nudge (§3.8) from |
+| # | Trigger | Router input | Counted for the nudge (§3.8) from |
 |---|---|---|---|
-| T1 | Defect of unknown cause, after a first look | `hard-bug` | `decision` lines of kind `hard-bug` |
-| T2 | Architecture decision, or a spec with several viable approaches | `design` | `decision` lines of kind `design` |
-| T3 | Merge with conflicts | `merge` with `conflict` | `decision` lines of kind `merge`, rule `conflict` |
-| T4 | Plan with many fronts (3 or more live, or 5 or more units) | `design` | not counted (no ledger signal) |
-| T5 | The coordinator or its worker failed twice on the same thing | the unit's kind, one ladder step up (Spec 010 §6.1) | `outcome` lines with a second `retry` or `failed` on one unit |
-| T6 | Plan for a large refactor (several modules or repos) | `design` | counted with T2 |
+| T1 | Defect of unknown cause, after a first look | `--kind hard-bug` | `decision` lines of kind `hard-bug` |
+| T2 | Architecture decision, or a spec with several viable approaches | `--kind design` | `decision` lines of kind `design` |
+| T3 | Merge with conflicts | `--signals conflict` (`merge` silent variant) | `decision` lines of kind `merge`, rule `conflict` |
+| T4 | Plan with many fronts (3 or more live, or 5 or more units) | `--kind design` | not counted (no ledger signal) |
+| T5 | The coordinator or its worker failed twice on the same thing | `--kind <unit kind>`, one ladder step up (Spec 010 §6.1) | `outcome` lines with a second `retry` or `failed` on one unit |
+| T6 | Plan for a large refactor (several modules or repos) | `--kind design` | counted with T2 |
 
 A trigger is a prompt to consider, not an order. The coordinator may answer it alone.
 
@@ -110,21 +110,22 @@ Heavier than the leader (CX5): the Cortex rung is heavier when its class is high
 
 | `cortex.approval` | First heavier consult in a session | Later heavier consults in that session |
 |---|---|---|
-| `ask-first` (default) | exit 10 `CORTEX_HEAVIER_ASK`; the user's yes (`aipex cortex approve --id <id> --quote "<words>"`) creates a session-scoped allowance | free within the per-consult budget |
+| `ask-first` (default) | exit 10 `CORTEX_HEAVIER_ASK` with pending `<id>`; the user's yes (`aipex cortex approve --id <id> --quote "<words>"`) records `cortex.approval` with `caller` as a session-scoped allowance and lets `open --id <id>` proceed | free within the per-consult budget while `caller` matches `cortex.approval` (`kind: heavier`) |
 | `leader-choice` | free within the budget | free within the budget |
 
-In both modes the Spec 010 §3.7 approval of the rung still applies (floors, permissiveness, gates, approver), and opening above `perLeader` still follows the table above. Setting `leader-choice` raises permissiveness and needs the human yes of Spec 012 §4.3. In away mode with `ask-first`, an unasked heavier rung is skipped and the router takes the next candidate at or below the leader's weight (`CORTEX_HEAVIER_SKIPPED`).
+In both modes the Spec 010 §3.7 approval of the rung still applies (floors, permissiveness, gates, approver), and opening above `perLeader` still follows the table above. Setting `leader-choice` raises permissiveness and needs the human yes of Spec 012 §4.3. Away mode reaches `open` via `--away` (auto-read from the Agentistics adapter when active, or passed explicitly without it per §7 Q4). In away mode with `ask-first` and no prior session `heavier` approval for `caller`, `open` passes `--away` without `--heavier-approved` to `route --consult`, which skips heavier candidates and picks the next candidate at or below the leader's weight (`CORTEX_HEAVIER_SKIPPED`).
 
 ### 3.4 Routing: model and effort
 
 A Cortex is a worker, so the router sizes it; leadership stays unrouted (Spec 010 §2 principle 7) and the coordinators' default stays `strongest` (Spec 010 §4.4).
 
-`aipex cortex open` calls `route --kind <trigger kind> --consult --coordinator <harness> --coordinator-rung <rung>`. The `--consult` flag changes only:
+`aipex cortex open` calls `route (--kind <trigger kind> | --signals conflict) --consult --coordinator <harness> --coordinator-rung <rung> [--away] [--heavier-approved]`, using `--signals conflict` for T3 (Spec 010 §3.2-§3.3) and `--kind` for the other triggers. `--heavier-approved` is set when `cortex.approval` is `leader-choice` or `caller` already holds a session `heavier` approval in the ledger. The `--consult` flag changes only:
 
 | Rule | Effect | Code |
 |---|---|---|
 | Read-only launch | the decision's `launch` uses the harness's read-only mode or the `cortex` role agent (§3.10) | `CONSULT_READONLY` |
 | Effort floor | at least `high` for every trigger kind; `max` only under profile `max-quality` or on T5 | `CONSULT_EFFORT` |
+| Skip unasked heavier in away | when `--away` is set without `--heavier-approved`, Spec 010 §3.5 removes candidates heavier than `--coordinator-rung` | `CORTEX_HEAVIER_SKIPPED` |
 | Another provider first | new order key right after approval level: candidates whose harness and `family` differ from the coordinator's come first | `CROSS_PROVIDER` |
 | Class | the kind's class after the profile shift (Spec 010 §3.3); `frontier` only on T5 (one ladder step) or by `policy.kinds` override | |
 
@@ -162,7 +163,7 @@ Written by the Cortex to `cortex/<id>/report.md`, with these headings in this or
 
 Drafts, when the brief allowed them, go to `cortex/<id>/drafts/` (at most 3 files). Nothing else is written. The coordinator reads the report, decides, and adopts: it moves any draft to its real place and commits it under its own name.
 
-`aipex cortex close --id <id> [--result adopted|partial|discarded]` validates the headings (`CORTEX_REPORT_SHAPE` on a miss), records usage (§3.7) and compares the workspace's tracked files with the snapshot taken at `open`: any change outside `cortex/<id>/` is warning `CORTEX_WROTE_CODE`, and the coordinator discards those changes.
+`aipex cortex close --id <id> [--result adopted|partial|discarded]` validates the headings (`CORTEX_REPORT_SHAPE` on a miss), records usage (§3.7) and compares `git status --porcelain` (tracked changes and untracked files outside `cortex/<id>/` and ignored state; or a non-ignored file-tree snapshot outside git) with the baseline captured at `open`: any modified or new file outside `cortex/<id>/` is warning `CORTEX_WROTE_CODE`, and the coordinator discards those changes.
 
 ### 3.7 Budget and ledger
 
@@ -177,13 +178,13 @@ Ledger: the Spec 010 §3.9 file, three new line types, same 2 KB cap and privacy
 
 | Line `t` | Fields |
 |---|---|
-| `cortex.open` | `id`, `at`, `caller`, `manager`, `trigger`, `decision` (route id or `null`), `rung`, `effort`, `heavierThanLeader`, `crossProvider`, `routed`, `budget`, `transport` (`agentistics` or `native`) |
-| `cortex.approval` | `id`, `at`, `kind` (`overCap` or `heavier` or `budget`), `by` (`self`, `manager:<id>`), `quote` (at most 200 characters) |
+| `cortex.open` | `id`, `at`, `caller`, `manager`, `trigger`, `decision` (route id or `null`), `account` (id or `null`), `rung`, `effort`, `heavierThanLeader`, `crossProvider`, `routed`, `budget`, `transport` (`agentistics` or `native`) |
+| `cortex.approval` | `id`, `at`, `caller`, `kind` (`overCap`, `heavier`, `budget`, or `rung`), `by` (`self`, `manager:<id>`), `quote` (at most 200 characters) |
 | `cortex.close` | `id`, `at`, `result`, `tokens`, `cost`, `unit`, `minutes`, `estimated`, `warnings` |
 
 Rollups are computed, never stored: per Cortex (one `id`), per leader (`caller`), per manager (`manager`). The `ledger` adapter of Spec 017 §3.2 sums `cortex.close` usage with `outcome` lines, so Cortex spend reaches the brakes even without another source; with Agentistics the plan limits already see it.
 
-Check-in: `aipex cortex status [--leader <id> | --manager <id>] [--json]` prints one line per coordinator, for example `Cortex: 1 live of 1 · 3 consults in 14 days · 410k tokens (est 3.10 usd) · band clear · nudge none`. The leader's check-in (`method/leadership.md`) includes it. It adds nothing to SessionStart.
+Check-in: `aipex cortex status [--leader <id> | --manager <id>] [--json]` prints one line per coordinator, for example `Cortex: 1 live of 1 · 3 consults in 14 days · 410k tokens (est 3.10 usd) · band clear · nudge none`. The leader's check-in (`method/leadership.md §5`) includes it. It adds nothing to SessionStart.
 
 ### 3.8 Anti-underuse nudge
 
@@ -211,12 +212,12 @@ Like dev and QA, each repo may have its own `cortex` persona, plus one general C
 | Piece | Rule |
 |---|---|
 | Registry | AIPEx never writes `.aipe/` (Spec 015 §3.3), so Cortex personas live in an AIPEx overlay `personas.cortex.yaml` in the workspace state tree, with the record shape of `.aipe/personas.yaml` and role `cortex`. A proposal for AIPe's own registry goes through `sync-upstream` (Spec 015 §3.6) |
-| Files | repo persona in `<repo>/.claude/skills/<slug>/SKILL.md`, reference copy in the workspace state tree `personas/<repo>/<slug>/`, byte-equal and hashed as Spec 005 §2 requires; the general Cortex has `repo: null` and lives in the workspace's own skills folder |
+| Files | repo persona in `<repo>/.claude/skills/<slug>/SKILL.md`, reference copy in the workspace state tree `personas/<repo>/<slug>/SKILL.md`, byte-equal and hashed as Spec 005 §2 requires; the general Cortex has `repo: null`, lives at `<workspace>/.claude/skills/<slug>/SKILL.md`, and keeps its reference copy at `personas/_general/<slug>/SKILL.md` |
 | Resolver | `--repo <r> --role cortex` returns that repo's Cortex; without one it returns the general Cortex with warning `CORTEX_GENERAL_FALLBACK`; `--role cortex` without `--repo` returns the general one. Exits as Spec 005 |
 | Hire | `aipex cortex hire --repo <r> \| --general`: the name comes from the person, as in the dev and QA hire flow; the body is a template filled from the brain (repo purpose, stack, paths) and points to that repo's dev persona instead of copying it. No subagent per repo |
 | Body | the report shape of §3.6, the read-only rule, and pointers; within the Spec 014 §5 caps |
 
-Role registry (Spec 004): `set --role cortex --superior <coordinator>`; the superior must hold `leader` or `manager`. The SessionStart line for a Cortex session reads `Role: cortex for <superior>. Read-only on code; one question; report at cortex/<id>/report.md.` and counts inside the 1,200-character total.
+Role registry (Spec 004): `set --role cortex --superior <coordinator> --consult-id <id>`; the superior must hold `leader` or `manager`, and `--consult-id` is required for `cortex` and stored as `consultId` on the role record. The SessionStart line for a Cortex session reads `Role: cortex for <superior>. Read-only on code; one question; report at cortex/<consultId>/report.md.` and counts inside the 1,200-character total.
 
 ### 3.10 Two transports
 
@@ -237,8 +238,8 @@ All commands use the Spec 012 envelope and exit meanings.
 
 | Command | Behaviour | Exits |
 |---|---|---|
-| `aipex cortex open --question "<q>" --trigger T<n> [--context <ptr>]... [--drafts none\|spec\|plan] [--budget-tokens n] [--repo r] [--json]` | checks caller role, brakes, caps and approval mode; routes (§3.4); writes `brief.md`, the snapshot and `cortex.open`; prints the launch | 0 launch; 2 not a coordinator or bad input; 5 `CORTEX_OVER_CAP` needs the manager or the user; 10 rung approval (Spec 010) or `CORTEX_HEAVIER_ASK`; 11, 12, 13 from the router |
-| `aipex cortex approve --id <id> (--quote "<words>" \| --by-manager <session>)` | records `cortex.approval`; makes that consult openable once | 0; 2 when `--by-manager` names a session that is not the caller's manager |
+| `aipex cortex open (--question "<q>" --trigger T<n> [--context <ptr>]... [--drafts none\|spec\|plan] [--budget-tokens n] [--repo r] [--away] \| --id <id>) [--json]` | checks caller role, brakes, caps and approval mode; routes (§3.4). If blocked at exit 5 or 10, allocates `<id>`, writes `brief.md` and `cortex/<id>/pending.json` (no `cortex.open`, so not live), and returns `<id>`. `--id <id>` resumes a pending consult once an unused `cortex.approval` matches `<id>`. On success writes `brief.md`, the baseline snapshot and `cortex.open`, and prints the launch | 0 launch; 2 not a coordinator, bad input, or unknown/used `--id`; 5 `CORTEX_OVER_CAP` needs the manager or the user; 10 rung approval (Spec 010) or `CORTEX_HEAVIER_ASK`; 11, 12, 13 from the router |
+| `aipex cortex approve --id <id> (--quote "<words>" \| --by-manager <session>)` | resolves a pending consult `<id>`; records `cortex.approval` with `caller` (and forwards `--quote` to `route approve` when a Spec 010 `decision` is pending); makes that consult openable once via `open --id <id>` | 0; 2 unknown/non-pending `<id>` or `--by-manager` names a session that is not the caller's manager |
 | `aipex cortex close --id <id> [--result r] [--tokens n --cost x --minutes m]` | validates the report, records usage and warnings | 0; 3 report missing |
 | `aipex cortex status [--leader id \| --manager id] [--json]` | live count, caps, rollups, band, nudge | 0 |
 | `aipex cortex hire --repo <r> \| --general` | §3.9 | 0; 5 needs the person's name for the persona |
@@ -257,29 +258,30 @@ All commands use the Spec 012 envelope and exit meanings.
 
 - A1. `aipex cortex open` from a `worker` or a session with no role exits 2 `CORTEX_COORDINATOR_ONLY` and writes nothing.
 - A2. A second live Cortex for one leader exits 5 `CORTEX_OVER_CAP`; in arrangement B `approve --by-manager <its manager>` opens it while the tree is at or under 5; a sixth in the tree is refused even with the manager's approval.
-- A3. In arrangement A, a second live Cortex needs the user's quoted yes; in away mode no question is emitted and the cap stays at 1.
+- A3. In arrangement A, a live Cortex above `cortex.caps.perLeader` needs the user's quoted yes; in away mode no question is emitted and the cap stays at `cortex.caps.perLeader` (1 by default).
 - A4. With `ask-first`, the first heavier-than-leader consult in a session exits 10 `CORTEX_HEAVIER_ASK`; after the yes, a second heavier consult in the same session opens without asking; with `leader-choice` none asks. In both modes a Spec 010 §3.7 `ask` or `approver` still exits 10.
 - A5. With band `stop` no Cortex opens (exit 11); with band `limit` the per-leader cap is 1 whatever the approvals.
 - A6. `--consult` decisions carry effort at least `high`, a read-only launch, and order a different-provider candidate first when one passes every filter (`CROSS_PROVIDER`).
 - A7. A live Cortex counts in `parallelLive`: with `caps.parallel.max: 3` and two live workers, a Cortex fills the last slot and a further worker exits 11.
-- A8. `close` refuses a report missing any §3.6 heading (`CORTEX_REPORT_SHAPE`) and flags `CORTEX_WROTE_CODE` when a tracked file outside `cortex/<id>/` changed after `open`.
+- A8. `close` refuses a report missing any §3.6 heading (`CORTEX_REPORT_SHAPE`) and flags `CORTEX_WROTE_CODE` when a tracked or untracked file outside `cortex/<id>/` changed or appeared after `open`.
 - A9. Every consult produces `cortex.open` and `cortex.close` lines; `status` rolls them up per Cortex, leader and manager; the Spec 017 `ledger` adapter includes `cortex.close` usage.
 - A10. With 3 trigger events and no consult in 14 days, `status` shows `CORTEX_UNDERUSED`; above the preset band it shows `CORTEX_OVERUSED`; neither changes any exit code.
 - A11. `resolve --repo r --role cortex` returns the repo persona, or the general one with `CORTEX_GENERAL_FALLBACK`; nothing is written under `.aipe/`.
 - A12. Without Agentistics the whole flow runs on the native path with `transport: native`; with the adapter active the session is filed on a subtask, never the task root.
-- A13. Renaming the labels in the term table changes every human message; no other file holds the label (grep test).
+- A13. Renaming the labels in the term table changes every human message; user-facing message catalogs and templates hold no hardcoded label outside `term.cortex` (grep test, excluding protocol, CLI, role-id and path tokens such as `agents/cortex.md`, `CORTEX?`, `aipex cortex`, `cortex.*`).
 - A14. Budget test: `agents/cortex.md`, the Cortex SessionStart line and a sample persona pass Spec 014 caps.
 
 ## 6. Test plan
 
 | Layer | Proof |
 |---|---|
-| Unit | caps and approval matrix (A/B, away, `ask-first`/`leader-choice`, bands), heavier-than-leader comparison, rollups, nudge bands with fake clock `AIPEX_NOW`, report-shape parser |
-| Router fixtures | `--consult` per trigger kind × preset, cross-provider order, effort floor, heavier flag, exits 10/11/13 (Spec 010 §10 fixture set) |
-| CLI integration | `open`, `approve`, `close`, `status`, `hire` in a temp workspace and `AIPEX_HOME`; snapshot check; ledger lines; nothing under `.aipe/` |
-| Resolver | repo persona, general fallback, overlay registry, byte-equal reference copy |
+| Unit | caps and approval matrix (A/B, away, `ask-first`/`leader-choice`, bands), heavier-than-leader comparison, rollups, Spec 017 `ledger` adapter summing `cortex.close` usage with `outcome` lines (A9), nudge bands with fake clock `AIPEX_NOW`, report-shape parser |
+| Router fixtures | `--consult` per trigger kind (including `--signals conflict` for T3) × preset, `parallelLive` counting live Cortex against `caps.parallel.max` (A7), `--away` skipping unasked heavier (`CORTEX_HEAVIER_SKIPPED`), cross-provider order, effort floor, heavier flag, exits 10/11/13 (Spec 010 §10 fixture set) |
+| CLI integration | `open` (including pending exit 5/10, `approve --id`, `open --id`), `close`, `status`, `hire` in a temp workspace and `AIPEX_HOME`; tracked+untracked snapshot check; ledger lines (`cortex.open`, `cortex.approval` with `caller`, `cortex.close`); nothing under `.aipe/` |
+| Resolver | repo persona, general fallback, overlay registry, byte-equal reference copy (`personas/<repo>/<slug>/` and `personas/_general/<slug>/`) |
 | Adapter | fake Agentistics: subtask filing, manager approval by message, handback; absent adapter takes the native path |
 | Budget | `tests/budget.test.mjs` covers the new role file, persona sample and context line |
+| Static / grep | grep over user-facing message files confirms no hardcoded `Cortex`/`Córtex` label outside `term.cortex`, excluding protocol/CLI/path tokens (`agents/cortex.md`, `CORTEX?`, `aipex cortex`, `cortex.*`) (A13) |
 
 All fixtures use invented harnesses, models, repos and accounts.
 
@@ -301,26 +303,30 @@ Document rows are for the leader to apply in series; code rows are tracked in [P
 | Target | Change |
 |---|---|
 | Spec 003 §2 | Add role file `agents/cortex.md`: read-only advisor, no fixed `model:` (the launch always passes the route's model), tools limited to reading plus writing inside `cortex/<id>/`; launched only through `aipex cortex open` |
-| Spec 004 §2 | `set` accepts `--role cortex`, superior required and must be a leader or manager; context line of §3.9 |
-| Spec 005 §2 | Role values add `cortex`; overlay registry `personas.cortex.yaml`; general Cortex (`repo: null`); warning `CORTEX_GENERAL_FALLBACK` |
-| Spec 010 §3.2 | Flags `--consult` and `--coordinator-rung` |
-| Spec 010 §3.5 | Order key `CROSS_PROVIDER` after approval level, only with `--consult` |
+| Spec 004 §2 | `set` accepts `--role cortex`, `--superior` required (must be a leader or manager), and `--consult-id <id>` required for `cortex` (stored as `consultId`); `context` uses `consultId` to emit the §3.9 line |
+| Spec 005 §2 | Role values add `cortex`; overlay registry `personas.cortex.yaml`; general Cortex (`repo: null`, `<workspace>/.claude/skills/<slug>/SKILL.md` with reference copy `personas/_general/<slug>/SKILL.md`); warning `CORTEX_GENERAL_FALLBACK` |
+| Spec 010 §3.2 | Flags `--consult`, `--coordinator-rung`, `--away`, and `--heavier-approved` |
+| Spec 010 §3.3 | Under profile shift: `--consult` with `max-quality` allows effort `max` (lifting the normal `high` cap on `silent`/`startsStrong`); T5 uses one ladder step up (Spec 010 §6.1) |
+| Spec 010 §3.4 | `harnesses.<h>.launch` adds optional `readOnly` and `budget` declarations copied from Spec 020 §3.2.2 |
+| Spec 010 §3.5 | Filter step removes candidates heavier than `--coordinator-rung` with `CORTEX_HEAVIER_SKIPPED` when `--consult --away` is set without `--heavier-approved`; order key `CROSS_PROVIDER` after approval level, only with `--consult` |
 | Spec 010 §3.6 | Preset rows `cortex.budget.tokens` and the expected nudge band (§3.7, §3.8) |
-| Spec 010 §3.8, §3.9 | Decision field `consult`; ledger line types `cortex.open`, `cortex.approval`, `cortex.close` |
+| Spec 010 §3.8, §3.9 | Decision field `consult`; ledger line types `cortex.open` (with `account`), `cortex.approval` (with `caller`), `cortex.close` |
 | Spec 010 §5.1 | `parallelLive` counts live Cortex |
 | Spec 010 §4.4 | One line: a Cortex is a worker; coordinators stay unrouted and `strongest` by default; `multimodel` makes `CROSS_PROVIDER` look for a third provider |
 | Spec 012 §1.1, §1.2 | `cortex.*` keys and layers; tighten: `caps.*` lower, `budget.tokens` lower, `approval` only `ask-first` from workspace |
 | Spec 012 §4.3 | `cortex.approval: leader-choice` and higher Cortex caps raise permissiveness or spend: human yes |
+| Spec 012 §7.1 | `policy.json` / config schema adds `cortex.*` keys with `x-layers`, `x-risk`, and hard bounds (`cortex.caps.perLeader <= 3`, `cortex.caps.perManager <= 10`) |
 | Spec 012 §7.2 | `term.cortex` en/pt and the Cortex codes of this spec |
 | Spec 014 §5 | List `agents/cortex.md`, the Cortex context line and persona bodies under the existing caps |
-| Spec 015 §3.1, §3.4 | `cortex/<id>/` (ignored), `personas.cortex.yaml` and `personas/<repo>/<slug>/` (committed); ignore list adds `cortex/` |
+| Spec 015 §3.1, §3.4 | `cortex/<id>/` (ignored), `personas.cortex.yaml`, `personas/<repo>/<slug>/`, and `personas/_general/<slug>/` (committed); ignore list adds `cortex/` |
 | Spec 016 §3.2 | `cortex` object: `approval`, `caps.perLeader`, `caps.perManager`, `budget.tokens`, `budget.cost` |
 | Spec 017 §3.2 | `ledger` adapter sums `cortex.close` usage with `outcome` lines |
 | Spec 018 §3.1 | Section 4 of the handoff document lists kind `cortex` |
 | Spec 019 §3.2 | Row "Cortex": session on a subtask, label `aipex:cortex`, manager approval by message, handback |
 | Spec 020 §3.2.2 | Launch declares `readOnly.how` and `budget.how` |
-| Spec 022 §3.3 | New slice 11 (Cortex), gate after slices 5 and 7 |
-| `method/leadership.md` §2, §6 | Cortex row in the roles table (on demand, read-only, coordinators call); the check-in includes `aipex cortex status` |
+| Spec 022 §3.3 | New slice 11 (Cortex), gate after slices 5, 7 and 8 |
+| `specs/PHASE2-CODE-CHANGES.md` §1 | Update slice 11 gate to after slices 5, 7 and 8; update `role.mjs` (`--consult-id`/`consultId`), `route-core.mjs` (`--away`/`--heavier-approved`, `CORTEX_HEAVIER_SKIPPED`), and `aipex cortex` (`open --id`, `pending.json`, `account` on `cortex.open`, `caller` on `cortex.approval`) |
+| `method/leadership.md` §2, §5 | Cortex row in the §2 roles table (on demand, read-only, coordinators call); §5 check-in/status messages include `aipex cortex status` |
 | `method/dispatch.md` §2 | One line: a hard decision before a brief is a Cortex consult, not a writer dispatch; triggers in Spec 023 §3.2 |
 | `skills/leadership/SKILL.md` | Pointer to the triggers and to `aipex cortex open`, within the 120-line cap |
 | `README.md` | "What's inside" mentions the Cortex role; the with/without Agentistics table gains a Cortex row |
