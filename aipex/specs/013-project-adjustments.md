@@ -41,7 +41,7 @@ Each item is one Markdown line. `id` is stable and is never reused. `rule` is on
 
 Optional `route: preferHarness=<h>[,<h>] [kinds=<k>[,<k>]]` is parsed into Spec 016 `preferences[].route`; it is never injected into a session.
 
-`asked-by` is a short non-secret role or name, and `quote` is the short request quoted back to that person. `until` is optional ISO 8601 date or timestamp. An expired item is paused, reported by `list`, and journaled as expiry. `paused` items remain readable but never affect behaviour. The parser rejects malformed, duplicate, or overlong rules without editing either file.
+`asked-by` is a short non-secret role or name, and `quote` is the short request quoted back to that person. `until` is optional ISO 8601 date or timestamp. An expired item counts as paused from `until` on, in memory, and `list` reports it as expired. No read rewrites either file: the state change and its `expiry` journal entry are written by the next `adjust` write to that file (a team-file write still needs its human yes). `paused` items remain readable but never affect behaviour. The parser rejects malformed, duplicate, or overlong rules without editing either file.
 
 ### 3.2 CLI
 
@@ -56,7 +56,7 @@ Optional `route: preferHarness=<h>[,<h>] [kinds=<k>[,<k>]]` is parsed into Spec 
 | `promote <id>` | copies a local item to the team file only after a human yes; assigns a team id if needed |
 | `list [--effective]` | prints all applicable items and conflict notices |
 
-All writes use the atomic write, concurrent-change guard, journal entry, history, and undo behaviour from `Spec 012 §2.2, §3`. JSON follows Spec 012's envelope and uses `needsApproval` when a confirmation is required.
+All writes use the atomic write, concurrent-change guard, journal entry, history, and undo behaviour from `Spec 012 §2.2, §3`. Changes to `adjustments.local.md` go to the user journal (`state/journal.jsonl`, with the workspace id), never to the committed workspace journal; changes to `adjustments.md` go to the workspace journal. JSON follows Spec 012's envelope and uses `needsApproval` when a confirmation is required.
 
 ### 3.3 Conversation skill
 
@@ -71,7 +71,7 @@ When an active item changes an action, the skill cites its id in a short phrase.
 
 ### 3.4 Precedence and conflicts
 
-Effective order is `team < local`. A local rule that differs from an active team rule wins for that person and produces one notice for the session. Two applicable rules that contradict each other block the affected action until the person chooses one to pause, edit, or remove; the agent never chooses silently.
+Effective order is `team < local`. A local rule that differs from an active team rule wins for that person and produces one notice for the session. Two applicable rules that contradict each other block the affected action until the person chooses one to pause, edit, or remove; the agent never chooses silently. The CLI detects conflicts only between `route` fields; a contradiction between free-text rules is judged by the agent (`adjust-chat`), which then blocks the action and asks.
 
 ### 3.5 Approval and refusal boundary
 

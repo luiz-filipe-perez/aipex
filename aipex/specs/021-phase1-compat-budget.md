@@ -44,8 +44,8 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
    - `skills/*/SKILL.md` body <= 120 lines (`method/*.md` remains uncapped).
    - Rendered `templates/AGENTS.fragment.md` (`install.mjs:79-82`) <= 40 lines.
    - `scripts/role.mjs context` `additionalContext` <= 1,200 characters inside a workspace and `0` characters (`{}`) outside a workspace.
-   - Worst case: a workspace fixture where every one-line notice is present at once (the incomplete-handoff line of Spec 018 §3.8 and the `ROLE_MISMATCH` line of Spec 019 §3.2), on top of the base context and a full set of adjustments (Spec 013). The payload stays <= 1,200 characters, or the explicit over-budget diagnostic fires; it is never cut silently.
-2. Update `scripts/role.mjs:12,238-239` so `MAX_CTX` is `1200` (matching `specs/014-token-budget.md:78,92`) and an over-budget payload never drops a rule silently: it emits an explicit over-budget diagnostic and non-zero/error indicator per Spec 014.
+   - Worst case: a workspace fixture where every one-line notice is present at once (the incomplete-handoff line of Spec 018 §3.8 and the `ROLE_MISMATCH` line of Spec 019 §3.2), on top of the base context and a full set of adjustments (Spec 013); and, as its own fixture, a Cortex session (the line of Spec 023 §3.9, which never meets the coordinator notices) with a full set of adjustments. The payload stays <= 1,200 characters, or the explicit over-budget result of Spec 014 §4.2 fires; it is never cut silently.
+2. Update `scripts/role.mjs:12,238-239` so `MAX_CTX` is `1200` (matching `specs/014-token-budget.md:78,92`) and an over-budget payload never drops a rule silently: it emits the over-budget result of Spec 014 §4.2 (valid JSON, one explicit line in place of the adjustments, diagnostic on stderr, exit 0).
 
 ### 3.3 Installer manifest and uninstall behaviour (M4 + manifest gap)
 

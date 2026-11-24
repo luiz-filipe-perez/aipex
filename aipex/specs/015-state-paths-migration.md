@@ -86,6 +86,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/overrides.json` | 012 | Temporary overrides per workspace id (`Spec 012 §5`). |
 | `state/limits.json` | 017 | Raw usage observations, `aipex/limits-observations/1` (017 §3.9). Path fixed here; shape owned by 017. Not journaled. |
 | `state/hints.json` | 019 | Cadence of the optional Agentistics hint, `aipex/hints/1` (019 §3.6). |
+| `state/approvals.json` | 012 | Issued human-approval tokens, hashed, with change or decision id, expiry and used flag, `aipex/approvals/1` (`Spec 012 §4.3`). |
 | `state/migrations/<id>/` | 015 | Backup and report of user-tree migrations. |
 
 Nothing else may be created. A top-level `roles/` is not part of the layout; if found, `doctor` reports `STRAY_USER_ROLES` and no script reads it.
@@ -159,8 +160,8 @@ No released version ever wrote `.aipe/mod/` or `~/.aipe/mod/`, so the map exists
 1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`), exclusive create; a live lock exits 9.
 2. Plan: compute every action from the current disk. An action is skipped when the target already holds identical bytes (hash compare). Empty plan means "nothing to do", exit 0, no files written, no journal line.
 3. Back up every file that will be changed in place to `.aipex/.migrate/<id>/before/` (user tree: `~/.aipex/state/migrations/<id>/before/`). Backup of `.aipe/` is not needed: it is never modified.
-4. Apply each action with the atomic write of `common-workspace.mjs:52`. Target exists with different bytes and was not created by this migration: **do not overwrite**; keep the target, record `MIGRATE_CONFLICT` with both hashes, continue. Exit 3 at the end if any conflict.
-5. Append one journal entry per file (`actor.kind=migration`, hashes in `why`). Journal failure aborts before the write (`Spec 012 §3`).
+4. For each action, append its journal entry (`actor.kind=migration`, hashes in `why`) immediately before its write. Journal failure aborts before the write (`Spec 012 §3`: journal first, then file).
+5. Apply each action with the atomic write of `common-workspace.mjs:52`. Target exists with different bytes and was not created by this migration: **do not overwrite**; keep the target, record `MIGRATE_CONFLICT` with both hashes, continue. Exit 3 at the end if any conflict.
 6. Write `layout.json` **last**. A crash before this step leaves layout 0, and a rerun finishes the job; a crash after it leaves layout 1 and a rerun is a no-op.
 7. Write `.migrate/<id>/report.json` (actions, skips, conflicts, `UNMAPPED`) and print the plain-language summary in `en` or `pt`.
 
@@ -202,12 +203,12 @@ The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.
 
 | Event | Behavior |
 |---|---|
-| `install` / re-run, workspace has `.aipe/` | After `applyConfig` (`install.mjs:185-195`): run the 0->1 step for the workspace and the user tree (it is a no-op when already at 1), write `.aipex/.gitignore` block, create `config.json` only when absent (unchanged). Never creates `.aipex/` in a folder without `.aipe/` (`008`, `install.test.mjs:92-97`). |
+| `install` / re-run, workspace has `.aipe/` | After `applyConfig` (`install.mjs:185-195`): run the 0->1 step for the workspace and the user tree (it is a no-op when already at 1), write `.aipex/.gitignore` block, create `config.json` only when absent (unchanged), and create `workspace.json` with a new random workspace id when absent (`Spec 012 §7.1`). Never creates `.aipex/` in a folder without `.aipe/` (`008`, `install.test.mjs:92-97`). |
 | `install`, no `.aipe/` | Unchanged: plugin and AGENTS/GEMINI blocks only. User tree is still created for `runtime/`; it gets `layout.json` too. |
 | Read-only commands and hooks (`context`, `roster`, `pair-guard`, `doctor`) on layout 0 | Work exactly as phase 1. They never migrate and never fail on layout 0. SessionStart outside a workspace stays at 0 characters (`014:36`). |
 | Commands of new features that write (012 `config set`, 013 adjustments, router ledger, 018 handoff) on layout 0 | Exit 8 "run `aipex migrate`" (`Spec 012 §2.2`). |
 | `--uninstall` | Removes managed blocks and the git-hook block (as today, `install.mjs:104-112,160-170`) and, new, `~/.aipex/runtime/<this version>/`. Leaves `.aipex/` and the rest of `~/.aipex/` (user data, journals, accounts) untouched. |
-| `--uninstall --purge` | Also removes files listed in `.aipex/manifest.json` whose hash still matches what the installer wrote, and the directories left empty. Never removes `journal.jsonl`, `accounts.json` or anything the manifest does not list. `config.json` follows 021 §3.3 (review finding M4): plain `--uninstall` keeps it; `--purge` removes it only while its hash still matches what the installer wrote. Decided by consolidator; owner may override. |
+| `--uninstall --purge` | Also removes files listed in `.aipex/manifest.json` whose hash still matches what the installer wrote, then `manifest.json` itself, last, and the directories left empty. Never removes `journal.jsonl`, `accounts.json` or anything the manifest does not list. `config.json` follows 021 §3.3 (review finding M4): plain `--uninstall` keeps it; `--purge` removes it only while its hash still matches what the installer wrote. Decided by consolidator; owner may override. |
 | Phase-1 workspace upgrade | Detected by: `.aipex/` exists, `layout.json` absent. Step 0->1 stamps layout, adds `.gitignore`, copies nothing. Prove with a workspace created by the current installer (section 8). |
 | Second run after upgrade | No-op; no file mtime changes, no journal lines. |
 

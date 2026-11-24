@@ -73,7 +73,7 @@ From F2 a sixth pure input is added, `ledgerSummary` (5.1). The shell: builds th
 ### 3.2 Task input and CLI
 
 ```
-aipex route (--kind <k> | --signals <s>[,<s>] [--size small|medium|large])
+aipex route [--kind <k>] [--signals <s>[,<s>]] [--size small|medium|large]
             [--harness <h>] [--rung <id>] [--author-model <m>] [--author-harness <h>]
             [--reason "<text>"] [--unit <id>] [--journey <id>] [--task <id>]
             [--why] [--dry-run] [--json]
@@ -83,14 +83,14 @@ aipex catalog show|validate [--json]
 
 | Field | Rule |
 |---|---|
-| `kind` | one of 3.3, or derived from `signals`; `lead` is refused with exit 2 `LEADERSHIP_NOT_ROUTED` |
-| `signals` | `silent`, `decided`, `unknownCause`, `visualOnly`, `readOnly`, `conflict`, `reversible`; plus `size` |
+| `kind` | one of 3.3, or derived from `signals` when `--kind` is absent; at least one of `--kind` and `--signals` (exit 2 without); `lead` is refused with exit 2 `LEADERSHIP_NOT_ROUTED` |
+| `signals` | `silent`, `decided`, `unknownCause`, `visualOnly`, `readOnly`, `conflict`, `reversible`; plus `size`. With `--kind` they never reclassify the kind: they only select its silent variant (`silent`, `conflict`) and `size` |
 | `harness`, `rung` | restrict candidates; every filter and gate still applies; a restricted candidate that is filtered out returns that filter's exit |
 | `authorModel`, `authorHarness` | required for `qa` and `review` (exit 2 without) |
 | `reason` | at least 15 characters; satisfies `gates.reason` and goes to the ledger |
 | `unit`, `journey`, `task` | opaque ids, copied to the ledger only |
 
-F2 adds `--parallel-live <n>`, `--browser`, `--coordinator <harness>`; F3 adds `--attempt <n>`, `--last-failure <event>`, `--prev <decision>` and `aipex route outcome`.
+F2 adds `--parallel-live <n>`, `--browser`, `--coordinator <harness>` and `aipex route outcome` (5.1); F3 adds `--attempt <n>`, `--last-failure <event>`, `--prev <decision>`.
 
 ### 3.3 Kinds, classes and effort
 
@@ -110,6 +110,8 @@ Classes, low to high: `fast`, `standard`, `reasoning`, `frontier`. Efforts: `low
 | `qa` | standard / medium | target `silent` → reasoning / medium | n/a | with `silent` |
 | `review` | standard / medium | n/a | n/a | no |
 | `lead` | not routed (principle 7) | | | |
+
+The "QA by default" column is what `policy.qa.depth: all-non-visual` requires. `risk` requires QA only for silent variants, `design` and `hard-bug`; `silent` only for silent variants (3.6). The decision's `qa.required` follows `policy.qa.depth`, never the column alone.
 
 Classification by signals, first row that matches wins; the decision names the row as `matchedRule`:
 
@@ -194,9 +196,11 @@ A candidate is a pair (rung, account) where `rung.harness` = `account.harness`. 
 | 6 | `qa`/`review`: model and family differ from the author's (6.2) | `SAME_MODEL` |
 | 7 | `--harness`, `--rung` restrictions | `RESTRICTED` |
 | 8 | Rung has a model | `MODEL_NULL` |
-| 9 | Per (harness, account), keep the cheapest rung at the price date; ties by lower `capability` | `COSTLIER_SIBLING` |
+| 9 | Per (harness, account, bucket), keep the cheapest rung at the price date; ties by higher `capability` | `COSTLIER_SIBLING` |
 
-Approval (3.7) is computed for each remaining candidate. The total order is, key by key: approval level (lower first) → position of the harness in `policy.harnesses.prefer[group]` (unlisted harnesses after, by name) → billing order `local`, `free`, `subscription`, `api-company` with `pool`, `api-personal`, `api-company` (spend what is already paid first) → cost at the date → lower `capability` → rung id, then account id. The first candidate is the pick. A gate exists so that an ungated alternative is used when one serves; among equally gated candidates, the owner's order wins over billing order.
+A candidate removed by `BILLING_UNKNOWN` is still checked against steps 5 to 8; it counts for exit 12 only when it passes them, so that answering the question would unlock work.
+
+Approval (3.7) is computed for each remaining candidate. The total order is, key by key: approval level (lower first) → position of the harness in `policy.harnesses.prefer[group]` (unlisted harnesses after, by name) → billing order `local`, `free`, `subscription`, `api-company` with `pool`, `api-personal`, `api-company` (spend what is already paid first) → cost at the date → higher `capability` (capability first, Spec 014 §4.3) → rung id, then account id. The first candidate is the pick. A gate exists so that an ungated alternative is used when one serves; among equally gated candidates, the owner's order wins over billing order.
 
 Then 016 §3.4 preferences: a `route` preference may move the pick sideways or down only, among remaining candidates with the same or lower approval level and cost; the decision says `followed adj-N` or `ignored adj-N: <code>`.
 
@@ -251,7 +255,7 @@ Resolution: `ask` on an account whose `approver` key resolves to `{ "label" }` i
 
 Exit 10 when the pick needs `ask` or `approver`, or `reasonRequired` without `--reason`. `notify` exits 0 and the coordinator states it in one line.
 
-`aipex route approve --id <id> --quote "<words>"` appends an `approval` line and makes that decision dispatchable once. For `ask`, the quoted words of the person in the session suffice. For `approver`, the 012 §4.3 mechanism applies: an interactive confirm, or `AIPEX_HUMAN_APPROVAL=<token>` from the decision, single use. The router never approves anything itself.
+`aipex route approve --id <id> --quote "<words>"` appends an `approval` line and makes that decision dispatchable once. For `ask`, the quoted words of the person in the session suffice. For `approver`, the 012 §4.3 mechanism applies: an interactive confirm, or `AIPEX_HUMAN_APPROVAL=<token>` issued for that decision id on the terminal only, single use; the token never appears in the decision JSON. The router never approves anything itself.
 
 ### 3.8 Decision: `aipex/route-decision/1`
 
@@ -293,9 +297,9 @@ Exit 10 when the pick needs `ask` or `approver`, or `reasonRequired` without `--
 
 | Line `t` | Fields | Slice |
 |---|---|---|
-| `decision` | `id`, `at`, `kind`, `matchedRule`, `class`, `effort`, `harness`, `account` (id), `rung`, `model`, `approval`, `reasonRequired`, `reason`, `unit`, `journey`, `task`, `effective.fingerprint`, `effective.warnings`, `catalog` hash, `priceDate`, `estCost` | F1 |
+| `decision` | `id`, `at`, `kind`, `matchedRule`, `class`, `effort`, `harness`, `account` (id), `rung`, `model`, `approval`, `reasonRequired`, `reason`, `unit`, `journey`, `task`, `effective.fingerprint`, `effective.warnings`, `catalog` hash, `priceDate` | F1 |
 | `approval` | `id`, `at`, `by` (`self` or approver label key), `quote` (at most 200 characters) | F1 |
-| `outcome` | `id`, `at`, `result`, `qa`, `tokens`, `minutes`, `cost`, `estimated` | F3 |
+| `outcome` | `id`, `at`, `result`, `qa`, `tokens`, `minutes`, `cost`, `estimated`; the only spend record, read by `caps.spend` (5.1) and the Spec 017 `ledger` origin | F2 |
 
 No billing, label, contact, prompt text or path. A write on layout 0 exits 8 (015 §5).
 
@@ -306,6 +310,8 @@ No billing, label, contact, prompt text or path. A write on layout 0 exits 8 (01
 | Pre-tool hook on subagent dispatch | Refuse a subagent call that names no role agent whose definition carries `model`, and passes no explicit model. Message en: "This dispatch names no model, so it would inherit the session's. Run `aipex route` and pass its model." pt: "Este despacho não diz o modelo e herdaria o da sessão. Rode `aipex route` e passe o modelo dele." |
 | Pre-tool hook on shell commands | Refuse a command that starts with a catalog `launch.command` of a harness and lacks that harness's `launch.model` flag |
 | No pre-tool hook | Degrade per 020 §3.2: one line in the managed instruction block, within the 40-line cap |
+
+A harness whose launch has no model argument (Spec 020 §3.2) is not routable: its rungs carry `model: null`, so a route to it exits 13; `inherit` is never a routing choice.
 
 The guard checks that a model is explicit; it does not require that `route` chose it. It reads the catalog through the 012 library, never a hard-coded command list. No environment bypass exists; removing the hook is the person's explicit act.
 
@@ -382,7 +388,7 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 | Input | Content |
 |---|---|
 | `limits` | 017 records; `band(record, policy.brakes)` is the only reading of them (shared with `aipex limits`, 017 §3.7) |
-| `ledgerSummary` (`aipex/ledger-summary/1`, new sixth input) | per (harness, bucket) share of the `mix.window` by `mix.measure`; per harness spend in the `caps.spend` windows. Built by the shell from the ledger, pure for `route`; carries `LEDGER_BLIND_SPOT` (work outside this workspace is not seen) |
+| `ledgerSummary` (`aipex/ledger-summary/1`, new sixth input) | per (harness, bucket) share of the `mix.window` by `mix.measure`; per harness spend in the `caps.spend` windows, summed from `outcome` lines (3.9, recorded from F2 by `aipex route outcome`). Built by the shell from the ledger, pure for `route`; carries `LEDGER_BLIND_SPOT` (work outside this workspace is not seen) |
 | task | `parallelLive` (live workers the coordinator owns), `browser`, `coordinator` harness |
 
 ### 5.2 Rules
@@ -391,7 +397,7 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 |---|---|---|
 | band `stop` or `blocked: true` | candidate removed | `BRAKE_STOP`, `BLOCKED` |
 | band `limit` or `unknown` (017: unknown acts as limit) | candidate ordered after any `clear` candidate; when `parallelLive >= maxFronts` of that brake, removed | `BRAKE_LIMIT` |
-| any window pace `over` | kinds without `silent`/`startsStrong` go one class down (floor `fast`) before step 1 of 3.5 | `PACE_DOWNSHIFT` |
+| an account with a window at pace `over` | for kinds without `silent`/`startsStrong`, that account's candidates take the class one step down (floor `fast`) at step 1 of 3.5; other accounts keep the class | `PACE_DOWNSHIFT` |
 | `stale` record | one band tighter (017 `band` rule 3); `quota` shows age | `STALE` |
 | account where the coordinator runs (`--coordinator`, else `policy.leadership.harness`; with `policy.leadership.mode: multimodel`, every entry of `policy.leadership.harnesses`, §4.4) | used for workers only while its band is `clear`, so workers never starve the coordinator | `LEADER_RESERVE` |
 | bucket share > target + tolerance (`policy.mix.<harness>`) | candidate ordered last; if it is still the pick, approval at least `ask` (levels 0-2) or `notify` (level 3) | `MIX_OVER` |
@@ -404,7 +410,7 @@ Band ordering is a new first key of the total order in 3.5 (`clear` before `limi
 
 ## 6. Contract level: F3 escalation and QA on another model
 
-Slice 8. Adds task fields `attempt`, `lastFailure`, `previous` (the shell reads `--prev <id>` from the ledger) and `aipex route outcome --id <id> --result ok|retry|failed [--qa pass|reject] [--tokens n] [--minutes n]`.
+Slice 8. Adds task fields `attempt`, `lastFailure`, `previous` (the shell reads `--prev <id>` from the ledger), and reads the `outcome` lines that `aipex route outcome --id <id> --result ok|retry|failed [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]` records since F2 (5.1).
 
 ### 6.1 Ladder
 
@@ -434,7 +440,7 @@ The ladder of a harness is its (rung, effort) pairs, ascending by class, then `c
 
 ## 7. F4 learning: deferred
 
-Deferred until real data exists. `outcome` lines (F3) are the data. Before any learned floor, a later amendment to this spec must set thresholds from measured outcomes, per kind and class, on at least a few weeks of real use. Until then `route` ignores `policy.learning` except to copy it into `--why`; nothing is learned, proposed or applied. When it lands: learned floors are router state, proposals go through the 012 approval flow, and no layer is rewritten by the router (016 §3.2).
+Deferred until real data exists. `outcome` lines (recorded since F2) are the data. Before any learned floor, a later amendment to this spec must set thresholds from measured outcomes, per kind and class, on at least a few weeks of real use. Until then `route` ignores `policy.learning` except to copy it into `--why`; nothing is learned, proposed or applied. When it lands: learned floors are router state, proposals go through the 012 approval flow, and no layer is rewritten by the router (016 §3.2).
 
 ## 8. Limits
 
@@ -529,7 +535,7 @@ The leader applies these in series. Line numbers as of 2026-11-24. Code rows bel
 | `specs/017-usage-limits.md:162` | "(router spec)" | "(Spec 010 §3.5: billing order across accounts, price only inside one account)" |
 | `specs/020-harness-contract.md` after §3.2.1 (`:63-66`) | none | new §3.2.2 "Launch template (for Spec 010)": each adapter declares `launch.command`, the model argument, `effort.how` (`arg`, `suffix`, `frontmatter`, `none`) and whether it has a pre-tool hook for the 010 guard; the shipped catalog copies these |
 | `specs/022-verification-release.md:68-69` | owner "010 (reserved)" | "[010](010-router.md): slice 5 F1, 6 F1b, 7 F2" and "[010](010-router.md) §6: slice 8 F3" |
-| `specs/PHASE2-CODE-CHANGES.md:39` | one router row | rows: new `scripts/lib/route-core.mjs` (pure `route`, classify, approval, cost) and `aipex route`, `route approve`, ledger (slice 5); `aipex catalog show\|validate` and shipped catalog data (5); guard hook in `hooks/hooks.json:2-15` plus the 020 degradation line (5); `aipex init` quick/full, `--answers`, `account add`, exit 12 (6); `ledgerSummary`, brakes, mix, caps (7); ladder, `route outcome`, `qa.suggested` (8); `tests/router.test.mjs`, `tests/fixtures/router/` (5-8) |
+| `specs/PHASE2-CODE-CHANGES.md:39` | one router row | rows: new `scripts/lib/route-core.mjs` (pure `route`, classify, approval, cost) and `aipex route`, `route approve`, ledger (slice 5); `aipex catalog show\|validate` and shipped catalog data (5); guard hook in `hooks/hooks.json:2-15` plus the 020 degradation line (5); `aipex init` quick/full, `--answers`, `account add`, exit 12 (6); `ledgerSummary`, brakes, mix, caps, `route outcome` (7); ladder, `qa.suggested` (8); `tests/router.test.mjs`, `tests/fixtures/router/` (5-8) |
 | `skills/dispatch/SKILL.md:11-25` (document deferred until slice 5 ships, consolidator decision 8) | role table is the only choice | first line of §1: "Before any dispatch run `aipex route --kind <k>` and use only its JSON: 0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog, never the harness default." Keep the role table as the Claude launch target |
 | `method/dispatch.md:13-22` (same deferral) | class table by hand | pointer: "With the router installed the class comes from `aipex route` (Spec 010); this table is the reasoning behind it." |
 | design note ROTEADOR-MODELOS.md (outside this repo), §1-§12 | generic router design | mark the generic sections superseded by Spec 010; keep only the machine-specific notes |

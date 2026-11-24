@@ -58,7 +58,8 @@ When a harness lacks a native capability, the adapter MUST apply the correspondi
 | **Hooks untrusted by default** | Write the hook config only if owned, and print the exact manual trust/enable command for the user; never edit trust settings automatically. |
 | **No native skills directory** | Inline a compact skill index (name + 1-line trigger + `method/` file path) inside the managed instruction block within the 40-line cap (`specs/014-token-budget.md:95`). |
 | **No native subagents / roles** | Emit role definitions (`manager`, `leader`, `worker`) as a skill or instruction section pointing to `role.mjs get --session <id>`. |
-| **No explicit `model` or `effort` field** | Omit or use `inherit` for `model`, and express the required capability/effort tier in the role or handoff prompt text. |
+| **No explicit `model` or `effort` field** | Role files omit `model` and never set `inherit` as a routing choice. Without a model argument the harness is not routable by Spec 010: its catalog rungs carry `model: null`, so a route to it exits 13 (Spec 010 §2 principle 2). Effort alone missing: the role or handoff prompt text states the effort tier. |
+| **No pre-tool hook for the Spec 010 guard** | One line in the managed instruction block, within the 40-line cap: every dispatch names its model, taken from `aipex route` (Spec 010 §3.10). |
 
 ### 3.2.1 Usage reader (for Spec 017)
 

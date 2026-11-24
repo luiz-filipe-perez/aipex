@@ -36,9 +36,9 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
 | `agentistics.mode` (Spec 019 §3.1; Nay has no key of her own, owner decision 2026-11-24) | yes | yes | `off` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
-| Task-type table overrides (class, effort) | yes | yes | yes | yes |
-| Account profile: `billing`, `plan`, `payer`, `shared`, windows, budget | no | yes | no | no |
-| Approver identities and contacts | no | yes | no | no |
+| Task-type table overrides `policy.kinds` (class, effort) | yes | yes | yes, tighten-only | yes |
+| Account profile (`accounts.json`, field names of Spec 016 §3.2): `billing`, `plan`, `pool`, `windows`, `hardLimit`, `approver`, plus the `payer` contact of a pool | no | yes | no | no |
+| Approver identities and contacts (`approvals.approvers`, in `accounts.json`) | no | yes | no | no |
 | Anything that runs a command (`limits.cli.<harness>.command`, hook paths, CLI probes, custom scripts) | no | yes | no | no |
 | Personal usage facts: `limits.manualCaps` (Spec 017) | no | yes | no | no |
 | Secrets, tokens, API keys, vault references | no | no (never stored; only a vault reference name) | no | no |
@@ -60,6 +60,7 @@ For risk keys the workspace may only move toward stricter than the user layer:
 | `policy.neverUse` | add entries, never remove |
 | `policy.gates.human`, `policy.gates.reason` | add entries, never remove |
 | `policy.profile` | `frugal` over `balanced` over `max-quality` |
+| `policy.kinds.<k>.class`, `.effort` | lower or equal (the Spec 010 silent floor still applies) |
 | `policy.brakes[].atPct` | lower percentage |
 | `policy.brakes[].reserveUnits` | higher reserve (capacity units; an `atPct` is compared after conversion, Spec 017 §3.7, owner decision 2026-11-24) |
 | `policy.brakes[].maxFronts` | lower number |
@@ -67,11 +68,11 @@ For risk keys the workspace may only move toward stricter than the user layer:
 | `limits.sources` | remove entries only |
 | `agentistics.mode` | `off` only (Spec 019; `off` also removes Nay) |
 
-A looser workspace value is ignored (a workspace value for a user-only key counts as looser), reported by `doctor` as `WORKSPACE_LOOSENS` with the ignored value, and shown in `--source` as `workspace (ignored: looser than user)`. A person who wants it looser changes it at the user layer.
+A looser workspace value is ignored, reported by `doctor` as `WORKSPACE_LOOSENS` with the ignored value, and shown in `--source` as `workspace (ignored: looser than user)`. A workspace value for a user-only preference key (`hints.*`, `policy.leadership.*`, language, editor) counts as looser and is ignored the same way. A workspace value for an account, approver, command or secret key is not ignored: the load fails with `LAYER_FORBIDDEN` or `EXEC_FORBIDDEN` (Spec 016 §3.6), because the file already leaked or executes. A person who wants it looser changes it at the user layer.
 
 ### 1.3 Merge semantics
 
-Objects merge key by key. Scalars replace. Arrays replace unless the key is declared `union` (`neverUse`, `gates.human`, `gates.reason`) in the schema. `null` at a higher layer means "explicitly unset, fall back to the next lower layer".
+Objects merge key by key. Scalars replace. Arrays replace unless the key is declared `union` (`neverUse`, `gates.human`, `gates.reason`) in the schema. `policy.brakes` merges entry by entry, keyed by `(window, action)` (`blocked` for the blocked brake): a higher layer changes or adds an entry and never removes one, and the workspace's tighten-only rule applies per entry. Each layer is normalized before the merge (Spec 016 §3.1). `null` at a higher layer means "explicitly unset, fall back to the next lower layer".
 
 ### 1.4 Effective value with source
 
@@ -91,11 +92,11 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 
 | Command | Behavior |
 |---|---|
-| `aipex config show [--effective] [--source] [--layer L] [--keys glob]` | Raw layer content, or merged result. `--source` adds winning layer and file:line. Secrets never exist, billing facts are shown only when the layer is user |
+| `aipex config show [--effective] [--source] [--layer L] [--keys glob]` | Raw layer content, or merged result. `--source` adds winning layer, file and, when the parser can give it, line. Secrets never exist, billing facts are shown only when the layer is user |
 | `aipex config get <key> [--source]` | One value. Exit 6 if the key is unknown |
 | `aipex config set <key> <value> [--layer L] [--why "..."] [--expires 2h\|ISO] [--dry-run] [--yes]` | Validates against schema, shows diff and effect sentence, applies. `--expires` makes it a temporary override (section 5) instead of a file edit |
 | `aipex config unset <key> [--layer L]` | Removes the key at that layer so a lower layer shows through |
-| `aipex config edit [--layer L]` | Opens the layer file in `$VISUAL`, then `$EDITOR`, else a platform default. Safe: edits a temp copy, validates on close, on error reprints the plain-language errors and offers re-open, discard or save-as-draft. Never evaluates the file. Refuses a command from `$EDITOR` that contains shell metacharacters; run as an argv array, no shell |
+| `aipex config edit [--layer L] [--file config\|policy\|accounts]` | Opens the layer's file (default `policy`) in `$VISUAL`, then `$EDITOR`, else a platform default. Safe: edits a temp copy, validates on close, on error reprints the plain-language errors and offers re-open, discard or save-as-draft. Never evaluates the file. Refuses a command from `$EDITOR` that contains shell metacharacters; run as an argv array, no shell |
 | `aipex profile list` | Built-in `frugal`, `balanced`, `max-quality`, `custom`, plus user presets, with one-line effect |
 | `aipex profile use <name> [--layer L] [--until <time>]` | Switch profile. `--until` creates a temporary override |
 | `aipex profile diff <a> [<b>]` | Field-by-field difference, with effect in words. `<b>` defaults to the current effective profile |
@@ -171,10 +172,10 @@ Rules:
 | User says | Proposed change | Direction | Approval |
 |---|---|---|---|
 | "be more economical this week" | `policy.profile=frugal` as temporary override until end of week | lowers spend | no human yes needed at level >= 1; shown and applied; announced in one line. At level 0 asks |
-| "stop using the biggest model for now" | `overrides: freeze rung class frontier, 2h` | lowers spend | same as above |
+| "stop using the biggest model for now" | `aipex config set freeze.classes frontier --expires 2h` (section 5) | lowers spend | same as above |
 | "let it use the flagship for design without asking" | `policy.gates.human` remove the flagship entry for task type `design` only, plus `policy.gates.notify` add it | raises spend and permissiveness | always a human yes, at any level, with the cost note in words |
 | "just decide, stop asking me" | `policy.permissiveness` 1 to 3 | raises permissiveness | always a human yes |
-| "cap my weekend at 20 percent" | `policy.caps.spend.weekPct.<harness>=20` | lowers | no yes needed |
+| "cap my weekend at 20 percent" | `policy.caps.spend.<harness>.weekPct=20` (Spec 016 §3.2 shape) | lowers | no yes needed |
 | "I now pay per token on this one" | `accounts[id].billing=api-personal` or `api-company`, whichever the human says; if they did not say, ask (user layer) | changes rigor upward | human yes; AI may only propose it when the human states it |
 
 ### 4.3 Approval rules (hard)
@@ -183,13 +184,13 @@ Rules:
 |---|---|
 | Raises spend: higher caps, looser mix, removing a `neverUse`, cheaper-to-costlier class shift, lifting a freeze | always, all levels |
 | Raises permissiveness: higher level, removing `gates.human` or `gates.reason`, loosening brakes | always, all levels |
-| Changes `billing`, `payer`, `shared`, `approvers` | always, and only when the human supplied the fact in their own words. The AI must not infer them from plan names, env vars, key formats or detected files. If undetectable, set `unknown` and say so |
+| Changes `billing`, `plan`, `pool`, `payer`, `approvers` | always, and only when the human supplied the fact in their own words. The AI must not infer them from plan names, env vars, key formats or detected files. If undetectable, set `unknown` and say so |
 | Lowers spend or permissiveness | not required at level >= 1; required at level 0 |
 | Neutral (language, editor) | no |
 | Any write to workspace layer | human yes (the change reaches other people when committed) |
 | Anything executing commands | cannot be done by the skill; user edits at user layer by hand with `aipex config edit` |
 
-The approval is enforced by the CLI, not by the skill alone: a `set` that raises spend or permissiveness without `--yes` and an interactive TTY confirm exits 5. `--yes` is accepted from a non-interactive caller only when the environment carries `AIPEX_HUMAN_APPROVAL=<change-id>` issued by a prior `--dry-run` that a human saw (token printed for the human, verified and single-use). The AI therefore cannot approve its own proposal.
+The approval is enforced by the CLI, not by the skill alone: a `set` that raises spend or permissiveness without `--yes` and an interactive TTY confirm exits 5. `--yes` is accepted from a non-interactive caller only when the environment carries `AIPEX_HUMAN_APPROVAL=<token>` issued for that change id by a prior `--dry-run`. The token is written only to the interactive terminal (`/dev/tty`, the Windows console), never to stdout, stderr or `--json`; with no terminal, the dry run says the human must run it in one. Issued tokens are stored hashed with change id, expiry (15 minutes) and a used flag in the user state file `state/approvals.json` (Spec 015 §3.2), verified and single-use. The AI therefore cannot approve its own proposal through the output it reads.
 
 ### 4.4 Undo by conversation
 
@@ -200,7 +201,7 @@ The approval is enforced by the CLI, not by the skill alone: a `set` that raises
 Stored in `state/overrides.json` in the user directory (Spec 015 §3.2; per workspace id; never in git). Each override:
 
 ```json
-{"id":"ov-3","workspace":"<id>","set":{"policy.profile":"frugal"},"freeze":null,
+{"id":"ov-3","workspace":"<id>","set":{"policy.profile":"frugal"},"freeze":null,"allow":null,
  "createdAt":"...","expiresAt":"2026-11-27T18:00:00Z","why":"saving the week",
  "createdBy":"human|ai","approvedBy":"human|none-needed"}
 ```
@@ -208,16 +209,18 @@ Stored in `state/overrides.json` in the user directory (Spec 015 §3.2; per work
 | Kind | Example command | Meaning |
 |---|---|---|
 | value override | `aipex profile use frugal --until fri` | any config key, applied at session layer |
-| freeze | `aipex config set freeze.rung flagship --expires 2h` | the router treats matching rungs as unavailable; route returns the next candidate |
-| harness hold | `aipex config set freeze.harness codex --expires 1d` | exclude a harness |
-| allowance | `aipex config set allow.flagship.design --expires 2h` | raises spend, needs human yes |
+| freeze | `aipex config set freeze.rungs <rung-id> --expires 2h` or `freeze.classes frontier` | the router treats matching rungs as unavailable; route returns the next candidate |
+| harness hold | `aipex config set freeze.harnesses <harness> --expires 1d` | exclude a harness |
+| allowance | `aipex config set allow <gate-ref> [--kinds design] --expires 2h` | raises spend, needs human yes |
+
+The record's `freeze` is `{ "rungs": [], "classes": [], "harnesses": [] }` and its `allow` is `{ "target": "<gate-ref>", "kinds": [] }`, the shapes Spec 016 §3.2 reads into `overrides.freeze` and `approvals.allowances`.
 
 Time syntax: `30m`, `2h`, `1d`, `fri`, `eow`, `eod`, ISO 8601. Weekday names resolve in the user's timezone at the next such day, end of that day unless a time is given. Maximum duration 30 days for lowering overrides and 7 days for raising ones; longer needs a normal layer edit.
 
 Behavior:
-- Expiry is evaluated lazily at every `aipex` call, router call and SessionStart, against the system clock. No daemon is required. An expired override is removed, a `kind:expiry` journal entry is written, and the next context digest says it ended.
+- Expiry is evaluated lazily at every `aipex` call, router call and SessionStart, against the system clock. No daemon is required. Reads (the loader, `route`, SessionStart, `show`, `list`) only ignore an expired override in memory and write nothing; the next write command of this spec removes it from `state/overrides.json` and writes its `kind:expiry` journal entry. The next context digest says it ended.
 - Visibility: SessionStart context includes one line per active override: "Override ov-3: profile frugal until Fri 18:00 (set by you)". `aipex config show --effective` marks them. `aipex overrides list --json` for agents.
-- A session override beats workspace and user. A tighten-only workspace rule still applies unless the override came with a human yes and the key is user-level policy.
+- A session override beats workspace and user. A tighten-only workspace rule still applies unless the override came with a human yes and the key is user-level policy. Env variables and flags carry no human yes: they never loosen a workspace tighten-only value (ignored with `WORKSPACE_LOOSENS`).
 - Clock skew or a missing clock: if the clock moves backwards more than 5 minutes, overrides are kept and a `doctor` warning `CLOCK_SKEW` appears; they are never extended silently.
 - Cancel or extend: `aipex overrides cancel ov-3`; extending a raising override needs a yes.
 
@@ -234,9 +237,9 @@ Sections: `harnesses`, `accounts`, `leadership`, `profile`, `permissiveness`, `c
 | Trigger | Behavior |
 |---|---|
 | New harness CLI detected by `doctor` or `aipex init --only harnesses` | Lists it as "detected, not profiled". Nothing is routed to it until it has an account entry and a catalog rung with a class |
-| `aipex account add` (alias of `init --only accounts` for one entry) | Asks id, harnesses, billing (explicit choice, default `unknown`), plan (for subscriptions), payer, shared, windows, budget. Billing is never prefilled from detection |
+| `aipex account add` (alias of `init --only accounts` for one entry) | Asks the harness and account identity (giving the `id` of Spec 016 §3.3), billing (explicit choice, default `unknown`), plan (for subscriptions), pool (company API), windows, hard limit and approver: the fields of Spec 016 §3.2. Billing is never prefilled from detection. An interactive confirm, or a valid approval token, stores `answeredAt` and `answeredBy: human` with the answers |
 | Account removed | Rungs pointing to it become `unavailable`; journal keeps the entry; `doctor` lists orphan rungs |
-| Account shared with a team (`shared=true`) | Requires `mix` and a payer contact (user level only) |
+| Account shared with a team (`pool: true`) | Requires `mix` and a payer contact (user level only) |
 
 ### 6.3 Catalog refresh with review
 
@@ -259,11 +262,11 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 | File | Layer | Schema id |
 |---|---|---|
 | `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
-| `accounts.json` | user | `aipex/accounts/1` |
+| `accounts.json` (accounts, and `approvers` with their contacts) | user | `aipex/accounts/1` |
 | `policy.json` | user and workspace | `aipex/policy/1` |
 | `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |
 | `plans.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/plans/1` |
-| `workspace.json` (workspace id, preset reference, schema version) | workspace | `aipex/workspace/1` |
+| `workspace.json` (workspace id, preset reference, schema version; created when absent by install or `aipex migrate`, Spec 015 §5) | workspace | `aipex/workspace/1` |
 | `presets/*.json` | workspace, user | `aipex/preset/1` |
 | `journal.jsonl`, `overrides.json` | state | `aipex/journal/1`, `aipex/overrides/1` |
 | `manifest.json` (files touched by install) | workspace | `aipex/manifest/1` |
@@ -272,7 +275,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 
 `aipex hints off` is an alias of `aipex config set hints.agentistics false` (Spec 019 §3.6).
 
-Schemas ship in the package under `schemas/*.schema.json`, JSON Schema 2020-12, with `title`, `description_en`, `description_pt` and `x-layers` (allowed layers) and `x-risk` (`raises-spend`, `raises-permissiveness`, `fact`, `neutral`, `executes`) annotations on every property. `x-layers` and `x-risk` drive layer checks (section 1.1), approval rules (4.3) and `explain`. The validator is a small built-in subset implementation (type, enum, range, required, pattern, union arrays, `x-` annotations); no dependency.
+Schemas ship in the package under `schemas/*.schema.json`, JSON Schema 2020-12, with `title`, `description_en`, `description_pt` and `x-layers` (allowed layers) and `x-risk` (`raises-spend`, `raises-permissiveness`, `fact`, `neutral`, `executes`) annotations on every property. `x-layers` and `x-risk` drive layer checks (section 1.1), approval rules (4.3) and `explain`. The validator is a small built-in subset implementation (type including `null`, enum, range, required, pattern, `oneOf`, union arrays, `x-` annotations); no dependency. `oneOf` covers the scalar-or-map `permissiveness` and the `reserveUnits`-or-`atPct` brake; conditional rules such as `pool` only with `api-company` are cross-checks (Spec 016 §3.6).
 
 Every file carries `"schema": "aipex/<name>/<n>"` and a numeric `version`.
 
@@ -324,6 +327,7 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `CLI_DEFAULT_EXPENSIVE` | warn | A harness CLI default model is the top class (from the router doctor) |
 | `OVERRIDE_EXPIRING` | info | Override ends within 24 h |
 | `OVERRIDE_RAISING_ACTIVE` | info | A raising override is active |
+| `CLOCK_SKEW` | warn | The clock moved backwards more than 5 minutes; overrides kept (section 5) |
 | `EXEC_IN_SHARED` | error | A command found in a workspace file |
 | `SECRET_IN_CONFIG` | error | A string matching common key shapes or `*_KEY`, `*_TOKEN` field |
 | `ENV_BILLING_TRAP` | warn | An env var that switches a harness to pay per use while the account says subscription (reported as a fact to confirm, never auto-fixed) |
@@ -331,6 +335,8 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `JOURNAL_BROKEN` | error | Journal unreadable or hash mismatch |
 
 `--fix-safe` may fix only: stale snapshots cleanup, schema migrations, ordering. It never changes billing, caps or permissiveness.
+
+Path findings (`LEGACY_PATH_PRESENT`, `STRAY_USER_ROLES`) belong to Spec 015 §4.5 and print in the same `doctor` output.
 
 ## 9. Optional visual editor (later phase, not in v1)
 
@@ -387,13 +393,13 @@ Writes, journal, undo
 Approvals and conversation
 - A19. Any change that raises spend or permissiveness exits 5 without a human confirm at levels 0, 1, 2 and 3 (table-driven test over all levels and all `x-risk` classes).
 - A20. A non-interactive caller cannot apply a raising change without a valid single-use approval token from a prior dry run; reuse of the token fails.
-- A21. Changes to `billing`, `payer`, `shared`, `approvers` require a human supplied value; the CLI rejects a value passed with `via=skill` and no human approval token.
+- A21. Changes to `billing`, `plan`, `pool`, `payer`, `approvers` require a human supplied value; the CLI rejects a value passed with `via=skill` and no human approval token.
 - A22. For "be more economical this week" the skill produces a `profile=frugal` override with expiry end of week, shows the diff and effect in plain words, and does not apply before a yes at level 0 (and applies after announcing at levels 1 to 3 since it lowers spend).
 - A23. For "use the flagship for design without asking" the skill produces the diff, states it raises spend, and applies only after an explicit yes at every level.
 - A24. The skill never edits files directly; all writes go through the CLI (checked by the skill's allowed tools and a transcript test).
 
 Overrides
-- A25. An override with `--expires 2h` is active at +1h59m and gone at +2h01m without any daemon; a journal entry of kind `expiry` exists.
+- A25. An override with `--expires 2h` is active at +1h59m and gone at +2h01m without any daemon; reads in between write nothing, and after the next write command a journal entry of kind `expiry` exists.
 - A26. SessionStart output contains one line per active override with end time; `overrides list --json` matches.
 - A27. A freeze of a rung class makes `aipex route` skip those rungs and say so in the reason; after expiry the rung returns.
 - A28. A raising override over 7 days or a lowering one over 30 days is refused with a hint to use a normal edit.
@@ -433,4 +439,4 @@ No network in any test. The clock is injected (`AIPEX_NOW`) so expiry tests are 
 
 1. Should a team preset be allowed to carry a `profile` default that users may loosen? Current answer: no, tighten-only, to keep one rule.
 2. Session scope definition for harnesses without a session id: tie overrides to workspace plus user, with expiry as the only boundary (current decision).
-3. Approval token issuance on Windows without a TTY: print token in the dry run and require the human to paste it; revisit if a native prompt is available.
+3. Approval token issuance without a TTY: the token is written only to an interactive terminal (the Windows console counts); with none, the dry run tells the human to run it in a terminal (§4.3). Never printed where the AI reads it.

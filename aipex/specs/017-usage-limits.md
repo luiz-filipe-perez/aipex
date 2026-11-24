@@ -45,7 +45,7 @@ One record per `(harness, account)` pair present in the effective accounts (Spec
 {
   "schema": "aipex/usage-limit/1",
   "harness": "codex",
-  "account": "acct-team",
+  "account": "sha256:…",
   "billing": "subscription",
   "origin": "agentistics",
   "confidence": "measured",
@@ -94,10 +94,10 @@ An adapter turns one source into observations: `{origin, harness, accountRef, ob
 | Origin | How it enters | Confidence | Notes |
 |---|---|---|---|
 | `agentistics` | the skill (not the script; scripts do not speak MCP) calls the plan-limits tool and pipes its JSON to `aipex limits ingest --origin agentistics -` | `measured` | mapping of fields and the tool's own `stale` flag is Spec 019. Plan labels and `recommendation` are discarded: billing is declared (D7) and advice is not a limit |
-| `cli` reported | per-harness reader declared in the harness contract (Spec 020): a usage/status command whose output gives percent or remaining | `measured` | runs only a command declared at the user layer or shipped by AIPEx (`Spec 012 §1.1`); timeout 5 s |
+| `cli` reported | per-harness reader declared in the harness contract (Spec 020): a usage/status command whose output gives percent or remaining | `measured` | runs only a command declared at the user layer or shipped by AIPEx (`Spec 012 §1.1`); timeout 5 s. `aipex limits` runs each declared reader before it computes records and stores the result as an observation (`--no-probe` skips it) |
 | `cli` counted | the same reader counts tokens from the harness's local session files | `derived` | `usedPct = counted / limits.manualCaps[account][window]`; without a cap: `usedPct: null`, caveat `NO_CAP` |
 | `manual` | `aipex limits set <account> --window <id> --used <n> [--unit pct] [--reset <time>]` | `declared` | a person reading the real meter; also the only path for harnesses with no reader |
-| `ledger` | sums `outcome` lines of the AIPEx ledger inside each window; caps from the account's declared windows/budget or `limits.manualCaps` | `estimated` | always computable; always carries `LEDGER_BLIND_SPOT` |
+| `ledger` | sums `outcome` lines (Spec 010 §3.9, recorded from slice 7) of the current workspace's ledger inside each window; caps from the account's declared windows/budget or `limits.manualCaps` | `estimated` | always carries `LEDGER_BLIND_SPOT`; outside a workspace, or before any `outcome` line exists, failure `NO_READING` |
 | `none` | no usable observation | `none` | produced by the selector, not by an adapter |
 
 ### 3.3 Precedence
@@ -106,7 +106,7 @@ Fixed order: `agentistics > cli > manual > ledger > none`. Within `cli`, `report
 
 `selectLimit(observations, effectiveConfig, now)` is pure. For each `(harness, account)`:
 
-1. Drop disabled origins (`limits.sources`), failures, unmapped accounts and `expired` observations; record each drop in `fallbackFrom`.
+1. Drop disabled origins (`limits.sources`), failures, unmapped accounts and `expired` windows (an observation whose windows all expired is dropped whole, 3.5); record each drop in `fallbackFrom`.
 2. The first `fresh` observation in precedence order wins.
 3. If none is fresh, the most recent `stale` one wins, with `freshness: "stale"` and caveat `STALE`.
 4. If none remains, emit `origin: "none"`, `windows: []`, `binding: null`, and `failure` = the highest-precedence drop reason.
@@ -115,7 +115,7 @@ One record comes from one observation (no merging of windows across sources). `m
 
 ### 3.4 Account mapping
 
-Sources identify accounts in their own terms. An observation carries `accountRef = sha256(harness + ":" + source identity)`, matched against the `key` already stored per account in effective accounts. No match: failure `ACCOUNT_UNMAPPED`, never used for routing, reported by `doctor`. Raw identities are never stored.
+Sources identify accounts in their own terms. An observation carries `accountRef = sha256(harness + ":" + source identity)`, matched against the account `id` of the effective accounts, which is the same hash of the identifier the harness shows (Spec 016 §3.3). No match: failure `ACCOUNT_UNMAPPED`, never used for routing, reported by `doctor`. Raw identities are never stored.
 
 ### 3.5 Freshness
 
@@ -124,8 +124,8 @@ Sources identify accounts in their own terms. An observation carries `accountRef
 | State | Rule |
 |---|---|
 | `fresh` | `age <= limits.ttlMinutes[origin]` |
-| `stale` | older than TTL, and no window has `resetAt <= now` |
-| `expired` | any window's `resetAt <= now`: the reading describes a past window; dropped with `EXPIRED` |
+| `stale` | older than TTL |
+| `expired` | a window with `resetAt <= now` describes a past window: that window is dropped with `EXPIRED` and the observation's other windows still count; an observation whose windows all expired is dropped whole. Dropping only the expired window never loosens a live one (principle 4) |
 | `none` | no observation |
 
 `ledger` is computed at read time and is always `fresh`; its weakness is `confidence`, not age.
@@ -160,10 +160,13 @@ All are keys of the effective configuration object (Spec 016), stored and approv
 
 The shared helper `band(record, brakes) → clear | limit | stop | unknown` is used by both `aipex limits` and the router so they never disagree:
 
-1. `blocked: true` → the `blocked` brake's action.
-2. Tightest brake reached by a matching window, at its capacity threshold → its action (`limit` or `stop`).
+Brake actions map to bands: `limit` → `limit`; `stopNew` and `excludeHarness` → `stop`; `downshift` sets no band (it is the router's `PACE_DOWNSHIFT`, Spec 010 §5.2).
+
+1. `blocked: true` → `stop` (the `blocked` brake, action `excludeHarness`).
+2. Tightest brake reached by a matching window, at its capacity threshold → its band (`limit` or `stop`).
 3. `freshness: "stale"` → one step tighter (`clear` → `limit`, `limit` → `stop`).
-4. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override).
+4. Every window `kind: "none"` (a declared no-limit account, §7 Q3) → `clear`.
+5. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override).
 
 Billing does not change the band; capacity does, through the thresholds above. Spend gates by billing kind stay in Spec 012 and the router. An account with `billing: unknown` receives no routed work (Spec 016 §3.3); its record still exists and carries `BILLING_UNKNOWN`, so the agent asks the Spec 012 question instead of guessing (D7).
 
@@ -188,7 +191,7 @@ All commands accept the Spec 012 flags and JSON envelope (`Spec 012 §2`).
 
 | Command | Behaviour |
 |---|---|
-| `aipex limits [--harness h] [--account a] [--json]` | one record per account, plus `band` and caveat text; human output leads with the account and the binding window, in percent and capacity, e.g. `acct-team codex: 38% left in 5h = 1.9 of 5 units (agentistics, 7 min ago) · clear` |
+| `aipex limits [--harness h] [--account a] [--no-probe] [--json]` | runs the declared `cli` readers unless `--no-probe` (3.2), then prints one record per account, plus `band` and caveat text; human output leads with the account label and the binding window, in percent and capacity, e.g. `team plan codex: 38% left in 5h = 1.9 of 5 units (agentistics, 7 min ago) · clear` |
 | `aipex limits ingest --origin agentistics\|cli [-\|file]` | validates and stores observations; bad input exits 3 and stores nothing |
 | `aipex limits set <account> --window <id> --used <n> [...]` | stores a `manual` observation |
 | `aipex limits clear <account> [--origin o]` | removes stored observations |
@@ -208,7 +211,7 @@ The router receives `UsageLimit[]` as an argument together with the Spec 016 eff
 - A2. A fresh Agentistics observation wins over `cli`, `manual` and `ledger` for the same account; `fallbackFrom` is empty.
 - A3. A 20-minute-old Agentistics observation (TTL 15) loses to a fresh `cli` one; the record lists `{origin: "agentistics", code: "STALE"}` in `fallbackFrom`.
 - A4. With only stale observations, the most recent wins, `freshness: "stale"`, and the band is one step tighter than the value alone.
-- A5. An observation whose `resetAt` has passed is dropped with `EXPIRED` and never shown as current.
+- A5. A window whose `resetAt` has passed is dropped with `EXPIRED` and never shown as current; the observation's other windows still count, so an expired `5h` never hides a `week` window at `stop`.
 - A6. `cli` counted without `limits.manualCaps` yields `usedPct: null`, caveat `NO_CAP`, and cannot trigger a brake.
 - A7. The ledger record always carries `LEDGER_BLIND_SPOT` and `confidence: "estimated"`.
 - A8. An unmapped source identity produces `ACCOUNT_UNMAPPED`, is not routed, and is reported by `doctor`.

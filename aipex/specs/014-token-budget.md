@@ -75,7 +75,7 @@ The test parses front matter and measures the `description` value separately fro
 
 ### 4.2 SessionStart and adjustments
 
-`node scripts/role.mjs context` has a 1,200-character `additionalContext` ceiling, including active adjustments from Spec 013. The hook must emit valid, complete context or a clear over-budget result; it must never silently drop a rule. The adjustment capacity is `min(1,000, 1,200 minus the emitted hook envelope)`, calculated after the envelope is built. No `.aipex/` directory adds zero adjustment characters.
+`node scripts/role.mjs context` has a 1,200-character `additionalContext` ceiling, including active adjustments from Spec 013. The hook must emit valid, complete context or a clear over-budget result; it must never silently drop a rule. Over-budget result: the hook still prints valid JSON and exits 0, so the session starts; it keeps the base role context and replaces the adjustments with one line, `Adjustments not injected: <n> of <cap> characters. Run aipex adjust list --effective.` (only that line when the base context alone is over the ceiling), and writes the diagnostic to stderr; `tests/budget.test.mjs` fails on any shipped fixture that reaches it. The adjustment capacity is `min(1,000, 1,200 minus the emitted hook envelope)`, calculated after the envelope is built. No `.aipex/` directory adds zero adjustment characters.
 
 ### 4.3 Economical skill behaviour
 

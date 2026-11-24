@@ -11,23 +11,23 @@ slice 11 is proposed there until Spec 022 §3.3 lists it.
 | File:line | Change | Owner spec | Slice |
 |---|---|---|---|
 | `scripts/lib/common-workspace.mjs:35,38-40` | Move `stateDir` and `userDir` into new `scripts/lib/paths.mjs`, with one function per row of 015 §3.1-3.2 | 015 §3.7 | 0 |
-| `scripts/lib/common-workspace.mjs:52-62` | `atomicWriteJson` calls `assertWritable` (refuses `.aipe/` and `~/.aipe/`, after `realpath`) | 015 §3.7 | 0 |
+| `scripts/lib/common-workspace.mjs:52-62` | `atomicWriteJson` calls `assertWritable` (refuses AIPe's workspace and user folders, after `realpath`) | 015 §3.7 | 0 |
 | `scripts/lib/pair-core.mjs:11`, `install.mjs:81,149,151,188`, `scripts/role.mjs:71` | Replace hand-built `.aipex` paths with the helper | 015 §3.7 | 0 |
-| new command `aipex migrate` | Layout step 0->1: lock, plan, backup, journal, `layout.json` last, report; `--dry-run`, `--layer`, `--rollback <id>`, `--remove-legacy` | 015 §4 | 0 |
-| `install.mjs:185-195` (`applyConfig`) | Run the layout step for workspace and user tree; write the nested `.aipex/.gitignore` managed block | 015 §3.4, §5 | 0 |
-| `install.mjs:104-112,160-170,247-251` | Write `.aipex/manifest.json` and the runtime manifest with hashes; `--uninstall` also removes `~/.aipex/runtime/<version>/` and keeps `config.json`; new `--purge` removes only manifest files whose hash still matches | 015 §5, 021 §3.3 | 0 |
+| new command `aipex migrate` | Layout step 0->1: lock, plan, backup, journal entry before each write, `layout.json` last, report; `--dry-run`, `--layer`, `--rollback <id>`, `--remove-legacy` | 015 §4 | 0 |
+| `install.mjs:185-195` (`applyConfig`) | Run the layout step for workspace and user tree; write the nested `.aipex/.gitignore` managed block; create `workspace.json` when absent | 015 §3.4, §5 | 0 |
+| `install.mjs:104-112,160-170,247-251` | Write `.aipex/manifest.json` and the runtime manifest with hashes; `--uninstall` also removes `~/.aipex/runtime/<version>/` and keeps `config.json`; new `--purge` removes only manifest files whose hash still matches, then the manifest last | 015 §5, 021 §3.3 | 0 |
 | `scripts/role.mjs:12,238` | `MAX_CTX` 1,200; no silent slice; explicit over-budget diagnostic | 021 §3.2 | 0 |
 | new `tests/budget.test.mjs` | Every cap of 014 §5, with +1 overflow fixtures | 021 §3.2 | 0 |
 | new `tests/paths.test.mjs`, `tests/migrate-layout.test.mjs`, `tests/fixtures/paths/` | P1-P12 of 015 | 015 §8 | 0 |
 | `tests/role.test.mjs:80,83,200`, `tests/install.test.mjs:73,86,92-97`, `tests/pair-guard.test.mjs:128,133,153` | Use the helper constants | 015 §10 | 0 |
 | `package.json:9` (no edit) | Run `npm test` and both `bin/` shims on Node 18 LTS | 021 §3.1 | 0 |
 | `package.json:15` (no edit) | `node --test` already finds `tests/*.test.mjs`; confirm new suites run | 022 §8 | 0, 9 |
-| new 012 library | `loadEffectiveConfig`, `aipex config show --effective --json`, JSON Schema for `aipex/effective/1`; resolves `accounts[].capacity` from the declared `plan` and `plans.json` `capacityUnits`, converts `atPct` brakes to `reserveUnits` (owner decision 2026-11-24) | 016 §3.1, §6 | 1 |
+| new 012 library | `loadEffectiveConfig`, `aipex config show --effective --json`, JSON Schema for `aipex/effective/1`; resolves `accounts[].capacity` from the declared `plan` and `plans.json` `capacityUnits`, converts `atPct` brakes to `reserveUnits` (owner decision 2026-11-24); normalizes each layer before the merge and merges `policy.brakes` by `(window, action)`; ignores expired overrides in memory (pruned and journaled by the next write); terminal-only single-use approval tokens in `state/approvals.json` | 016 §3.1, §6, 012 §1.3, §4.3, §5 | 1 |
 | `scripts/role.mjs:13-14` | `KNOWN` gains `task`, `handoff`; `--transport`, `--status`, `--ack` on `inherit` exit 2 `ADAPTER_ONLY` (owner decision 2026-11-24, D10) | 018 §3.3 | 2 |
 | `scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 018 §3.2 | 018 §3.2 | 2 |
 | `scripts/role.mjs:173-187` | Minimal core `inherit` per 018 §3.3: refusals (exit 5), idempotent local changes keeping `since`, `inherited: { from, at }`, JSON with `local[]` and `subordinates[]`; no step engine (owner decision 2026-11-24, D10) | 018 §3.3-3.4 | 2 |
 | `tests/role.test.mjs` | Core scenarios: S1, refusals, `ADAPTER_ONLY`, idempotent rerun | 018 §6 | 2 |
-| new adapter command `aipex agentistics handoff` (moved from slice 2, owner decision 2026-11-24, D10) | Step engine of 018 §3.5-3.7: plan JSON, `--status`, `--ack`, order guard, F1/F2 resets, two-try stuck rule, `inherited.steps`, late-Agentistics upgrade, `AGENTISTICS_ABSENT` when not detected | 018 §3.5-3.7, 019 §3.3 | 3 |
+| new adapter command `aipex agentistics handoff` (moved from slice 2, owner decision 2026-11-24, D10) | Step engine of 018 §3.5-3.7: plan JSON, `--status`, `--ack`, `--retry`, order guard, F1/F2 resets, two-try stuck rule, `inherited.steps`, late-Agentistics upgrade, `AGENTISTICS_ABSENT` when not detected | 018 §3.5-3.7, 019 §3.3 | 3 |
 | `scripts/role.mjs:206-223` | `buildContext` adds the incomplete-handoff line, only from adapter steps (moved from slice 2, D10) | 018 §3.8 | 3 |
 | new `tests/handoff.test.mjs`, fake adapter in `tests/fixtures/` | Adapter scenarios S2-S14 (moved from slice 2, D10) | 018 §6 | 3 |
 | `skills/agentistics/SKILL.md` | Adapter command usage (`aipex agentistics handoff`, `--status`, `--ack`) when the code lands; `skills/leadership/SKILL.md` keeps only the method (document deferred, see section 2; D10) | 018 §8 | 3 |
@@ -37,7 +37,7 @@ slice 11 is proposed there until Spec 022 §3.3 lists it.
 | adapter command `aipex agentistics handoff` | Runs only behind the 019 detector; no `--transport` flag exists (D10) | 018 §3.5, 019 §3.1 | 3 |
 | new `method/agentistics-adapter.md`, `skills/agentistics/SKILL.md` | Tool tables of 019 §3.2-3.5; skill description at most 300 chars, body at most 120 lines (document deferred, see section 2) | 019 §8 | 3 |
 | new `tests/agentistics-adapter.test.mjs` | Detection, result normalizer, plan-limits mapper, roster, hint gates | 019 §6 | 3 |
-| new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band` with capacity thresholds (`reserveUnits`, `atPct` scaled by `capacity.units`, cap 99; owner decision 2026-11-24), `priceAt`, `costOrder`; `~/.aipex/state/limits.json` | 017 §3 | 4 |
+| new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band` with capacity thresholds (`reserveUnits`, `atPct` scaled by `capacity.units`, cap 99; owner decision 2026-11-24), `priceAt`, `costOrder`; runs declared `cli` readers (`--no-probe`); drops only expired windows; `~/.aipex/state/limits.json` | 017 §3 | 4 |
 | `aipex limits ingest --origin agentistics` | Plan-limits field mapping | 019 §3.4 | 4 |
 | `aipex doctor` | `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD`, `CAPACITY_UNKNOWN` (owner decision 2026-11-24) | 017, 012 §8 | 4 |
 | new `scripts/lib/route-core.mjs` | Pure `route`, classify, approval, cost; `aipex route`, `route approve`, ledger. Takes the 016 object and 017 records, never files; exits 10, 11, 12, 13 | 010 §3, §3.8, §3.9 | 5 |
@@ -47,8 +47,8 @@ slice 11 is proposed there until Spec 022 §3.3 lists it.
 | `method/dispatch.md:13-22` | Pointer under the class table: with the router installed the class comes from `aipex route`; the table is the reasoning behind it (same deferral) | 010 §12 | 5 |
 | each harness adapter | Declare `launch.command`, model argument, `effort.how` and pre-tool hook; the shipped catalog copies them | 020 §3.2.2 | 5 |
 | `aipex init` | Quick and full paths, `--answers`, `account add`, exit 12; the billing question also takes the plan of a subscription (owner decision 2026-11-24) | 010 §4.2 | 6 |
-| router ledger | `ledgerSummary`, brakes, mix, caps | 010 §5 | 7 |
-| router escalation | Ladder, `route outcome`, `qa.suggested` | 010 §6 | 8 |
+| router ledger | `ledgerSummary`, brakes, mix, caps; `outcome` line and `aipex route outcome` (moved from slice 8: `caps.spend` and the 017 `ledger` origin read it) | 010 §3.9, §5 | 7 |
+| router escalation | Ladder, `qa.suggested` | 010 §6 | 8 |
 | new `tests/router.test.mjs`, `tests/fixtures/router/` | Deterministic route tests without live network | 010 §10 | 5-8 |
 | `install.mjs:241-246` | Dispatch through a harness adapter table instead of `if/else` | 020 §8 | 8-9 |
 | per-harness adapters | Declare `usage: reported \| counted \| none` and the reader | 020 §3.2.1 | 8-9 |

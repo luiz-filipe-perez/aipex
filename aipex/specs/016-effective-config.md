@@ -50,12 +50,12 @@ Build order:
 
 | Step | What happens |
 |---|---|
-| 1 | Read user, workspace and session layers (env `AIPEX_*`, active overrides for this workspace id). Each file is validated against its 012 schema; older versions migrate in memory (012 §7.3) |
+| 1 | Read user, workspace and session layers (env `AIPEX_*`, active overrides for this workspace id). Each file is validated against its 012 schema; older versions migrate in memory (012 §7.3). Each layer is normalized on its own: a scalar `permissiveness` becomes the per-billing map and each brake's `atPct` becomes `reserveUnits`, so step 4 compares like with like |
 | 2 | Resolve `policy.preset` alone across layers (default `moderate`, D7), with workspace tighten-only (`conservative` is tighter than `moderate`, which is tighter than `liberal`) |
 | 3 | Build the default layer from that preset's table (Spec 010 §3.6) |
-| 4 | Merge `default < user < workspace < session` with 012 §1.2 and §1.3: objects by key, scalars replace, `union` arrays union, `null` falls through, looser workspace risk values ignored with `WORKSPACE_LOOSENS` |
-| 5 | Drop expired overrides (lazy, with `now`) and any raising override without `approvedBy: human` (`OVERRIDE_UNAPPROVED`) |
-| 6 | Normalize: scalar `permissiveness` becomes the per-billing map; gate refs are parsed |
+| 4 | Merge `default < user < workspace < session` with 012 §1.2 and §1.3: objects by key, scalars replace, `union` arrays union, `null` falls through, `policy.brakes` merged by `(window, action)`, looser workspace risk values ignored with `WORKSPACE_LOOSENS`. The workspace tighten-only floor also binds session values without a human yes (env, flags): they never loosen it (012 §5) |
+| 5 | Ignore expired overrides in memory (lazy, with `now`; the file is pruned and the `expiry` journal entry written by the next 012 write command, never here) and drop any raising override without `approvedBy: human` (`OVERRIDE_UNAPPROVED`) |
+| 6 | Parse gate refs |
 | 7 | Attach project preferences from the 013 parser (§3.4) |
 | 8 | Run the cross-checks of §3.6, compute `fingerprint`, deep-freeze, return |
 
@@ -141,7 +141,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `approvals.allowances` | 012 allowance overrides that carry a human approval; pre-approval for one target, scope and time. Per-decision approvals (`route approve`) are 010 ledger, not configuration |
 | `overrides.freeze` | the union of active freeze overrides (012 §5) |
 | `preferences` | §3.4 |
-| `provenance` | one entry per key that differs from the default layer: `layer`, `file` (display form from 015), `line`, `env`, `overrideId`, `overrode[]`, `ignored[]` |
+| `provenance` | one entry per key that differs from the default layer: `layer`, `file` (display form from 015), `line` (when known, else `null`), `env`, `overrideId`, `overrode[]`, `ignored[]` |
 | `warnings` | ids from §3.6; no `errors` field, because an object with errors is not returned |
 
 Absent on purpose: secrets, contacts, commands (`limits.cli.<harness>.command`, `liveSessionsCommand`), language and editor settings, manual caps (`limits.manualCaps`, a personal fact the 017 adapters read through the same 012 library), catalog and plan facts (010 schema, delivered by the 012 library as a separate frozen input).
@@ -151,7 +151,7 @@ Absent on purpose: secrets, contacts, commands (`limits.cli.<harness>.command`, 
 - The loader copies `billing` exactly as the human answered it. Missing, unparsable or not `answeredBy: human` means `unknown`.
 - `unknown` is not a billing kind and is never treated as one, strict or otherwise. The router gives no work to an `unknown` account; when it is the only candidate, the router returns the billing question (010 exit 12, D7).
 - No session-layer source (env, override, flag) may set any `accounts.*` key (`LAYER_FORBIDDEN`), matching 012 §1.1.
-- Account `id` is a hash of harness plus the account identifier the harness shows; the label is free text chosen by the person.
+- Account `id` is `sha256(harness + ":" + identifier)`, where the identifier is the one the harness shows (`default` when it shows none, Spec 010 §4.1); usage sources match accounts by computing the same hash (Spec 017 §3.4). The label is free text chosen by the person.
 
 ### 3.4 Project preferences (from Spec 013)
 
@@ -182,7 +182,7 @@ Errors (no object; caller exits 3, or 8 for version):
 
 | id | When |
 |---|---|
-| 012 ids (`VAL_ENUM`, `VAL_RANGE`, `LAYER_FORBIDDEN`, `EXEC_FORBIDDEN`, `MIX_SUM`, `UNKNOWN_KEY` as error only inside `accounts`, `SCHEMA_NEWER`) | as in `Spec 012 §7.2` |
+| 012 ids (`VAL_ENUM`, `VAL_RANGE`, `LAYER_FORBIDDEN`, `EXEC_FORBIDDEN`, `MIX_SUM`, `UNKNOWN_KEY` as error only inside `accounts`, `SCHEMA_NEWER`) | as in `Spec 012 §7.2`; `LAYER_FORBIDDEN` and `EXEC_FORBIDDEN` for account, approver, command or secret keys in the workspace (012 §1.2); `SCHEMA_NEWER` blocks only the object, the raw layer stays readable by `config show --layer` (012 A38) |
 | `EFFECTIVE_VERSION` | the consumer does not accept this schema id |
 | `GATE_SYNTAX` | a gate ref that does not parse |
 | `POOL_BILLING` | `pool: true` on a billing other than `api-company` |
@@ -287,6 +287,6 @@ The leader applies these in series. Line numbers refer to the files as of 2026-1
 | `Spec 012 §7.2` (`BILLING_UNKNOWN`) | "treated as pay per use (strictest)" | en: "I do not know how `<account>` is paid, so I will not send it work. Tell me how you pay." pt: "Não sei como `<account>` é cobrada, então não mando trabalho para ela. Diga como você paga." |
 | `Spec 012 §7.1` (§7.1) | no output schema | add row "`effective` (output only, never stored) · built by the loader · `aipex/effective/1` (Spec 016)" |
 
-Note on C1 in 012: the review cites `Spec 012 §1` as mixing `~/.aipe/` and `~/.aipex/`. The current file names only `~/.aipex/` and `<workspace>/.aipex/` (checked by search); the remaining fix is the rows above that defer the tree to Spec 015.
+Note on C1 in 012: the review cites `Spec 012 §1` as mixing the AIPe and AIPEx user folders. The current file names only `~/.aipex/` and `<workspace>/.aipex/` (checked by search); the remaining fix is the rows above that defer the tree to Spec 015.
 
 Constraints for Spec 010 when it is written: take the effective object, not files (§3.7); 13 for a catalog gap; questionnaire answers go through `aipex config set` to the 012 owning layer, not into a workspace policy file; record `fingerprint` in each decision line.
