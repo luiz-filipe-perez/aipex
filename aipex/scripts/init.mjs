@@ -6,12 +6,26 @@ import path from 'node:path';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { nowMs } from './lib/config-core.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
-import { issueApproval, consumeApproval } from './lib/approvals.mjs';
+import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.mjs';
 import { readUserFiles, lastJournaled, applyChange } from './lib/config-write.mjs';
 import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
 import { validateAnswers, planChange, answersChangeId, accountId, SECTIONS, ANSWERS_SCHEMA } from './lib/onboard-core.mjs';
 import { detectHarnesses, loadOffers, makeReader, makeAsk, askAccount, answeredByPerson } from './lib/onboard-ask.mjs';
 
+const PT_KEYS = {
+  'policy.preset': 'perfil', 'policy.permissiveness': 'liberdade para decidir', 'policy.caps.parallel.max': 'tarefas ao mesmo tempo',
+  'policy.leadership.mode': 'modo de liderança', 'policy.leadership.harness': 'quem lidera', 'policy.leadership.harnesses': 'ordem da liderança',
+  'policy.harnesses.disabled': 'assistentes desligados', 'policy.neverUse': 'modelos proibidos',
+};
+const PT_FIELDS = { harness: 'assistente', label: 'nome', billing: 'como paga', plan: 'plano', windows: 'janelas de uso', pool: 'compartilhada com equipe', hardLimit: 'limite de gasto', approver: 'quem aprova', answeredAt: 'respondida em', answeredBy: 'respondida por' };
+/** Plain-words name of a changed key for the pt diff: never a raw key and never the English word "account". */
+function ptLabel(key, accountLabel, field) {
+  if (accountLabel) { const f = String(field || '').replace(/^\./, ''); return f ? `conta "${accountLabel}": ${PT_FIELDS[f] || f}` : `conta "${accountLabel}"`; }
+  if (PT_KEYS[key]) return PT_KEYS[key];
+  if (key.startsWith('policy.mix.')) return `mistura de ${key.slice(11)}`;
+  if (key.startsWith('approvers.')) return key === 'approvers.self' ? 'quem aprova: você' : `quem aprova: ${key.slice(10)}`;
+  return key;
+}
 const isObjLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const VALUE = { '--only': 'only', '--answers': 'answers', '--harness': 'harness', '--lang': 'lang' };
 const FLAG = { '--full': 'full', '--edit': 'edit', '--dry-run': 'dryRun', '--json': 'json' };
@@ -42,11 +56,13 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   }
   const derived = derivedOff ? {} : { preset: 'moderate', leadership: { harness: running } };
   const plan = planChange({ intent: { ...v.value, keepKeys }, derived, policy: files.policy.obj, accounts: files.accounts.obj, last, now: new Date(now).toISOString(), offers });
+  // the token binds the exact change (the answers and the diff, not the clock), so a changed leader or file voids it
+  if (o.answers) changeId = answersChangeId({ answers: v.value, changes: plan.changes.filter((c) => !/\.answeredAt$/.test(c.key)).map((c) => [c.key, c.from, c.to]) });
   const label = (key) => {
     const m = /^accounts\[(sha256:[0-9a-f]+)\](.*)$/.exec(key);
-    if (!m) return key;
-    const e = (plan.accounts.accounts || []).find((x) => x.id === m[1]);
-    return `account "${e && e.label ? e.label : m[1].slice(0, 15)}"${m[2]}`;
+    const e = m && (plan.accounts.accounts || []).find((x) => x.id === m[1]);
+    if (lang === 'pt') return ptLabel(key, m && (e && e.label ? e.label : m[1].slice(0, 15)), m && m[2]);
+    return m ? `account "${e && e.label ? e.label : m[1].slice(0, 15)}"${m[2]}` : key;
   };
   const show = (x) => (x === null || x === undefined ? '-' : typeof x === 'string' ? x : JSON.stringify(x));
   if (!o.json) {
@@ -61,12 +77,13 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (o.answers) {
     if (o.dryRun) {
       const issued = issueApproval(changeId, { env, now, ...(terminal ? { terminal } : {}) });
-      data.tokenIssued = issued.ok;
-      if (o.json) emit(true, data, [], { id: changeId }); else log(onboardText(issued.ok ? 'TOKEN_SENT' : 'NO_TERMINAL', lang));
+      if (!issued.ok) return fail(5, 'NO_TERMINAL');
+      data.tokenIssued = true;
+      if (o.json) emit(true, data, [], { id: changeId }); else log(onboardText('TOKEN_SENT', lang));
       return 0;
     }
     if (!env.AIPEX_HUMAN_APPROVAL) return fail(5, 'APPROVAL_REQUIRED');
-    if (!consumeApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now })) return fail(5, 'APPROVAL_INVALID');
+    if (!checkApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now })) return fail(5, 'APPROVAL_INVALID');
   } else if (o.dryRun) {
     if (o.json) emit(true, data, []); else log(onboardText('DRY', lang));
     return 0;
@@ -77,6 +94,7 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (!plan.changes.length) { if (o.json) emit(true, data, []); return 0; }
   const w = applyChange({ env, workspace, files: { policy: plan.policy, accounts: plan.accounts }, before: { policy: files.policy.hash, accounts: files.accounts.hash }, changes: plan.changes, via: 'init', why: 'onboarding', now });
   if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
+  if (o.answers) consumeApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now }); // spent only once the write held
   data.written = true; data.changeId = w.id;
   if (o.json) emit(true, data, []); else log(onboardText('SAVED', lang, { id: w.id }));
   return 0;

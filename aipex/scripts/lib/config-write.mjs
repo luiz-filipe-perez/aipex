@@ -29,12 +29,19 @@ export function readUserFiles(env) {
 
 /** Latest journaled `to` per key (user layer), so hand edits can be told from AIPEX's own writes (012 §6.1). */
 export function lastJournaled(env) {
-  const last = new Map();
+  const entries = [];
+  const reverted = new Set();
   const raw = readRaw(userPath(env, 'journal'));
   for (const line of raw ? raw.split('\n') : []) {
     if (!line) continue;
-    try { const e = JSON.parse(line); if (e && e.layer === 'user' && typeof e.key === 'string' && !e.revertOf) last.set(e.key, e.to); } catch { /* a torn line is skipped */ }
+    try {
+      const e = JSON.parse(line);
+      if (e && e.layer === 'user' && e.revertOf) reverted.add(e.revertOf);
+      else if (e && e.layer === 'user' && typeof e.key === 'string') entries.push(e);
+    } catch { /* a torn line is skipped */ }
   }
+  const last = new Map();
+  for (const e of entries) if (!reverted.has(e.change)) last.set(e.key, e.to); // a rolled back change never happened
   return last;
 }
 

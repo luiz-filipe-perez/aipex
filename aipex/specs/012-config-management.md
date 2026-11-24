@@ -270,6 +270,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 | `presets/*.json` | workspace, user | `aipex/preset/1` |
 | `journal.jsonl`, `overrides.json` | state | `aipex/journal/1`, `aipex/overrides/1` |
 | `manifest.json` (files touched by install) | workspace | `aipex/manifest/1` |
+| answers file for `aipex init --answers` (input only, never stored; Spec 010 §4.2) | none | `aipex/answers/1` |
 | `layout.json` (layout version, Spec 015 §3.1) | user, workspace | `aipex/layout/1` |
 | `effective` (output only, never stored; built by the loader) | none | `aipex/effective/1` (Spec 016) |
 

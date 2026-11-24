@@ -17,7 +17,10 @@ export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const accountId = (harness, identifier) => `sha256:${sha(`${harness}:${identifier || 'default'}`)}`;
 /** Stable change id from the exact answers: the approval token is issued for it (012 §4.3). */
 export const answersChangeId = (answers) => `init-${sha(JSON.stringify(answers)).slice(0, 16)}`;
-export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'person';
+export const slug = (s) => {
+  const k = String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'person';
+  return k === 'self' ? 'person-self' : k; // `self` is reserved for "you" (010 §4.2)
+};
 
 /** The options of the billing question for a harness: its plan offers first, then the kinds. Never preselected. */
 export function billingOptions(offers = []) {
@@ -141,7 +144,8 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
     setAt(root, path, to);
     changes.push({ file, key, from: from === undefined ? null : clone(from), to: clone(to), human, raises });
   };
-  const keep = (key, path) => { const c = getAt(P, path.slice(1)); if (c !== undefined && handEdited(key, c, last)) kept.push(key); };
+  // kept against the file as the person left it, not as this run changes it
+  const keep = (key, path) => { const c = getAt(policy, path.slice(1)); if (c !== undefined && handEdited(key, c, last)) kept.push(key); };
 
   // policy keys: answered ones replace, derived ones only fill a missing key
   const pol = (key, path, to, o) => put('policy', key, path, to, o);
@@ -192,7 +196,7 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
     };
     if (isNew) set('harness', x.harness, false);
     if (isNew || x.labelAnswered) set('label', x.label, false);
-    const billingBefore = entry.billing;
+    const answersBefore = changes.length;
     set('billing', x.billing);
     const offer = x.plan ? (offers[x.harness] || []).find((o) => o.id === x.plan) : null;
     set('plan', x.plan ?? null);
@@ -201,7 +205,7 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
     if (x.hardLimit !== undefined) set('hardLimit', x.hardLimit ?? null);
     if (x.approver !== undefined) {
       let ap = null;
-      if (x.approver === 'you') { if (approvers.self !== 'self') { approvers.self = 'self'; changes.push({ file: 'accounts', key: 'approvers.self', from: null, to: 'self', human: true, raises: false }); } ap = 'self'; }
+      if (x.approver === 'you') { if (approvers.self !== 'self') { changes.push({ file: 'accounts', key: 'approvers.self', from: approvers.self ?? null, to: 'self', human: true, raises: false }); approvers.self = 'self'; } ap = 'self'; }
       else if (isObj(x.approver)) {
         const name = slug(x.approver.label);
         const to = { label: x.approver.label.trim() };
@@ -210,7 +214,7 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
       }
       set('approver', ap);
     }
-    if (billingBefore !== x.billing || isNew || entry.answeredAt === undefined) { set('answeredAt', now); set('answeredBy', 'human'); }
+    if (changes.length > answersBefore || entry.answeredAt === undefined) { set('answeredAt', now); set('answeredBy', 'human'); } // any changed answer is answered again, now
   }
   if (!A.accounts.length && !Array.isArray(accounts.accounts)) delete A.accounts;
   if (!Object.keys(approvers).length && !isObj(accounts.approvers)) delete A.approvers;

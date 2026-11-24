@@ -61,7 +61,7 @@ test('A19 quick: pt text, a second run asks only about accounts not yet answered
   const s = world();
   const pt = runInit(s, ['--lang', 'pt'], { input: ['1', '6', 'n'] });
   assert.equal(pt.code, 5);
-  assert.match(pt.out, /Como "h-a" é cobrada\?/);
+  assert.match(pt.out, /Como você paga a conta "h-a"\?/);
   assert.match(pt.errs, /NOT_CONFIRMED/);
   assert.ok(!/—/.test(pt.out + pt.errs), 'no em dash');
   assert.equal(fs.existsSync(userPath(s.env, 'accounts')), false);
@@ -256,13 +256,13 @@ test('--answers validates: plan only on a subscription and only an offered one, 
   assert.equal(tokenOf(s), null);
 });
 
-test('--answers with no terminal: the dry run says so and issues nothing; the real run still exits 5', () => {
+test('--answers with no terminal: the dry run exits 5 NO_TERMINAL and issues nothing; the real run exits 5', () => {
   const s = world();
   const f = path.join(s.root, 'a.json');
   fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
   const r = runInit(s, ['--answers', f, '--dry-run', '--json'], { terminal: false });
-  assert.equal(r.code, 0);
-  assert.equal(r.json().data.tokenIssued, false);
+  assert.equal(r.code, 5);
+  assert.equal(r.json().errors[0].id, 'NO_TERMINAL');
   assert.equal(runInit(s, ['--answers', f], { terminal: false }).code, 5);
 });
 
@@ -332,11 +332,11 @@ test('A17: a higher level never yields a heavier approval than a lower one (clas
 });
 
 test('A18: a costlier billing kind never lightens any approval (same level; and with each preset\'s own levels)', () => {
-  for (const cls of CLASSES) for (const level of [0, 1, 2, 3]) for (const band of [null, 'clear']) {
+  for (const cls of CLASSES) for (const level of [0, 1, 2, 3]) for (const band of [null, 'clear', 'limit', 'stop']) for (const paceOver of [false, true]) for (const pool of [false, true]) {
     let prev = -1;
     for (const billing of ORDER) {
-      const w = W[approvalOf({ cls, billing, level, band })];
-      assert.ok(w >= prev, `${cls} level ${level} band ${band}: ${billing} lightens`);
+      const w = W[approvalOf({ cls, billing, level, band, paceOver, pool: pool && billing === 'api-company' })];
+      assert.ok(w >= prev, `${cls} level ${level} band ${band} pace ${paceOver} pool ${pool}: ${billing} lightens`);
       prev = w;
     }
   }
@@ -420,4 +420,115 @@ test('B2: --edit with Enter keeps pool true and the approver', () => {
   const n = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ ...acc, pool: false, approver: null }] } } });
   runInit(n, ['--edit'], { input: ['', '', '', '', '', '', '', '', '', '', '', '', 'y'] });
   assert.equal(accountsOf(n)[0].approver ?? null, null);
+});
+
+test('M1: the token is tied to what will be written; a changed leader after the dry run invalidates it', () => {
+  const s = world();
+  const f = path.join(s.root, 'a.json');
+  fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  assert.equal(runInit(s, ['--answers', f, '--dry-run'], { env: { AIPEX_HARNESS: 'h-a' } }).code, 0);
+  const tok = tokenOf(s);
+  assert.equal(runInit(s, ['--answers', f], { env: { AIPEX_HARNESS: 'h-b', AIPEX_HUMAN_APPROVAL: tok } }).code, 5);
+  assert.equal(fs.existsSync(userPath(s.env, 'accounts')), false);
+  const ok = runInit(s, ['--answers', f], { env: { AIPEX_HARNESS: 'h-a', AIPEX_HUMAN_APPROVAL: tok } });
+  assert.equal(ok.code, 0, ok.errs);
+  assert.equal(strip(policyOf(s)).leadership.harness, 'h-a');
+});
+
+test('M2: a token is spent only after a successful write', () => {
+  const s = world();
+  const f = path.join(s.root, 'a.json');
+  fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  fs.writeFileSync(userPath(s.env, 'policy'), '{"qa":{"differentModel":false}}'); // makes the load fail after the write
+  assert.equal(runInit(s, ['--answers', f, '--dry-run']).code, 0);
+  const tok = tokenOf(s);
+  const env = { AIPEX_HUMAN_APPROVAL: tok };
+  assert.equal(runInit(s, ['--answers', f], { env }).code, 3);
+  assert.equal(runInit(s, ['--answers', f], { env }).code, 3, 'still 3, not 5: the token was not spent');
+  fs.rmSync(userPath(s.env, 'policy'));
+  // the failure fixed, the same token writes once, and is then spent
+  assert.equal(runInit(s, ['--answers', f], { env }).code, 0);
+  fs.rmSync(userPath(s.env, 'accounts'));
+  assert.equal(runInit(s, ['--answers', f], { env }).code, 5);
+});
+
+test('M4: a person labelled "Self" never shares the slug of "you"; the journal keeps the real from', () => {
+  const s = world({ detect: ['h-a', 'h-b'] });
+  apply(s, { accounts: [{ harness: 'h-a', billing: 'api-company', approver: { label: 'Self' } }, { harness: 'h-b', billing: 'api-company', approver: 'you' }] });
+  const ap = readJson(userPath(s.env, 'accounts')).approvers;
+  assert.equal(ap.self, 'self');
+  assert.equal(Object.keys(ap).length, 2);
+  assert.ok(Object.values(ap).some((v) => v && v.label === 'Self'));
+  apply(s, { accounts: [{ harness: 'h-a', billing: 'api-company', approver: 'you' }] });
+  assert.equal(readJson(userPath(s.env, 'accounts')).approvers.self, 'self');
+  const line = journal(s).filter((l) => l.key === 'approvers.self');
+  assert.equal(line.length, 1);
+});
+
+test('M5: answeredAt moves when the plan, pool or approver answer changes', () => {
+  const acc = { id: accountId('h-b', null), harness: 'h-b', label: 'h-b', billing: 'api-company', ...HUMAN };
+  const s = world({ files: { 'user:accounts': { accounts: [acc] } } });
+  const r = runAccount(s, ['add', '--id', acc.id], { input: ['', 'y', '', '1', 'y'], env: { AIPEX_NOW: '2026-12-02T10:00:00Z' } });
+  assert.equal(r.code, 0, r.errs + r.out);
+  const a = accountsOf(s)[0];
+  assert.equal(a.pool, true);
+  assert.equal(a.answeredAt, '2026-12-02T10:00:00.000Z');
+});
+
+test('M6: a rolled back change is not "last journaled", and a fresh --edit does not list leadership as kept', () => {
+  const s = world({ detect: ['h-a'] });
+  const fresh = runInit(s, ['--edit'], { input: ['', '', '', '1', '', '', '', '', '', '', '', 'y'], env: {} });
+  assert.equal(fresh.code, 0, fresh.errs + fresh.out);
+  assert.ok(!/policy\.leadership\.\w+\s+kept/.test(fresh.out), fresh.out);
+  const t = world();
+  fs.writeFileSync(userPath(t.env, 'policy'), '{"qa":{"differentModel":false}}');
+  const f = path.join(t.root, 'a.json');
+  fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', preset: 'liberal', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  runInit(t, ['--answers', f, '--dry-run']);
+  assert.equal(runInit(t, ['--answers', f], { env: { AIPEX_HUMAN_APPROVAL: tokenOf(t) } }).code, 3);
+  fs.writeFileSync(userPath(t.env, 'policy'), '{"preset":"liberal"}');
+  const e = runInit(t, ['--only', 'profile'], { input: [''] });
+  assert.match(e.out, /policy\.preset\s+kept \(your edit\)/, 'the rolled back value counts as a hand edit now, not as init\'s own');
+  fs.writeFileSync(userPath(t.env, 'policy'), '{"qa":{"differentModel":false}}');
+  assert.equal(runInit(t, ['--answers', f, '--dry-run']).code, 0);
+  assert.equal(runInit(t, ['--answers', f], { env: { AIPEX_HUMAN_APPROVAL: tokenOf(t) } }).code, 3);
+  fs.writeFileSync(userPath(t.env, 'policy'), '{}');
+  const g = runInit(t, ['--only', 'profile'], { input: [''] });
+  assert.ok(!/kept/.test(g.out), g.out);
+});
+
+test('M7: A16 names the reason, A19 counts printed prompts, questions 3 to 5 touch exactly their keys, ceiling accepts "50/mês"', () => {
+  const free = world();
+  apply(free, { accounts: [{ harness: 'h-a', billing: 'free' }] });
+  const d = routeJson(free, ['--kind', 'design', '--dry-run']);
+  assert.ok(d.j.errors[0].skipped.some((x) => x.code === 'BILLING_FLOOR'), JSON.stringify(d.j.errors));
+  const s = world();
+  const r = runInit(s, [], { input: ['1', '6', 'y'] });
+  assert.equal((r.out.match(/ paid\? \(assistant:/g) || []).length, 2, 'one billing question per detected account');
+  assert.ok(!/credits shared|ceiling you must not pass|approves the most/.test(r.out), 'quick path asks only question 3');
+  const t = world({ detect: ['h-b'] });
+  assert.equal(runInit(t, ['--only', 'accounts'], { input: ['2', 'y', '50/mês', 'y'] }).code, 0);
+  assert.deepEqual(journal(t).map((e) => e.key.replace(/^accounts\[sha256:[0-9a-f]+\]\./, '')).sort(),
+    ['answeredAt', 'answeredBy', 'billing', 'hardLimit', 'harness', 'label', 'plan', 'pool', 'windows']);
+  assert.deepEqual(accountsOf(t)[0].hardLimit, { amount: 50, per: 'month' });
+});
+
+test('schema: aipex/answers/1 is shipped in schemas/ and an example validates', () => {
+  const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const sch = JSON.parse(fs.readFileSync(path.join(root, 'schemas', 'answers.schema.json'), 'utf8'));
+  assert.equal(sch.properties.schema.const, 'aipex/answers/1');
+  assert.ok(sch.description_en && sch.description_pt);
+  assert.match(fs.readFileSync(path.join(root, 'specs', '012-config-management.md'), 'utf8'), /`aipex\/answers\/1`/);
+});
+
+test('pt: the diff has no raw key and no English "account"; the prompts use the plain words of the QA', () => {
+  const s = world();
+  const r = runInit(s, ['--lang', 'pt'], { input: ['1', '6', 'y'] });
+  assert.equal(r.code, 0, r.errs);
+  const diff = r.out.split('Mudanças')[1];
+  assert.ok(diff && !/\baccount\b|policy\.|accounts\[/.test(diff), diff);
+  assert.match(r.out, /Como você paga a conta "h-a"\?/);
+  assert.match(r.out, /Assinatura \(outro plano, ou não sei qual\)/);
+  assert.match(r.out, /Pago por uso, pela empresa/);
+  assert.doesNotMatch(r.out + r.errs, /API|—/);
 });

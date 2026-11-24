@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aipex/answers/1",
+  "description_en": "Answers file for `aipex init --answers`. Billing has no default and is never inferred; applying it needs a human approval token issued by `--dry-run` (Spec 010 §4.2, Spec 012 §4.3).",
+  "description_pt": "Arquivo de respostas de `aipex init --answers`. A cobrança não tem padrão e nunca é deduzida; aplicar exige um token de aprovação humana emitido por `--dry-run` (Spec 010 §4.2, Spec 012 §4.3).",
+  "x-layers": ["user"],
+  "type": "object",
+  "required": ["schema"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "aipex/answers/1", "x-risk": "neutral" },
+    "harnesses": { "type": "object", "properties": { "disabled": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false, "x-risk": "raises-spend" },
+    "leadership": { "type": "object", "properties": { "mode": { "enum": ["strongest", "multimodel"] }, "harness": { "type": ["string", "null"] }, "harnesses": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false, "x-risk": "raises-spend" },
+    "preset": { "enum": ["conservative", "moderate", "liberal"], "x-risk": "raises-permissiveness" },
+    "permissiveness": { "type": "integer", "minimum": 0, "maximum": 3, "x-risk": "raises-permissiveness" },
+    "parallelMax": { "type": "integer", "minimum": 1, "maximum": 99, "x-risk": "raises-spend" },
+    "neverUse": { "type": "array", "items": { "type": "string" }, "x-risk": "raises-spend" },
+    "mix": { "type": "object", "additionalProperties": { "type": "object", "required": ["targets"], "properties": { "targets": { "type": "object", "additionalProperties": { "type": "number" } } } }, "x-risk": "raises-spend" },
+    "accounts": {
+      "type": "array", "x-risk": "fact",
+      "items": {
+        "type": "object", "required": ["harness", "billing"], "additionalProperties": false,
+        "properties": {
+          "harness": { "type": "string" }, "identifier": { "type": ["string", "null"] }, "label": { "type": "string" },
+          "billing": { "enum": ["subscription", "api-company", "api-personal", "free", "local", "unknown"], "description_en": "Required. No default.", "description_pt": "Obrigatório. Sem padrão." },
+          "plan": { "type": ["string", "null"], "description_en": "Only on a subscription, and only an offered plan id.", "description_pt": "Só em assinatura, e só um id de plano oferecido." },
+          "pool": { "type": "boolean", "description_en": "Only on company API credits.", "description_pt": "Só em créditos de API da empresa." },
+          "hardLimit": { "type": ["object", "null"], "properties": { "amount": { "type": "number", "exclusiveMinimum": 0 }, "per": { "enum": ["day", "month"] } }, "required": ["amount", "per"] },
+          "approver": { "anyOf": [{ "enum": ["you", "nobody"] }, { "type": "object", "required": ["label"], "properties": { "label": { "type": "string" } } }] }
+        }
+      }
+    }
+  }
+}

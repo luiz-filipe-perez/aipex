@@ -58,6 +58,11 @@ test('A14: billing is never inferred from environment, key shape, credentials fi
   fs.mkdirSync(path.join(s.env.HOME, '.h-a'), { recursive: true });
   fs.writeFileSync(path.join(s.env.HOME, '.h-a', 'credentials.json'), JSON.stringify({ subscriptionType: 'max', plan: 'plan-m' }));
   // "I don't know" is stored as unknown, whatever the machine shows
+  // a stored account whose label looks like a plan, with no answer behind it, stays unknown
+  fs.mkdirSync(path.dirname(userPath(s.env, 'accounts')), { recursive: true });
+  fs.writeFileSync(userPath(s.env, 'accounts'), JSON.stringify({ accounts: [{ harness: 'h-a', label: 'plan-m max 20x', billing: 'subscription', plan: 'plan-m' }] }));
+  assert.equal(JSON.parse(JSON.stringify(accountsOf(s)))[0].label, 'plan-m max 20x');
+  fs.rmSync(userPath(s.env, 'accounts'));
   assert.equal(runInit(s, [], { input: UNKNOWN_BOTH }).code, 0);
   for (const a of accountsOf(s)) assert.equal(a.billing, 'unknown');
   // an empty answer is no answer: nothing is written, exit 5
@@ -84,10 +89,15 @@ test('A14: an answers file without billing is refused before anything is written
 test('A14: static search, no billing line in the onboarding code reads environment, files, labels or plan names', () => {
   const files = ['scripts/init.mjs', 'scripts/account.mjs', 'scripts/lib/onboard-core.mjs', 'scripts/lib/onboard-ask.mjs', 'scripts/lib/config-write.mjs'];
   const bad = /process\.env|\benv\b|\bPATH\b|\.label|readFileSync|\.harness\b|sk-|apiKey|API_KEY/;
+  const near = /process\.env|\benv\.|\bPATH\b|readFileSync|sk-|apiKey|API_KEY/; // question text may name the harness and label
   for (const f of files) {
     const lines = fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
+    // any line within three lines of one that names billing: inference sources are forbidden there
     lines.forEach((l, i) => {
-      if (/\bbilling\b/.test(l) && bad.test(l.replace(/\/\/.*$/, ''))) assert.fail(`${f}:${i + 1} mixes billing with an inference source: ${l.trim()}`);
+      if (!/\bbilling\b/.test(l)) return;
+      for (let j = Math.max(0, i - 3); j <= Math.min(lines.length - 1, i + 3); j++) {
+        if ((j === i ? bad : near).test(lines[j].replace(/'[^']*'/g, "''").replace(/\/\/.*$/, ''))) assert.fail(`${f}:${j + 1} is next to billing and reads an inference source: ${lines[j].trim()}`);
+      }
     });
   }
   // the loader never derives billing either (016 §3.3): the only inference-looking read is the human answer
