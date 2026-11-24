@@ -15,7 +15,7 @@ future design.
 | [007](007-plugin-and-hooks.md) | plugin, marketplace, hook and shims | implemented (retroactive) |
 | [008](008-installer.md) | multi-harness installer | implemented (retroactive) |
 | [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
-| 010 | router | planned, reserved |
+| [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | draft |
 | 011 | economics | planned, reserved |
 | [012](012-config-management.md) | configuration management | draft |
 | [013](013-project-adjustments.md) | project adjustments | draft |
