@@ -234,7 +234,7 @@ Sections: `harnesses`, `accounts`, `leadership`, `profile`, `permissiveness`, `c
 | Trigger | Behavior |
 |---|---|
 | New harness CLI detected by `doctor` or `aipex init --only harnesses` | Lists it as "detected, not profiled". Nothing is routed to it until it has an account entry and a catalog rung with a class |
-| `aipex account add` (alias of `init --only accounts` for one entry) | Asks id, harnesses, billing (explicit choice, default `unknown`), payer, shared, windows, budget. Billing is never prefilled from detection |
+| `aipex account add` (alias of `init --only accounts` for one entry) | Asks id, harnesses, billing (explicit choice, default `unknown`), plan (for subscriptions), payer, shared, windows, budget. Billing is never prefilled from detection |
 | Account removed | Rungs pointing to it become `unavailable`; journal keeps the entry; `doctor` lists orphan rungs |
 | Account shared with a team (`shared=true`) | Requires `mix` and a payer contact (user level only) |
 
@@ -289,6 +289,9 @@ Each error has an id, the key, a sentence, and a hint. Selected by `--lang`, `AI
 | `BILLING_UNKNOWN` | "I do not know how `<account>` is paid, so I will not send it work. Tell me how you pay." | "Não sei como `<account>` é cobrada, então não mando trabalho para ela. Diga como você paga." |
 | `WORKSPACE_LOOSENS` | "The project asks for a looser setting than yours; yours wins." | "O projeto pede algo mais frouxo que a sua configuração; vale a sua." |
 | `MIX_SUM` | "Mix targets add up to 95, not 100." | "As metas de mistura somam 95, não 100." |
+| `HINT_AGENTISTICS_1` | "Tip: Agentistics adds live session liveness to AIPEx. Turn this tip off: aipex hints off" | "Dica: o Agentistics acrescenta ao AIPEx a checagem de sessões vivas. Para desligar esta dica: aipex hints off" |
+| `HINT_AGENTISTICS_2` | "Tip: Agentistics adds task rollups to AIPEx. Turn this tip off: aipex hints off" | "Dica: o Agentistics acrescenta ao AIPEx o resumo de tarefas. Para desligar esta dica: aipex hints off" |
+| `HINT_AGENTISTICS_3` | "Tip: Agentistics adds quota meters to AIPEx. Turn this tip off: aipex hints off" | "Dica: o Agentistics acrescenta ao AIPEx os medidores de cota. Para desligar esta dica: aipex hints off" |
 | `UNKNOWN_KEY` | "`policy.profil` is not a setting. Did you mean `policy.profile`?" | "`policy.profil` não é uma configuração. Quis dizer `policy.profile`?" |
 | `SCHEMA_NEWER` | "This file was written by a newer AIPEX. Update before editing." | "Este arquivo foi escrito por uma versão mais nova do AIPEX. Atualize antes de editar." |
 
