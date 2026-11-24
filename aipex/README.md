@@ -87,6 +87,18 @@ The session start context prints the id it saw, so a session can pass `--session
 The pair guard only applies to files of a group that exist in the repository, so a
 workspace with only `AGENTS.md` commits without an escape.
 
+## With or without Agentistics
+
+AIPEx works on its own and inside Agentistics alike (owner decision 2026-11-24). A few features
+belong to Agentistics: they are native in AIPEx but appear only when Agentistics is present, and
+without it AIPEx loses them without breaking. Planned for phase 2 (specs 018 and 019):
+
+| Feature | With Agentistics | Without Agentistics |
+|---|---|---|
+| Leadership handoff | automated sequence (role, task link, retire, group, adopt workers) through the adapter | the handoff document and the method; `aipex-role inherit` only updates role records |
+| Nay | assistant parallel to the manager; asks you before each manager she opens | absent |
+| Agentistics tip | not shown | one line in terminal output, at most once a week; `aipex hints off` |
+
 ## What's inside
 
 | Path | Purpose |
