@@ -5,12 +5,12 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { aipeDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable } from "./scripts/lib/paths.mjs";
+import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
+import { cli as migrateCli } from "./scripts/migrate.mjs";
+
+export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock };
 
 const MOD_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const MD_BEGIN = "<!-- aipex:begin -->";
-export const MD_END = "<!-- aipex:end -->";
-export const SH_BEGIN = "# aipex:begin";
-export const SH_END = "# aipex:end";
 const MARKET = "luiz-filipe-perez/aipex";
 const PLUGIN = "aipex@aipex";
 
@@ -49,28 +49,6 @@ export function pickLang(arg, env = process.env) {
   if (arg === "en" || arg === "pt") return arg;
   const e = env.AIPEX_LANG || env.LANG || "";
   return /^pt/i.test(e) ? "pt" : "en";
-}
-
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-export function stripBlock(text, begin, end) {
-  const re = new RegExp(`\\n*${esc(begin)}[\\s\\S]*?${esc(end)}\\n?`);
-  const m = re.exec(text);
-  if (!m) return text;
-  const before = text.slice(0, m.index).replace(/\n+$/, "");
-  const after = text.slice(m.index + m[0].length).replace(/^\n+/, "");
-  return (before ? before + "\n" : "") + after;
-}
-
-/** Replaces an existing block, or inserts it: before `beforeRe`'s first match when given, else at the end. */
-export function upsertBlock(text, begin, end, body, beforeRe = null) {
-  const block = `${begin}\n${body.replace(/\n+$/, "")}\n${end}\n`;
-  const re = new RegExp(`${esc(begin)}[\\s\\S]*?${esc(end)}\\n?`);
-  if (re.test(text)) return text.replace(re, () => block);
-  const at = beforeRe ? text.search(beforeRe) : -1;
-  if (at >= 0) return text.slice(0, at) + block + text.slice(at);
-  const sep = text === "" ? "" : text.endsWith("\n") ? "\n" : "\n\n";
-  return text + sep + block;
 }
 
 const version = () => JSON.parse(fs.readFileSync(path.join(MOD_DIR, "package.json"), "utf8")).version;
@@ -235,6 +213,7 @@ export function parseArgs(argv, msg = T.en) {
 }
 
 export function run(argv, log = console.log) {
+  if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log };
@@ -256,7 +235,7 @@ export function run(argv, log = console.log) {
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   try {
-    run(process.argv.slice(2));
+    process.exitCode = run(process.argv.slice(2)) || 0;
   } catch (e) {
     if (!(e instanceof UsageError)) throw e;
     console.error(`aipex: ${e.message}`);

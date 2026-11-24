@@ -1,0 +1,9 @@
+{
+  "_comment": "AIPEx workspace config. Edit `pairs`; keys starting with _ are ignored.",
+  "pairs": [
+    [
+      "CLAUDE.md",
+      "AGENTS.md"
+    ]
+  ]
+}
