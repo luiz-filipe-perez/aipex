@@ -25,9 +25,9 @@ A manager may open workers only for its own work (reading, reviewing a document)
 
 **Model of the coordinators (owner decision 2026-11-24).** Managers and leaders run on the strongest model: that is the method's default. Only when the user chooses multimodel leadership may a coordinator run on another model the user listed (`policy.leadership.mode: multimodel`, `specs/010-router.md` §4.4). Never switch to it on your own.
 
-### 2.1 Nay (optional personal assistant, Agentistics only)
+### 2.1 Nay (Agentistics only)
 
-Off unless the user turns on `nay.enabled`. Nay is parallel to the manager, never above it and never a mandatory step: the PE still talks to any session directly. In B she talks to the manager before front leaders; in A she may coordinate cross-front questions (quota, QA queue, merge order) without changing anyone's role or superior. She opens a manager session only when `nay.openManager` is on (a human yes) and two or more live fronts contend, and announces it in one line; otherwise she only suggests it. She never changes an existing session's role, never edits product repos, and never hides or delays a PE decision. Contract: `specs/019-agentistics-adapter.md` §3.5.
+Nay is an Agentistics feature: she exists only when Agentistics is present, with no switch of her own (owner decision 2026-11-24). Nay is parallel to the manager, never above it and never a mandatory step: the PE still talks to any session directly. In B she talks to the manager before front leaders; in A she may coordinate cross-front questions (quota, QA queue, merge order) without changing anyone's role or superior. She opens a manager session only when two or more live fronts contend and the user says yes to that opening; she asks every time, and without the yes she only suggests it. She never changes an existing session's role, never edits product repos, and never hides or delays a PE decision. Contract: `specs/019-agentistics-adapter.md` §3.5.
 
 ## 3. Opening rule
 

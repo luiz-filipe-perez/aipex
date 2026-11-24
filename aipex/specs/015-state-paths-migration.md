@@ -52,7 +52,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | Path | Owner (spec / script) | Git | Purpose |
 |---|---|---|---|
 | `layout.json` | 015 / migrate | committed | `{"schema":"aipex/layout/1","layout":1,"migratedAt":"...","from":[...]}`. Present means layout 1. Written last by a migration. |
-| `config.json` | 009, 006, 008 / `common-workspace.mjs`, `pair-core.mjs`, `install.mjs` | committed | Workspace-level tool settings. Today: `pairs`; later the tightening values of `agentistics.mode` and `nay.*` (019). Same file name as the user file, a different key allowlist (see 3.5). |
+| `config.json` | 009, 006, 008 / `common-workspace.mjs`, `pair-core.mjs`, `install.mjs` | committed | Workspace-level tool settings. Today: `pairs`; later the tightening value of `agentistics.mode` (019). Same file name as the user file, a different key allowlist (see 3.5). |
 | `workspace.json` | 012 / `aipex config` | committed | Workspace id, preset reference, schema version (`Spec 012 §7.1`). |
 | `policy.json` | 012 / `aipex config --layer workspace` | committed | Tighten-only team policy (`Spec 012 §1.2`). Contains no accounts. |
 | `presets/*.json` | 012 | committed | Team presets. |
@@ -64,7 +64,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |
 | `upstream/` | 010 / `aipex sync-upstream` | ignored | Proposed text for AIPe-owned policy files (3.6). |
-| `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only when `nay.enabled` is on. |
+| `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only while the Agentistics adapter is active (owner decision 2026-11-24). |
 | `.gitignore` | 015 / installer | committed | The ignore list for the rows marked "ignored" (3.4). |
 | `.migrate/<id>/` | 015 / migrate | ignored | Per-run backup and report (section 4). |
 
@@ -75,7 +75,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | Path | Owner | Purpose |
 |---|---|---|
 | `layout.json` | 015 | Same shape as 3.1, for the user tree. |
-| `config.json` | 012, 009 | User settings: language, editor, `liveSessionsCommand`, `sessionIdEnv` (`README.md:64-68`), `limits.cli.<harness>.command` and `limits.manualCaps` (017 §3.7), `agentistics.mode`, `nay.*`, `hints.*` (019 §3.1). The only file that may carry commands. |
+| `config.json` | 012, 009 | User settings: language, editor, `liveSessionsCommand`, `sessionIdEnv` (`README.md:64-68`), `limits.cli.<harness>.command` and `limits.manualCaps` (017 §3.7), `agentistics.mode`, `hints.*` (019 §3.1). The only file that may carry commands. |
 | `accounts.json` | 012 | Account profiles. Never in a workspace. |
 | `policy.json` | 012 | User policy. |
 | `catalog.json`, `plans.json` | 012 (shipped default, local edits) | Model and plan facts, price with validity date (D4). |
@@ -112,7 +112,6 @@ The installer writes `.aipex/.gitignore` (a nested file, so the repository's roo
 | `liveSessionsCommand`, `sessionIdEnv` (anything that runs a command) | yes | never |
 | language, editor, `limits.cli.*`, `limits.manualCaps`, `hints.*` | yes | no |
 | `agentistics.mode` (`auto`/`off`/`on`, 019) | yes | `off` only (tightening) |
-| `nay.enabled`, `nay.openManager` (019) | yes | `false` only (tightening) |
 
 ### 3.6 `sync-upstream` never writes `.aipe/`
 

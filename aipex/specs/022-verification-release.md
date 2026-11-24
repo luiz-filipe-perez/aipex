@@ -67,7 +67,7 @@ Each Phase 2 delivery slice MUST pass its gate before the next slice begins:
 | **4** | Normalized usage limits (`agentistics`, `cli`, `ledger`, `manual`, `none`) + dated price catalog | Fixtures for all 5 sources + stale/unavailable + dated price transition emit identical schema | [017](017-usage-limits.md) |
 | **5–7** | Static router, account/billing onboarding, live quota brakes & mixing | Account billing never assumed; quota brake blocks new fronts; deterministic route tests without live network | [010](010-router.md): slice 5 F1, 6 F1b, 7 F2; [016](016-effective-config.md), [017](017-usage-limits.md) |
 | **8–9** | Escalation ladder, cross-model QA, `doctor`, refresh, harness adapters | `tests/harness-contract.test.mjs` green for all Tier 1 harnesses; `doctor --budget` matches `tests/budget.test.mjs` | [010](010-router.md) §6: slice 8 F3; [020](020-harness-contract.md), [022](022-verification-release.md) |
-| **10** | Occasional Agentistics hint (on by default; owner decision 2026-11-24) & Nay option (off by default) | Verified only after non-Agentistics path is stable; hint never in injected context, at most once per 7 days, never the same text twice in a row, off with `aipex hints off` | [014](014-token-budget.md), [019](019-agentistics-adapter.md) |
+| **10** | Occasional Agentistics hint (on by default; owner decision 2026-11-24) & Nay (present only with Agentistics; owner decision 2026-11-24) | Verified only after non-Agentistics path is stable; hint never in injected context, at most once per 7 days, never the same text twice in a row, off with `aipex hints off` | [014](014-token-budget.md), [019](019-agentistics-adapter.md) |
 
 ### 3.4 Release criteria
 

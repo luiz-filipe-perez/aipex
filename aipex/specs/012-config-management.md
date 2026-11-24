@@ -34,7 +34,7 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 |---|---|---|---|---|
 | Profile name, `policy.leadership.harness`, `policy.leadership.mode`, `policy.leadership.harnesses` (user and session only; mode per Spec 010 §4.4, owner decision 2026-11-24), permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
-| `agentistics.mode`, `nay.enabled`, `nay.openManager` (Spec 019 §3.1) | yes | yes | `off` / `false` only | no |
+| `agentistics.mode` (Spec 019 §3.1; Nay has no key of her own, owner decision 2026-11-24) | yes | yes | `off` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
 | Task-type table overrides (class, effort) | yes | yes | yes | yes |
 | Account profile: `billing`, `plan`, `payer`, `shared`, windows, budget | no | yes | no | no |
@@ -64,7 +64,7 @@ For risk keys the workspace may only move toward stricter than the user layer:
 | `policy.brakes[].maxFronts` | lower number |
 | `limits.ttlMinutes.*`, `limits.paceTolerancePct` | lower number (Spec 017) |
 | `limits.sources` | remove entries only |
-| `agentistics.mode`, `nay.enabled`, `nay.openManager` | `off` / `false` only (Spec 019) |
+| `agentistics.mode` | `off` only (Spec 019; `off` also removes Nay) |
 
 A looser workspace value is ignored (a workspace value for a user-only key counts as looser), reported by `doctor` as `WORKSPACE_LOOSENS` with the ignored value, and shown in `--source` as `workspace (ignored: looser than user)`. A person who wants it looser changes it at the user layer.
 
@@ -257,7 +257,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 
 | File | Layer | Schema id |
 |---|---|---|
-| `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `nay.enabled`, `nay.openManager` (`x-risk: raises-spend`), `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
+| `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` | user | `aipex/accounts/1` |
 | `policy.json` | user and workspace | `aipex/policy/1` |
 | `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |

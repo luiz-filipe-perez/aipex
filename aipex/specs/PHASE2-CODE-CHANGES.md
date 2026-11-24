@@ -50,7 +50,7 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | per-harness adapters | Declare `usage: reported \| counted \| none` and the reader | 020 §3.2.1 | 8-9 |
 | new `tests/harness-contract.test.mjs` | Shared suite over Tier 1 harnesses | 020 §3.3 | 9 |
 | `aipex doctor` | `LEGACY_PATH_PRESENT`, `STRAY_USER_ROLES` | 015 §4.5 | 8-9 |
-| `scripts/role.mjs:158-187` | Write `.aipex/nay/roster.json` and `README.md` on `set` and `inherit` only when `nay.enabled` | 019 §3.5 | 10 |
+| `scripts/role.mjs:158-187` | Write `.aipex/nay/roster.json` and `README.md` on `set` and `inherit` only while the Agentistics adapter is active; no `nay.*` key (owner decision 2026-11-24) | 019 §3.5 | 10 |
 | `aipex status`, `limits`, `doctor` | Occasional hint, on by default, at most once per 7 days, rotating texts (`lastTextId`), `~/.aipex/state/hints.json`, alias `aipex hints off` (owner decision 2026-11-24) | 019 §3.6 | 10 |
 | `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset once created; finishing work, not a release gate (owner decision 2026-11-24) | 021 §3.4, 022 §3.4 | finishing |
 
