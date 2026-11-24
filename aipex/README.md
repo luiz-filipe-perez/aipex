@@ -94,6 +94,23 @@ taken only from your own answer in `~/.aipex/accounts.json` (otherwise `unknown`
 size comes from `capacityUnits` in `~/.aipex/plans.json`. Exit codes: 0 ok, 2 usage,
 3 a file or value is invalid (nothing is built). `--workspace <dir>`, `--lang en|pt` as above.
 
+### Usage limits
+
+`aipex limits [--harness h] [--account a] [--no-probe] [--json]` prints one line per account, for
+example `team plan codex: 38% left in 5h = 1.9 of 5 units (agentistics, 7 min ago) · clear`
+(`specs/017-usage-limits.md`). A reading comes from one source, in a fixed order: Agentistics,
+a reader command you declared in `~/.aipex/config.json` (`limits.cli.<harness>.command`, run
+without a shell, 5 s, skipped by `--no-probe`; it prints one plan-limits budget as JSON), a
+reading you typed, then the ledger. Old readings only tighten the answer; a window that already
+reset is dropped. Brakes count capacity, not only percent: 0.30 of a base plan left slows work and
+0.15 stops new work, so a 5-unit plan brakes at 94% and 97%, never above 99%.
+`aipex limits ingest --origin agentistics|cli [-|file]` stores readings (bad input exits 3 and
+stores nothing), `aipex limits set <account> --window 5h --used 45 [--reset <time>]` stores one you
+read yourself, `aipex limits clear <account> [--origin o]` removes them. State is only
+`~/.aipex/state/limits.json`, with hashed account ids. Plan size and billing come from your own
+answers, never from a reading. `aipex doctor [--json]` reports `LIMITS_STALE`, `ACCOUNT_UNMAPPED`,
+`PRICE_INVERSION_AHEAD` and `CAPACITY_UNKNOWN` (exit 4 when it finds any).
+
 ### Where things live
 
 - The installer copies `scripts/` and `method/` to `~/.aipex/runtime/<version>/`

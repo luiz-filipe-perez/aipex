@@ -109,11 +109,9 @@ export function mapPlanLimits(input, { accounts = [], ttlMinutes = 30, now = Dat
     });
     const windows = [win('5h', 'rolling', 'PT5H', b.fiveHourPct, when(b.fiveHourResetAt ?? b.fiveHourResetsAt))];
     if (b.weekPct != null) windows.push(win('week', 'fixed', 'P7D', b.weekPct, when(b.weekResetAt ?? b.weekResetsAt)));
-    let observed = when(b.updatedAt) ?? now;
-    const staleAt = now - (ttlMinutes + 1) * 60000;
-    if (b.stale === true && observed > staleAt) observed = staleAt;
-    observations.push({ origin: 'agentistics', harness, accountRef, observedAt: iso(observed), windows,
-      blocked: b.status === 'hold', confidence: 'measured' });
+    // The tool's own `stale` flag is kept as `sourceStale`: no TTL, however high, turns it fresh (017 §3.5).
+    observations.push({ origin: 'agentistics', harness, accountRef, observedAt: iso(when(b.updatedAt) ?? now), windows,
+      blocked: b.status === 'hold', confidence: 'measured', ...(b.stale === true ? { sourceStale: true } : {}) });
   }
   return { observations, failures };
 }

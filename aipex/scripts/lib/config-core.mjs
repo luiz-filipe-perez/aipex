@@ -405,7 +405,7 @@ function deepFreeze(o) {
   return o;
 }
 
-const nowMs = (now, env) => {
+export const nowMs = (now, env) => {
   const v = now ?? env.AIPEX_NOW;
   const t = v === undefined ? Date.now() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v);
   return Number.isFinite(t) ? t : Date.now();

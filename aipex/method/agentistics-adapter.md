@@ -48,7 +48,7 @@ The engine prints the plan; the model executes `next` with the tool below and re
 
 ## 4. Usage limits
 
-The skill calls `agentistics_plan_limits` and pipes it to `aipex limits ingest --origin agentistics -` (slice 4).
+The skill calls `agentistics_plan_limits` and pipes it to `aipex limits ingest --origin agentistics -` (Spec 017). `aipex limits` then picks one source per account in the fixed order agentistics, cli, manual, ledger; the router reads the result, never the file.
 
 | Tool field | Observation field |
 |---|---|
@@ -57,7 +57,7 @@ The skill calls `agentistics_plan_limits` and pipes it to `aipex limits ingest -
 | `weekPct`, `weekResetsAt` | window `week` (fixed, `P7D`, pct) |
 | `paceStatus` | `windows[].pace` |
 | `status: "hold"` | `blocked: true` |
-| `updatedAt`, `stale` | `observedAt`; `stale` backdates it past the TTL |
+| `updatedAt`, `stale` | `observedAt`; `stale: true` is kept as `sourceStale`, which no TTL makes fresh |
 | `plan`, `accountLabel`, `note`, `recommendation`, `suggestedParallel` | discarded: billing and capacity are declared, advice is not a limit |
 
 ## 5. Nay and the hint

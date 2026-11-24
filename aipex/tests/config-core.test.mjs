@@ -365,3 +365,15 @@ test('validation errors fail the whole load (A5)', () => {
     for (const e of r.errors) assert.ok(e.message_en && e.message_pt, 'messages in both languages');
   }
 });
+
+test('A11 of 017: a workspace that raises ttlMinutes, lowers reserveUnits or raises atPct is ignored and reported', () => {
+  const r = load(setup({ 'ws:config': { limits: { ttlMinutes: { agentistics: 60 } } } }));
+  assert.equal(r.effective.limits.ttlMinutes.agentistics, 15);
+  assert.ok(r.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'limits.ttlMinutes.agentistics'));
+  const lower = load(setup({ 'ws:policy': { brakes: [{ window: 'binding', reserveUnits: 0.1, action: 'limit' }] } }));
+  assert.equal(lower.effective.policy.brakes[0].reserveUnits, 0.3);
+  assert.ok(lower.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|limit].reserveUnits'));
+  const raise = load(setup({ 'ws:policy': { brakes: [{ window: 'binding', atPct: 90, action: 'stopNew' }] } }));
+  assert.equal(raise.effective.policy.brakes[1].reserveUnits, 0.15);
+  assert.ok(raise.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|stopNew].reserveUnits'));
+});

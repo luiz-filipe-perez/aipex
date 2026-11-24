@@ -52,7 +52,7 @@ applies only the core `inherit` and lists no steps: follow the method.
 ## Limits
 
 Call `agentistics_plan_limits` and pipe its JSON to `aipex limits ingest --origin agentistics -`
-once that command exists. Plan names and the recommendation are not limits.
+(`aipex limits ingest` stores it; bad input exits 3 and stores nothing). Plan names and the recommendation are not limits.
 
 ## Nay
 

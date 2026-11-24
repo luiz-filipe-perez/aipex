@@ -112,7 +112,7 @@ test('plan-limits mapper: windows, pace, hold, stale, unmapped, no reading; labe
   assert.equal(b.windows.length, 1);
   assert.equal(b.windows[0].usedPct, 100);
   assert.equal(b.windows[0].pace, 'unknown');
-  assert.equal(b.observedAt, new Date(NOW - 31 * 60000).toISOString()); // stale: backdated past the TTL
+  assert.equal(b.sourceStale, true); // the tool's stale flag is kept, observedAt is not faked
   const text = JSON.stringify(r);
   for (const banned of ['Plan Big', 'Mine', 'recommendation', 'cadence', 'acc_1', 'suggestedParallel']) assert.ok(!text.includes(banned), banned);
   assert.deepEqual(mapPlanLimits(null), { observations: [], failures: [] });
