@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { migrateLayers, rollback, removeLegacy, requireLayout1 } from '../scripts/migrate.mjs';
 import { aipeDir, aipeHomeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir } from '../scripts/lib/paths.mjs';
 import { loadPairs } from '../scripts/lib/pair-core.mjs';
+import { removeLegacyTree } from '../scripts/lib/safe-fs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FIX = path.join(ROOT, 'tests', 'fixtures', 'paths');
@@ -261,6 +262,29 @@ test('--remove-legacy: needs --yes (exit 5), refuses on UNMAPPED or a changed so
   migrateLayers({ ws: u.ws, env: u.env, log: u.log });
   assert.equal(removeLegacy({ ws: u.ws, env: u.env, yes: true, log: u.log }), 3);
   assert.ok(fs.existsSync(legacyWsDir(u.ws)));
+});
+
+test('QA note 3: --remove-legacy refuses a legacy folder that resolves outside AIPe\'s folder', () => {
+  const s = setup('phase1-ws');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-outside-'));
+  fs.writeFileSync(path.join(outside, 'precious.txt'), 'keep\n');
+  fs.symlinkSync(outside, legacyWsDir(s.ws), 'dir');
+  migrateLayers({ ws: s.ws, env: s.env, log: s.log });
+  const out = [];
+  assert.equal(removeLegacy({ ws: s.ws, env: s.env, yes: true, log: (l) => out.push(l) }), 3);
+  assert.equal(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8'), 'keep\n');
+  assert.ok(fs.lstatSync(legacyWsDir(s.ws)).isSymbolicLink());
+  assert.match(out.join('\n'), /kept: .*(symlink|outside)/);
+});
+
+test('QA note 3: removeLegacyTree re-checks containment and refuses any other folder', () => {
+  const s = setup('legacy-design');
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-outside-'));
+  fs.mkdirSync(path.join(outside, 'mod'));
+  assert.throws(() => removeLegacyTree(path.join(outside, 'mod'), aipeDir(s.ws)), /not the legacy folder/);
+  assert.throws(() => removeLegacyTree(aipeDir(s.ws), aipeDir(s.ws)), /not the legacy folder/);
+  assert.throws(() => removeLegacyTree(path.join(aipeDir(s.ws), 'mod', '..', '..'), aipeDir(s.ws)), /not the legacy folder/);
+  assert.ok(fs.existsSync(path.join(outside, 'mod')) && fs.existsSync(legacyWsDir(s.ws)));
 });
 
 test('P8: a phase-1 workspace gains only layout.json and .gitignore; roster, context and pairs unchanged', () => {

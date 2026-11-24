@@ -7,9 +7,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   WS_ROWS, USER_ROWS, stateDir, userDir, aipeDir, aipeHomeDir, wsPath, userPath, upstreamDir,
-  runtimeDir, assertWritable,
+  runtimeDir, assertWritable, inside,
 } from '../scripts/lib/paths.mjs';
 import { atomicWriteJson } from '../scripts/lib/common-workspace.mjs';
+import { writeGuarded, removeGuarded } from '../scripts/lib/safe-fs.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-paths-'));
@@ -51,34 +52,76 @@ test('helpers build the tree under the workspace and AIPEX_HOME', () => {
 test('P11: assertWritable refuses .aipe/ and ~/.aipe/, accepts .aipex/', () => {
   const ws = tmp();
   const home = tmp();
-  assert.equal(assertWritable(path.join(ws, '.aipex', 'config.json')), path.join(ws, '.aipex', 'config.json'));
-  assert.doesNotThrow(() => assertWritable(path.join(ws, '.aipe-notes', 'x')));
-  assert.throws(() => assertWritable(path.join(ws, '.aipe', 'brain.yaml')), /AIPe/);
-  assert.throws(() => assertWritable(path.join(aipeHomeDir({ HOME: home }), 'workspaces.json')), /AIPe/);
-  assert.throws(() => assertWritable(path.join(userDir({ AIPEX_HOME: path.join(ws, '.aipe', 'h') }), 'config.json')), /AIPe/);
+  const roots = [ws, home];
+  assert.equal(assertWritable(path.join(ws, '.aipex', 'config.json'), { roots }), path.join(ws, '.aipex', 'config.json'));
+  assert.doesNotThrow(() => assertWritable(path.join(ws, '.aipe-notes', 'x'), { roots }));
+  assert.throws(() => assertWritable(path.join(ws, '.aipe', 'brain.yaml'), { roots }), /AIPe/);
+  assert.throws(() => assertWritable(path.join(aipeHomeDir({ HOME: home }), 'workspaces.json'), { roots }), /AIPe/);
+  const inAipe = userDir({ AIPEX_HOME: path.join(ws, '.aipe', 'h') });
+  assert.throws(() => assertWritable(path.join(inAipe, 'config.json'), { roots: [inAipe] }), /AIPe/);
+});
+
+test('QA note 2: assertWritable refuses a path outside the workspace and the user directory', () => {
+  const ws = tmp();
+  const home = tmp();
+  const env = { AIPEX_HOME: path.join(home, '.aipex') };
+  const roots = [ws, userDir(env)];
+  assert.doesNotThrow(() => assertWritable(path.join(userDir(env), 'runtime', 'x'), { env }), 'default root: the user dir');
+  assert.throws(() => assertWritable(path.join(ws, 'x'), { env }), (e) => e.code === 'OUTSIDE_ROOTS', 'no workspace root given');
+  for (const bad of [path.join(path.dirname(ws), 'sibling.txt'), path.join(ws, '..', 'up.txt'), path.join(home, 'outside-aipex.txt'), '/etc/x']) {
+    assert.throws(() => assertWritable(bad, { roots }), (e) => e.code === 'OUTSIDE_ROOTS', bad);
+  }
+  assert.throws(() => assertWritable(path.join(ws, 'x'), { roots: [] }), (e) => e.code === 'OUTSIDE_ROOTS');
+  const out = tmp();
+  fs.symlinkSync(out, path.join(ws, 'link'), 'dir');
+  assert.throws(() => assertWritable(path.join(ws, 'link', 'x.json'), { roots }), (e) => e.code === 'OUTSIDE_ROOTS', 'symlink escape');
+  assert.ok(inside(path.join(ws, 'a'), ws) && inside(ws, ws) && !inside(path.dirname(ws), ws));
+  assert.ok(inside('C:\\W\\a', 'c:\\w', 'win32') && !inside('C:\\x', 'C:\\w', 'win32'));
+});
+
+test('QA note 1: writeGuarded and removeGuarded refuse outside their roots and write nothing', () => {
+  const ws = tmp();
+  const out = tmp();
+  const target = path.join(out, 'x.txt');
+  assert.throws(() => writeGuarded(target, 'x', [ws]), (e) => e.code === 'OUTSIDE_ROOTS');
+  assert.ok(!fs.existsSync(target));
+  fs.writeFileSync(target, 'keep');
+  assert.throws(() => removeGuarded(target, [ws]), (e) => e.code === 'OUTSIDE_ROOTS');
+  assert.throws(() => writeGuarded(target, 'y', [ws], { append: true }), (e) => e.code === 'OUTSIDE_ROOTS');
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep');
+  const f = path.join(ws, 'a', 'b.txt');
+  writeGuarded(f, 'one', [ws], { mode: 0o755 });
+  writeGuarded(f, 'two', [ws]);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'two');
+  if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o755, 'an existing mode is kept');
+  assert.throws(() => writeGuarded(f, 'three', [ws], { exclusive: true }), (e) => e.code === 'EEXIST');
+  removeGuarded(f, [ws]);
+  assert.ok(!fs.existsSync(f));
 });
 
 test('P11: a symlink into .aipe/ is resolved before the check', () => {
   const ws = tmp();
   fs.mkdirSync(path.join(ws, '.aipe'));
   fs.symlinkSync(path.join(ws, '.aipe'), path.join(ws, '.aipex'), 'dir');
-  assert.throws(() => assertWritable(path.join(ws, '.aipex', 'config.json')), /AIPe/);
-  assert.throws(() => assertWritable(path.join(ws, '.aipex', 'new', 'deep.json')), /AIPe/);
-  assert.throws(() => atomicWriteJson(path.join(ws, '.aipex', 'config.json'), {}), /AIPe/);
+  assert.throws(() => assertWritable(path.join(ws, '.aipex', 'config.json'), { roots: [ws] }), /AIPe/);
+  assert.throws(() => assertWritable(path.join(ws, '.aipex', 'new', 'deep.json'), { roots: [ws] }), /AIPe/);
+  assert.throws(() => atomicWriteJson(path.join(ws, '.aipex', 'config.json'), {}, [ws]), /AIPe/);
   assert.deepEqual(fs.readdirSync(path.join(ws, '.aipe')), []);
 });
 
 test('P11: Windows paths compare case-insensitively and with backslashes', () => {
-  assert.throws(() => assertWritable('C:\\Users\\u\\.AIPE\\mod\\x.json', { platform: 'win32' }), /AIPe/);
-  assert.throws(() => assertWritable('C:\\w\\.Aipe\\brain.yaml', { platform: 'win32' }), /AIPe/);
-  assert.doesNotThrow(() => assertWritable('C:\\w\\.aipex\\config.json', { platform: 'win32' }));
+  const roots = ['C:\\w', 'C:\\Users\\u'];
+  assert.throws(() => assertWritable('C:\\Users\\u\\.AIPE\\mod\\x.json', { platform: 'win32', roots }), /AIPe/);
+  assert.throws(() => assertWritable('C:\\w\\.Aipe\\brain.yaml', { platform: 'win32', roots }), /AIPe/);
+  assert.doesNotThrow(() => assertWritable('c:\\W\\.aipex\\config.json', { platform: 'win32', roots }));
+  assert.throws(() => assertWritable('C:\\other\\.aipex\\config.json', { platform: 'win32', roots }), (e) => e.code === 'OUTSIDE_ROOTS');
 });
 
 test('P12: upstream proposals live under .aipex/upstream/; AIPe policy files are never writable', () => {
   const ws = tmp();
-  assert.doesNotThrow(() => assertWritable(path.join(upstreamDir(ws), 'model-policy.proposed.yaml')));
+  assert.doesNotThrow(() => assertWritable(path.join(upstreamDir(ws), 'model-policy.proposed.yaml'), { roots: [ws] }));
   for (const f of ['model-policy.yaml', 'execution-policy.yaml']) {
-    assert.throws(() => assertWritable(path.join(aipeDir(ws), f)), /AIPe/);
+    assert.throws(() => assertWritable(path.join(aipeDir(ws), f), { roots: [ws] }), /AIPe/);
   }
 });
 
@@ -121,4 +164,9 @@ test('P2: code has no .aipex literal outside paths.mjs and never names AIPe poli
   assert.deepEqual(scan(code, /\.aipex\b/, { skip: ['scripts/lib/paths.mjs'], codeOnly: true }), []);
   assert.deepEqual(scan(code, /\.aipe\/(model|execution)-policy/, { codeOnly: true }), []);
   assert.deepEqual(scan(code, /['"`]\.aipe['"`/]/, { skip: ['scripts/lib/paths.mjs'], codeOnly: true }), []);
+});
+
+test('QA note 1: no raw write or remove call in code outside scripts/lib/safe-fs.mjs', () => {
+  const raw = /\bfs\.(writeFileSync|appendFileSync|rmSync|rmdirSync|unlinkSync|renameSync|mkdirSync|cpSync|copyFileSync|chmodSync|writeFile|appendFile|rm|rmdir|unlink|rename|mkdir|cp|copyFile|chmod|createWriteStream|symlinkSync|truncateSync)\b/;
+  assert.deepEqual(scan(files(CODE), raw, { skip: ['scripts/lib/safe-fs.mjs'], codeOnly: true }), []);
 });

@@ -1,7 +1,8 @@
 // Shared helpers: workspace detection, user config and atomic JSON write.
 import fs from 'node:fs';
 import path from 'node:path';
-import { aipeDir, userPath, assertWritable } from './paths.mjs';
+import { aipeDir, userPath } from './paths.mjs';
+import { writeGuarded } from './safe-fs.mjs';
 
 export { stateDir, userDir } from './paths.mjs';
 
@@ -43,15 +44,7 @@ export function readUserConfig(env = process.env) {
   }
 }
 
-export function atomicWriteJson(file, data) {
-  assertWritable(file);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  try {
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', 'utf8');
-    fs.renameSync(tmp, file);
-  } catch (e) {
-    try { fs.unlinkSync(tmp); } catch {}
-    throw e;
-  }
+/** Atomic JSON write, inside `roots` only (default: the user directory). */
+export function atomicWriteJson(file, data, roots) {
+  writeGuarded(file, JSON.stringify(data, null, 2) + '\n', roots);
 }

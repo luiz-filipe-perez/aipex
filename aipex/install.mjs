@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { aipeDir, stateDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable } from "./scripts/lib/paths.mjs";
+import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
+import { writeGuarded, removeGuarded, removeEmptyDir } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
@@ -79,12 +80,12 @@ function listFiles(base, rel) {
 }
 
 /** Writes an `aipex/manifest/1` file unless only `installedAt` would change (second run: no mtime change). */
-function writeManifest(file, body) {
+function writeManifest(file, body, roots) {
   const next = { schema: "aipex/manifest/1", version: version(), installedAt: new Date().toISOString(), ...body };
   const strip = (m) => JSON.stringify({ ...m, installedAt: null });
   const cur = readJson(file);
   if (cur && strip(cur) === strip(next)) return;
-  atomicWriteJson(file, next);
+  atomicWriteJson(file, next, roots);
 }
 
 /** Records what the installer wrote, for the workspace manifest (021 §3.3). */
@@ -103,10 +104,10 @@ export function installRuntime(opts, msg) {
     const to = path.join(dest, rel);
     let same = false;
     try { same = fs.readFileSync(to).equals(buf); } catch {}
-    if (!same) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, buf); }
+    if (!same) writeGuarded(to, buf, [userDir()]);
     files.push({ path: rel, kind: "runtime", sha256: sha(buf) });
   }
-  writeManifest(runtimeManifest(), { files });
+  writeManifest(runtimeManifest(), { files }, [userDir()]);
   opts.log(`${msg.runtime} ${dest}`);
 }
 
@@ -116,10 +117,10 @@ function removeListed(base, rels, stop) {
   for (const rel of rels) {
     const f = path.resolve(base, rel);
     if (path.isAbsolute(rel) || !inside(f, stop) || f === stop) continue;
-    fs.rmSync(assertWritable(f), { force: true });
+    removeGuarded(f, [stop]);
     for (let d = path.dirname(f); inside(d, stop); d = path.dirname(d)) { dirs.add(d); if (d === stop) break; }
   }
-  for (const d of [...dirs].sort((a, b) => b.length - a.length)) { try { fs.rmdirSync(d); } catch {} }
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) removeEmptyDir(d, [stop]);
 }
 
 /** --uninstall: this version's runtime, by its manifest only. */
@@ -148,7 +149,7 @@ function purge(ws, opts, msg) {
     const f = path.resolve(ws, e.path);
     if (!inside(f, st) || f === st || protect.has(f) || path.basename(f) === "accounts.json") continue;
     let cur;
-    try { assertWritable(f); cur = fs.readFileSync(f); } catch { continue; }
+    try { assertWritable(f, { roots: [st] }); cur = fs.readFileSync(f); } catch { continue; }
     if (sha(cur) !== e.sha256) { opts.log(`${msg.kept} ${f}: ${msg.edited}`); continue; }
     doomed.push(f);
   }
@@ -193,27 +194,26 @@ export function applyLayout(ws, opts, msg) {
   const files = new Map((Array.isArray(prev.files) ? prev.files : []).map((f) => [f.path, f]));
   for (const f of opts.touched) files.set(f.path, f);
   const harnesses = [...new Set([...(prev.harnesses || []), ...opts.harness])].sort();
-  writeManifest(mf, { harnesses, files: [...files.values()].sort((a, b) => (a.path < b.path ? -1 : 1)) });
+  writeManifest(mf, { harnesses, files: [...files.values()].sort((a, b) => (a.path < b.path ? -1 : 1)) }, [ws]);
 }
 
 function writeFile(file, content, opts, msg) {
-  assertWritable(file);
+  assertWritable(file, { roots: [opts.workspace] });
   if (opts.dry) { opts.log(`${msg.dry} ${msg.wrote} ${file}`); return; }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
+  writeGuarded(file, content, [opts.workspace]);
   opts.log(`${msg.wrote} ${file}`);
 }
 
 export function applyMarkdown(file, opts, msg) {
-  assertWritable(file);
+  assertWritable(file, { roots: [opts.workspace] });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
     if (!exists || !cur.includes(MD_BEGIN)) return;
     const next = stripBlock(cur, MD_BEGIN, MD_END);
     if (opts.dry) return opts.log(`${msg.dry} ${msg.removed} ${file}`);
-    if (next.trim() === "") { fs.rmSync(file); return opts.log(`${msg.deleted} ${file}`); }
-    fs.writeFileSync(file, next);
+    if (next.trim() === "") { removeGuarded(file, [opts.workspace]); return opts.log(`${msg.deleted} ${file}`); }
+    writeGuarded(file, next, [opts.workspace]);
     return opts.log(`${msg.removed} ${file}`);
   }
   const next = upsertBlock(cur, MD_BEGIN, MD_END, renderFragment());
@@ -222,10 +222,6 @@ export function applyMarkdown(file, opts, msg) {
   writeFile(file, next, opts, msg);
 }
 
-const inside = (child, parent) => {
-  const r = path.relative(parent, child);
-  return r === "" || (!r.startsWith("..") && !path.isAbsolute(r));
-};
 const gitOut = (ws, args) => {
   const r = spawnSync("git", args, { cwd: ws, encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -239,7 +235,9 @@ export function hooksDir(ws) {
   const top = gitOut(ws, ["rev-parse", "--show-toplevel"]);
   if (top === null) return null;
   const common = path.resolve(ws, gitOut(ws, ["rev-parse", "--git-common-dir"]) || ".git");
-  const ok = (p) => inside(p, path.resolve(top)) || inside(p, common);
+  // The repository and its git dir are the only roots a hook write may touch.
+  const roots = [path.resolve(top), common];
+  const ok = (p) => roots.some((r) => inside(p, r));
   const local = gitOut(ws, ["config", "--local", "--get", "core.hooksPath"]);
   const any = gitOut(ws, ["config", "--get", "core.hooksPath"]);
   const configured = local ?? any;
@@ -247,10 +245,10 @@ export function hooksDir(ws) {
     const resolved = path.resolve(top, configured.replace(/^~(?=$|\/)/, process.env.HOME || "~"));
     if (local === null || !ok(resolved)) return { outside: resolved };
     // husky v9: hooksPath is .husky/_, and the editable hooks sit in .husky/
-    if (path.basename(resolved) === "_" && path.basename(path.dirname(resolved)) === ".husky") return { dir: path.dirname(resolved) };
-    return { dir: resolved };
+    if (path.basename(resolved) === "_" && path.basename(path.dirname(resolved)) === ".husky") return { dir: path.dirname(resolved), roots };
+    return { dir: resolved, roots };
   }
-  return { dir: path.resolve(ws, gitOut(ws, ["rev-parse", "--git-path", "hooks"])) };
+  return { dir: path.resolve(ws, gitOut(ws, ["rev-parse", "--git-path", "hooks"])), roots };
 }
 
 const GUARD_LINE = () =>
@@ -266,7 +264,7 @@ export function applyGitHook(ws, opts, msg) {
     if (!opts.uninstall) opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE()}`);
     return;
   }
-  const file = assertWritable(path.join(h.dir, "pre-commit"));
+  const file = assertWritable(path.join(h.dir, "pre-commit"), { roots: h.roots });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
@@ -274,7 +272,7 @@ export function applyGitHook(ws, opts, msg) {
     const next = stripBlock(cur, SH_BEGIN, SH_END);
     const onlyShebang = next.replace(/^#!.*\n?/, "").trim() === "";
     if (opts.dry) return opts.log(`${msg.dry} ${msg.removed} ${file}`);
-    if (onlyShebang) fs.rmSync(file); else fs.writeFileSync(file, next);
+    if (onlyShebang) removeGuarded(file, h.roots); else writeGuarded(file, next, h.roots);
     return opts.log(`${msg.removed} ${file}`);
   }
   const shebang = /^#!(.*)\n/.exec(cur);
@@ -285,9 +283,7 @@ export function applyGitHook(ws, opts, msg) {
   touch(opts, file, "block", GUARD_BODY());
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   if (opts.dry) return opts.log(`${msg.dry} ${msg.wrote} ${file}`);
-  fs.mkdirSync(h.dir, { recursive: true });
-  fs.writeFileSync(file, next);
-  try { fs.chmodSync(file, 0o755); } catch {}
+  writeGuarded(file, next, h.roots, { mode: 0o755 });
   opts.log(`${msg.wrote} ${file}`);
 }
 

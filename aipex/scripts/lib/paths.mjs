@@ -67,16 +67,43 @@ function resolveReal(p) {
   }
 }
 
-/** Throws when `p` (as given or after realpath) has an AIPe folder segment. Returns `p`. */
-export function assertWritable(p, { platform = process.platform } = {}) {
-  const win = platform === 'win32';
-  for (const q of [String(p), resolveReal(String(p))]) {
-    const segs = q.split(/[\\/]+/).map((s) => (win ? s.toLowerCase() : s));
-    if (segs.includes(AIPE)) {
-      const e = new Error(`refusing to write inside AIPe's folder: ${p}`);
-      e.code = 'AIPE_READONLY';
-      throw e;
-    }
+const pathFor = (platform) => (platform === 'win32' ? path.win32 : path.posix);
+// The forms of `p` to check: lexical, and after realpath when the platform is the host's.
+const forms = (p, platform) => {
+  const P = pathFor(platform);
+  const out = [P.resolve(String(p))];
+  if (platform === process.platform) out.push(resolveReal(String(p)));
+  return out;
+};
+const fail = (code, msg) => { const e = new Error(msg); e.code = code; throw e; };
+
+/** True when `child` is `parent` or below it (case-insensitive on Windows). The one containment test. */
+export function inside(child, parent, platform = process.platform) {
+  const P = pathFor(platform);
+  const norm = (s) => (platform === 'win32' ? P.resolve(s).toLowerCase() : P.resolve(s));
+  const r = P.relative(norm(parent), norm(child));
+  return r === '' || (!r.startsWith('..') && !P.isAbsolute(r));
+}
+
+/** Throws unless `p` (lexical and after realpath) is inside one of `roots` (each also taken after realpath). */
+export function assertContained(p, roots, { platform = process.platform } = {}) {
+  const rs = roots.filter(Boolean).flatMap((r) => forms(r, platform));
+  if (!rs.length) fail('OUTSIDE_ROOTS', `no allowed root given for ${p}`);
+  for (const q of forms(p, platform)) {
+    if (!rs.some((r) => inside(q, r, platform))) fail('OUTSIDE_ROOTS', `refusing to write outside ${roots.join(', ')}: ${p}`);
   }
   return p;
+}
+
+/**
+ * Throws when `p` has an AIPe folder segment, or is outside `roots`
+ * (default: the user directory; callers that write in a workspace pass it). Returns `p`.
+ */
+export function assertWritable(p, { roots, platform = process.platform, env = process.env } = {}) {
+  const win = platform === 'win32';
+  for (const q of [String(p), ...forms(p, platform)]) {
+    const segs = q.split(/[\\/]+/).map((s) => (win ? s.toLowerCase() : s));
+    if (segs.includes(AIPE)) fail('AIPE_READONLY', `refusing to write inside AIPe's folder: ${p}`);
+  }
+  return assertContained(p, roots || [userDir(env)], { platform });
 }

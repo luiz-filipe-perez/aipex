@@ -93,7 +93,7 @@ function readRecord(ws, id) {
     throw new RoleError(T('unreadable', { file: `${id}.json` }), 3);
   }
 }
-const writeRecord = (ws, r) => atomicWriteJson(path.join(rolesDir(ws), `${r.id}.json`), r);
+const writeRecord = (ws, r) => atomicWriteJson(path.join(rolesDir(ws), `${r.id}.json`), r, [ws]);
 
 function allRecords(ws) {
   let names = [];

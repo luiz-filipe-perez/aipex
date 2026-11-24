@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { findWorkspace } from './lib/common-workspace.mjs';
-import { aipeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir, assertWritable } from './lib/paths.mjs';
+import { aipeDir, aipeHomeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir } from './lib/paths.mjs';
 import { SH_BEGIN, SH_END, upsertBlock } from './lib/blocks.mjs';
+import { writeGuarded, removeGuarded, removeLegacyTree, checkLegacyTree } from './lib/safe-fs.mjs';
 
 export const LAYOUT = 1;
 /** Rows of 015 §3.1 marked "ignored" (015 §3.4). */
@@ -71,13 +72,7 @@ const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const posix = (p) => p.split(path.sep).join('/');
 const jsonBuf = (o) => Buffer.from(JSON.stringify(o, null, 2) + '\n');
 
-function writeAtomic(file, buf) {
-  assertWritable(file);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, buf);
-  fs.renameSync(tmp, file);
-}
+const writeAtomic = (T, file, buf) => writeGuarded(file, buf, T.roots);
 
 function walk(dir) {
   const out = [];
@@ -94,11 +89,15 @@ function walk(dir) {
 }
 
 function treesOf(ws, env) {
-  const user = { name: 'user', root: userDir(env), p: (n) => userPath(env, n), legacy: legacyUserDir(env), runs: userPath(env, 'migrations') };
+  const user = { name: 'user', root: userDir(env), p: (n) => userPath(env, n), legacy: legacyUserDir(env), legacyRoot: aipeHomeDir(env), runs: userPath(env, 'migrations') };
   const workspace = ws && fs.existsSync(aipeDir(ws))
-    ? { name: 'workspace', root: stateDir(ws), p: (n) => wsPath(ws, n), legacy: legacyWsDir(ws), runs: wsPath(ws, 'migrate') }
+    ? { name: 'workspace', root: stateDir(ws), p: (n) => wsPath(ws, n), legacy: legacyWsDir(ws), legacyRoot: aipeDir(ws), runs: wsPath(ws, 'migrate') }
     : null;
-  return { workspace, user };
+  // The only roots this command may write in: the workspace state tree (when present) and the user tree.
+  const roots = [workspace && workspace.root, user.root].filter(Boolean);
+  user.roots = roots;
+  if (workspace) workspace.roots = roots;
+  return { workspace, user, roots };
 }
 
 /** Layout of a tree: 0 when layout.json is absent, -1 when unreadable. */
@@ -245,25 +244,20 @@ const alive = (pid) => {
 
 function lock(tree, lang) {
   const f = tree.p('lock');
-  assertWritable(f);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
   for (let i = 0; i < 2; i++) {
     try {
-      fs.writeFileSync(f, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), { flag: 'wx' });
-      return () => fs.rmSync(f, { force: true });
+      writeGuarded(f, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), tree.roots, { exclusive: true });
+      return () => removeGuarded(f, tree.roots);
     } catch (e) { if (e.code !== 'EEXIST') throw e; }
     const holder = parse(rd(f) || '');
     if (alive(holder && holder.pid)) break;
-    fs.rmSync(f, { force: true }); // stale: its process is gone (crash), so the rerun finishes the job
+    removeGuarded(f, tree.roots); // stale: its process is gone (crash), so the rerun finishes the job
   }
   throw new MigrateError(tr(lang, 'locked', { file: f }), 9);
 }
 
 function journal(tree, entry) {
-  const f = tree.p('journal');
-  assertWritable(f);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.appendFileSync(f, JSON.stringify(entry) + '\n');
+  writeGuarded(tree.p('journal'), JSON.stringify(entry) + '\n', tree.roots, { append: true });
 }
 
 const entry = (id, n, at, a, why, from, to) => ({
@@ -277,13 +271,13 @@ const newId = () => `m-${new Date().toISOString().replace(/[-:.]/g, '')}-${crypt
 function apply(layer, T, out, id, at) {
   const run = path.join(T[layer].runs, id);
   const crashAfter = Number(process.env.AIPEX_TEST_CRASH_AFTER) || 0;
-  for (const a of out.actions) if (a.before) writeAtomic(path.join(run, 'before', a.tree, a.rel), a.before);
+  for (const a of out.actions) if (a.before) writeAtomic(T, path.join(run, 'before', a.tree, a.rel), a.before);
   let n = 0;
   for (const a of out.actions) {
     n++;
     const why = `layout 0->1 ${id}: ${a.kind}${a.source ? ` from ${a.source}` : ''}`;
     journal(T[a.tree], entry(id, n, at, a, why, a.before ? sha(a.before) : null, sha(a.content)));
-    writeAtomic(a.target, a.content);
+    writeAtomic(T, a.target, a.content);
     if (n === crashAfter) process.exit(70); // test hook: a crash between steps 4 and 6
   }
   const report = {
@@ -294,7 +288,7 @@ function apply(layer, T, out, id, at) {
     conflicts: out.conflicts, rejected: out.rejected, unmapped: out.unmapped, sources: out.sources,
     movedKeys: out.movedKeys, rolledBack: null,
   };
-  writeAtomic(path.join(run, 'report.json'), jsonBuf(report));
+  writeAtomic(T, path.join(run, "report.json"), jsonBuf(report));
 }
 
 function summarize(layer, out, id, lang, log) {
@@ -379,10 +373,10 @@ export function rollback({ ws, env = process.env, id, lang = 'en', log = console
           if (cur === null || sha(cur) !== a.after) { kept.push(a.rel); log(tr(lang, 'kept', a)); continue; }
           const e = entry(`${id}-undo`, ++n, at, a, `rollback ${id}`, a.after, a.created ? null : a.before);
           journal(T[a.tree], { ...e, revertOf: `${id}` });
-          if (a.created) fs.rmSync(assertWritable(target));
-          else writeAtomic(target, fs.readFileSync(path.join(T[l].runs, id, 'before', a.tree, a.rel)));
+          if (a.created) removeGuarded(target, T.roots);
+          else writeAtomic(T, target, fs.readFileSync(path.join(T[l].runs, id, 'before', a.tree, a.rel)));
         }
-        writeAtomic(file, jsonBuf({ ...rep, rolledBack: { at, kept } }));
+        writeAtomic(T, file, jsonBuf({ ...rep, rolledBack: { at, kept } }));
         log(tr(lang, 'rollback', { id, layer: l }));
       }
       return 0;
@@ -410,6 +404,7 @@ export function removeLegacy({ ws, env = process.env, yes = false, lang = 'en', 
   for (const l of ['workspace', 'user']) {
     const t = T[l];
     if (!t || !fs.existsSync(t.legacy)) continue;
+    try { checkLegacyTree(t.legacy, t.legacyRoot); } catch (e) { log(tr(lang, 'refuse', { dir: t.legacy, why: e.message })); return 3; }
     const rep = latestReport(t);
     if (!rep) { log(tr(lang, 'notMigrated', { layer: l })); return 8; }
     let why = '';
@@ -422,10 +417,10 @@ export function removeLegacy({ ws, env = process.env, yes = false, lang = 'en', 
       }
     }
     if (why) { log(tr(lang, 'refuse', { dir: t.legacy, why })); return 3; }
-    dirs.push(t.legacy);
+    dirs.push(t);
   }
-  // The exact legacy folders, built by paths.mjs; nothing else under AIPe's folders is ever removed.
-  for (const d of dirs) { fs.rmSync(d, { recursive: true }); log(tr(lang, 'removed', { dir: d })); }
+  // The exact legacy folders, built by paths.mjs and contained again right before removal.
+  for (const t of dirs) { removeLegacyTree(t.legacy, t.legacyRoot); log(tr(lang, 'removed', { dir: t.legacy })); }
   return 0;
 }
 
