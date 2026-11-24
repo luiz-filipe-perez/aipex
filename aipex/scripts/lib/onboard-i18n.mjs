@@ -67,7 +67,6 @@ const M = {
   SECTION_UNKNOWN: ['Unknown or not yet supported section `{key}`.', 'Seção `{key}` desconhecida ou ainda não suportada.'],
   CONFIG_INVALID: ['The configuration does not validate after this change, so the old files were put back.', 'A configuração não valida depois desta mudança, então os arquivos antigos foram devolvidos.'],
   CONFIG_CONCURRENT: ['A configuration file changed while you answered. Nothing was written; run again.', 'Um arquivo de configuração mudou enquanto você respondia. Nada foi gravado; rode de novo.'],
-  LAYOUT_OLD: ['Run `aipex migrate` first.', 'Rode `aipex migrate` antes.'],
   ACCOUNT_USAGE: ['usage: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]', 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]'],
   ACCOUNT_UNKNOWN: ['No account or assistant matches this id. Use --harness to add one.', 'Nenhuma conta ou assistente tem esse id. Use --harness para adicionar uma.'],
 };

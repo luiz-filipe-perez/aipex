@@ -10,6 +10,7 @@ import { approvalOf } from '../scripts/lib/route-core.mjs';
 import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
 import { effective } from './fixtures/router/fixture.mjs';
+import { ONBOARD_IDS, onboardMessages } from '../scripts/lib/onboard-i18n.mjs';
 
 const policyOf = (s) => readJson(userPath(s.env, 'policy')) || {};
 const accountsOf = (s) => (readJson(userPath(s.env, 'accounts')) || { accounts: [] }).accounts;
@@ -363,4 +364,15 @@ test('A18: answering a costlier billing kind for the same account never lightens
   assert.equal(approvals.free, null);
   assert.ok(approvals.subscription >= approvals.local && approvals['api-personal'] >= approvals.subscription && approvals['api-company'] >= approvals['api-personal'], JSON.stringify(approvals));
   void PLANS;
+});
+
+test('messages: every id has en and pt text, short, no em dash, no placeholder left over', () => {
+  for (const id of ONBOARD_IDS) {
+    const m = onboardMessages(id, { key: 'k', label: 'l', harness: 'h', id: 'i' });
+    for (const t of [m.message_en, m.message_pt]) {
+      assert.ok(t && t.length > 1 && t.length < 260, id);
+      assert.ok(!t.includes('\u2014') && !/\{\w+\}/.test(t), id);
+    }
+    assert.notEqual(m.message_en, m.message_pt, `${id} is translated`);
+  }
 });
