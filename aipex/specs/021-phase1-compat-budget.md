@@ -44,6 +44,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
    - `skills/*/SKILL.md` body <= 120 lines (`method/*.md` remains uncapped).
    - Rendered `templates/AGENTS.fragment.md` (`install.mjs:79-82`) <= 40 lines.
    - `scripts/role.mjs context` `additionalContext` <= 1,200 characters inside a workspace and `0` characters (`{}`) outside a workspace.
+   - Worst case: a workspace fixture where every one-line notice is present at once (the incomplete-handoff line of Spec 018 §3.8 and the `ROLE_MISMATCH` line of Spec 019 §3.2), on top of the base context and a full set of adjustments (Spec 013). The payload stays <= 1,200 characters, or the explicit over-budget diagnostic fires; it is never cut silently.
 2. Update `scripts/role.mjs:12,238-239` so `MAX_CTX` is `1200` (matching `specs/014-token-budget.md:78,92`) and an over-budget payload never drops a rule silently: it emits an explicit over-budget diagnostic and non-zero/error indicator per Spec 014.
 
 ### 3.3 Installer manifest and uninstall behaviour (M4 + manifest gap)
@@ -85,7 +86,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 | Layer | Proof |
 |---|---|
 | Node 18 matrix | Run `npm test` and `bin/*` smoke invocations inside a Node 18 LTS container/environment. |
-| Budget unit/fixture | `tests/budget.test.mjs` checks all `skills/*/SKILL.md`, `agents/*.md`, `templates/AGENTS.fragment.md`, and `role.mjs context` (workspace + plain folder) and asserts diagnostic output on synthetic +1 char/+1 line overflows. |
+| Budget unit/fixture | `tests/budget.test.mjs` checks all `skills/*/SKILL.md`, `agents/*.md`, `templates/AGENTS.fragment.md`, and `role.mjs context` (workspace + plain folder) and asserts diagnostic output on synthetic +1 char/+1 line overflows; also the worst-case `SessionStart` fixture (all one-line notices of 018 and 019 at once, under the 1,200-character cap). |
 | Installer E2E | Install in a temp workspace, assert `.aipex/manifest.json` exists and lists touched paths with hashes; run `--uninstall` (assert `config.json` preserved and logged); run `--uninstall --purge` (assert manifest and unmodified `config.json` removed, edited `config.json` kept). |
 | Pair guard | Commit `AGENTS.md` alone in a repo with no `CLAUDE.md` and assert exit 0. |
 
