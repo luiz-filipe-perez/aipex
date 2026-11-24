@@ -1,0 +1,129 @@
+{
+  "schema": "aipex/effective/1",
+  "builtAt": "2026-11-24T10:00:00.000Z",
+  "fingerprint": "sha256:c2dc6a204c4d21f19d24a090e918c4731c779bd074ebaf8f19827fa4a9cc3504",
+  "workspaceId": null,
+  "preset": "conservative",
+  "policy": {
+    "kinds": {},
+    "harnesses": {
+      "prefer": {},
+      "disabled": []
+    },
+    "mix": {},
+    "caps": {
+      "spend": {},
+      "parallel": {
+        "max": 2
+      }
+    },
+    "profile": "frugal",
+    "permissiveness": {
+      "subscription": 1,
+      "api-personal": 1,
+      "api-company": 0,
+      "free": 1,
+      "local": 1
+    },
+    "gates": {
+      "human": [],
+      "reason": [],
+      "notify": []
+    },
+    "neverUse": [],
+    "brakes": [
+      {
+        "window": "binding",
+        "reserveUnits": 0.4,
+        "action": "limit",
+        "maxFronts": 1
+      },
+      {
+        "window": "binding",
+        "reserveUnits": 0.25,
+        "action": "stopNew"
+      },
+      {
+        "window": "any",
+        "pace": "over",
+        "action": "downshift"
+      },
+      {
+        "blocked": true,
+        "action": "excludeHarness"
+      }
+    ],
+    "escalation": {
+      "afterFailures": 2,
+      "maxStepsUp": 1,
+      "preferCrossHarness": true
+    },
+    "qa": {
+      "differentModel": true,
+      "preferDifferentHarness": true,
+      "depth": "silent"
+    },
+    "learning": {
+      "enabled": true,
+      "window": "14d",
+      "apply": "propose"
+    },
+    "leadership": {
+      "mode": "strongest",
+      "harness": null,
+      "harnesses": []
+    }
+  },
+  "limits": {
+    "sources": [
+      "agentistics",
+      "cli",
+      "manual",
+      "ledger"
+    ],
+    "ttlMinutes": {
+      "agentistics": 15,
+      "cli": 15,
+      "manual": 60
+    },
+    "paceTolerancePct": 10
+  },
+  "agentistics": {
+    "mode": "auto"
+  },
+  "hints": {
+    "agentistics": true,
+    "periodDays": 7
+  },
+  "accounts": [],
+  "approvals": {
+    "approvers": {},
+    "allowances": []
+  },
+  "overrides": {
+    "active": [],
+    "freeze": {
+      "rungs": [],
+      "classes": [],
+      "harnesses": []
+    }
+  },
+  "preferences": [],
+  "provenance": {
+    "policy.preset": {
+      "layer": "user",
+      "file": "~/.aipex/policy.json",
+      "line": null,
+      "env": null,
+      "overrideId": null,
+      "overrode": [
+        {
+          "layer": "default",
+          "value": "conservative"
+        }
+      ],
+      "ignored": []
+    }
+  },
+  "warnings": []
+}

@@ -6,26 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { loadEffectiveConfig, pruneExpiredOverrides } from '../scripts/lib/config-core.mjs';
-import { userPath, wsPath, aipeDir } from '../scripts/lib/paths.mjs';
+import { userPath } from '../scripts/lib/paths.mjs';
+import { setup } from './config-fixture.mjs';
 
 const NOW = '2026-11-24T10:00:00Z';
 
-/** Temp user dir and workspace; `files` maps 'user:policy' / 'ws:config' etc. to JSON values. */
-export function setup(files = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-cfg-'));
-  const ws = path.join(root, 'ws');
-  fs.mkdirSync(aipeDir(ws), { recursive: true });
-  const env = { AIPEX_HOME: path.join(root, 'home'), HOME: path.join(root, 'h') };
-  for (const [k, v] of Object.entries(files)) {
-    const [layer, name] = k.split(':');
-    const f = layer === 'ws' ? wsPath(ws, name) : userPath(env, name);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v));
-  }
-  return { root, ws, env };
-}
-
-export const load = (s, extra = {}) =>
+const load = (s, extra = {}) =>
   loadEffectiveConfig({ workspace: s.ws, env: { ...s.env, ...(extra.env || {}) }, now: extra.now || NOW });
 
 const ids = (list) => list.map((w) => w.id);
