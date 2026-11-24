@@ -13,6 +13,7 @@ const M = {
   BILLING_UNKNOWN: ['I do not know how this account is paid.', 'Não sei como esta conta é cobrada.'],
   CAPACITY_UNKNOWN: ['This subscription has no declared plan size; brakes use one base plan.', 'Esta assinatura não tem tamanho de plano declarado; os freios usam um plano base.'],
   LIMITS_STALE: ['Every enabled usage source is stale or missing for this account.', 'Toda fonte de uso ligada está velha ou ausente para esta conta.'],
+  CATALOG_GAP: ['A class some kind uses has no rung with a model on an enabled harness; routes of that class exit 13.', 'Uma classe usada por algum tipo não tem degrau com modelo num assistente habilitado; rotas dessa classe saem com 13.'],
   PRICE_INVERSION_AHEAD: ['Two models of one class swap cost order on {date}.', 'Dois modelos de uma classe trocam a ordem de custo em {date}.'],
 };
 

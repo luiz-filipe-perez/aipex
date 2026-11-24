@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
 import { messages } from './config-i18n.mjs';
+import { mergePlans } from './catalog.mjs';
 
 export const SCHEMA = 'aipex/effective/1';
 export const PRESETS = ['conservative', 'moderate', 'liberal'];
@@ -435,7 +436,7 @@ function build(preset, { workspace, env, at }) {
   }
 
   const accountsFile = readLayer(userPath(env, 'accounts'), userDisplay('accounts'), ctx) || {};
-  const plans = readLayer(userPath(env, 'plans'), userDisplay('plans'), ctx) || {};
+  const plans = mergePlans(readLayer(userPath(env, 'plans'), userDisplay('plans'), ctx)); // shipped offers, user wins per harness
   const { accounts, approvers } = buildAccounts(accountsFile, plans, ctx);
 
   // Session: active overrides of this workspace (lazy expiry, nothing written), then env.
