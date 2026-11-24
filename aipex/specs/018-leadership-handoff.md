@@ -37,7 +37,7 @@ A coordinator's context fills and a new session must take over at any moment. To
 
 ### 3.1 The handoff document (`method/leadership-handoff.md`)
 
-A new method file. It holds the rules below and a fill-in skeleton. One instance per front (and one for the management in arrangement B), committed, at the location Spec 015 assigns to handoff documents. Its workspace-relative path is stored in the role record as `handoffDoc` (section 3.2).
+A new method file. It holds the rules below and a fill-in skeleton. One instance per front (and one for the management in arrangement B), committed, at `handoffs/<product>-<front>.md` (management: `<product>-management.md`) in the workspace state directory (Spec 015 §3.1). Its workspace-relative path is stored in the role record as `handoffDoc` (section 3.2).
 
 | Section | Content | Who writes, when |
 |---|---|---|
@@ -95,7 +95,7 @@ Refusals, with nothing written:
 
 | Case | Exit | `errors[].id` |
 |---|---|---|
-| OLD has no record | 4 | `PREDECESSOR_MISSING` (as today, `role.mjs:178`) |
+| OLD has no record | 4 | `PREDECESSOR_MISSING` (as today, `role.mjs:178`; kept for phase-1 compatibility, see the note in 012 §2.2) |
 | NEW equals OLD | 2 | `SAME_SESSION` (as today, `role.mjs:176`) |
 | OLD is already `replaced_by` a session other than NEW | 5 | `ALREADY_INHERITED`; `needsApproval` set: the PE decides who holds the role |
 | NEW already has a record not created by an `inherit` from OLD | 5 | `SUCCESSOR_HAS_ROLE`; `needsApproval` set |

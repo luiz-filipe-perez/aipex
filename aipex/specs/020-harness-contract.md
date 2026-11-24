@@ -60,6 +60,10 @@ When a harness lacks a native capability, the adapter MUST apply the correspondi
 | **No native subagents / roles** | Emit role definitions (`manager`, `leader`, `worker`) as a skill or instruction section pointing to `role.mjs get --session <id>`. |
 | **No explicit `model` or `effort` field** | Omit or use `inherit` for `model`, and express the required capability/effort tier in the role or handoff prompt text. |
 
+### 3.2.1 Usage reader (for Spec 017)
+
+Each adapter declares `usage: reported | counted | none` and, when not `none`, the reader: a status command whose output gives percent or remaining (`reported`), or the local session files it counts tokens from (`counted`). Every harness starts at `none`; a value changes only after live verification (section 4). The `cli` origin of Spec 017 §3.2 runs only a declared reader or the user's own `limits.cli.<harness>.command`. Decided by consolidator; owner may override.
+
 ### 3.3 Common contract tests
 
 Every Tier 1 harness adapter MUST pass a shared contract suite (`tests/harness-contract.test.mjs`, to be added in Phase 2) parameterized over the harness list:

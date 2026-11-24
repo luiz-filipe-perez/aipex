@@ -48,11 +48,11 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 
 ### 3.3 Installer manifest and uninstall behaviour (M4 + manifest gap)
 
-1. On non-dry-run install (`install.mjs:247-251`), write `.aipex/install-manifest.json` (workspace) and `~/.aipex/runtime/<version>/manifest.json` (user runtime, per Spec 015 paths) listing:
-   - `version`, `installedAt`, `harnesses`, and `files` touched (path + kind: `block` | `created` | `runtime`).
+1. On non-dry-run install (`install.mjs:247-251`), write `.aipex/manifest.json` (workspace, schema `aipex/manifest/1` of Spec 012 §7.1) and `~/.aipex/runtime/<version>/manifest.json` (user runtime), at the paths of Spec 015 §3, listing:
+   - `version`, `installedAt`, `harnesses`, and `files` touched (path + kind: `block` | `created` | `runtime` + sha256 of what was written).
 2. On `--uninstall` (`install.mjs:104-110,165-171,185-195`):
    - Remove owned marker blocks (`<!-- aipex:begin -->` / `# aipex:begin`) and delete files that become empty.
-   - Preserve `.aipex/config.json` by default so user-customized `pairs` survive; remove `.aipex/config.json` and `.aipex/install-manifest.json` only when `--purge` is passed.
+   - Preserve `.aipex/config.json` by default so user-customized `pairs` survive; `--purge` removes the manifest and every listed file whose hash still matches, including an unmodified `.aipex/config.json`; an edited one is kept and reported (Spec 015 §5; decided by consolidator; owner may override).
    - Report preserved files explicitly in the uninstall log.
 
 ### 3.4 Marketplace icon (M14) and single `AGENTS.md` pair
@@ -69,14 +69,14 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 | Skill / agent `description` | 300 characters max | `specs/014-token-budget.md:93` |
 | Skill body | 120 lines max (`method/` uncapped) | `specs/014-token-budget.md:94,99` |
 | Managed Markdown block | 40 lines max | `specs/014-token-budget.md:95` |
-| Uninstall default | Preserve `.aipex/config.json` unless `--purge` | `install.mjs:185-195` |
+| Uninstall default | Preserve `.aipex/config.json`; `--purge` removes it only if unmodified | `install.mjs:185-195`, Spec 015 §5 |
 
 ## 5. Acceptance criteria
 
 - A1. `npm test` runs `tests/budget.test.mjs` on both Node 18 LTS and current Node with 0 failures.
 - A2. `bin/aipex-role` and `bin/aipex-resolve` execute cleanly on Node 18 LTS.
 - A3. `scripts/role.mjs context` enforces the 1,200-character ceiling without silent truncation at 10,000 characters.
-- A4. `install.mjs` writes `.aipex/install-manifest.json` on install; `--uninstall` preserves `.aipex/config.json` and logs it, while `--uninstall --purge` removes both.
+- A4. `install.mjs` writes `.aipex/manifest.json` on install; `--uninstall` preserves `.aipex/config.json` and logs it, while `--uninstall --purge` removes the manifest and an unmodified `config.json`, and keeps an edited one.
 - A5. Release checklist explicitly gates public marketplace submission on adding `icon` to `.claude-plugin/marketplace.json`.
 - A6. Repository root `AGENTS.md` without `CLAUDE.md` passes pre-commit pair-guard checks as documented.
 
@@ -86,7 +86,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 |---|---|
 | Node 18 matrix | Run `npm test` and `bin/*` smoke invocations inside a Node 18 LTS container/environment. |
 | Budget unit/fixture | `tests/budget.test.mjs` checks all `skills/*/SKILL.md`, `agents/*.md`, `templates/AGENTS.fragment.md`, and `role.mjs context` (workspace + plain folder) and asserts diagnostic output on synthetic +1 char/+1 line overflows. |
-| Installer E2E | Install in a temp workspace, assert `.aipex/install-manifest.json` exists and lists touched paths; run `--uninstall` (assert `config.json` preserved and logged); run `--uninstall --purge` (assert `config.json` and manifest removed). |
+| Installer E2E | Install in a temp workspace, assert `.aipex/manifest.json` exists and lists touched paths with hashes; run `--uninstall` (assert `config.json` preserved and logged); run `--uninstall --purge` (assert manifest and unmodified `config.json` removed, edited `config.json` kept). |
 | Pair guard | Commit `AGENTS.md` alone in a repo with no `CLAUDE.md` and assert exit 0. |
 
 ## 7. Open questions
@@ -102,7 +102,7 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 |---|---|
 | `scripts/role.mjs:12,238-239` | Change `MAX_CTX` from `10000` to `1200` and replace silent `.slice(0, MAX_CTX)` with an explicit over-budget error/diagnostic per Spec 014. |
 | `specs/007-plugin-and-hooks.md:44,58` | Update note once `scripts/role.mjs:12` is aligned to `1200`. |
-| `install.mjs:185-195,215-251` | Add manifest writing (`.aipex/install-manifest.json` and runtime manifest) and `--purge` flag handling for `.aipex/config.json`. |
+| `install.mjs:185-195,215-251` | Add manifest writing (`.aipex/manifest.json` and runtime manifest) and `--purge` flag handling for `.aipex/config.json`. |
 | `specs/008-installer.md:22-24,41-44,63` | Document `--purge`, default `config.json` preservation on `--uninstall`, and the install manifest. |
 | `.claude-plugin/marketplace.json:5-11` | Add `icon` before public marketplace release. |
 | `specs/README.md:22` | Add row for `021-phase1-compat-budget.md` (`draft`). |

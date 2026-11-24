@@ -86,6 +86,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
     "qa": { "differentModel": true, "preferDifferentHarness": true, "depth": "risk" },
     "learning": { "enabled": true, "window": "14d", "apply": "propose" }
   },
+  "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "accounts": [
     { "id": "sha256:…", "harness": "h-a", "label": "personal plan", "billing": "subscription", "pool": false,
       "windows": ["5h", "week"], "hardLimit": null, "approver": "flagship", "answeredAt": "2026-11-20", "answeredBy": "human" },
@@ -119,6 +120,8 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `policy.permissiveness` | always the per-billing map, values 0 to 3. Billing floors are not applied here; the router applies them (010) |
 | gate refs | `<harness or *>:<class or bucket>` or a rung id. Bad syntax is an error; a target missing from the catalog is a warning |
 | `policy.learning.apply` | `propose` or `apply-notify`. Learned floors are router state (010), never written into a layer |
+| `policy.brakes` | Spec 017 §3.7 shape and defaults; `window` is a window id, `binding` or `any` |
+| `limits` | `sources`, `ttlMinutes`, `paceTolerancePct` of Spec 017 §3.7, merged with the tighten rules of 012 §1.2; read by `selectLimit` and `band`. Decided by consolidator; owner may override |
 | `accounts[].billing` | `subscription`, `api-personal`, `api-company`, `free`, `local`, `unknown` |
 | `accounts[].pool` | `true` only with `api-company` |
 | `accounts[].answeredBy` | must be `human`; anything else downgrades the account to `unknown` with `BILLING_NOT_HUMAN` |
@@ -130,7 +133,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `provenance` | one entry per key that differs from the default layer: `layer`, `file` (display form from 015), `line`, `env`, `overrideId`, `overrode[]`, `ignored[]` |
 | `warnings` | ids from §3.6; no `errors` field, because an object with errors is not returned |
 
-Absent on purpose: secrets, contacts, commands (`limits.source.command`, `liveSessionsCommand`), language and editor settings, limits sources and manual caps (017 reads them through the same 012 library), catalog and plan facts (010 schema, delivered by the 012 library as a separate frozen input).
+Absent on purpose: secrets, contacts, commands (`limits.cli.<harness>.command`, `liveSessionsCommand`), language and editor settings, manual caps (`limits.manualCaps`, a personal fact the 017 adapters read through the same 012 library), catalog and plan facts (010 schema, delivered by the 012 library as a separate frozen input).
 
 ### 3.3 Accounts and billing
 

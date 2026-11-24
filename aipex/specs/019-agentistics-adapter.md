@@ -42,7 +42,7 @@ Configuration keys are owned by [Spec 012](012-config-management.md) and stored 
 |---|---|---|---|
 | `agentistics.mode` | `"auto" \| "on" \| "off"`, default `"auto"` | `user`; `workspace` may only set `"off"` (tighten-only, `Spec 015 §3.5`) | Master switch for the adapter |
 | `nay.enabled` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Enables `.aipex/nay/` roster sync and Nay coordination rules |
-| ` nay.openManager` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Allows Nay to open a new manager session when >=2 live fronts contend (D6; raises spend, requires human `yes` per `Spec 012 §4.3`) |
+| `nay.openManager` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Allows Nay to open a new manager session when >=2 live fronts contend (D6; raises spend, requires human `yes` per `Spec 012 §4.3`) |
 | `hints.agentistics` | `boolean`, default `false` | `user` only | Enables the occasional CLI stdout hint (§3.6) |
 | `hints.periodDays` | `integer`, range `7..365`, default `30` | `user` only | Minimum days between two hints |
 
@@ -110,7 +110,7 @@ Nay is Agentistics's built-in personal assistant (`own-agent` chat and `agentist
 |---|---|
 | **Default (`nay.enabled: false`)** | Inactive. Zero files in `.aipex/nay/`, zero context added, no interaction with AIPEx roles |
 | **Enabled (`nay.enabled: true`), always** | Personal assistant to the owner, **parallel** to the manager—never above the manager and never a mandatory bottleneck. The owner may talk directly to any manager or leader at any time |
-| **What Nay reads** | Summaries only: `.aipex/nay/roster.json`, Agentask board rollups (`agentistics_tasks`), session states (`agentistics_sessions`), handoff docs (`method/leadership-handoff.md`), and `aipex limits` / `plan_limits`. She **never** reads full session transcripts (`Spec 014`) or secret values (`vault://` references only) |
+| **What Nay reads** | Summaries only: `.aipex/nay/roster.json`, Agentask board rollups (`agentistics_tasks`), session states (`agentistics_sessions`), handoff documents (`.aipex/handoffs/`, Spec 018 §3.1), and `aipex limits` / `plan_limits`. She **never** reads full session transcripts (`Spec 014`) or secret values (`vault://` references only) |
 | **Arrangement B (a live manager exists)** | Nay **talks to the manager before talking to front leaders** (`agentistics_session_message` to the manager session). She never bypasses a live manager to reorder a front leader's work |
 | **Arrangement A (leaders only, no live manager)** | Nay may coordinate cross-front questions (quota contention, QA queue order, merge order across fronts) as an assistant to the leaders without changing their `role` or `superior` |
 | **Missing manager when fronts contend (`nay.openManager: true`)** | When **two or more live fronts** contend for quota, shared files or merge order and no live `manager` exists in `.aipex/nay/roster.json`, Nay may open **one** new manager session (using the router's `lead` route), register it as `role: "manager"`, and notify the owner in one line (`"Opened manager <id> for fronts X and Y (<reason>)."`). If `nay.openManager` is `false`, she may only **suggest** opening one in one line to the owner |

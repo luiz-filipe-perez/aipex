@@ -148,7 +148,7 @@ All are keys of the effective configuration object (Spec 016), stored and approv
 3. `freshness: "stale"` → one step tighter (`clear` → `limit`, `limit` → `stop`).
 4. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override).
 
-Billing does not change the band. Spend gates by billing kind stay in Spec 012 and the router; an account with `billing: unknown` keeps the strictest gates and the record carries `BILLING_UNKNOWN` so the agent asks the Spec 012 question instead of guessing.
+Billing does not change the band. Spend gates by billing kind stay in Spec 012 and the router. An account with `billing: unknown` receives no routed work (Spec 016 §3.3); its record still exists and carries `BILLING_UNKNOWN`, so the agent asks the Spec 012 question instead of guessing (D7).
 
 ### 3.8 Dated prices and cost order
 
