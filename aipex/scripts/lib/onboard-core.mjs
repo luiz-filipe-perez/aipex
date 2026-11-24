@@ -214,7 +214,7 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
       }
       set('approver', ap);
     }
-    if (changes.length > answersBefore || entry.answeredAt === undefined) { set('answeredAt', now); set('answeredBy', 'human'); } // any changed answer is answered again, now
+    if (changes.length > answersBefore || entry.answeredBy !== 'human') { set('answeredAt', now); set('answeredBy', 'human'); } // any changed answer is answered again, now
   }
   if (!A.accounts.length && !Array.isArray(accounts.accounts)) delete A.accounts;
   if (!Object.keys(approvers).length && !isObj(accounts.approvers)) delete A.approvers;
