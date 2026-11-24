@@ -30,7 +30,7 @@ AIPEx can run alone or alongside Agentistics (`agentop` CLI and `agentistics_*` 
 2. **Scripts never speak MCP.** Node scripts (`scripts/role.mjs`, `aipex limits`, `aipex config`) read and write local state (`Spec 015`) and emit JSON plans or accept piped JSON. The model (guided by the `agentistics` skill) or a thin CLI runner invokes MCP tools and feeds results back (`Spec 018 §2.2`, `Spec 017 §3.2`).
 3. **One source of truth per fact.** The AIPEx registry (`.aipex/roles/` per `Spec 015 §3.1`) owns `role` (including `manager`), `superior`, `product` and `front`. Agentistics owns live session state, native parent (`startedBy`), task/subtask filing and sidebar group. Divergences are surfaced as warnings, never auto-mutated silently.
 4. **Nay is parallel, never a self-appointed boss (D6).** Nay is an optional personal assistant parallel to the manager. When enabled, she reads summaries, talks to the manager before front leaders, and may open a new manager session when multi-front contention requires one—after announcing in one line—while never changing an existing session's role or hiding the owner's decision.
-5. **Zero injected context for hints or disabled features.** Both Nay and the occasional hint default to `false` (`off`). When disabled, they add 0 characters to `SessionStart` and write no files. Even when enabled, the occasional hint appears only in interactive human CLI output, never in `SessionStart`, skill bodies or `--json` stdout.
+5. **Zero injected context for hints or disabled features.** Nay defaults to `false` (`off`); when disabled she adds 0 characters to `SessionStart` and writes no files. The occasional hint is on by default (owner decision 2026-11-24) and still adds 0 characters to any injected context: it appears only in interactive human CLI output, never in `SessionStart`, skill bodies or `--json` stdout, at most once every 7 days, never with the same text twice in a row, and one command turns it off.
 
 ## 3. Contract
 
@@ -43,8 +43,8 @@ Configuration keys are owned by [Spec 012](012-config-management.md) and stored 
 | `agentistics.mode` | `"auto" \| "on" \| "off"`, default `"auto"` | `user`; `workspace` may only set `"off"` (tighten-only, `Spec 015 §3.5`) | Master switch for the adapter |
 | `nay.enabled` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Enables `.aipex/nay/` roster sync and Nay coordination rules |
 | `nay.openManager` | `boolean`, default `false` | `user`; `workspace` may only set `false` | Allows Nay to open a new manager session when >=2 live fronts contend (D6; raises spend, requires human `yes` per `Spec 012 §4.3`) |
-| `hints.agentistics` | `boolean`, default `false` | `user` only | Enables the occasional CLI stdout hint (§3.6) |
-| `hints.periodDays` | `integer`, range `7..365`, default `30` | `user` only | Minimum days between two hints |
+| `hints.agentistics` | `boolean`, default `true` (owner decision 2026-11-24) | `user` only | Enables the occasional CLI stdout hint (§3.6); `aipex hints off` sets it to `false` |
+| `hints.periodDays` | `integer`, range `7..365`, default `7` (owner decision 2026-11-24) | `user` only | Minimum days between two hints; can only make the hint rarer than once a week |
 
 These five keys are carried by the effective object of Spec 016 §3.2 (`agentistics`, `nay`, `hints`) and stored and approved per Spec 012 §1.1. `role.mjs` reads them from that object, never from a layer file.
 
@@ -137,15 +137,17 @@ Nay is Agentistics's built-in personal assistant (`own-agent` chat and `agentist
 
 ### 3.6 Occasional Agentistics hint
 
-For users running AIPEx without Agentistics who explicitly opt in (`hints.agentistics: true`), AIPEx may print a single-line hint about Agentistics.
+For users running AIPEx without Agentistics, AIPEx may print a short hint about Agentistics. It is on by default and must never be annoying, repetitive or pushy (owner decision 2026-11-24).
 
 | Rule | Requirement |
 |---|---|
-| **Default** | **Off** (`hints.agentistics: false` in default config). A fresh install never prints the hint unless the user turns it on |
+| **Default** | **On** (`hints.agentistics: true` in default config; owner decision 2026-11-24). The user turns it off with one command |
 | **Where it may appear** | Only at the end of human-readable CLI output of `aipex status`, `aipex limits` or `aipex doctor`, when stdout is an interactive TTY, `--json` is **not** set, `--quiet` is **not** set, and Agentistics is **not** detected (none of S1, S2, S3) |
 | **Where it MUST NEVER appear** | Never in `SessionStart` (`role.mjs context`), never in `PreToolUse` or git hooks, never in skill or agent files, never in `--json` output, and never when `agentistics.mode === "off"` |
-| **Cadence** | At most once per `hints.periodDays` (default 30 days), tracked across the user account in `~/.aipex/state/hints.json` (`{ "schema": "aipex/hints/1", "agentistics": { "lastShownAt": "2026-11-24T14:00:00Z", "count": 1 } }`) evaluated against `now` (`AIPEX_NOW` in tests) |
-| **Format & one-line `off`** | Exactly two lines max (one sentence + the `off` command):<br>`Tip: Agentistics adds live session liveness, task rollups and quota meters to AIPEx. Turn this tip off: aipex config set hints.agentistics false` (or `aipex hints off`, which is an alias for `aipex config set hints.agentistics false`) |
+| **Cadence** | At most once per `hints.periodDays` (default 7 days, never less; owner decision 2026-11-24), tracked across the user account in `~/.aipex/state/hints.json` (`{ "schema": "aipex/hints/1", "agentistics": { "lastShownAt": "2026-11-24T14:00:00Z", "lastTextId": "HINT_AGENTISTICS_2", "count": 1 } }`) evaluated against `now` (`AIPEX_NOW` in tests) |
+| **Never the same text twice in a row** | The en/pt message catalog (Spec 012 §7.2) holds at least three hint texts (`HINT_AGENTISTICS_1` to `_n`), each naming one different thing Agentistics adds. Each showing takes the next id after `lastTextId`, in order, wrapping around; a text is never shown twice in a row (owner decision 2026-11-24) |
+| **Tone** | Informative: one plain sentence on what Agentistics adds. No urgency, no imperative to install, no exclamation, no count of past reminders, no colour or banner beyond normal output (owner decision 2026-11-24) |
+| **Format & one-line `off`** | Exactly two lines max (one sentence + the `off` command), for example:<br>`Tip: Agentistics adds live session liveness, task rollups and quota meters to AIPEx. Turn this tip off: aipex hints off` (`aipex hints off` is an alias for `aipex config set hints.agentistics false`) |
 
 ## 4. Limits
 
@@ -165,7 +167,7 @@ For users running AIPEx without Agentistics who explicitly opt in (`hints.agenti
 - A4. **Spec 017 limits ingestion:** `aipex limits ingest --origin agentistics -` maps `fiveHourPct`, `weekPct`, `paceStatus`, `status: "hold"` → `blocked: true`, and `stale: true` into a valid `aipex/limits-observations/1` entry, and discards plan labels and `recommendation` (static and fixture check).
 - A5. **Nay off by default:** With default config (`nay.enabled: false`), `role.mjs set` and `inherit` create no `.aipex/nay/` directory or files.
 - A6. **Nay parallel contract & D6:** With `nay.enabled: true`, `role.mjs set` and `inherit` write `.aipex/nay/roster.json` and `.aipex/nay/README.md`. The documented and tested rules enforce that Nay messages the manager before front leaders in arrangement B, never mutates an existing session's role, and opens a manager session only when `nay.openManager === true` (human-approved) and >=2 live fronts contend.
-- A7. **Hint off by default & zero context:** With default config (`hints.agentistics: false`), no hint is ever printed. With `hints.agentistics: true` and no Agentistics present, the hint prints at most once per `hints.periodDays` on interactive TTY CLI output, never prints with `--json`, `--quiet`, or in `SessionStart` context, and `aipex hints off` (or `aipex config set hints.agentistics false`) disables it in one line.
+- A7. **Hint on by default, rare and zero context (owner decision 2026-11-24):** With default config (`hints.agentistics: true`, `hints.periodDays: 7`) and no Agentistics present, the hint prints at most once per 7 days on interactive TTY CLI output, never prints with `--json`, `--quiet`, or in `SessionStart` context, never shows the same text twice in a row, and `aipex hints off` (or `aipex config set hints.agentistics false`) disables it in one command. A `hints.periodDays` below 7 is refused (`VAL_RANGE`).
 - A8. **Spec 014 budget compliance:** `tests/budget.test.mjs` passes with `skills/agentistics/SKILL.md` (`description <= 300` chars, body `<= 120` lines) and `role.mjs context` (`<= 1,200` chars).
 
 ## 6. Test plan
@@ -174,7 +176,7 @@ For users running AIPEx without Agentistics who explicitly opt in (`hints.agenti
 |---|---|
 | Unit (`tests/agentistics-adapter.test.mjs`) | Detection logic (`auto`/`on`/`off` x S1/S2/S3); Spec 018 result code normalizer (`ok`, `already`, `leader_only`, `no_task`, `not_live`, `unsupported`, `unavailable`); Spec 017 `plan_limits` JSON transformer (including discarding billing labels and `recommendation`); Nay roster builder; hint cadence and TTY/JSON gates with fake clock `AIPEX_NOW` |
 | Handoff integration (`tests/handoff.test.mjs`) | Wire the Spec 019 operation mapper into Spec 018's S1–S13 scenarios (happy path D5 order, F1 `leader_only`, F2 `no_task`, F3 cross-repo, F4 dead predecessor, F5 `unsupported` adopt, F7 unregistered child reconciliation, S9 mid-flight `unavailable`) |
-| CLI & filesystem (`node --test`) | Temp `AIPEX_HOME` and workspace: verify `.aipex/nay/` is absent when `nay.enabled=false` and populated when `true`; verify `~/.aipex/state/hints.json` cadence across +29d (suppressed) and +31d (shown once), and immediate suppression after `aipex hints off` |
+| CLI & filesystem (`node --test`) | Temp `AIPEX_HOME` and workspace: verify `.aipex/nay/` is absent when `nay.enabled=false` and populated when `true`; verify `~/.aipex/state/hints.json` cadence with defaults across +6d (suppressed) and +8d (shown once), three consecutive showings with three different texts, and immediate suppression after `aipex hints off` |
 | Context & budget (`tests/budget.test.mjs`) | Assert `role.mjs context` never contains the hint string under any config, and `skills/agentistics/SKILL.md` satisfies the 300-char / 120-line ceilings |
 
 No test invokes a real Agentistics server or network socket; CLI probes use a local stub script in a temp directory.
@@ -190,7 +192,9 @@ All decided by author; owner may override:
 3. **Should `nay.openManager` require human approval when enabled via `aipex config set`?**
    *Decision:* Yes. Opening a manager session spawns an extra coordinator session (`raises-spend` in `Spec 012 §4.3`), so turning `nay.openManager` to `true` requires a human `yes` at all permissiveness levels. *(decided by author; owner may override)*
 4. **Which commands may display the occasional hint when `hints.agentistics: true`?**
-   *Decision:* Only `aipex status`, `aipex limits` and `aipex doctor` on an interactive TTY without `--json` or `--quiet`, at most once per `hints.periodDays` (default 30 days). Never on plumbing commands (`role.mjs`, `pair-guard.mjs`, `resolve-specialist.mjs`). *(decided by author; owner may override)*
+   *Decision:* Only `aipex status`, `aipex limits` and `aipex doctor` on an interactive TTY without `--json` or `--quiet`, at most once per `hints.periodDays`. Never on plumbing commands (`role.mjs`, `pair-guard.mjs`, `resolve-specialist.mjs`). *(decided by author; owner may override)*
+5. **Should the hint be on by default, and how often?**
+   *Decision:* On by default; at most once every 7 days, only in terminal command output, never the same text twice in a row, informative tone, off with one command (`aipex hints off`). *(owner decision 2026-11-24)*
 
 ## 8. Changes required elsewhere
 

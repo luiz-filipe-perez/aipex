@@ -90,7 +90,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
   "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "agentistics": { "mode": "auto" },
   "nay": { "enabled": false, "openManager": false },
-  "hints": { "agentistics": false, "periodDays": 30 },
+  "hints": { "agentistics": true, "periodDays": 7 },
   "accounts": [
     { "id": "sha256:…", "harness": "h-a", "label": "personal plan", "billing": "subscription", "pool": false,
       "windows": ["5h", "week"], "hardLimit": null, "approver": "flagship", "answeredAt": "2026-11-20", "answeredBy": "human" },
@@ -130,7 +130,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `limits` | `sources`, `ttlMinutes`, `paceTolerancePct` of Spec 017 §3.7, merged with the tighten rules of 012 §1.2; read by `selectLimit` and `band`. Decided by consolidator; owner may override |
 | `agentistics.mode` | `auto`, `on`, `off`; default `auto`. Spec 019 §3.1 reads it from here. Tighten-only: a workspace may only set `off` (012 §1.2) |
 | `nay.enabled`, `nay.openManager` | booleans, default `false`. Workspace may only set `false`. `nay.openManager` is `x-risk: raises-spend`, so raising it needs a human `yes` (012 §4.3). Read by Spec 019 §3.5 |
-| `hints.agentistics`, `hints.periodDays` | boolean default `false`; integer `7..365` default `30`. User layer only, so a workspace value is ignored with `WORKSPACE_LOOSENS`. Read by Spec 019 §3.6 |
+| `hints.agentistics`, `hints.periodDays` | boolean default `true`; integer `7..365` default `7` (owner decision 2026-11-24). User layer only, so a workspace value is ignored with `WORKSPACE_LOOSENS`. Read by Spec 019 §3.6 |
 | `accounts[].billing` | `subscription`, `api-personal`, `api-company`, `free`, `local`, `unknown` |
 | `accounts[].pool` | `true` only with `api-company` |
 | `accounts[].answeredBy` | must be `human`; anything else downgrades the account to `unknown` with `BILLING_NOT_HUMAN` |
