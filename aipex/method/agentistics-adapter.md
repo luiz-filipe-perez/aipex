@@ -48,7 +48,7 @@ The engine prints the plan; the model executes `next` with the tool below and re
 
 ## 4. Usage limits
 
-The skill calls `agentistics_plan_limits` and pipes it to `aipex limits ingest --origin agentistics -` (slice 4).
+The skill calls `agentistics_plan_limits` and pipes it to `aipex limits ingest --origin agentistics -` (Spec 017). `aipex limits` then picks one source per account in the fixed order agentistics, cli, manual, ledger; the router reads the result, never the file.
 
 | Tool field | Observation field |
 |---|---|

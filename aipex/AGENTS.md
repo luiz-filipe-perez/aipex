@@ -24,6 +24,7 @@ Run `git diff --check` before committing.
 ## Rules
 
 - `role.mjs inherit` and `aipex agentistics handoff` print a Spec 012 envelope on stdout for every exit code; human text goes to stderr.
+- `aipex limits` and `aipex doctor` print a Spec 012 envelope with `--json`; `band`, `selectLimit`, `priceAt` and `costOrder` live in `scripts/lib/limits-core.mjs` and stay pure (the router imports `band`); billing and capacity are copied from the account, never set from a reading; state only in `~/.aipex/state/limits.json`.
 - No test reaches the real Agentistics: spawn scripts with `isolatedEnv()` or `fakeAgentop()` from
   `tests/fixtures/agentistics/env.mjs` (no `AGENTOP_MANAGED_ID`, no real `agentop` on `PATH`); handoff tests use
   the fake adapter in `tests/fixtures/agentistics/fake-adapter.mjs`.

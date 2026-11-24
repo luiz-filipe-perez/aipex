@@ -92,6 +92,23 @@ só da sua resposta em `~/.aipex/accounts.json` (senão fica `unknown`); o taman
 `capacityUnits` em `~/.aipex/plans.json`. Códigos de saída: 0 ok, 2 uso, 3 arquivo ou valor
 inválido (nada é montado). `--workspace <dir>` e `--lang en|pt` como acima.
 
+### Limites de uso
+
+`aipex limits [--harness h] [--account a] [--no-probe] [--json]` mostra uma linha por conta, por
+exemplo `team plan codex: 38% left in 5h = 1.9 of 5 units (agentistics, 7 min ago) · clear`
+(`specs/017-usage-limits.md`). Cada leitura vem de uma só fonte, em ordem fixa: Agentistics, um
+comando leitor que você declarou em `~/.aipex/config.json` (`limits.cli.<harness>.command`, sem
+shell, 5 s, pulado por `--no-probe`; ele imprime um item de plan-limits em JSON), uma leitura que
+você digitou, e por último o registro. Leitura velha só aperta a resposta; janela que já reiniciou
+é descartada. Os freios contam capacidade, não só porcentagem: sobrar 0,30 de um plano base reduz o
+ritmo e sobrar 0,15 para de abrir trabalho novo, então um plano de 5 unidades freia em 94% e 97%,
+nunca acima de 99%. `aipex limits ingest --origin agentistics|cli [-|arquivo]` guarda leituras
+(entrada inválida sai com 3 e não guarda nada), `aipex limits set <conta> --window 5h --used 45
+[--reset <hora>]` guarda uma que você leu, `aipex limits clear <conta> [--origin o]` remove. O estado
+fica só em `~/.aipex/state/limits.json`, com ids de conta em hash. Tamanho do plano e forma de
+cobrança vêm das suas respostas, nunca de uma leitura. `aipex doctor [--json]` relata
+`LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` e `CAPACITY_UNKNOWN` (sai com 4 se achar algo).
+
 ### Onde ficam os arquivos
 
 - O instalador copia `scripts/` e `method/` para `~/.aipex/runtime/<version>/`
