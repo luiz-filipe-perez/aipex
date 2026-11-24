@@ -1,15 +1,15 @@
 # Spec 012: Configuration management after setup
 
 Status: draft. Scope: how a user views, changes, overrides, shares and audits AIPEx configuration after `aipex init`. No code in this spec.
-Related: router design (account profile, policy, catalog, profiles, permissiveness, caps, brakes, questionnaire), plan economics research, harness matrix.
-Names: CLI `aipex`, env prefix `AIPEX_`, user dir `~/.aipex/`, workspace dir `<workspace>/.aipex/`.
+Related: router (010, reserved), [Spec 013](013-project-adjustments.md), [Spec 017](017-usage-limits.md) (usage limits), [Spec 019](019-agentistics-adapter.md) (optional Agentistics adapter).
+Names: CLI `aipex`, env prefix `AIPEX_`. Paths: see [Spec 015](015-state-paths-migration.md), the single source of the tree. Effective object: [Spec 016](016-effective-config.md).
 
 ## 0. Principles
 
 1. One file per concern, one owner layer per key. A key has exactly one layer where it may be written for risky values.
 2. Facts and choices are separate: catalog and plans are facts, policy is choice, accounts are personal facts.
 3. Anything that executes a command, holds a secret, or states how someone pays lives only at user level.
-4. The AI never infers `billing`. Unknown stays `unknown` (treated as strictest) until a human sets it.
+4. The AI never infers `billing`. Unknown stays `unknown` until a human sets it. `unknown` is never treated as any billing kind: such an account receives no routed work, and the router asks the billing question (Spec 016 §3.3).
 5. Every write is journaled, diffable and undoable. No silent edits.
 6. A change that raises spend or permissiveness needs a human yes, at every permissiveness level including 3.
 7. Plain language first: every key has a one-sentence explanation in `en` and `pt`.
@@ -22,8 +22,8 @@ Order, lowest to highest: `default < user < workspace < session`.
 | Layer | Location | Written by | Shared via git | Lifetime |
 |---|---|---|---|---|
 | default | built into the package | release | n/a | per version |
-| user | `~/.aipex/` (`config.json`, `accounts.json`, `policy.json`, `catalog.json`, `plans.json`, `state/`) | the person, `aipex config`, the skill | never | permanent |
-| workspace | `<workspace>/.aipex/` (`workspace.json`, `policy.json`, `presets/`) | the team, `aipex config --layer workspace` | yes, designed to be committed | permanent, reviewed in PRs |
+| user | user directory of Spec 015 §3.2 (file names in §7.1) | the person, `aipex config`, the skill | never | permanent |
+| workspace | workspace directory of Spec 015 §3.1 (file names in §7.1) | the team, `aipex config --layer workspace` | yes, designed to be committed | permanent, reviewed in PRs |
 | session | env `AIPEX_*`, one-off flags, temporary overrides (section 5) | the person, the skill | never | until expiry or process end |
 
 Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_PERMISSIVENESS`. Dots become underscores, upper case. Arrays and objects use JSON text.
@@ -33,10 +33,13 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 | Content | default | user | workspace | session |
 |---|---|---|---|---|
 | Profile name, permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
+| `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
+| `agentistics.mode`, `nay.enabled`, `nay.openManager` (Spec 019 §3.1) | yes | yes | `off` / `false` only | no |
 | Task-type table overrides (class, effort) | yes | yes | yes | yes |
 | Account profile: `billing`, `plan`, `payer`, `shared`, windows, budget | no | yes | no | no |
 | Approver identities and contacts | no | yes | no | no |
-| Anything that runs a command (`limits.source.command`, hook paths, CLI probes, custom scripts) | no | yes | no | no |
+| Anything that runs a command (`limits.cli.<harness>.command`, hook paths, CLI probes, custom scripts) | no | yes | no | no |
+| Personal usage facts: `limits.manualCaps` (Spec 017) | no | yes | no | no |
 | Secrets, tokens, API keys, vault references | no | no (never stored; only a vault reference name) | no | no |
 | Catalog and plan facts | yes | yes (local edits) | no | no |
 | Language, editor, color | no | yes | no | yes |
@@ -50,12 +53,17 @@ For risk keys the workspace may only move toward stricter than the user layer:
 
 | Key | Tighten means |
 |---|---|
-| `policy.permissiveness` | lower number |
+| `policy.preset` | `conservative` over `moderate` over `liberal` (Spec 016) |
+| `policy.permissiveness` | lower number, compared per billing kind; a scalar or a per-billing map, the effective object always holds the map (Spec 016) |
 | `policy.caps.*` | lower ceiling |
 | `policy.neverUse` | add entries, never remove |
 | `policy.gates.human`, `policy.gates.reason` | add entries, never remove |
 | `policy.profile` | `frugal` over `balanced` over `max-quality` |
 | `policy.brakes[].atPct` | lower percentage |
+| `policy.brakes[].maxFronts` | lower number |
+| `limits.ttlMinutes.*`, `limits.paceTolerancePct` | lower number (Spec 017) |
+| `limits.sources` | remove entries only |
+| `agentistics.mode`, `nay.enabled`, `nay.openManager` | `off` / `false` only (Spec 019) |
 
 A looser workspace value is ignored, reported by `doctor` as `WORKSPACE_LOOSENS` with the ignored value, and shown in `--source` as `workspace (ignored: looser than user)`. A person who wants it looser changes it at the user layer.
 
@@ -72,6 +80,8 @@ policy.permissiveness  2   user (~/.aipex/policy.json:7)   overrides: default=1
 policy.profile         frugal  session (override ov-3, expires 2026-11-27 18:00)   overrides: workspace=balanced, user=balanced
 policy.caps.parallel.max  3  workspace (.aipex/policy.json:12)  (tighter than user=4)
 ```
+
+`--effective --json` returns the Spec 016 object as `data`; the router receives the same object and never reads these files.
 
 ## 2. CLI
 
@@ -121,9 +131,11 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | 9 | concurrent change detected (file changed since read), retry |
 | 11 | blocked by a hard cap (same code as the router) |
 
+10, 12 and 13 are reserved for the router (010); 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); 4 keeps its doctor meaning for every `aipex` command. Decided by consolidator; owner may override.
+
 ## 3. Journal, history and undo
 
-File: `~/.aipex/state/journal.jsonl` for user and session layers, `<workspace>/.aipex/journal.jsonl` for workspace layer changes (contains no personal facts; actor is a label, not an email).
+File: `state/journal.jsonl` in the user directory for user and session layers, `journal.jsonl` in the workspace directory for workspace layer changes (Spec 015 §3) (contains no personal facts; actor is a label, not an email).
 
 One line per change:
 
@@ -137,7 +149,7 @@ One line per change:
 Rules:
 - `actor.kind=ai` always carries the `why` the AI proposed and the sentence the human saw.
 - `undo` writes a new entry with `revertOf` set; history is append-only, never rewritten.
-- Before any multi-key write or `reset`, a snapshot goes to `~/.aipex/state/snapshots/<id>/` (retention: last 20, or 90 days).
+- Before any multi-key write or `reset`, a snapshot goes to `state/snapshots/<id>/` in the user directory (Spec 015 §3.2; retention: last 20, or 90 days).
 - Journal write failure aborts the config write (journal first, then file, then confirm).
 - Writes are atomic: temp file, fsync, rename. A hash of the pre-read file guards against concurrent edits (exit 9).
 
@@ -161,7 +173,7 @@ Rules:
 | "let it use the flagship for design without asking" | `policy.gates.human` remove the flagship entry for task type `design` only, plus `policy.gates.notify` add it | raises spend and permissiveness | always a human yes, at any level, with the cost note in words |
 | "just decide, stop asking me" | `policy.permissiveness` 1 to 3 | raises permissiveness | always a human yes |
 | "cap my weekend at 20 percent" | `policy.caps.spend.weekPct.<harness>=20` | lowers | no yes needed |
-| "I now pay per token on this one" | `accounts[id].billing=api` (user layer) | changes rigor upward | human yes; AI may only propose it when the human states it |
+| "I now pay per token on this one" | `accounts[id].billing=api-personal` or `api-company`, whichever the human says; if they did not say, ask (user layer) | changes rigor upward | human yes; AI may only propose it when the human states it |
 
 ### 4.3 Approval rules (hard)
 
@@ -183,7 +195,7 @@ The approval is enforced by the CLI, not by the skill alone: a `set` that raises
 
 ## 5. Temporary overrides
 
-Stored in `~/.aipex/state/overrides.json` (user level, per workspace id; never in git). Each override:
+Stored in `state/overrides.json` in the user directory (Spec 015 §3.2; per workspace id; never in git). Each override:
 
 ```json
 {"id":"ov-3","workspace":"<id>","set":{"policy.profile":"frugal"},"freeze":null,
@@ -232,7 +244,7 @@ Sections: `harnesses`, `accounts`, `profile`, `permissiveness`, `caps`, `brakes`
 |---|---|
 | New model | enters with `class: null`, gate `human` until classified; review asks class and bucket, shows price if known |
 | Removed model | marked `retired`, never deleted; if a policy rule or rung mapping references it, listed as impact |
-| Price changed or price inversion | shown with old and new; inversion is a warning and never auto-switches |
+| Price changed or price inversion | shown with old and new; inversion is a warning and never auto-switches. Order is computed per date by `costOrder` (Spec 017 §3.8); `doctor` warns `PRICE_INVERSION_AHEAD` before a dated inversion |
 | Effort mapping changed | shown |
 | Plan facts older than 30 days | `doctor` finding `PLANS_STALE` |
 
@@ -244,7 +256,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 
 | File | Layer | Schema id |
 |---|---|---|
-| `config.json` (language, editor, telemetry off flag, limits source) | user | `aipex/config/1` |
+| `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `nay.enabled`, `nay.openManager` (`x-risk: raises-spend`), `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` | user | `aipex/accounts/1` |
 | `policy.json` | user and workspace | `aipex/policy/1` |
 | `catalog.json` | user (default shipped) | `aipex/catalog/1` |
@@ -253,6 +265,10 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 | `presets/*.json` | workspace, user | `aipex/preset/1` |
 | `journal.jsonl`, `overrides.json` | state | `aipex/journal/1`, `aipex/overrides/1` |
 | `manifest.json` (files touched by install) | workspace | `aipex/manifest/1` |
+| `layout.json` (layout version, Spec 015 §3.1) | user, workspace | `aipex/layout/1` |
+| `effective` (output only, never stored; built by the loader) | none | `aipex/effective/1` (Spec 016) |
+
+`aipex hints off` is an alias of `aipex config set hints.agentistics false` (Spec 019 §3.6).
 
 Schemas ship in the package under `schemas/*.schema.json`, JSON Schema 2020-12, with `title`, `description_en`, `description_pt` and `x-layers` (allowed layers) and `x-risk` (`raises-spend`, `raises-permissiveness`, `fact`, `neutral`, `executes`) annotations on every property. `x-layers` and `x-risk` drive layer checks (section 1.1), approval rules (4.3) and `explain`. The validator is a small built-in subset implementation (type, enum, range, required, pattern, union arrays, `x-` annotations); no dependency.
 
@@ -268,7 +284,7 @@ Each error has an id, the key, a sentence, and a hint. Selected by `--lang`, `AI
 | `VAL_RANGE` | "`policy.permissiveness` goes from 0 (always ask) to 3 (decide within limits). You wrote 5." | "`policy.permissiveness` vai de 0 (sempre perguntar) a 3 (decidir dentro dos limites). Você escreveu 5." |
 | `LAYER_FORBIDDEN` | "`accounts` cannot live in the workspace folder because it is shared through git. Move it to your user folder." | "`accounts` não pode ficar na pasta do projeto porque ela é compartilhada pelo git. Mova para a sua pasta de usuário." |
 | `EXEC_FORBIDDEN` | "A command was found in a shared file. Commands are only allowed in your user config." | "Foi encontrado um comando em um arquivo compartilhado. Comandos só valem na sua configuração de usuário." |
-| `BILLING_UNKNOWN` | "Billing for `<account>` is unknown, so it is treated as pay per use (strictest). Tell me how you pay to relax this." | "Não sei como `<account>` é cobrada, então trato como cobrança por uso (o mais rígido). Diga como você paga para afrouxar." |
+| `BILLING_UNKNOWN` | "I do not know how `<account>` is paid, so I will not send it work. Tell me how you pay." | "Não sei como `<account>` é cobrada, então não mando trabalho para ela. Diga como você paga." |
 | `WORKSPACE_LOOSENS` | "The project asks for a looser setting than yours; yours wins." | "O projeto pede algo mais frouxo que a sua configuração; vale a sua." |
 | `MIX_SUM` | "Mix targets add up to 95, not 100." | "As metas de mistura somam 95, não 100." |
 | `UNKNOWN_KEY` | "`policy.profil` is not a setting. Did you mean `policy.profile`?" | "`policy.profil` não é uma configuração. Quis dizer `policy.profile`?" |
@@ -282,6 +298,7 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 - On any command, files with an older version trigger exit 8 with "run `aipex config migrate`". Read-only commands (`show`, `validate`, `explain`, `doctor`) migrate in memory without writing.
 - `migrate` snapshots first, journals one entry per file (`actor.kind=migration`), is idempotent, and `--dry-run` prints the diff. Unknown keys are preserved under `x-unknown` and reported, never dropped.
 - Downgrade: not supported. A newer file refuses with `SCHEMA_NEWER`; the snapshot allows manual restore.
+- Step `0 -> 1` is the layout migration defined in Spec 015 §4 (`aipex migrate`); it is journaled like any schema migration.
 
 ## 8. `aipex doctor` for configuration
 
@@ -292,6 +309,9 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `CATALOG_STALE` | warn | Catalog older than 30 days or a CLI lists models the catalog lacks |
 | `PLANS_STALE` | warn | Plan facts older than 30 days |
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |
+| `LIMITS_STALE` | warn | Every enabled usage source is stale or absent for an account (Spec 017) |
+| `ACCOUNT_UNMAPPED` | warn | A usage observation names no known account (Spec 017 §3.4) |
+| `PRICE_INVERSION_AHEAD` | warn | A dated price within 14 days reverses the order of two rungs (Spec 017 §3.8) |
 | `HARNESS_UNPROFILED` | warn | Harness CLI detected, no account, or no rung with class |
 | `RUNG_ORPHAN` | warn | Rung points to a removed account |
 | `CLI_DEFAULT_EXPENSIVE` | warn | A harness CLI default model is the top class (from the router doctor) |
@@ -316,14 +336,11 @@ Both are thin views over the same CLI operations (they call the library function
 
 ## 10. Agentistics adapter hooks (optional)
 
-Nothing here is required; absence of the tool changes nothing.
+Nothing here is required; absence of the tool changes nothing. The adapter is [Spec 019](019-agentistics-adapter.md); usage limits are [Spec 017](017-usage-limits.md).
 
-| Hook | Behavior |
-|---|---|
-| Read limits | `limits.source` in user config may name `agentistics`. The skill (not the script) calls the tool and writes the JSON to `~/.aipex/state/limits.json`; `aipex limits` and the router read it. `config explain` says which brakes use it |
-| Show config in its panel | If the tool exposes a panel or layout API, the adapter publishes a read-only summary: effective profile, permissiveness, active overrides with expiry, doctor findings count. Read-only, no secrets, no billing detail beyond the `billing` label |
-| Write config from it | Not supported in v1. Any edit goes through `aipex config` so approval rules and the journal apply |
-| Defaults | `limits.source: "ledger"` when not configured |
+- Read limits: the skill pipes the tool's JSON to `aipex limits ingest --origin agentistics -`; the default `limits.sources` is `[agentistics, cli, manual, ledger]` and absent sources fall through (Spec 017 §3.3).
+- Write config from the tool: not supported. Every edit goes through `aipex config`, so approval rules and the journal apply.
+- Panel publishing is left out (Spec 019 §8).
 
 ## 11. Phased slices (smallest useful first)
 
@@ -388,7 +405,7 @@ Schemas and migration
 - A37. Fixtures for schema version n-1 migrate to n, are idempotent, and preserve unknown keys under `x-unknown`.
 - A38. A file with a newer schema is refused for writes with `SCHEMA_NEWER` and readable for `show`.
 - A39. Migration takes a snapshot and one journal entry per file.
-- A40. Optional adapter absent: all commands pass with no Agentistics tool present; present: `limits` reads the JSON the skill wrote, no command depends on it.
+- A40. Optional adapter absent: all commands pass with no Agentistics tool present; present: `limits` reads observations ingested by the skill (Spec 017), no command depends on it.
 
 ## 13. Test plan
 

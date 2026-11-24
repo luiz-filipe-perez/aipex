@@ -1,6 +1,6 @@
 # Spec 013: Project adjustments
 
-Status: draft. Scope: short, transparent, project-only behaviour preferences. This is not configuration management: configuration keys, spending, model choice and permissiveness remain governed by [Spec 012](012-config-management.md).
+Status: draft. Scope: short, transparent, project-only behaviour preferences. This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by [Spec 012](012-config-management.md). Model choice belongs to the router (010, reserved), which uses the effective policy and approvals of Spec 012 through the object of [Spec 016](016-effective-config.md). An adjustment may only propose a project preference.
 
 ## Index
 
@@ -39,6 +39,8 @@ Each item is one Markdown line. `id` is stable and is never reused. `rule` is on
 - adj-3 | active | rule: Use pnpm for this project. | why: lockfile is pnpm. | asked-by: project owner | quote: "use pnpm here" | date: 2026-11-23 | until: 2026-12-31
 ```
 
+Optional `route: preferHarness=<h>[,<h>] [kinds=<k>[,<k>]]` is parsed into Spec 016 `preferences[].route`; it is never injected into a session.
+
 `asked-by` is a short non-secret role or name, and `quote` is the short request quoted back to that person. `until` is optional ISO 8601 date or timestamp. An expired item is paused, reported by `list`, and journaled as expiry. `paused` items remain readable but never affect behaviour. The parser rejects malformed, duplicate, or overlong rules without editing either file.
 
 ### 3.2 CLI
@@ -76,7 +78,7 @@ Effective order is `team < local`. A local rule that differs from an active team
 | Request category | Result |
 |---|---|
 | wording, package manager, documentation location, local commit/PR preference | allowed; announce after save |
-| changes a config key, spending, model, cap, or permissiveness | route to Spec 012 and its approval flow |
+| changes a config key, spending, cap, or permissiveness, or demands a model ("always use X") | route to Spec 012 and its approval flow. A soft harness preference may be saved with a `route` field (Spec 016 §3.4); it never chooses a model |
 | bypasses a law on secrets, confidentiality, writing outside the repository, or human approval | refuse |
 | executes a command or stores executable shell text | refuse; describe the manual, safe alternative |
 | disables a check that can fail silently | refuse; offer a narrower workflow that keeps the check |
@@ -114,5 +116,5 @@ Effective order is `team < local`. A local rule that differs from an active team
 
 ## 7. Open questions
 
-1. Should the installer add only `.aipex/adjustments.local.md` to `.gitignore`, or preserve a user-maintained equivalent pattern without adding the exact line? Proposed answer: preserve an equivalent pattern and otherwise add the exact path.
+1. Should the installer add only `.aipex/adjustments.local.md` to `.gitignore`, or preserve a user-maintained equivalent pattern without adding the exact line? Answer (Spec 015 §3.4): the installer adds the exact path to the nested `.aipex/.gitignore` managed block, never to the repository `.gitignore`; a user line there survives re-runs.
 2. Is a date-only `until` evaluated at local end of day, as temporary overrides are in Spec 012? Proposed answer: yes, using the person's configured timezone.
