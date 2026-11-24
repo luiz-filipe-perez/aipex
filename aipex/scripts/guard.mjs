@@ -39,13 +39,31 @@ export function agentDirs(cwd, env) {
   return dirs;
 }
 
-/** Shell segments split on `&&`, `||`, `;`, `|` and newlines, each as tokens without leading `VAR=value`. */
+/**
+ * Shell segments split on `&&`, `||`, `;`, `|` and newlines outside quotes, each a list of `{ t, quoted }`
+ * tokens without leading `VAR=value`, `env` or `exec`.
+ */
 function segments(command) {
-  return command.split(/&&|\|\||[;|\n]/).map((seg) => {
-    const toks = seg.trim().match(/"[^"]*"|'[^']*'|\S+/g) || [];
+  const segs = [[]];
+  let tok = null;
+  let quote = null;
+  const end = () => { if (tok) segs.at(-1).push(tok); tok = null; };
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === quote) quote = null; else tok.t += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch; tok = tok || { t: '', quoted: false }; tok.quoted = true;
+    } else if (/[;|&\n]/.test(ch)) {
+      end(); segs.push([]);
+    } else if (/\s/.test(ch)) end();
+    else { tok = tok || { t: '', quoted: false }; tok.t += ch; }
+  }
+  end();
+  return segs.map((toks) => {
     let i = 0;
-    while (i < toks.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[i]) || toks[i] === 'env' || toks[i] === 'exec')) i++;
-    return toks.slice(i).map((t) => t.replace(/^["']|["']$/g, ''));
+    while (i < toks.length && !toks[i].quoted && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(toks[i].t) || toks[i].t === 'env' || toks[i].t === 'exec')) i++;
+    return toks.slice(i);
   }).filter((t) => t.length);
 }
 
@@ -64,7 +82,8 @@ export function guardDecision(input, { hasModelAgent, harnesses = {}, lang = 'en
     return { deny: true, reason: MSG.subagent[i] };
   }
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    for (const toks of segments(ti.command)) {
+    for (const seg of segments(ti.command)) {
+      const toks = seg.map((x) => x.t);
       const first = path.basename(toks[0]);
       for (const [h, d] of Object.entries(harnesses)) {
         const L = d && d.launch;

@@ -50,6 +50,11 @@ test('A10 shell: a catalog harness launch without its model flag is refused; wit
   assert.equal(decide('Bash', { command: `${cmd} ${sub} "do x"` }, 'en', shipped).deny, true);
 });
 
+test('N2: shell operators inside quotes do not start a segment (no false positive)', () => {
+  for (const c of ['git commit -m "fix; h-a x"', "echo 'a && h-b exec y'", 'git commit -m "x | h-c run"']) assert.equal(decide('Bash', { command: c }).deny, false, c);
+  assert.equal(decide('Bash', { command: 'git commit -m "a; b" && h-a run' }).deny, true);
+});
+
 test('agentModel reads the frontmatter; the shipped role agents carry one, cortex does not', () => {
   for (const f of fs.readdirSync(path.join(ROOT, 'agents')).filter((n) => n.endsWith('.md'))) {
     const m = agentModel(path.join(ROOT, 'agents', f));
