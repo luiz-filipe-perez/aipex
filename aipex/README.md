@@ -44,11 +44,42 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 ```
 
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
-`--lang en|pt`, `--scope user|project`, `--workspace <dir>`, `--harness claude,codex,gemini`.
+`--uninstall --purge` (see below), `--lang en|pt`, `--scope user|project`,
+`--workspace <dir>`, `--harness claude,codex,gemini`.
 An unknown option stops the installer with exit code 2. Codex and Antigravity read
 `AGENTS.md` (`--harness codex`); Gemini CLI reads `GEMINI.md` (`--harness gemini`).
 Re-running is safe: managed blocks (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`) are
-replaced, never duplicated, and an existing git hook is added to, never overwritten.
+replaced, never duplicated, an existing git hook is added to, never overwritten, and a
+second run changes no file.
+
+Uninstall:
+
+- `--uninstall` removes the managed blocks, the git-hook block and this version's
+  `~/.aipex/runtime/<version>/` (only the files its manifest lists). It keeps `.aipex/`
+  and the rest of `~/.aipex/`, and says that `config.json` was kept.
+- `--uninstall --purge` also removes the files listed in `.aipex/manifest.json` whose
+  hash still matches what the installer wrote (an unmodified `config.json` included),
+  then the manifest and the folders left empty. An edited file is kept and reported;
+  `journal.jsonl`, `accounts.json` and anything the manifest does not list are never removed.
+
+### Layout migration
+
+`aipex migrate` (or `node install.mjs migrate`) moves a workspace and the user folder to
+layout 1 (`specs/015-state-paths-migration.md`). The installer runs it too. A phase-1
+workspace only gains `layout.json` and `.aipex/.gitignore`. State left by older designs
+inside AIPe's folder is copied, never moved, and the AIPe folder stays byte-identical.
+
+| Flag | Effect |
+|---|---|
+| `--dry-run` | print the plan, write nothing |
+| `--layer workspace\|user` | migrate one tree only |
+| `--rollback <id>` | undo a run; files edited since are kept and reported |
+| `--remove-legacy --yes` | delete the old legacy folders after a clean migration |
+| `--workspace <dir>`, `--lang en\|pt` | as for the installer |
+
+Exit codes: 0 done or nothing to do, 2 usage, 3 conflict (the target is kept, both
+hashes reported) or a layout newer than this version, 5 `--remove-legacy` without
+`--yes`, 8 not migrated yet, 9 another migration holds the lock.
 
 ### Where things live
 
@@ -61,8 +92,9 @@ replaced, never duplicated, and an existing git hook is added to, never overwrit
   installer does not touch it and prints the one line to add yourself. With husky v9 the
   block goes into `.husky/pre-commit`. If the existing hook has a top-level `exit` or
   `exec`, the block is inserted before it.
-- Workspace state is in `<workspace>/.aipex/` (roles, `config.json` with `pairs`). It is
-  created only when `.aipe/` already exists. AIPEx reads `.aipe/` (AIPe's folder) and
+- Workspace state is in `<workspace>/.aipex/` (roles, `config.json` with `pairs`,
+  `workspace.json`, `layout.json`, `manifest.json`, and a `.gitignore` for the local-only
+  folders such as `roles/`). It is created only when `.aipe/` already exists. AIPEx reads `.aipe/` (AIPe's folder) and
   never writes there. The full list of files and owners, and the migration from earlier
   layouts, is in `specs/015-state-paths-migration.md`.
 - User config is `~/.aipex/config.json` and is never read from a workspace:
@@ -106,7 +138,7 @@ without it AIPEx loses them without breaking. Planned for phase 2 (specs 018 and
 | Path | Purpose |
 |---|---|
 | `.claude-plugin/` | plugin manifest and marketplace entry |
-| `hooks/hooks.json` | SessionStart hook that injects the current role context |
+| `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed) |
 | `scripts/` | role, specialist resolver and pair guard (Node, no dependencies) |
