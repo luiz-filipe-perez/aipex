@@ -18,6 +18,7 @@ installer.
 - [Spec 007: Plugin and hooks](specs/007-plugin-and-hooks.md)
 - [Spec 008: Installer](specs/008-installer.md)
 - [Spec 009: Workspace and i18n](specs/009-workspace-and-i18n.md)
+- [Spec 010: Model router](specs/010-router.md)
 - [Spec 012: Configuration management](specs/012-config-management.md)
 - [Spec 013: Project adjustments](specs/013-project-adjustments.md)
 - [Spec 014: Token budget](specs/014-token-budget.md)

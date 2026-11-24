@@ -36,7 +36,16 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band`, `priceAt`, `costOrder`; `~/.aipex/state/limits.json` | 017 §3 | 4 |
 | `aipex limits ingest --origin agentistics` | Plan-limits field mapping | 019 §3.4 | 4 |
 | `aipex doctor` | `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` | 017, 012 §8 | 4 |
-| router (010, reserved) | Takes the 016 object and 017 records, never files; exits 10, 12, 13 | 010 | 5-7 |
+| new `scripts/lib/route-core.mjs` | Pure `route`, classify, approval, cost; `aipex route`, `route approve`, ledger. Takes the 016 object and 017 records, never files; exits 10, 11, 12, 13 | 010 §3, §3.8, §3.9 | 5 |
+| `aipex catalog show\|validate` and shipped catalog data | Catalog schema and validation; `CATALOG_GAP` finding in `doctor` | 010 §3.4, 012 §8 | 5 |
+| `hooks/hooks.json:2-15` | Guard hook for explicit models, plus the 020 degradation line for harnesses without a pre-tool hook | 010 §3.10, 020 §3.2.2 | 5 |
+| `skills/dispatch/SKILL.md:11-25` | First line of section 1: before any dispatch run `aipex route --kind <k>` and use only its JSON (0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog). Keep the role table as the Claude launch target (document deferred, section 2 decision 8) | 010 §12 | 5 |
+| `method/dispatch.md:13-22` | Pointer under the class table: with the router installed the class comes from `aipex route`; the table is the reasoning behind it (same deferral) | 010 §12 | 5 |
+| each harness adapter | Declare `launch.command`, model argument, `effort.how` and pre-tool hook; the shipped catalog copies them | 020 §3.2.2 | 5 |
+| `aipex init` | Quick and full paths, `--answers`, `account add`, exit 12 | 010 §4.2 | 6 |
+| router ledger | `ledgerSummary`, brakes, mix, caps | 010 §5 | 7 |
+| router escalation | Ladder, `route outcome`, `qa.suggested` | 010 §6 | 8 |
+| new `tests/router.test.mjs`, `tests/fixtures/router/` | Deterministic route tests without live network | 010 §10 | 5-8 |
 | `install.mjs:241-246` | Dispatch through a harness adapter table instead of `if/else` | 020 §8 | 8-9 |
 | per-harness adapters | Declare `usage: reported \| counted \| none` and the reader | 020 §3.2.1 | 8-9 |
 | new `tests/harness-contract.test.mjs` | Shared suite over Tier 1 harnesses | 020 §3.3 | 9 |
