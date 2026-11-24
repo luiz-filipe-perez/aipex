@@ -339,3 +339,13 @@ test('QA2: the Agentistics stale flag survives a higher TTL and is not shown as 
   assert.equal(run(s, ['--json', '--no-probe', '--account', A]).json().data.records[0].freshness, 'fresh');
 });
 
+test('QA3: malformed Agentistics input exits 3 with PARSE_ERROR and stores nothing', () => {
+  const s = env0();
+  assert.equal(feed(s, { budgets: [{ harnes: 'h-a', fiveHourPct: 5 }] }).code, 3);
+  assert.equal(feed(s, [budget({ fiveHourPct: 'abc' })]).code, 3);
+  assert.equal(feed(s, [budget({ weekPct: 'x' })]).code, 3);
+  assert.equal(feed(s, [budget(), { account: 'x' }]).code, 3);
+  assert.equal(store(s), null);
+  assert.equal(feed(s, [budget({ fiveHourPct: null })]).code, 0); // no reading is a failure entry, not malformed
+});
+

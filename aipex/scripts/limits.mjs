@@ -69,9 +69,15 @@ function cleanObservation(o, origin) {
 
 // ---- inputs
 
-function budgetsOf(json) {
+function budgetsOf(json, needHarness = true) {
   const list = Array.isArray(json) ? json : json && Array.isArray(json.budgets) ? json.budgets : null;
   if (!list) throw bad('PARSE_ERROR', 'expected {"budgets": [...]} or an array');
+  list.forEach((b, i) => {
+    const okPct = (v) => v == null || (typeof v === 'number' && Number.isFinite(v));
+    if (!b || typeof b !== 'object' || (needHarness && (typeof b.harness !== 'string' || !b.harness)) || !okPct(b.fiveHourPct) || !okPct(b.weekPct)) {
+      throw bad('PARSE_ERROR', `budget ${i} is malformed (needs a harness and numeric percentages)`);
+    }
+  });
   return list;
 }
 const relabel = (mapped, origin) => ({ observations: mapped.observations.map((o) => ({ ...o, origin })), failures: mapped.failures.map((f) => ({ ...f, origin })) });
@@ -175,7 +181,7 @@ function probe(ctx, harnesses, timeoutMs) {
       try { json = JSON.parse(out); } catch { fail('PARSE_ERROR'); continue; }
     } catch { fail('SOURCE_ERROR'); continue; }
     let entries;
-    try { entries = budgetsOf(json && !Array.isArray(json) && !json.budgets ? [json] : json).map((b) => ({ ...b, harness: h })); } catch { fail('PARSE_ERROR'); continue; }
+    try { entries = budgetsOf(json && !Array.isArray(json) && !json.budgets ? [json] : json, false).map((b) => ({ ...b, harness: h })); } catch { fail('PARSE_ERROR'); continue; }
     const mapped = relabel(mapPlanLimits(entries, { accounts: mine, ttlMinutes: ctx.limits.ttlMinutes.cli, now: ctx.now }), 'cli');
     if (!mapped.observations.length && !mapped.failures.length) { fail('PARSE_ERROR'); continue; }
     list = upsert(list, [...mapped.observations, ...mapped.failures.map((f) => failureEntry(f, ctx.now))], { keepGood: true });
