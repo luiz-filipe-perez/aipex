@@ -61,6 +61,7 @@ For risk keys the workspace may only move toward stricter than the user layer:
 | `policy.gates.human`, `policy.gates.reason` | add entries, never remove |
 | `policy.profile` | `frugal` over `balanced` over `max-quality` |
 | `policy.brakes[].atPct` | lower percentage |
+| `policy.brakes[].reserveUnits` | higher reserve (capacity units; an `atPct` is compared after conversion, Spec 017 §3.7, owner decision 2026-11-24) |
 | `policy.brakes[].maxFronts` | lower number |
 | `limits.ttlMinutes.*`, `limits.paceTolerancePct` | lower number (Spec 017) |
 | `limits.sources` | remove entries only |
@@ -311,6 +312,7 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `CATALOG_STALE` | warn | Catalog older than 30 days or a CLI lists models the catalog lacks |
 | `PLANS_STALE` | warn | Plan facts older than 30 days |
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |
+| `CAPACITY_UNKNOWN` | warn | A subscription account without a declared plan, or a plan offer without `capacityUnits`; its brakes use one base-plan unit (Spec 017 §3.7, owner decision 2026-11-24) |
 | `LIMITS_STALE` | warn | Every enabled usage source is stale or absent for an account (Spec 017) |
 | `ACCOUNT_UNMAPPED` | warn | A usage observation names no known account (Spec 017 §3.4) |
 | `PRICE_INVERSION_AHEAD` | warn | A dated price within 14 days reverses the order of two rungs (Spec 017 §3.8) |

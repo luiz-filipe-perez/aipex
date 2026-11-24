@@ -20,7 +20,7 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | `tests/role.test.mjs:80,83,200`, `tests/install.test.mjs:73,86,92-97`, `tests/pair-guard.test.mjs:128,133,153` | Use the helper constants | 015 §10 | 0 |
 | `package.json:9` (no edit) | Run `npm test` and both `bin/` shims on Node 18 LTS | 021 §3.1 | 0 |
 | `package.json:15` (no edit) | `node --test` already finds `tests/*.test.mjs`; confirm new suites run | 022 §8 | 0, 9 |
-| new 012 library | `loadEffectiveConfig`, `aipex config show --effective --json`, JSON Schema for `aipex/effective/1` | 016 §3.1, §6 | 1 |
+| new 012 library | `loadEffectiveConfig`, `aipex config show --effective --json`, JSON Schema for `aipex/effective/1`; resolves `accounts[].capacity` from the declared `plan` and `plans.json` `capacityUnits`, converts `atPct` brakes to `reserveUnits` (owner decision 2026-11-24) | 016 §3.1, §6 | 1 |
 | `scripts/role.mjs:13-14` | `KNOWN` gains `task`, `handoff`; `--transport`, `--status`, `--ack` on `inherit` exit 2 `ADAPTER_ONLY` (owner decision 2026-11-24, D10) | 018 §3.3 | 2 |
 | `scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 018 §3.2 | 018 §3.2 | 2 |
 | `scripts/role.mjs:173-187` | Minimal core `inherit` per 018 §3.3: refusals (exit 5), idempotent local changes keeping `since`, `inherited: { from, at }`, JSON with `local[]` and `subordinates[]`; no step engine (owner decision 2026-11-24, D10) | 018 §3.3-3.4 | 2 |
@@ -35,16 +35,16 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | adapter command `aipex agentistics handoff` | Runs only behind the 019 detector; no `--transport` flag exists (D10) | 018 §3.5, 019 §3.1 | 3 |
 | new `method/agentistics-adapter.md`, `skills/agentistics/SKILL.md` | Tool tables of 019 §3.2-3.5; skill description at most 300 chars, body at most 120 lines (document deferred, see section 2) | 019 §8 | 3 |
 | new `tests/agentistics-adapter.test.mjs` | Detection, result normalizer, plan-limits mapper, roster, hint gates | 019 §6 | 3 |
-| new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band`, `priceAt`, `costOrder`; `~/.aipex/state/limits.json` | 017 §3 | 4 |
+| new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band` with capacity thresholds (`reserveUnits`, `atPct` scaled by `capacity.units`, cap 99; owner decision 2026-11-24), `priceAt`, `costOrder`; `~/.aipex/state/limits.json` | 017 §3 | 4 |
 | `aipex limits ingest --origin agentistics` | Plan-limits field mapping | 019 §3.4 | 4 |
-| `aipex doctor` | `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` | 017, 012 §8 | 4 |
+| `aipex doctor` | `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD`, `CAPACITY_UNKNOWN` (owner decision 2026-11-24) | 017, 012 §8 | 4 |
 | new `scripts/lib/route-core.mjs` | Pure `route`, classify, approval, cost; `aipex route`, `route approve`, ledger. Takes the 016 object and 017 records, never files; exits 10, 11, 12, 13 | 010 §3, §3.8, §3.9 | 5 |
-| `aipex catalog show\|validate` and shipped catalog data | Catalog schema and validation; `CATALOG_GAP` finding in `doctor` | 010 §3.4, 012 §8 | 5 |
+| `aipex catalog show\|validate` and shipped catalog data | Catalog schema and validation; `CATALOG_GAP` finding in `doctor`; shipped `plans.json` offers carry `id` and `capacityUnits` (owner decision 2026-11-24) | 010 §3.4, §4.1, 012 §8 | 5 |
 | `hooks/hooks.json:2-15` | Guard hook for explicit models, plus the 020 degradation line for harnesses without a pre-tool hook | 010 §3.10, 020 §3.2.2 | 5 |
 | `skills/dispatch/SKILL.md:11-25` | First line of section 1: before any dispatch run `aipex route --kind <k>` and use only its JSON (0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog). Keep the role table as the Claude launch target (document deferred, section 2 decision 8) | 010 §12 | 5 |
 | `method/dispatch.md:13-22` | Pointer under the class table: with the router installed the class comes from `aipex route`; the table is the reasoning behind it (same deferral) | 010 §12 | 5 |
 | each harness adapter | Declare `launch.command`, model argument, `effort.how` and pre-tool hook; the shipped catalog copies them | 020 §3.2.2 | 5 |
-| `aipex init` | Quick and full paths, `--answers`, `account add`, exit 12 | 010 §4.2 | 6 |
+| `aipex init` | Quick and full paths, `--answers`, `account add`, exit 12; the billing question also takes the plan of a subscription (owner decision 2026-11-24) | 010 §4.2 | 6 |
 | router ledger | `ledgerSummary`, brakes, mix, caps | 010 §5 | 7 |
 | router escalation | Ladder, `route outcome`, `qa.suggested` | 010 §6 | 8 |
 | new `tests/router.test.mjs`, `tests/fixtures/router/` | Deterministic route tests without live network | 010 §10 | 5-8 |

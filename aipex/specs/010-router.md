@@ -211,7 +211,7 @@ No candidate left, exits in this priority: 13 when no enabled harness has a rung
 | `policy.profile` | `frugal` | `balanced` | `max-quality` |
 | `policy.permissiveness` (`subscription`, `local`, `free` / `api-personal` / `api-company`) | 1 / 1 / 0 | 2 / 1 / 1 | 3 / 2 / 1 |
 | `policy.caps.parallel.max` | 2 | 3 | 4 |
-| `policy.brakes` binding window: limit at / stop at / `maxFronts` | 60 / 75 / 1 | 70 / 85 / 2 (017 §3.7 defaults) | 80 / 92 / 3 |
+| `policy.brakes` binding window: `reserveUnits` before limit / before stop (capacity in base-plan units; the same as limit at / stop at percent on a base plan) / `maxFronts` (owner decision 2026-11-24) | 0.40 / 0.25 (60 / 75%) / 1 | 0.30 / 0.15 (70 / 85%) / 2 (017 §3.7 defaults) | 0.20 / 0.08 (80 / 92%) / 3 |
 | `policy.qa.depth` | `silent` | `risk` (`silent`, `design`, `hard-bug`) | `all-non-visual` |
 | `policy.escalation` `afterFailures` / `maxStepsUp` | 2 / 1 | 2 / 2 | 1 / 2 |
 | `policy.learning.apply` | `propose` | `propose` | `propose` (F4 deferred) |
@@ -313,9 +313,11 @@ The guard checks that a model is explicit; it does not require that `route` chos
 
 ### 4.1 Account profile
 
-The profile is `effective.accounts[]` (016 §3.2, §3.3): `id` (hash of harness plus the identifier the harness shows; `sha256(harness + ":default")` when the harness shows none), `harness`, `label`, `billing`, `pool`, `windows`, `hardLimit`, `approver`, `answeredAt`, `answeredBy: human`. Stored only at the user layer (`accounts.json`, 012 §1.1). The router reads it only through the effective object. Plan facts (`plans.json`) never enter `route`.
+The profile is `effective.accounts[]` (016 §3.2, §3.3): `id` (hash of harness plus the identifier the harness shows; `sha256(harness + ":default")` when the harness shows none), `harness`, `label`, `billing`, `plan`, `capacity`, `pool`, `windows`, `hardLimit`, `approver`, `answeredAt`, `answeredBy: human`. Stored only at the user layer (`accounts.json`, 012 §1.1). The router reads it only through the effective object. Plan facts (`plans.json`) never enter `route`; the loader resolves the account's `capacity` from its declared `plan` (or `hardLimit`) before the object is built (owner decision 2026-11-24, 017 §3.1).
 
-`aipex/plans/1` explains options at onboarding and never preselects one: `{ "schema": "aipex/plans/1", "harnesses": { "h-a": { "offers": [ { "label": "monthly plan with 5-hour window", "billing": "subscription", "windows": ["5h", "week"], "source": "…", "checkedAt": "2026-11-20" } ] } } }`. `doctor` reports `PLANS_STALE` after 30 days (012 §8).
+`aipex/plans/1` explains options at onboarding and never preselects one: `{ "schema": "aipex/plans/1", "harnesses": { "h-a": { "offers": [ { "id": "plan-s", "label": "monthly plan with 5-hour window", "billing": "subscription", "windows": ["5h", "week"], "capacityUnits": 1, "source": "…", "checkedAt": "2026-11-20" }, { "id": "plan-m", "label": "larger monthly plan", "billing": "subscription", "windows": ["5h", "week"], "capacityUnits": 5, "source": "…", "checkedAt": "2026-11-20" } ] } } }`. `doctor` reports `PLANS_STALE` after 30 days (012 §8).
+
+`capacityUnits` (owner decision 2026-11-24) is the plan's size in units of that harness's base plan (`1`), declared from the provider's published plan facts, never measured or guessed. It is what Spec 017 §3.7 scales the brakes by: a five-unit plan keeps the same absolute margin as a one-unit plan, so it brakes at a higher percentage. An offer without it, or an account without a declared plan, counts as one unit (`CAPACITY_UNKNOWN`, the strictest reading).
 
 ### 4.2 Onboarding
 
@@ -323,16 +325,16 @@ The profile is `effective.accounts[]` (016 §3.2, §3.3): `id` (hash of harness 
 
 | Path | Questions | Result |
 |---|---|---|
-| quick (default) | one per detected account: how it is paid | preset `moderate`; leadership harness = the harness running `init`, shown in the summary |
+| quick (default) | one per detected account: how it is paid and, for a subscription, on which plan (one question, the plan offers listed as its options; owner decision 2026-11-24) | preset `moderate`; leadership harness = the harness running `init`, shown in the summary |
 | full (`aipex init --full`, or later `aipex init --only <section>`) | the ten below | values per answer |
 
 | # | Question (plain words, en and pt in the 012 catalog) | Default | Key and layer |
 |---|---|---|---|
 | 1 | Which assistants may I use? (detected list) | all detected | `policy.harnesses.disabled` (user) |
 | 2 | Which one leads, coordinating the others? One, on its strongest model, or several (multimodel leadership)? | the one running `init`, strongest model | `policy.leadership.harness`, `policy.leadership.mode`, `policy.leadership.harnesses` (user; §4.4) |
-| 3 | For each account: how is it paid? Subscription with a usage window, company API, your own API, free tier, a model on this machine, or "I don't know" | **none**; "I don't know" stores `unknown` | `accounts[id].billing` (user) |
+| 3 | For each account: how is it paid? Subscription with a usage window (which plan?), company API, your own API, free tier, a model on this machine, or "I don't know" | **none**; "I don't know" stores `unknown`; a subscription without a plan stores `plan: null` (one unit, `CAPACITY_UNKNOWN`) | `accounts[id].billing`, `accounts[id].plan` (user; owner decision 2026-11-24) |
 | 4 | (company API only) Are these credits shared with a team? | no | `accounts[id].pool` |
-| 5 | Is there a ceiling you must not pass (per day or month)? | no | `accounts[id].hardLimit`, a 017 `budget` window |
+| 5 | Is there a ceiling you must not pass (per day or month)? | no | `accounts[id].hardLimit`, a 017 `budget` window; on an API account this spend cap is the account's capacity for the brakes (017 §3.7, owner decision 2026-11-24) |
 | 6 | Who approves the most expensive model: you, another person (label only), or nobody? | you | `accounts[id].approver`, `approvals.approvers.*`; "nobody" adds no gate and floors still apply |
 | 7 | What matters most: quality, balance or economy? | balance | `policy.preset` (`liberal`, `moderate`, `conservative`) |
 | 8 | How free am I to decide alone? Always ask, ask the expensive, decide and tell, decide within limits | the preset's | `policy.permissiveness` per billing kind |
@@ -340,7 +342,7 @@ The profile is `effective.accounts[]` (016 §3.2, §3.3): `id` (hash of harness 
 | 10 | Any mix rule or forbidden model you were given? | no | `policy.mix`, `policy.neverUse` |
 
 Rules:
-- Question 3 has no default and is never prefilled from harness name, plan label, environment variable, key shape or detected file (012 A33). The plan facts may be shown as explanation next to the options.
+- Question 3 has no default and is never prefilled from harness name, plan label, environment variable, key shape or detected file (012 A33). The plan facts may be shown as explanation next to the options. The plan, like the billing kind, is the person's answer, never inferred (a guessed larger plan would loosen the brakes).
 - Billing, pool, approver answers are human facts (012 §4.3): accepted on an interactive confirm, or from `--answers <file>` only with `AIPEX_HUMAN_APPROVAL` issued by `aipex init --answers <file> --dry-run`.
 - `aipex init --edit` keeps hand-edited values and marks them "kept (your edit)" (012 §6.1).
 - `aipex account add` asks questions 3 to 6 for one account.
@@ -398,7 +400,7 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 | `caps.spend.<harness>` reached | harness removed | `CAP_SPEND` |
 | subscription top floor | `notify` only with band `clear` and pace not `over` (3.7) | |
 
-Band ordering is a new first key of the total order in 3.5 (`clear` before `limit`). The decision fills `quota` (per considered account: origin, freshness, confidence, band, binding window and remaining percent) and `brake` (the brake that fired). Billing never changes the band (017).
+Band ordering is a new first key of the total order in 3.5 (`clear` before `limit`). The decision fills `quota` (per considered account: origin, freshness, confidence, band, binding window, remaining percent and remaining capacity units) and `brake` (the brake that fired). Billing never changes the band (017).
 
 ## 6. Contract level: F3 escalation and QA on another model
 
@@ -465,7 +467,7 @@ F1b
 - A16. A `free` account never receives `reasoning`, `frontier` or a `silent` kind; a `local` account never receives a `silent` kind.
 - A17. For each level, a higher level never yields a heavier approval than a lower one (property over class × billing × level).
 - A18. Changing an account to a costlier billing kind never lightens any approval (property).
-- A19. The quick path asks exactly one question per detected account and stores `moderate`; each of the ten full-path answers changes exactly the key of 4.2.
+- A19. The quick path asks exactly one question per detected account (billing, with the plan for a subscription) and stores `moderate`; each of the ten full-path answers changes exactly the keys of 4.2.
 - A20. After onboarding, the workspace directory holds no billing, account, label or approver (grep); the ledger holds none either.
 - A21. `--answers` without a valid approval token writes nothing and exits 5.
 
@@ -505,6 +507,7 @@ No network, no real harness, no Agentistics in any test (022 §4).
 10. No environment bypass for the guard. Decided by author; owner may override.
 11. Should the leadership harness be a key at all, when leadership is not routed? Decided by author; owner may override: yes, `policy.leadership.harness`, used only for the F2 reserve, onboarding summary and display.
 12. Must leadership always run on the strongest model? Owner decision 2026-11-24: it is the method's default (`policy.leadership.mode: strongest`); the user may choose `multimodel` instead (§4.4). AIPEx never switches the mode on its own.
+13. Brakes in percent or in capacity? Owner decision 2026-11-24: in absolute capacity. Each preset sets its margin in `reserveUnits`; percentages are base-plan defaults scaled by `capacityUnits`, and an API account uses its declared spend cap (017 §3.7).
 
 ## 12. Changes required elsewhere
 

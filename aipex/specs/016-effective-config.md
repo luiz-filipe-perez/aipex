@@ -81,7 +81,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
     "neverUse": [],
     "mix": { "h-b": { "targets": { "light": 70, "mid": 15, "strong": 10, "top": 5 }, "tolerance": 5, "window": "month", "measure": "cost" } },
     "caps": { "parallel": { "max": 3, "withBrowser": 2 }, "spend": { "h-a": { "dayPct": 20 } } },
-    "brakes": [ { "window": "5h", "atPct": 70, "action": "limit", "maxFronts": 2 }, { "window": "5h", "atPct": 85, "action": "stopNew" } ],
+    "brakes": [ { "window": "5h", "reserveUnits": 0.30, "action": "limit", "maxFronts": 2 }, { "window": "5h", "reserveUnits": 0.15, "action": "stopNew" } ],
     "escalation": { "afterFailures": 2, "maxStepsUp": 2, "preferCrossHarness": true },
     "qa": { "differentModel": true, "preferDifferentHarness": true, "depth": "risk" },
     "learning": { "enabled": true, "window": "14d", "apply": "propose" },
@@ -91,9 +91,11 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
   "agentistics": { "mode": "auto" },
   "hints": { "agentistics": true, "periodDays": 7 },
   "accounts": [
-    { "id": "sha256:…", "harness": "h-a", "label": "personal plan", "billing": "subscription", "pool": false,
+    { "id": "sha256:…", "harness": "h-a", "label": "personal plan", "billing": "subscription", "plan": "plan-m",
+      "capacity": { "units": 5, "source": "plan" }, "pool": false,
       "windows": ["5h", "week"], "hardLimit": null, "approver": "flagship", "answeredAt": "2026-11-20", "answeredBy": "human" },
-    { "id": "sha256:…", "harness": "h-b", "label": "team credits", "billing": "api-company", "pool": true,
+    { "id": "sha256:…", "harness": "h-b", "label": "team credits", "billing": "api-company", "plan": null,
+      "capacity": { "units": 1, "source": "none" }, "pool": true,
       "windows": [], "hardLimit": { "per": "month", "amount": null, "currency": null }, "approver": "flagship", "answeredAt": "2026-11-20", "answeredBy": "human" }
   ],
   "approvals": {
@@ -125,12 +127,13 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `policy.permissiveness` | always the per-billing map, values 0 to 3. Billing floors are not applied here; the router applies them (010) |
 | gate refs | `<harness or *>:<class or bucket>` or a rung id. Bad syntax is an error; a target missing from the catalog is a warning |
 | `policy.learning.apply` | `propose` or `apply-notify`. Learned floors are router state (010), never written into a layer |
-| `policy.brakes` | Spec 017 §3.7 shape and defaults; `window` is a window id, `binding` or `any` |
+| `policy.brakes` | Spec 017 §3.7 shape and defaults; `window` is a window id, `binding` or `any`; each brake has `reserveUnits` (capacity margin in base-plan units) or `atPct` (base-plan percentage, converted to `reserveUnits` at load), never both (owner decision 2026-11-24) |
 | `limits` | `sources`, `ttlMinutes`, `paceTolerancePct` of Spec 017 §3.7, merged with the tighten rules of 012 §1.2; read by `selectLimit` and `band`. Decided by consolidator; owner may override |
 | `agentistics.mode` | `auto`, `on`, `off`; default `auto`. Spec 019 §3.1 reads it from here. Tighten-only: a workspace may only set `off` (012 §1.2) |
 | no `nay` keys | Nay has no switch: she is present exactly when the Agentistics adapter is active, and each manager she opens needs the user's yes at that moment (Spec 019 §3.1, §3.5; owner decision 2026-11-24) |
 | `hints.agentistics`, `hints.periodDays` | boolean default `true`; integer `7..365` default `7` (owner decision 2026-11-24). User layer only, so a workspace value is ignored with `WORKSPACE_LOOSENS`. Read by Spec 019 §3.6 |
 | `accounts[].billing` | `subscription`, `api-personal`, `api-company`, `free`, `local`, `unknown` |
+| `accounts[].plan`, `accounts[].capacity` | `plan`: an offer id of the plan catalog or `null`, a human fact like `billing`. `capacity`: resolved by the loader, `{ units, source }`: the plan's `capacityUnits` (`source: plan`), `1` for a declared spend cap or prepaid balance (`spendCap`, `credit`), else `1` with `source: none` and warning `CAPACITY_UNKNOWN` on a subscription. Never set from a usage source, plan label or env var. Read by Spec 017 §3.7 (owner decision 2026-11-24) |
 | `accounts[].pool` | `true` only with `api-company` |
 | `accounts[].answeredBy` | must be `human`; anything else downgrades the account to `unknown` with `BILLING_NOT_HUMAN` |
 | `accounts[].approver` | a key of `approvals.approvers`, never a contact |
@@ -193,6 +196,7 @@ Warnings (object returned, ids copied into routing reasons):
 |---|---|
 | `BILLING_UNKNOWN` | an account is `unknown` |
 | `BILLING_NOT_HUMAN` | an account answer did not come from a human; downgraded to `unknown` |
+| `CAPACITY_UNKNOWN` | a subscription account without a declared plan, or with a plan that has no `capacityUnits`; its brakes use one base-plan unit, the strictest reading (Spec 017 §3.7, owner decision 2026-11-24) |
 | `WORKSPACE_LOOSENS` | 012 §1.2 |
 | `BELOW_BILLING_FLOOR` | a permissiveness or gate value looser than the billing floor of some account; the floor will win at route time |
 | `GATE_TARGET_UNKNOWN` | gate ref names nothing in the current catalog |

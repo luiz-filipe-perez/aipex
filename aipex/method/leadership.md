@@ -72,7 +72,7 @@ A leader changing state (QA passed or failed, a hash, a block, a stuck worker) s
 
 ## 6. QA queue
 
-1. Only one QA session of the scarce kind at a time once the quota window passes 70%.
+1. Only one QA session of the scarce kind at a time once the quota window reaches its first brake. Brakes keep the same margin in absolute capacity: 70% on a base plan, later on a larger plan, and on an API the share of the spend cap you set (`specs/017-usage-limits.md` §3.7, owner decision 2026-11-24).
 2. Order: first whatever unblocks another front, then whatever is closest to delivery.
 3. QA is always a different model from the author, and runs the suites itself.
 4. A leader asks the manager before opening a QA on the costly model. Cheaper QA needs no ask.

@@ -1,6 +1,7 @@
 # Spec 017: Usage limits and their sources
 
-Status: draft. Scope: one normalized usage-limit record per harness and account, the adapters that feed it, their single precedence, freshness and uncertainty, dated prices, and the threshold keys the router consumes. Resolves review finding C4. No code in this spec.
+Status: draft. Scope: one normalized usage-limit record per harness and account, the adapters that feed it, their single precedence, freshness and uncertainty, the account's absolute capacity, dated prices, and the threshold keys the router consumes. Resolves review finding C4. No code in this spec.
+**Owner decision 2026-11-24 (D7):** brakes are measured in absolute capacity (the plan's size in declared capacity units, or the spend cap on an API), not only in percent of a window. Percentages stay only as defaults scaled by plan size (§3.7).
 Related: [Spec 012](012-config-management.md) (storage, layers, accounts, catalog, approval), Spec 015 (state paths, in parallel), Spec 016 (effective configuration, in parallel), Spec 019 (Agentistics adapter), Spec 020 (harness contract), router ([010](010-router.md)).
 
 ## Index
@@ -18,6 +19,8 @@ Related: [Spec 012](012-config-management.md) (storage, layers, accounts, catalo
 
 AIPEx must slow down before an account runs out, with or without Agentistics, on subscriptions, pay-per-use APIs, prepaid credit, free tiers and local models. Today three documents name three sources and two storage paths and none says how to normalize them: `Spec 012 §8, §10` (Agentistics only, `~/.aipex/state/limits.json`), the router design (Agentistics > CLI > ledger, another path or stdin) and the plan-economics research (a list of signals with no contract). A router fed by an ad-hoc shape per source either trusts a stale number or silently drops a harness that has no reading.
 
+Percentages have the same defect in size: 20% of a plan five times larger than the base plan is a whole base plan, and the largest plans hold several base plans each. A brake at a fixed 70% leaves a large plan's capacity unused while it is still big in absolute terms.
+
 Prices have the same defect in time: cost order between models is not fixed. Example: on the Gemini 4 API, Argon becomes pricier than Neon from 2026-12-01. A stored ranking would route to the wrong model the day the price changes.
 
 ## 2. Principles
@@ -30,6 +33,7 @@ Prices have the same defect in time: cost order between models is not fixed. Exa
 6. Store observations, compute records. Adapters write raw observations; freshness and the record are computed at read time against `now`, so nothing goes stale on disk unnoticed.
 7. Thresholds are configuration (Spec 016), not constants. The numbers below are shipped defaults.
 8. Prices are dated facts. Cost order is computed for a date, never stored.
+9. Brakes measure capacity, not only percent (owner decision 2026-11-24). The size of an account is a declared fact: capacity units per plan in the plan catalog for subscriptions, or the spend cap the person set for pay-per-use. A percentage is only a default for the base plan and scales with plan size. An unknown size counts as the base plan, which is the strictest reading.
 
 ## 3. Contract
 
@@ -54,7 +58,8 @@ One record per `(harness, account)` pair present in the effective accounts (Spec
     { "id": "week", "kind": "fixed", "span": "P7D", "unit": "pct", "used": 41, "cap": 100,
       "usedPct": 41, "remainingPct": 59, "remaining": 59, "resetAt": "2026-11-27T00:00:00Z", "pace": "on" }
   ],
-  "binding": { "window": "5h", "remainingPct": 38 },
+  "capacity": { "units": 5, "source": "plan", "plan": "plan-m" },
+  "binding": { "window": "5h", "remainingPct": 38, "remainingUnits": 1.9 },
   "blocked": false,
   "failure": null,
   "fallbackFrom": [],
@@ -73,13 +78,14 @@ One record per `(harness, account)` pair present in the effective accounts (Spec
 | `windows[].unit` | `pct`, `usd`, `credits`, `requests`, `tokens` | unit of `used`, `cap`, `remaining` |
 | `windows[].usedPct` | 0..100 or `null` | `null` when no cap is known; then the window cannot trigger a brake |
 | `windows[].pace` | `over`, `on`, `under`, `unknown` | 3.6 |
-| `binding` | window with the lowest `remainingPct` | the record-level "remaining" the router reads first |
+| `capacity` | `{units, source, plan}`; `source` is `plan`, `spendCap`, `credit` or `none` | absolute size of the account (owner decision 2026-11-24). Copied from the effective account (Spec 016), like `billing`, never derived from a source: `plan` = `capacityUnits` of the declared plan in the plan catalog (Spec 010 §4.1), in units of that harness's base plan (`1`); `spendCap` and `credit` = the declared spend cap or prepaid balance, which is the capacity itself, so `units: 1` in its own currency; `none` = unknown, counted as `units: 1` with caveat `CAPACITY_UNKNOWN` |
+| `binding` | window with the lowest `remainingPct`; `remainingUnits = remainingPct / 100 × capacity.units` | the record-level "remaining" the router reads first |
 | `blocked` | `true`, `false`, `null` | the source says the account is refusing work now (hard limit, repeated 429, source status "hold") |
 | `failure` | `null` or `{code, origin, message_en, message_pt}` | why the winning record is weaker than wanted, or why it is `none` |
 | `fallbackFrom` | list of `{origin, code}` | every higher-precedence source skipped, with the reason |
 | `caveats` | list of codes | e.g. `STALE`, `LEDGER_BLIND_SPOT`, `BILLING_UNKNOWN`, `NO_CAP`; text comes from the en/pt message catalog (Spec 012 §7.2) |
 
-Failure and caveat codes: `NOT_CONFIGURED`, `SOURCE_ABSENT`, `SOURCE_ERROR` (command failed or timed out), `PARSE_ERROR`, `NO_READING` (the source exists but has no meter for this harness), `ACCOUNT_UNMAPPED`, `NO_CAP`, `EXPIRED` (the window reset after the observation), `STALE`, `LEDGER_BLIND_SPOT` (ledger sees only work AIPEx routed), `BILLING_UNKNOWN`.
+Failure and caveat codes: `NOT_CONFIGURED`, `SOURCE_ABSENT`, `SOURCE_ERROR` (command failed or timed out), `PARSE_ERROR`, `NO_READING` (the source exists but has no meter for this harness), `ACCOUNT_UNMAPPED`, `NO_CAP`, `EXPIRED` (the window reset after the observation), `STALE`, `LEDGER_BLIND_SPOT` (ledger sees only work AIPEx routed), `BILLING_UNKNOWN`, `CAPACITY_UNKNOWN` (a subscription account whose plan or plan size is not declared; brakes use the base plan).
 
 ### 3.2 Adapters
 
@@ -134,21 +140,32 @@ All are keys of the effective configuration object (Spec 016), stored and approv
 
 | Key | Default | Layers | Use |
 |---|---|---|---|
-| `policy.brakes` | `[{"window":"binding","atPct":70,"action":"limit","maxFronts":2},{"window":"binding","atPct":85,"action":"stopNew"},{"window":"any","pace":"over","action":"downshift"},{"blocked":true,"action":"excludeHarness"}]` | default, user, workspace (tighten-only), session | slow down at 70, open nothing new at 85, step down when ahead of pace, skip a blocked account |
+| `policy.brakes` | `[{"window":"binding","reserveUnits":0.30,"action":"limit","maxFronts":2},{"window":"binding","reserveUnits":0.15,"action":"stopNew"},{"window":"any","pace":"over","action":"downshift"},{"blocked":true,"action":"excludeHarness"}]` (preset `moderate`, Spec 010 §3.6) | default, user, workspace (tighten-only), session | slow down when 0.30 of a base plan is left, open nothing new when 0.15 is left (70 and 85 percent on a base plan, later on a larger one), step down when ahead of pace, skip a blocked account (owner decision 2026-11-24) |
 | `limits.sources` | `["agentistics","cli","manual","ledger"]` | default, user, workspace (remove only) | enable or disable origins; order ignored, precedence is 3.3 |
 | `limits.ttlMinutes` | `{"agentistics":15,"cli":15,"manual":60}` | default, user, workspace (lower only) | freshness |
 | `limits.paceTolerancePct` | `10` | default, user, workspace (lower only) | pace band |
 | `limits.manualCaps` | `{}` | user only (personal fact) | denominator for `cli` counted and `ledger` |
 | `limits.cli.<harness>.command` | none | user only (executes) | optional user probe |
 
-`window` in a brake matches a window `id`, `binding`, or `any`. The shared helper `band(record, brakes) → clear | limit | stop | unknown` is used by both `aipex limits` and the router so they never disagree:
+`window` in a brake matches a window `id`, `binding`, or `any`.
+
+**Capacity thresholds (owner decision 2026-11-24).** A brake gives its margin either as `reserveUnits` (capacity to keep, in base-plan units; what the presets ship) or as `atPct` (a percentage, read as the default for a base plan). `atPct: p` means `reserveUnits: (100 - p) / 100`. For a record, `scale = max(capacity.units, 1)` and the brake fires when `usedPct >= thresholdPct`, with `thresholdPct = min(99, 100 - 100 × reserveUnits / scale)`. On plans of one unit or more this is "fires when `remainingUnits <= reserveUnits`": the same absolute margin on every plan. A plan smaller than the base plan keeps the base percentage; the cap at 99 keeps a whole-percent meter able to fire before the window is spent. A `spendCap` or `credit` capacity has `units: 1`: the percentages apply to the cap the person declared, which is already absolute.
+
+| Capacity | `limit` (reserve 0.30) | `stop` (reserve 0.15) |
+|---|---|---|
+| base plan, 1 unit, or unknown (`CAPACITY_UNKNOWN`) | 70% | 85% |
+| 5 units | 94% | 97% |
+| 8 units | 96.25% | 98.125% |
+| API spend cap of 200 (own currency) | 70% (140) | 85% (170) |
+
+The shared helper `band(record, brakes) → clear | limit | stop | unknown` is used by both `aipex limits` and the router so they never disagree:
 
 1. `blocked: true` → the `blocked` brake's action.
-2. Highest `atPct` brake reached by a matching window → its action (`limit` or `stop`).
+2. Tightest brake reached by a matching window, at its capacity threshold → its action (`limit` or `stop`).
 3. `freshness: "stale"` → one step tighter (`clear` → `limit`, `limit` → `stop`).
 4. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override).
 
-Billing does not change the band. Spend gates by billing kind stay in Spec 012 and the router. An account with `billing: unknown` receives no routed work (Spec 016 §3.3); its record still exists and carries `BILLING_UNKNOWN`, so the agent asks the Spec 012 question instead of guessing (D7).
+Billing does not change the band; capacity does, through the thresholds above. Spend gates by billing kind stay in Spec 012 and the router. An account with `billing: unknown` receives no routed work (Spec 016 §3.3); its record still exists and carries `BILLING_UNKNOWN`, so the agent asks the Spec 012 question instead of guessing (D7).
 
 ### 3.8 Dated prices and cost order
 
@@ -171,7 +188,7 @@ All commands accept the Spec 012 flags and JSON envelope (`Spec 012 §2`).
 
 | Command | Behaviour |
 |---|---|
-| `aipex limits [--harness h] [--account a] [--json]` | one record per account, plus `band` and caveat text; human output leads with the account and the binding window, e.g. `acct-team codex: 38% left in 5h (agentistics, 7 min ago) · limit` |
+| `aipex limits [--harness h] [--account a] [--json]` | one record per account, plus `band` and caveat text; human output leads with the account and the binding window, in percent and capacity, e.g. `acct-team codex: 38% left in 5h = 1.9 of 5 units (agentistics, 7 min ago) · clear` |
 | `aipex limits ingest --origin agentistics\|cli [-\|file]` | validates and stores observations; bad input exits 3 and stores nothing |
 | `aipex limits set <account> --window <id> --used <n> [...]` | stores a `manual` observation |
 | `aipex limits clear <account> [--origin o]` | removes stored observations |
@@ -196,17 +213,18 @@ The router receives `UsageLimit[]` as an argument together with the Spec 016 eff
 - A7. The ledger record always carries `LEDGER_BLIND_SPOT` and `confidence: "estimated"`.
 - A8. An unmapped source identity produces `ACCOUNT_UNMAPPED`, is not routed, and is reported by `doctor`.
 - A9. No code path sets `billing` from an observation, plan label, env var or key shape (static test plus fixture); `billing: unknown` adds `BILLING_UNKNOWN`.
-- A10. `band` at 69/70/84/85 percent returns `clear`/`limit`/`limit`/`stop` with defaults, and follows changed values of `policy.brakes` from the effective config.
-- A11. A workspace that raises `atPct` or a TTL is ignored and reported as `WORKSPACE_LOOSENS`.
+- A10. With defaults, `band` on a 1-unit plan at 69/70/84/85 percent returns `clear`/`limit`/`limit`/`stop`; on a 5-unit plan at 93/94/96/97 percent returns the same; on an API spend cap the thresholds are 70 and 85 percent of the cap; a subscription without a declared plan brakes as 1 unit and carries `CAPACITY_UNKNOWN`. `band` follows changed values of `policy.brakes`, whether given as `reserveUnits` or `atPct` (owner decision 2026-11-24).
+- A11. A workspace that raises `atPct`, lowers `reserveUnits` or raises a TTL is ignored and reported as `WORKSPACE_LOOSENS`.
 - A12. `costOrder` returns opposite orders on 2026-11-30 and 2026-12-01 for the dated fixture; `doctor` warns `PRICE_INVERSION_AHEAD` from 2026-11-17.
 - A13. Reordering `limits.sources` does not change precedence.
 - A14. Nothing is written under `.aipe/` or the workspace (temp-dir assertion).
+- A15. No code path sets `capacity` from an observation, plan label or env var; it comes only from the account's declared plan and the plan catalog, or the declared spend cap (static test plus fixture) (owner decision 2026-11-24).
 
 ## 6. Test plan
 
 | Layer | Proof |
 |---|---|
-| Unit | `selectLimit`, freshness, pace, `band`, `priceAt`, `costOrder`, account hashing; pure, fake clock via `AIPEX_NOW` |
+| Unit | `selectLimit`, freshness, pace, `band` with capacity thresholds (1, 5 and 8 units, unknown, spend cap), `priceAt`, `costOrder`, account hashing; pure, fake clock via `AIPEX_NOW` |
 | Fixtures | `agentistics` fresh, `agentistics` stale, `cli` reported, `cli` counted with and without cap, `manual`, `ledger`, expired, source unavailable, unmapped account, unknown billing, dated price inversion; all invented accounts and models |
 | CLI integration | `limits`, `ingest`, `set`, `clear` against temp `AIPEX_HOME`; JSON envelope, exits, atomic write |
 | Shape | one schema validates every record from every fixture; field set identical across origins |
@@ -218,6 +236,7 @@ The router receives `UsageLimit[]` as an argument together with the Spec 016 eff
 2. Should a manual reading be advanced by ledger usage since it was typed? Decided: no in v1; it expires by TTL (decided by author; owner may override).
 3. `unknown` band as `limit`: too strict for local models with no limit? Decided: an account whose window is declared `kind: "none"` yields `clear`, not `unknown` (decided by author; owner may override).
 4. 14-day horizon for `PRICE_INVERSION_AHEAD`. Decided: 14 days, not configurable in v1 (decided by author; owner may override).
+5. Brakes in percent of the window, or in capacity? Decided: in absolute capacity, from declared capacity units per plan or the API spend cap; percentages only as base-plan defaults scaled by plan size, and the preset sets the margin in capacity (owner decision 2026-11-24).
 
 ## 8. Changes required elsewhere
 
@@ -226,14 +245,15 @@ Consolidated on 2026-11-24: document rows below are applied; code rows are track
 | File | Line | Proposed change |
 |---|---|---|
 | `specs/012-config-management.md` | 39 | `limits.source.command` → `limits.cli.<harness>.command` (Spec 017 §3.7) |
-| `specs/012-config-management.md` | 51-58 | add tighten rows: `limits.ttlMinutes.*` lower; `limits.paceTolerancePct` lower; `limits.sources` remove only; `policy.brakes[].maxFronts` lower |
+| `specs/012-config-management.md` | 51-58 | add tighten rows: `limits.ttlMinutes.*` lower; `limits.paceTolerancePct` lower; `limits.sources` remove only; `policy.brakes[].maxFronts` lower; `policy.brakes[].reserveUnits` higher (owner decision 2026-11-24) |
 | `specs/012-config-management.md` | 235 | append: "Order is computed per date by `costOrder` (Spec 017 §3.8); `doctor` warns `PRICE_INVERSION_AHEAD` before a dated inversion." |
 | `specs/012-config-management.md` | 247 | `limits source` → `limits sources (Spec 017)` |
 | `specs/012-config-management.md` | 292-296 | add rows `LIMITS_STALE` (warn, every enabled source stale or absent for an account), `ACCOUNT_UNMAPPED` (warn), `PRICE_INVERSION_AHEAD` (warn) |
 | `specs/012-config-management.md` | 323, 326 | replace the "Read limits" and "Defaults" rows with: "Read limits: see Spec 017. The skill pipes the tool's JSON to `aipex limits ingest --origin agentistics -`; default `limits.sources` is `[agentistics, cli, manual, ledger]`, absent sources fall through." |
 | `specs/012-config-management.md` | 391 | A40: "`limits` reads observations ingested by the skill (Spec 017)" |
 | Spec 015 | state tree | list `~/.aipex/state/limits.json` (`aipex/limits-observations/1`) and the ledger location used by the `ledger` adapter |
-| Spec 016 | effective object | type `policy.brakes`, `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct`, `limits.manualCaps`, `limits.cli` with source and layer |
+| Spec 016 | effective object | type `policy.brakes`, `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct`, `limits.manualCaps`, `limits.cli` with source and layer; `accounts[].plan` and resolved `accounts[].capacity` (owner decision 2026-11-24) |
+| Spec 010 | presets and plan catalog | brakes per preset in `reserveUnits`; `capacityUnits` per plan offer; plan asked with billing at onboarding (owner decision 2026-11-24) |
 | Spec 019 | limits section | map plan-limits fields to the 3.2 observation (window ids, `stale`, `status: hold` → `blocked`, pace); discard plan labels and `recommendation` |
 | Spec 020 | harness contract | per-harness `usage: reported \| counted \| none` capability and its reader |
 | Spec 022 | matrix | include the fixture set of §6 per harness, with and without Agentistics |
