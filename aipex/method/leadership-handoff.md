@@ -17,12 +17,16 @@
 
 ## Order of the swap
 
-| # | Without Agentistics (local) | With Agentistics |
+The automated sequence is an Agentistics feature (owner decision 2026-11-24). Without Agentistics there is no step
+engine: the successor reads this document and follows the left column itself. With Agentistics the
+sequence goes through Agentistics only, never by a second, parallel route.
+
+| # | Without Agentistics (the method) | With Agentistics |
 |---|---|---|
-| 1 | `announce`: the successor sends `HANDOFF <old> to <new>: state, next step, live workers, what bites first` | same |
-| 2 | `clear`: section 7 says `none live`, or the predecessor is not live | same |
-| 3 | `notify:<id>`: each live subordinate hears "the leader is now `<new>`; hand back to me" | `role`: set the successor's role to leader |
-| 4 | `close`: the predecessor ends its session | `link`: link the successor to the task, never to a subtask |
+| 1 | announce: the successor sends `HANDOFF <old> to <new>: state, next step, live workers, what bites first` | same |
+| 2 | subagents clear: section 7 says `none live`, or the predecessor is not live | same |
+| 3 | notify: each live subordinate hears "the leader is now `<new>`; hand back to me" | `role`: set the successor's role to leader |
+| 4 | close: the predecessor ends its session after the notices | `link`: link the successor to the task, never to a subtask |
 | 5 | | `retire`: set the role again, retiring the predecessor (a dead predecessor is fine) |
 | 6 | | `group`: join the predecessor's group |
 | 7 | | `adopt:<id>` for each live subordinate, then `notify:<id>` |
@@ -32,8 +36,10 @@ Linking before the role is refused, and retiring before the link is refused. A w
 could not be changed is told to address its handbacks to `<new>` explicitly. The predecessor closes
 only after every live subordinate was adopted or notified.
 
-Today `aipex-role inherit` changes local records only (role copy, `replaced_by`, `superior` of
-subordinates). Spec 018 makes it print this plan as JSON and record each step (phase 2).
+`aipex-role inherit` changes local records only (role copy, `replaced_by`, `superior` of
+subordinates), with or without Agentistics. From phase 2 it also prints what it changed and the
+subordinates to notify; the plan that records each step exists only in the Agentistics adapter
+(`specs/018-leadership-handoff.md` §3.5).
 
 ## Skeleton
 

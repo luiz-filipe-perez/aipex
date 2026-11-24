@@ -86,7 +86,7 @@ A leader changing state (QA passed or failed, a hash, a block, a stuck worker) s
 ## 8. Context hand-off (manager, leader and worker alike)
 
 A session may need a successor when its context fills, at any moment. Nobody may be lost.
-The document and the step order live in `leadership-handoff.md`; from phase 2, `aipex-role inherit` prints the plan and records each step (Spec 018).
+The document and the step order live in `leadership-handoff.md`. `aipex-role inherit` only changes the role records; the plan that records each step exists only with Agentistics, through its adapter (Spec 018, owner decision 2026-11-24). Without Agentistics, this section and that document are the procedure.
 
 1. **Keep the hand-off current, not only at the end.** State changed? Update it and commit now; the swap may arrive mid-task.
 2. **The session name changes.** A message to the old session is lost. The successor announces itself at once: new manager to each leader; new leader to the manager with "new leader in this session; state: ...". Receivers answer the new sender.

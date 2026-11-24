@@ -21,16 +21,18 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | `package.json:9` (no edit) | Run `npm test` and both `bin/` shims on Node 18 LTS | 021 §3.1 | 0 |
 | `package.json:15` (no edit) | `node --test` already finds `tests/*.test.mjs`; confirm new suites run | 022 §8 | 0, 9 |
 | new 012 library | `loadEffectiveConfig`, `aipex config show --effective --json`, JSON Schema for `aipex/effective/1` | 016 §3.1, §6 | 1 |
-| `scripts/role.mjs:13-14` | `KNOWN` gains `task`, `handoff`, `transport`, `status`, `ack`, `result`, `code`; `FLAGS` gains `status` | 018 §3.3 | 2 |
+| `scripts/role.mjs:13-14` | `KNOWN` gains `task`, `handoff`; `--transport`, `--status`, `--ack` on `inherit` exit 2 `ADAPTER_ONLY` (owner decision 2026-11-24, D10) | 018 §3.3 | 2 |
 | `scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 018 §3.2 | 018 §3.2 | 2 |
-| `scripts/role.mjs:173-187` | `inherit` per 018 §3.3-3.7: refusals (exit 5), idempotent local changes keeping `since`, plan JSON, `--status`, `--ack`, F1/F2 resets, two-try stuck rule | 018 §3.3-3.7 | 2 |
-| `scripts/role.mjs:206-223` | `buildContext` adds the incomplete-handoff line | 018 §3.8 | 2 |
-| `tests/role.test.mjs`, new `tests/handoff.test.mjs`, fake adapter in `tests/fixtures/` | Scenarios S1-S13 | 018 §6 | 2, 3 |
-| `skills/leadership/SKILL.md` ("Hand-off and adoption") | Add `--status` and `--ack` usage when the code lands (document deferred, see section 2) | 018 §8 | 2 |
+| `scripts/role.mjs:173-187` | Minimal core `inherit` per 018 §3.3: refusals (exit 5), idempotent local changes keeping `since`, `inherited: { from, at }`, JSON with `local[]` and `subordinates[]`; no step engine (owner decision 2026-11-24, D10) | 018 §3.3-3.4 | 2 |
+| `tests/role.test.mjs` | Core scenarios: S1, refusals, `ADAPTER_ONLY`, idempotent rerun | 018 §6 | 2 |
+| new adapter command `aipex agentistics handoff` (moved from slice 2, owner decision 2026-11-24, D10) | Step engine of 018 §3.5-3.7: plan JSON, `--status`, `--ack`, order guard, F1/F2 resets, two-try stuck rule, `inherited.steps`, late-Agentistics upgrade, `AGENTISTICS_ABSENT` when not detected | 018 §3.5-3.7, 019 §3.3 | 3 |
+| `scripts/role.mjs:206-223` | `buildContext` adds the incomplete-handoff line, only from adapter steps (moved from slice 2, D10) | 018 §3.8 | 3 |
+| new `tests/handoff.test.mjs`, fake adapter in `tests/fixtures/` | Adapter scenarios S2-S14 (moved from slice 2, D10) | 018 §6 | 3 |
+| `skills/agentistics/SKILL.md` | Adapter command usage (`aipex agentistics handoff`, `--status`, `--ack`) when the code lands; `skills/leadership/SKILL.md` keeps only the method (document deferred, see section 2; D10) | 018 §8 | 3 |
 | `scripts/role.mjs:119-126` | `sessionId()` falls back to `AGENTOP_MANAGED_ID` | 019 §3.1 | 3 |
 | `scripts/role.mjs:109-116` | `liveIds()` falls back to `agentop session ls --json` when `agentistics.mode` is not `off` (5 s, no shell) | 019 §3.2 | 3 |
 | `scripts/role.mjs:206-223` | `ROLE_MISMATCH` line when the native label disagrees | 019 §3.2 | 3 |
-| `scripts/role.mjs:173-187` | `--transport auto` uses the 019 detector | 018 §3.3, 019 §3.1 | 3 |
+| adapter command `aipex agentistics handoff` | Runs only behind the 019 detector; no `--transport` flag exists (D10) | 018 §3.5, 019 §3.1 | 3 |
 | new `method/agentistics-adapter.md`, `skills/agentistics/SKILL.md` | Tool tables of 019 §3.2-3.5; skill description at most 300 chars, body at most 120 lines (document deferred, see section 2) | 019 §8 | 3 |
 | new `tests/agentistics-adapter.test.mjs` | Detection, result normalizer, plan-limits mapper, roster, hint gates | 019 §6 | 3 |
 | new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band`, `priceAt`, `costOrder`; `~/.aipex/state/limits.json` | 017 §3 | 4 |
@@ -65,5 +67,5 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | 5 | 021 named `.aipex/install-manifest.json`; 015 and 012 name `.aipex/manifest.json` | `manifest.json`, with hashes |
 | 6 | 021: `--purge` removes `config.json`; 015: purge removes only files whose hash matches | Purge removes an unmodified `config.json` and keeps an edited one |
 | 7 | 015 static check forbade any `.aipex` literal, also in documents | The rule covers code only |
-| 8 | 018 and 019 skill and method text describes flags and a skill that do not exist yet | Method and skills state what works today plus a phase-2 pointer; the new flags, `method/agentistics-adapter.md` and `skills/agentistics/SKILL.md` ship with their code |
+| 8 | 018 and 019 skill and method text describes flags and a skill that do not exist yet | Method and skills state what works today plus a phase-2 pointer; the adapter handoff command (D10), `method/agentistics-adapter.md` and `skills/agentistics/SKILL.md` ship with their code |
 | 9 | 017 asked 020 for a usage capability | 020 §3.2.1: every harness starts at `none` until verified live |

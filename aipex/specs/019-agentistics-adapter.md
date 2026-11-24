@@ -50,12 +50,12 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 
 **Detection (`auto` resolution):**
 
-1. If effective `agentistics.mode === "off"`, the adapter is **inactive** (`transport = "local"` in `Spec 018 §3.3`).
+1. If effective `agentistics.mode === "off"`, the adapter is **inactive**: no handoff step engine (`Spec 018 §3.3`), no Nay, no mirroring.
 2. Otherwise, check three signals without network calls:
    - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also added to default `sessionIdEnv` lookup in `scripts/role.mjs:119-126`).
    - **S2 (CLI liveness):** `agentop` binary resolves on `PATH` and `agentop session ls --json` exits 0 within 5 seconds (`scripts/role.mjs:113`).
    - **S3 (MCP tools):** `agentistics_*` tools are present in the session's tool declarations (visible to the model/skill).
-3. In `"auto"`, any of S1, S2 or S3 activates the corresponding capability (S1/S2 for CLI liveness and `inherit --transport auto` → `"agentistics"`; S3 for MCP mirroring). In `"on"`, missing signals produce warning `AGENTISTICS_UNAVAILABLE` and fall back to local behavior without crashing.
+3. In `"auto"`, any of S1, S2 or S3 activates the corresponding capability (S1/S2 for CLI liveness and the handoff step engine `aipex agentistics handoff` of `Spec 018 §3.5`; S3 for MCP mirroring). In `"on"`, missing signals produce warning `AGENTISTICS_UNAVAILABLE` and fall back to local behavior without crashing.
 
 ### 3.2 Core adapter mapping: role, task, subtask, group, handback and liveness
 
@@ -75,6 +75,8 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 ### 3.3 Implementing Spec 018 abstract handoff operations (C6, C8, D5)
 
 This section implements the five abstract adapter operations required by [Spec 018 §3.5](018-leadership-handoff.md) in the exact measured order: `role` → `link` → `retire` → `group` → `adopt:<id>`.
+
+The automated handoff is an Agentistics feature (owner decision 2026-11-24): the step engine that sequences these operations (command `aipex agentistics handoff`, with `--status` and `--ack`, `Spec 018 §3.5-3.7`) ships in this adapter, never in AIPEx core, and exists only while the adapter is active. AIPEx core keeps only the handoff document, the method and the minimal `inherit`. When Agentistics already performed a handoff natively, each operation answers `already` and the engine changes nothing, so AIPEx never runs over a native handoff.
 
 | Spec 018 Operation | Agentistics call(s) | Normalized result code mapping (`--ack <step> --result ok\|failed --code <code>`) |
 |---|---|---|
@@ -162,7 +164,7 @@ For users running AIPEx without Agentistics, AIPEx may print a short hint about 
 ## 5. Acceptance criteria
 
 - A1. **Works without Agentistics:** With `agentop` absent from `PATH`, `AGENTOP_MANAGED_ID` unset, and no `agentistics_*` tools, every AIPEx command (`role.mjs`, `install.mjs`, `limits`, `config`, `route`, `doctor`) succeeds with exit 0 and identical local behavior.
-- A2. **Spec 018 handoff operations & C8 order:** Given a fake Agentistics runner, `inherit --transport auto` selects `"agentistics"` when S1/S2 is present, executes `role` → `link` → `retire` → `group` → `adopt:<id>`, maps `leader_only` and `no_task` to the Spec 018 reset rules (F1, F2), and tolerates `not_live` (F4) and `unsupported` on `adopt` (F5) without touching server files.
+- A2. **Spec 018 handoff operations & C8 order:** Given a fake Agentistics runner and S1/S2 present, `aipex agentistics handoff` executes `role` → `link` → `retire` → `group` → `adopt:<id>`, maps `leader_only` and `no_task` to the Spec 018 reset rules (F1, F2), and tolerates `not_live` (F4) and `unsupported` on `adopt` (F5) without touching server files. Without S1/S2 it exits 0 with `AGENTISTICS_ABSENT`, applies only the core `inherit` changes and lists no steps (owner decision 2026-11-24).
 - A3. **Cross-repo worker link (F3):** Linking a worker to a subtask (`task_session` with `subtaskId`) after spawning without `--task` succeeds; attempting to link a worker without `subtaskId` surfaces `leader_only`.
 - A4. **Spec 017 limits ingestion:** `aipex limits ingest --origin agentistics -` maps `fiveHourPct`, `weekPct`, `paceStatus`, `status: "hold"` → `blocked: true`, and `stale: true` into a valid `aipex/limits-observations/1` entry, and discards plan labels and `recommendation` (static and fixture check).
 - A5. **Nay only with Agentistics (owner decision 2026-11-24):** With Agentistics absent (no S1, no S2) or `agentistics.mode: "off"`, `role.mjs set` and `inherit` create no `.aipex/nay/` directory or files and every command behaves as without Nay. No configuration key named `nay.*` exists (schema check).

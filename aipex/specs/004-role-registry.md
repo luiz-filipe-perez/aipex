@@ -24,7 +24,7 @@ turns that record into factual SessionStart context. It persists roles under
 |---|---|
 | `set` | `set --session ID --role manager|leader|worker [--product NAME] [--front NAME] [--superior ID]`; writes a record (`scripts/role.mjs:158-165`) |
 | `get` | `get --session ID`; prints the JSON record when present, otherwise stdout is empty (`scripts/role.mjs:167-171`) |
-| `inherit` | `inherit --session NEW --from OLD`; copies role/product/front, marks old `replaced_by`, re-points direct subordinates (`scripts/role.mjs:173-187`). [Spec 018](018-leadership-handoff.md) extends it (JSON plan, `--status`, `--ack`, exit 5; phase 2 slice 2) |
+| `inherit` | `inherit --session NEW --from OLD`; copies role/product/front, marks old `replaced_by`, re-points direct subordinates (`scripts/role.mjs:173-187`). [Spec 018](018-leadership-handoff.md) extends it minimally (JSON of local changes and subordinates, `task`, `handoffDoc`, exit 5; phase 2 slice 2); the step engine (`--status`, `--ack`) is the Agentistics adapter's, slice 3 (owner decision 2026-11-24) |
 | `roster` | `roster [--all]`; prints a table, filters dead records unless `--all`, and uses configured liveness (`scripts/role.mjs:189-204`) |
 | `context` | `context [--stdin]`; emits one SessionStart JSON object, or `{}` outside a workspace (`scripts/role.mjs:206-240`) |
 
