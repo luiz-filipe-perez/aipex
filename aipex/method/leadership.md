@@ -96,7 +96,7 @@ The document and the step order live in `leadership-handoff.md`. `aipex-role inh
 6. **The successor adopts the live workers of the predecessor,** right after the announcement: it runs the adopt step for each (with Agentistics) or notifies each through the handoff document (without Agentistics), confirms each worker now reports to it, and tells each worker "the leader is now X; hand back to me". A worker still pointing at the old parent is not adopted. No worker stays orphaned. The outgoing session closes only after this notice.
 7. **A worker that overruns its context** is reopened by its leader with the same brief plus a list of what is done (commits, report). Never two workers in one worktree.
 8. The new session joins the same group as the old one.
-9. **With Agentistics the order is:** role leader, link to the task (no subtask), role leader with retire of the predecessor, group, adopt workers. A dead predecessor is normal (retire answers "not live").
+9. **With Agentistics the order is:** role leader, link to the task (no subtask), group, adopt workers, notify them, then role leader with retire of the predecessor (it ends the old session after its current turn, within 10 minutes). A dead predecessor is normal (retire answers "not live").
 
 ## 9. What does not change in either arrangement
 

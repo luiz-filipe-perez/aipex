@@ -27,12 +27,12 @@ sequence goes through Agentistics only, never by a second, parallel route.
 | 2 | subagents clear: section 7 says `none live`, or the predecessor is not live | same |
 | 3 | notify: each live subordinate hears "the leader is now `<new>`; hand back to me" | `role`: set the successor's role to leader |
 | 4 | close: the predecessor ends its session after the notices | `link`: link the successor to the task, never to a subtask |
-| 5 | | `retire`: set the role again, retiring the predecessor (a dead predecessor is fine) |
-| 6 | | `group`: join the predecessor's group |
-| 7 | | `adopt:<id>` for each live subordinate, then `notify:<id>` |
+| 5 | | `group`: join the predecessor's group |
+| 6 | | `adopt:<id>` for each live subordinate, then `notify:<id>` |
+| 7 | | `retire`: set the role again, retiring the predecessor (a dead predecessor is fine); Agentistics ends the old session after its current turn, within 10 minutes |
 | 8 | | `close`: done by `retire` |
 
-Linking before the role is refused, and retiring before the link is refused. A worker whose parent
+Linking before the role is refused, and retiring before the link is refused. Retire comes last because it ends the old session. A worker whose parent
 could not be changed is told to address its handbacks to `<new>` explicitly. The predecessor closes
 only after every live subordinate was adopted or notified.
 

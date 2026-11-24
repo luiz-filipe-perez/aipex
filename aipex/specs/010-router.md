@@ -399,7 +399,7 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 | band `limit` or `unknown` (017: unknown acts as limit) | candidate ordered after any `clear` candidate; when `parallelLive >= maxFronts` of that brake, removed | `BRAKE_LIMIT` |
 | an account with a window at pace `over` | for kinds without `silent`/`startsStrong`, that account's candidates take the class one step down (floor `fast`) at step 1 of 3.5; other accounts keep the class | `PACE_DOWNSHIFT` |
 | `stale` record | one band tighter (017 `band` rule 3); `quota` shows age | `STALE` |
-| account where the coordinator runs (`--coordinator`, else `policy.leadership.harness`; with `policy.leadership.mode: multimodel`, every entry of `policy.leadership.harnesses`, §4.4) | used for workers only while its band is `clear`, so workers never starve the coordinator | `LEADER_RESERVE` |
+| account where the coordinator runs (`--coordinator`, else `policy.leadership.harness`; with `policy.leadership.mode: multimodel`, every entry of `policy.leadership.harnesses`, §4.4) | used for workers only while its band is `clear`, so workers never starve the coordinator; it never removes the last remaining candidate: that candidate stays and the decision adds warning `LEADER_RESERVE_LAST` | `LEADER_RESERVE`, `LEADER_RESERVE_LAST` |
 | bucket share > target + tolerance (`policy.mix.<harness>`) | candidate ordered last; if it is still the pick, approval at least `ask` (levels 0-2) or `notify` (level 3) | `MIX_OVER` |
 | pool account without `mix` | every bucket but the cheapest needs `ask` | `POOL_NO_MIX` |
 | `parallelLive >= caps.parallel.max` (or `withBrowser`) | exit 11 | `CAP_PARALLEL` |
@@ -480,7 +480,7 @@ F1b
 F2 and F3 (contract level; detailed fixtures in their slices)
 - A22. Band `stop` removes the account; at `limit` with `parallelLive` equal to `maxFronts` the account is removed; all removed exits 11 with `brake`.
 - A23. A bucket at 22 percent with target 15 and tolerance 5 moves the pick to another candidate, or asks at level 2 when none exists.
-- A24. The coordinator's account receives workers only while its band is `clear`.
+- A24. The coordinator's account receives workers only while its band is `clear`, unless it is the last remaining candidate: it then stays and the decision carries warning `LEADER_RESERVE_LAST` (a one-account user with band `unknown` still routes instead of exiting 11).
 - A25. `qa-reject` steps up once; `wrong-scope` does not step and says `REWRITE_BRIEF`; the step after `maxStepsUp` exits 10 `ESCALATION_EXHAUSTED`.
 - A26. A `qa` route never returns the author's model or family; with no other model it exits 13 `QA_NO_OTHER_MODEL`.
 
@@ -488,7 +488,7 @@ F2 and F3 (contract level; detailed fixtures in their slices)
 
 | Layer | Proof |
 |---|---|
-| Unit | classification table, class pipeline, profile shifts, effort adjust, cost blend and unit fallback, candidate steps, total order, approval resolution, exit priority; pure, injected `now` |
+| Unit | classification table, class pipeline, profile shifts, effort adjust, cost blend and unit fallback, candidate steps, `LEADER_RESERVE` keeping the last candidate with `LEADER_RESERVE_LAST` (A24), total order, approval resolution, exit priority; pure, injected `now` |
 | Property | higher level never asks more; costlier billing never lightens; profile never lowers `silent`/`startsStrong`; QA never on the author's model; no exit-0 decision without a model; determinism over shuffled catalog and account order |
 | Golden | `aipex/route-decision/1` per kind × preset × billing kind, and the exit-12 question, in `tests/fixtures/router/` |
 | Catalog | every `catalog validate` id on a crafted file; the dated inversion fixture on both sides of the date |

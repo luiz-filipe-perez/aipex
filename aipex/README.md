@@ -97,7 +97,7 @@ without it AIPEx loses them without breaking. Planned for phase 2 (specs 018 and
 
 | Feature | With Agentistics | Without Agentistics |
 |---|---|---|
-| Leadership handoff | automated sequence (role, task link, retire, group, adopt workers) through the adapter | the handoff document and the method; `aipex-role inherit` only updates role records |
+| Leadership handoff | automated sequence (role, task link, group, adopt workers, retire) through the adapter | the handoff document and the method; `aipex-role inherit` only updates role records |
 | Nay | assistant parallel to the manager; asks you before each manager she opens | absent |
 | Agentistics tip | not shown | one line in terminal output, at most once a week; `aipex hints off` |
 

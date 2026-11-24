@@ -1,7 +1,7 @@
 # Spec 018: Leadership handoff (document and method in the core, step engine in the Agentistics adapter)
 
 Status: draft. Scope: how a coordinator session (leader or manager) passes its role to a successor, with or without Agentistics. Resolves review findings C5, C6 and C8. No code in this spec.
-**Owner decision 2026-11-24 (D10):** the automated handoff (role, link, retire, group, adopt) is an Agentistics feature. Its step engine lives only in the Agentistics adapter (Spec 019) and runs only when Agentistics is present. Without Agentistics, AIPEx offers the handoff document and the method, and `inherit` stays minimal: it changes the local role records and nothing else.
+**Owner decision 2026-11-24 (D10):** the automated handoff (role, link, group, adopt, notify, retire) is an Agentistics feature. Its step engine lives only in the Agentistics adapter (Spec 019) and runs only when Agentistics is present. Without Agentistics, AIPEx offers the handoff document and the method, and `inherit` stays minimal: it changes the local role records and nothing else.
 Related: [Spec 004](004-role-registry.md) (role registry, current `inherit`), [Spec 012](012-config-management.md) (JSON envelope, exit-code meanings), [Spec 014](014-token-budget.md) (context budget), Spec 015 (AIPEx state tree; every path below is relative to the workspace state directory it defines), Spec 019 (Agentistics adapter; implements the operations in section 3.5).
 
 ## Index
@@ -23,7 +23,7 @@ A coordinator's context fills and a new session must take over at any moment. To
 |---|---|---|
 | C5. Wrong document | `method/handoff-template.md:1-12,16-64` is a screen handoff for a developer. It has no leader, superior, task or workers, which `method/leadership.md §8` requires | The successor has no single place that tells it who it is, who it answers to and who is still working |
 | C6. Script promises less than the method | `scripts/role.mjs:173-187` copies the record, sets `replaced_by` and re-points `superior`. It prints nothing, lists no workers, and has no notion of an adapter. `skills/leadership/SKILL.md` ("Hand-off and adoption") says it "adopts the workers" | The successor believes workers were adopted when only a local field changed; in Agentistics their parent is still the old id |
-| C8. Native order not written down | The measured working order (role, then task link, then role with retire) is in no method file; `method/leadership.md §7, §8` and `skills/leadership/SKILL.md` ("Hand-off and adoption") are silent on it and on the cross-repository case | Linking before the role is refused, retiring before the link is refused, and workers fall to "no leader" |
+| C8. Native order not written down | The measured working order (role, then task link, then group, adopt and notices, then role with retire) is in no method file; `method/leadership.md §7, §8` and `skills/leadership/SKILL.md` ("Hand-off and adoption") are silent on it and on the cross-repository case | Linking before the role is refused, retiring before the link is refused, and workers fall to "no leader" |
 
 ## 2. Principles
 
@@ -170,7 +170,7 @@ Adapter command `aipex agentistics handoff` (Agentistics only, 3.5): the same fi
 
 If Agentistics performed the handoff itself, each adapter step answers `already` and the plan completes without any second change: AIPEx never runs a parallel sequence over a native one (owner decision 2026-11-24).
 
-Steps 3 to 7 are the measured order of decision D5; the rest are the method's acts, recorded as steps:
+Steps 3 to 8 are the measured order of decision D5 (`retire` last, measured 2026-11-24: Agentistics `retirePredecessor` ends the old leader session after its current turn, within 10 minutes); the rest are the method's acts, recorded as steps:
 
 | # | Step id | Kind | Abstract operation (Spec 019) | After | Tolerated codes |
 |---|---|---|---|---|---|
@@ -178,11 +178,11 @@ Steps 3 to 7 are the measured order of decision D5; the rest are the method's ac
 | 2 | `clear` | check | none | `announce` | |
 | 3 | `role` | adapter | `session.setRole(session=NEW, role)` | `announce` | `already` |
 | 4 | `link` | adapter | `task.linkSession(task, session=NEW)`, task-level, never a subtask | `role` | `already` |
-| 5 | `retire` | adapter | `session.setRole(session=NEW, role, retirePredecessor=OLD)`: moves the leader role off OLD; OLD's session stays open until `close` | `link`, `clear` | `already`, `not_live` |
-| 6 | `group` | adapter | `group.join(session=NEW, like=OLD)` | `retire` | `already`, `no_group` |
-| 7 | `adopt:<id>` | adapter | `session.adopt(child=<id>, parent=NEW)`, one per live subordinate | `group` | `already`, `not_live`, `unsupported` |
-| 8 | `notify:<id>` | message | none | `adopt:<id>` | |
-| 9 | `close` | close | the predecessor ends its own session once `--status` shows `closeAllowed: true` (§7 Q7); the successor acks it `done`, or it is `tolerated` when `retire` was `not_live` | `retire`, every `notify:<id>` | |
+| 5 | `group` | adapter | `group.join(session=NEW, like=OLD)` | `link` | `already`, `no_group` |
+| 6 | `adopt:<id>` | adapter | `session.adopt(child=<id>, parent=NEW)`, one per live subordinate | `group` | `already`, `not_live`, `unsupported` |
+| 7 | `notify:<id>` | message | none | `adopt:<id>` | |
+| 8 | `retire` | adapter | `session.setRole(session=NEW, role, retirePredecessor=OLD)`: moves the leader role off OLD and ends OLD's session after its current turn, within 10 minutes (measured 2026-11-24) | `link`, `clear`, every `notify:<id>` | `already`, `not_live` |
+| 9 | `close` | close | done by `retire` (with Agentistics the predecessor needs no act of its own once `--status` shows `closeAllowed: true`, §7 Q7); the successor acks it `done`, or it is `tolerated` when `retire` was `not_live` | `retire` | |
 
 Unknown step on `--ack`, or a step whose predecessors are not done: exit 2 with `UNKNOWN_STEP` or `OUT_OF_ORDER`.
 
@@ -207,7 +207,7 @@ Operations Spec 019 must implement, with a normalized result vocabulary:
 | F3 | The successor was opened without a task because the task lives in another repository (opening with the task is refused when folders differ) | The plan never assumes the spawn linked the task: `link` is always emitted and `already` counts as success. Workers are linked to subtasks, never through this step |
 | F4 | The predecessor is already dead (reboot, crash) | The successor acks `clear` as done (a dead predecessor runs no subagent, act 2 of §3.5); `retire` returns `not_live`: tolerated, and `close` becomes `tolerated`. Subagents of a dead predecessor are lost; their work is recovered from commits and from section 4 report paths |
 | F5 | A worker's adapter parent stays the old id unless adopted, so its handback goes nowhere | `adopt:<id>` for each live subordinate. `unsupported` is tolerated with warning `WORKER_PARENT_STALE`, and its `notify:<id>` tells the worker to address handbacks to `<new>` explicitly |
-| F6 | In-harness subagents cannot be transferred | `clear` gates `retire` and `close`: the predecessor stops only when none of its subagents is running |
+| F6 | In-harness subagents cannot be transferred | `clear` gates `retire` and `close`: the predecessor stops only when none of its subagents is running, and `retire` comes last so its end never cuts the notices |
 | F7 | A child exists in the adapter but was never registered locally | Before the adapter command, the runner calls `session.listChildren(OLD)` and registers each missing live child with `set --role worker --superior OLD`; then it reruns `aipex agentistics handoff`, which adds the steps (idempotent) |
 
 ### 3.7 Failure in the middle, and rerun (adapter engine)
@@ -242,7 +242,7 @@ Only with Agentistics: when the session's own record has `inherited.steps` writt
 - A1. `method/leadership-handoff.md` exists with sections 1 to 8 of 3.1 and the rules; `method/handoff-template.md` says, in its first lines, that it covers screens only.
 - A2. Core `inherit` prints one JSON document in the Spec 012 envelope with `handoff`, `local[]` and `subordinates[]` and no `steps`; the adapter command adds `steps[]` kept separate from `local[]`; stdout is valid JSON on every exit code.
 - A3. Without Agentistics (owner decision 2026-11-24): core `inherit` applies the local changes of 3.3, lists every subordinate with its `live` flag, writes `inherited` as `{ from, at }` only, and `--transport`, `--status` or `--ack` exit 2 with `ADAPTER_ONLY`; `aipex agentistics handoff` exits 0 with `AGENTISTICS_ABSENT`, the core changes only and no steps.
-- A4. With Agentistics: the adapter steps appear exactly in the order `role`, `link`, `retire`, `group`, `adopt:<id>`; `--ack` out of that order exits 2 with `OUT_OF_ORDER`.
+- A4. With Agentistics: the adapter steps appear exactly in the order `role`, `link`, `group`, `adopt:<id>`, `notify:<id>`, `retire`; `--ack` out of that order exits 2 with `OUT_OF_ORDER`.
 - A5. A rerun of core `inherit`, or of the adapter command with no new ack, changes no file (byte-identical records) and prints the same output.
 - A6. `leader_only` on `link` resets `role`; `no_task` on `retire` resets `link`; `not_live` on `retire` is tolerated and makes `close` tolerated.
 - A7. `unsupported` on `adopt:<id>` is tolerated, emits `WORKER_PARENT_STALE`, and `closeAllowed` still requires `notify:<id>`.
@@ -276,7 +276,7 @@ Integration scenarios:
 | S6 | Predecessor dead after reboot | `retire` `not_live` tolerated, `close` tolerated, workers adopted (F4) |
 | S7 | Fake cannot adopt | `WORKER_PARENT_STALE` per worker, notify still required (F5) |
 | S8 | Child present only in the fake adapter | runner registers it, rerun adds `adopt` and `notify` for it (F7) |
-| S9 | Adapter goes `unavailable` at `group` | the method's close rule applies; rerun after recovery finishes `group` and `adopt` without repeating `role`, `link`, `retire` |
+| S9 | Adapter goes `unavailable` at `group` | the method's close rule applies; rerun after recovery finishes `group`, `adopt`, `notify` and `retire` without repeating `role`, `link` |
 | S10 | Driver crashes after executing `retire` and before acking | rerun re-executes `retire`, fake returns `already`, completes |
 | S11 | `denied` twice on `link` | `HANDOFF_STUCK` |
 | S12 | Two successors inherit from the same predecessor | second exits 5, nothing written |
@@ -293,7 +293,7 @@ All decided by author; owner may override, except 5 and 8 (owner decisions 2026-
 4. JSON always, or only with `--json`? Always. `inherit` had no output, its callers are the model and the runner, and the Spec 012 envelope keeps one shape across AIPEx.
 5. Does the core keep a local step engine? No (owner decision 2026-11-24): steps, order and acks exist only in the adapter command, present only with Agentistics. Without it the method is the procedure and the core `inherit` only changes role records.
 6. Does the same contract cover managers? Yes, with subordinates that are leaders (S13). Workers continue by reopening, not by `inherit`.
-7. Should the agent close the predecessor itself without Agentistics? No. `close` is the predecessor's own act after the notices (with Agentistics, after `--status` shows `closeAllowed: true`); in arrangement A the PE may also close it.
+7. Should the agent close the predecessor itself without Agentistics? No. `close` is the predecessor's own act after the notices (with Agentistics `retire` ends it after its current turn, within 10 minutes, once `--status` shows `closeAllowed: true`; measured 2026-11-24); in arrangement A the PE may also close it.
 8. Who drives the native handoff? Agentistics, through the adapter only, so nothing runs over it; AIPEx receives a handoff Agentistics performed and never breaks without Agentistics (owner decision 2026-11-24).
 
 ## 8. Changes required elsewhere
