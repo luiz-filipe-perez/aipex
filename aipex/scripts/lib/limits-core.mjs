@@ -1,5 +1,6 @@
 // Usage limits core (Spec 017). Pure: no fs, no env, no clock; every date comes in as an argument.
 // `band` is the one shared helper the router imports later (017 §3.7); keep it pure.
+import { limitsMessage } from './limits-i18n.mjs';
 
 const DAY = 86400000;
 const round = (x) => Math.round(x * 1e9) / 1e9;
@@ -100,4 +101,86 @@ export function priceInversions(rungs, today, horizonDays = 14) {
     if (date) out.push({ a: a.id, b: b.id, class: a.class, date });
   }
   return out;
+}
+
+// ---- selectLimit (017 §3.3-3.5)
+
+export const ORIGINS = Object.freeze(['agentistics', 'cli', 'manual', 'ledger']); // the fixed precedence, best first
+const rankOf = (o) => ORIGINS.indexOf(o.origin) * 2 + (o.confidence === 'derived' ? 1 : 0); // cli reported beats cli counted
+const r2 = (x) => Math.round(x * 1e6) / 1e6;
+
+// One observed window as a record window: `derived` windows take usedPct from the person's manual cap.
+function recordWindow(w, o, account, caps, now, tol) {
+  const cap = o.confidence === 'derived' ? ((caps[account.id] || caps[account.label] || {})[w.id] ?? null) : (w.cap ?? null);
+  const used = typeof w.used === 'number' ? w.used : null;
+  let usedPct = typeof w.usedPct === 'number' ? w.usedPct : null;
+  if (o.confidence === 'derived') usedPct = used !== null && typeof cap === 'number' && cap > 0 ? r2((100 * used) / cap) : null;
+  const out = {
+    id: w.id, kind: w.kind, span: w.span ?? null, unit: w.unit, used, cap, usedPct,
+    remainingPct: usedPct === null ? null : r2(100 - usedPct),
+    remaining: usedPct === null ? null : (typeof cap === 'number' && o.confidence === 'derived' ? cap - used : r2(100 - usedPct)),
+    resetAt: w.resetAt ?? null, pace: ['over', 'on', 'under'].includes(w.pace) ? w.pace : 'unknown',
+  };
+  if (out.pace === 'unknown') out.pace = paceOf(out, now, tol);
+  return out;
+}
+
+function recordOf(account, win, drops, now) {
+  const base = {
+    schema: 'aipex/usage-limit/1', harness: account.harness, account: account.id, billing: account.billing,
+    capacity: { units: account.capacity.units, source: account.capacity.source, plan: account.plan ?? null },
+  };
+  const caveats = [];
+  if (account.billing === 'unknown') caveats.push('BILLING_UNKNOWN');
+  if (account.capacity.source === 'none' && account.billing === 'subscription') caveats.push('CAPACITY_UNKNOWN');
+  const fallbackFrom = drops.map(({ origin, code }) => ({ origin, code }));
+  if (!win) {
+    const code = drops.length ? drops[0].code : 'SOURCE_ABSENT';
+    const origin = drops.length ? drops[0].origin : null;
+    return { ...base, origin: 'none', confidence: 'none', observedAt: null, ageMinutes: null, freshness: 'none', windows: [], binding: null,
+      blocked: null, failure: { code, origin, ...limitsMessage(code) }, fallbackFrom, caveats };
+  }
+  const { o, windows, fresh, expired } = win;
+  const bw = bindingWindow(windows);
+  if (!fresh) caveats.push('STALE');
+  if (o.origin === 'ledger') caveats.push('LEDGER_BLIND_SPOT');
+  if (expired) caveats.push('EXPIRED');
+  if (windows.some((w) => w.kind !== 'none' && w.usedPct === null)) caveats.push('NO_CAP');
+  return {
+    ...base, origin: o.origin, confidence: o.origin === 'ledger' ? 'estimated' : o.confidence || 'none', observedAt: o.observedAt,
+    ageMinutes: Math.max(0, Math.floor((now - Date.parse(o.observedAt)) / 60000)), freshness: fresh ? 'fresh' : 'stale', windows,
+    binding: bw ? { window: bw.id, remainingPct: bw.remainingPct, remainingUnits: r2((bw.remainingPct / 100) * account.capacity.units) } : null,
+    blocked: o.blocked === true, failure: null, fallbackFrom, caveats,
+  };
+}
+
+/**
+ * `selectLimit({ observations, accounts, limits, now }) -> UsageLimit[]`, one record per account (017 §3.3).
+ * `accounts` are the effective accounts (billing and capacity are copied from them, never from an observation),
+ * `limits` has `sources`, `ttlMinutes`, `paceTolerancePct`, `manualCaps`; `now` is ms. Pure; nothing is changed.
+ */
+export function selectLimit({ observations, accounts, limits, now }) {
+  const caps = limits.manualCaps || {};
+  return accounts.map((account) => {
+    const mine = observations.filter((o) => o.accountRef === account.id && o.harness === account.harness && ORIGINS.includes(o.origin));
+    const drops = [];
+    const valid = [];
+    for (const o of mine) {
+      const drop = (code) => drops.push({ origin: o.origin, code, rank: rankOf(o) });
+      if (!limits.sources.includes(o.origin)) { drop('NOT_CONFIGURED'); continue; }
+      if (o.failure) { drop(o.failure.code); continue; }
+      const all = (o.windows || []).map((w) => recordWindow(w, o, account, caps, now, limits.paceTolerancePct));
+      const live = all.filter((w) => !(w.resetAt && Date.parse(w.resetAt) <= now));
+      if (!live.length) { drop('EXPIRED'); continue; }
+      const ttl = limits.ttlMinutes[o.origin];
+      const fresh = o.origin === 'ledger' || ttl === undefined || (now - Date.parse(o.observedAt)) / 60000 <= ttl;
+      valid.push({ o, windows: live, fresh, expired: live.length < all.length, rank: rankOf(o) });
+    }
+    valid.sort((a, b) => a.rank - b.rank);
+    const win = valid.find((v) => v.fresh)
+      || [...valid].sort((a, b) => Date.parse(b.o.observedAt) - Date.parse(a.o.observedAt) || a.rank - b.rank)[0] || null;
+    for (const v of valid) if (v !== win && (!win || v.rank < win.rank)) drops.push({ origin: v.o.origin, code: 'STALE', rank: v.rank });
+    const above = drops.filter((d) => !win || d.rank < win.rank).sort((a, b) => a.rank - b.rank);
+    return recordOf(account, win, above, now);
+  });
 }

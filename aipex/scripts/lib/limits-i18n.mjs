@@ -1,0 +1,24 @@
+// Messages for Spec 017 codes and the limits findings of `aipex doctor` (Spec 012 §7.2), en and pt. Never prints a value.
+const M = {
+  NOT_CONFIGURED: ['This usage source is turned off in limits.sources.', 'Esta fonte de uso está desligada em limits.sources.'],
+  SOURCE_ABSENT: ['No usage reading exists for this account.', 'Não há leitura de uso para esta conta.'],
+  SOURCE_ERROR: ['The usage command failed or took longer than 5 seconds.', 'O comando de uso falhou ou levou mais de 5 segundos.'],
+  PARSE_ERROR: ['The usage source answered something AIPEx cannot read.', 'A fonte de uso respondeu algo que o AIPEx não consegue ler.'],
+  NO_READING: ['The source exists but has no meter for this harness.', 'A fonte existe, mas não tem medidor para este harness.'],
+  ACCOUNT_UNMAPPED: ['A usage reading names an account you have not declared, so it is not used.', 'Uma leitura de uso cita uma conta que você não declarou, então não é usada.'],
+  EXPIRED: ['The window already reset after this reading.', 'A janela já reiniciou depois desta leitura.'],
+  STALE: ['The reading is older than its allowed age.', 'A leitura é mais antiga que o prazo permitido.'],
+  NO_CAP: ['No cap is known for this window, so it cannot trigger a brake.', 'Não há teto conhecido para esta janela, então ela não aciona freio.'],
+  LEDGER_BLIND_SPOT: ['The ledger only sees work AIPEx routed.', 'O registro só vê o trabalho que o AIPEx roteou.'],
+  BILLING_UNKNOWN: ['I do not know how this account is paid.', 'Não sei como esta conta é cobrada.'],
+  CAPACITY_UNKNOWN: ['This subscription has no declared plan size; brakes use one base plan.', 'Esta assinatura não tem tamanho de plano declarado; os freios usam um plano base.'],
+  LIMITS_STALE: ['Every enabled usage source is stale or missing for this account.', 'Toda fonte de uso ligada está velha ou ausente para esta conta.'],
+  PRICE_INVERSION_AHEAD: ['Two models of one class swap cost order on {date}.', 'Dois modelos de uma classe trocam a ordem de custo em {date}.'],
+};
+
+/** `{ message_en, message_pt }` for a code; `{date}` is filled from `vars`. */
+export function limitsMessage(code, vars = {}) {
+  const [en, pt] = M[code] || [code, code];
+  const fill = (s) => s.replace('{date}', vars.date ?? '');
+  return { message_en: fill(en), message_pt: fill(pt) };
+}

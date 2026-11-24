@@ -137,8 +137,10 @@ test('A9: billing and capacity come only from the account, never from the observ
   const unk = selectLimit({ observations: [sneaky], accounts: [{ ...ACC, billing: 'unknown', plan: null, capacity: { units: 1, source: 'none' } }], limits: LIMITS, now: NOW })[0];
   assert.equal(unk.billing, 'unknown');
   assert.ok(unk.caveats.includes('BILLING_UNKNOWN'));
-  assert.ok(unk.caveats.includes('CAPACITY_UNKNOWN'));
   assert.deepEqual(unk.capacity, { units: 1, source: 'none', plan: null });
+  const sub = selectLimit({ observations: [sneaky], accounts: [{ ...ACC, plan: null, capacity: { units: 1, source: 'none' } }], limits: LIMITS, now: NOW })[0];
+  assert.ok(sub.caveats.includes('CAPACITY_UNKNOWN'));
+  assert.ok(!sub.caveats.includes('BILLING_UNKNOWN'));
 });
 
 test('A9/A15 static: limits code never assigns billing or capacity from anything but the account', () => {
