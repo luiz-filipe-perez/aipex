@@ -12,6 +12,7 @@
 | `dispatch.md` | When to dispatch, which model class, how to parallelize | Before every dispatch |
 | `handoff-template.md` | What a screen handoff to the developer looks like (screens only) | When closing a prototype-mode delivery |
 | `leadership-handoff.md` | What a leader or manager hands to its successor, and the order of the swap | When context fills or a role changes hands |
+| `agentistics-adapter.md` | How roles, handoff steps and limits map onto Agentistics | Only when Agentistics is present |
 | `one-source-per-rule.md` | Where does each rule live, and who reads it? | When adding or changing a rule |
 | `closing-a-front.md` | How a front ends: PR, open items, review window | When a unit is done and ready to leave the machine |
 

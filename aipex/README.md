@@ -112,13 +112,14 @@ size comes from `capacityUnits` in `~/.aipex/plans.json`. Exit codes: 0 ok, 2 us
   layouts, is in `specs/015-state-paths-migration.md`.
 - User config is `~/.aipex/config.json` and is never read from a workspace:
   - `liveSessionsCommand`: an argv array, for example `["my-tool", "list-live"]`, printing
-    live session ids. It runs without a shell, for `roster` and the session context.
+    live session ids. It runs without a shell, for `roster` and the session context. Unset, AIPEx asks
+    `agentop session ls --json` (5 s, read-only) unless `agentistics.mode` is `off`.
   - `sessionIdEnv`: names of environment variables that hold the session id (empty by default).
 
 ### Session id
 
 `aipex-role` needs the id of the session. In order: `--session <id>`, `AIPEX_SESSION_ID`,
-the variables named in `sessionIdEnv`, and the `session_id` the Claude Code hook receives.
+the variables named in `sessionIdEnv`, the `session_id` the Claude Code hook receives, and `AGENTOP_MANAGED_ID`.
 The session start context prints the id it saw, so a session can pass `--session` itself.
 
 ### Roles, tasks and handoff
@@ -128,6 +129,10 @@ A `cortex` needs `--superior <leader or manager session>` and `--consult-id <id>
 changes only local role records and prints one JSON document (`handoff`, `local[]`, `subordinates[]`); a rerun
 changes nothing. Exit 5 means the PE must decide (`ALREADY_INHERITED`, `SUCCESSOR_HAS_ROLE`); `--transport`, `--status`
 and `--ack` exit 2 `ADAPTER_ONLY`. The steps after it are in `method/leadership-handoff.md`.
+With Agentistics, `aipex agentistics handoff --session NEW --from OLD` runs that `inherit` and prints the step plan
+(`steps[]`, `next`, `complete`, `closeAllowed`); `--ack <step> --result ok|failed [--code <c>]` records a result,
+`--retry <step>` reopens a failed step once, `--status` is read-only. Without Agentistics it warns `AGENTISTICS_ABSENT`
+and lists no steps. Usage: skill `agentistics`, `method/agentistics-adapter.md`.
 `aipex-resolve --role cortex [--repo R]` reads the overlay `.aipex/personas.cortex.yaml` and falls back to the general Cortex.
 
 ### Environment
@@ -136,6 +141,7 @@ and `--ack` exit 2 `ADAPTER_ONLY`. The steps after it are in `method/leadership-
 |---|---|
 | `AIPEX_LANG` | `en` or `pt` for messages (default: from `LANG`) |
 | `AIPEX_SESSION_ID` | session id for `aipex-role` |
+| `AGENTOP_MANAGED_ID` | set by Agentistics; session id only when no other source above gives one |
 | `AIPEX_WORKSPACE` | workspace folder (must contain `.aipe/`) |
 | `AIPEX_PAIR_ANY` | `1` or `true` lets a half-staged pair commit anyway |
 | `AIPEX_HOME` | replaces `~/.aipex` |
@@ -147,7 +153,8 @@ workspace with only `AGENTS.md` commits without an escape.
 
 AIPEx works on its own and inside Agentistics alike (owner decision 2026-11-24). A few features
 belong to Agentistics: they are native in AIPEx but appear only when Agentistics is present, and
-without it AIPEx loses them without breaking. Planned for phase 2 (specs 018 and 019):
+without it AIPEx loses them without breaking (specs 018 and 019). The handoff engine ships now; Nay and the
+tip arrive in a later phase 2 slice:
 
 | Feature | With Agentistics | Without Agentistics |
 |---|---|---|

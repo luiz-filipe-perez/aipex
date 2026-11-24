@@ -23,7 +23,10 @@ Run `git diff --check` before committing.
 
 ## Rules
 
-- `role.mjs inherit` prints a Spec 012 envelope on stdout for every exit code; human text goes to stderr.
+- `role.mjs inherit` and `aipex agentistics handoff` print a Spec 012 envelope on stdout for every exit code; human text goes to stderr.
+- No test reaches the real Agentistics: spawn scripts with `isolatedEnv()` or `fakeAgentop()` from
+  `tests/fixtures/agentistics/env.mjs` (no `AGENTOP_MANAGED_ID`, no real `agentop` on `PATH`); handoff tests use
+  the fake adapter in `tests/fixtures/agentistics/fake-adapter.mjs`.
 
 - Describe behavior from code and cite `file:line` in specs.
 - Keep fixed context and managed blocks within `specs/014-token-budget.md` limits.

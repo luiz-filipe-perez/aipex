@@ -186,6 +186,8 @@ Steps 3 to 8 are the measured order of decision D5 (`retire` last, measured 2026
 
 Unknown step on `--ack`, or a step whose predecessors are not done: exit 2 with `UNKNOWN_STEP` or `OUT_OF_ORDER`.
 
+Details fixed with the slice 3 code (2026-11-24): an `--ack` on a step that is not `pending`, or a `--retry` on one that is not `failed`, records nothing and warns `STEP_NOT_PENDING` or `STEP_NOT_FAILED`; a second `--retry` of the same step exits 5 with `HANDOFF_STUCK`; `--status` writes nothing and needs an earlier run on the pair, otherwise exit 4 `HANDOFF_NOT_STARTED`; `--result ok` takes `--code ok` or `already` only. Every invocation except `--status` first runs the core `inherit`.
+
 `role` is the AIPEx role. How the adapter represents `manager` is Spec 019's choice. `task` is the record's `task`, or `{ ledBy: OLD }` when it is absent, and Spec 019 resolves it.
 
 Operations Spec 019 must implement, with a normalized result vocabulary:
@@ -219,7 +221,7 @@ Operations Spec 019 must implement, with a normalized result vocabulary:
 | Session crash or reboot mid-sequence | `inherited.steps` holds every recorded result | The new holder (the same successor reopened, or a further successor) runs `aipex agentistics handoff` again and continues at `next`. A further successor inherits from NEW, not from OLD |
 | Result was executed but never acked | Step `pending` | The runner re-executes it; the operation is idempotent and returns `already`, which is tolerated |
 
-`closeAllowed` is true when `announce` and `clear` are done and every live subordinate has `adopt:<id>` done or tolerated and `notify:<id>` done. This is the normal rule; while any adapter step answers `unavailable`, the fallback in the `unavailable` row above applies instead (`announce`, `clear`, every `notify:<id>` done).
+`closeAllowed` is true when `announce` and `clear` are done and every live subordinate has `adopt:<id>` done or tolerated and `notify:<id>` done. This is the normal rule; while any adapter step answers `unavailable`, the fallback in the `unavailable` row above applies instead (`announce`, `clear`, every `notify:<id>` done). While that fallback applies, `message` and `check` steps do not wait for pending adapter steps, so `notify:<id>` can be acked before its `adopt:<id>` (slice 3). `retire` never relaxes: it waits for every `adopt:<id>` done, tolerated or skipped, in the degraded mode too, so no worker is left without a leader (leader decision 2026-11-24).
 
 Agentistics arriving after a core-only handoff: running `aipex agentistics handoff` on the same pair reports the core changes as `unchanged`, sets `inherited.transport`, and appends the adapter steps as `pending`; steps never disappear once recorded.
 

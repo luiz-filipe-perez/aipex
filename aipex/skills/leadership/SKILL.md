@@ -65,8 +65,8 @@ Handing over applies to manager, leader and worker alike.
    local records only, never a parent in Agentistics. Then follow the order in
    `method/leadership-handoff.md`. Without Agentistics: announce, notify each live worker.
    With Agentistics the sequence goes through Agentistics only (role, link, group,
-   adopt each worker, notify each, retire); never run a second one by hand beside it. No worker is
-   left without a leader.
+   adopt each worker, notify each, retire; skill `agentistics`); never run a second one by hand
+   beside it. No worker is left without a leader.
 4. The outgoing holder closes only after every live worker was adopted or notified. A dead
    predecessor is fine.
 

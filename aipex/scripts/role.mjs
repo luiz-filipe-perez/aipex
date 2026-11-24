@@ -7,6 +7,9 @@ import { makeT, lang } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath, userConfigDisplay, assertContained } from './lib/paths.mjs';
 import { fitContext } from './lib/context-budget.mjs';
+import { loadEffectiveConfig } from './lib/config-core.mjs';
+import { probeAgentop, liveFromSessions } from './lib/agentistics-core.mjs';
+import { openSummary } from './lib/handoff-core.mjs';
 
 const ROLES = ['manager', 'leader', 'worker', 'cortex'];
 const COORDINATORS = ['manager', 'leader'];
@@ -20,6 +23,7 @@ const FLAGS = new Set(['all', 'stdin']);
 // Adapter-only options (018 §3.3): accepted by the parser so `inherit` can answer ADAPTER_ONLY; they may carry a value.
 const ADAPTER = new Set(['transport', 'status', 'ack']);
 const METHOD = 'method/leadership-handoff.md';
+const LEADER_TAG = /\[\s*(LEADER|L[ÍI]DER)\s*\]/i;
 // [en, pt, hint-en, hint-pt] per error id of the inherit envelope.
 const ERR = {
   ADAPTER_ONLY: ['--transport, --status and --ack belong to the Agentistics adapter, not to the core command', '--transport, --status e --ack sao do adaptador do Agentistics, nao do comando do nucleo', `Follow ${METHOD}.`, `Siga ${METHOD}.`],
@@ -63,6 +67,8 @@ const T = makeT({
     ctxSupDead: 'Superior {sup} is not live; the PE decides who replaces it.',
     ctxCortex: 'Role: cortex for {sup}. Read-only on code; one question; report at cortex/{id}/report.md.',
     ctxA: 'In arrangement A the session reports to the PE.',
+    ctxHandoff: 'Handoff from {old} is incomplete: {n} steps open, next "{step}".',
+    ctxMismatch: 'ROLE_MISMATCH: registered as {role}, but the Agentistics label lacks [ LEADER ]. Nothing was changed.',
     ctxOver: 'AIPEx context not injected: OVER_BUDGET, {actual} of {limit} characters (+{excess}). Run aipex-role get --session <id> to read the role.',
   },
   pt: {
@@ -94,6 +100,8 @@ const T = makeT({
     ctxSupDead: 'O superior {sup} nao esta vivo; o PE decide quem o substitui.',
     ctxCortex: 'Papel: cortex de {sup}. Somente leitura no codigo; uma pergunta; relatorio em cortex/{id}/report.md.',
     ctxA: 'No arranjo A a sessao responde ao PE.',
+    ctxHandoff: 'A passagem de {old} esta incompleta: {n} passos abertos, proximo "{step}".',
+    ctxMismatch: 'ROLE_MISMATCH: registrada como {role}, mas o rotulo no Agentistics nao tem [ LÍDER ]. Nada foi alterado.',
     ctxOver: 'Contexto do AIPEx nao injetado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Rode aipex-role get --session <id> para ler o papel.',
   },
 });
@@ -138,25 +146,60 @@ function allRecords(ws) {
   return out;
 }
 
+// Effective `agentistics.mode` (Spec 016/019), read once. A configuration that fails to load counts as "off":
+// then no adapter binary is ever started.
+let modeCache;
+function adapterMode(ws) {
+  if (modeCache === undefined) {
+    try {
+      const r = loadEffectiveConfig({ workspace: ws || null });
+      modeCache = r.ok ? r.effective.agentistics.mode : 'off';
+    } catch { modeCache = 'off'; }
+  }
+  return modeCache;
+}
+
+const userLiveCmd = () => {
+  const cmd = readUserConfig().liveSessionsCommand;
+  return Array.isArray(cmd) && cmd.length && cmd.every((x) => typeof x === 'string' && x) ? cmd : null;
+};
+
+// The Agentistics probe answer (019 §3.2), or null: only without a user liveSessionsCommand and with mode not "off".
+let sessionsCache;
+function agentopSessions(ws) {
+  if (sessionsCache === undefined) {
+    sessionsCache = !userLiveCmd() && adapterMode(ws) !== 'off' ? probeAgentop(process.env, { cwd: ws }) : null;
+  }
+  return sessionsCache;
+}
+
 // Returns Set of live ids, or null when liveness is unknown.
 // The command comes only from the user-level config, as an argv array, and runs without a shell.
+// Without one, the read-only Agentistics probe answers when present (019 §3.2).
 function liveIds(ws) {
-  const cmd = readUserConfig().liveSessionsCommand;
-  if (!Array.isArray(cmd) || !cmd.length || !cmd.every((x) => typeof x === 'string' && x)) return null;
+  const cmd = userLiveCmd();
+  if (!cmd) {
+    const s = agentopSessions(ws);
+    return s ? liveFromSessions(s) : null;
+  }
   try {
     const out = execFileSync(cmd[0], cmd.slice(1), { cwd: ws, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
     return new Set(out.split(/[\s,]+/).filter((x) => ID_RE.test(x)));
   } catch { return null; }
 }
 
-// Order: --session, AIPEX_SESSION_ID, env names listed in user config `sessionIdEnv`, hook stdin `session_id`.
-function sessionId(explicit, stdinJson) {
+// Order: --session, AIPEX_SESSION_ID, env names listed in user config `sessionIdEnv`, hook stdin `session_id`,
+// then AGENTOP_MANAGED_ID as the last fallback (unless agentistics.mode is "off", 019 §3.1), so phase-1 roles
+// registered under the conversation id keep matching. `managed: false` stops before that fallback.
+function sessionId(explicit, stdinJson, ws, { managed = true } = {}) {
   const e = process.env;
   if (explicit) return explicit;
   if (e.AIPEX_SESSION_ID) return e.AIPEX_SESSION_ID;
   const names = [].concat(readUserConfig().sessionIdEnv || []).filter((n) => typeof n === 'string' && n);
   for (const n of names) if (e[n]) return e[n];
-  return (stdinJson && typeof stdinJson.session_id === 'string' && stdinJson.session_id) || '';
+  if (stdinJson && typeof stdinJson.session_id === 'string' && stdinJson.session_id) return stdinJson.session_id;
+  if (managed && e.AGENTOP_MANAGED_ID && adapterMode(ws) !== 'off') return e.AGENTOP_MANAGED_ID;
+  return '';
 }
 
 function parseArgs(argv) {
@@ -203,7 +246,7 @@ function checkHandoff(v, ws) {
 }
 
 function cmdSet(o, ws) {
-  const id = checkId(sessionId(o.session), 'session');
+  const id = checkId(sessionId(o.session, null, ws), 'session');
   if (!ROLES.includes(o.role)) throw new RoleError(T('badRole'), 2);
   const rec = { id, role: o.role, product: o.product ? checkName(o.product, 'product') : '',
     front: o.front ? checkName(o.front, 'front') : '', superior: '' };
@@ -224,7 +267,7 @@ function cmdSet(o, ws) {
 }
 
 function cmdGet(o, ws) {
-  const id = checkId(sessionId(o.session), 'session');
+  const id = checkId(sessionId(o.session, null, ws), 'session');
   const r = readRecord(ws, id);
   if (r) console.log(JSON.stringify(r, null, 2));
 }
@@ -234,7 +277,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Core inherit (018 §3.3): local state changes only, no step engine. Returns the envelope data and warnings.
 function cmdInherit(o, ws) {
   if (o.adapter) throw new RoleError(T('unknownCmd'), 2, 'ADAPTER_ONLY');
-  const next = checkId(sessionId(o.session), 'session');
+  const next = checkId(sessionId(o.session, null, ws), 'session');
   const old = checkId(o.from, 'from');
   if (next === old) throw new RoleError(T('same'), 2, 'SAME_SESSION');
   const prev = readRecord(ws, old);
@@ -328,6 +371,14 @@ function buildContext(ws, id) {
     const live = liveIds(ws);
     if (live && !live.has(r.superior)) lines.push(T('ctxSupDead', { sup: r.superior }));
   } else lines.push(T('ctxA'));
+  // 018 §3.8: only from steps the adapter engine recorded, and never with the adapter off.
+  const open = adapterMode(ws) !== 'off' ? openSummary(r) : null;
+  if (open) lines.push(T('ctxHandoff', { old: open.from, n: open.open, step: open.next }));
+  // 019 §3.2: a coordinator whose native label lacks the leader tag gets one factual line; nothing is mutated.
+  if (COORDINATORS.includes(r.role)) {
+    const own = (agentopSessions(ws) || []).find((s) => s.id === id);
+    if (own && typeof own.label === 'string' && !LEADER_TAG.test(own.label)) lines.push(T('ctxMismatch', { role: r.role }));
+  }
   return lines;
 }
 
@@ -339,8 +390,8 @@ function cmdContext(argv) {
   let lines;
   try {
     const o = parseArgs(argv);
-    const stdinJson = !sessionId(o.session, null) && o.stdin ? readStdinJson() : null;
-    lines = buildContext(ws, sessionId(o.session, stdinJson));
+    const stdinJson = !sessionId(o.session, null, ws, { managed: false }) && o.stdin ? readStdinJson() : null;
+    lines = buildContext(ws, sessionId(o.session, stdinJson, ws));
   } catch {
     lines = [T('ctxActive'), T('ctxFail')];
   }

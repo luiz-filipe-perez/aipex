@@ -110,13 +110,14 @@ inválido (nada é montado). `--workspace <dir>` e `--lang en|pt` como acima.
   anteriores, está em `specs/015-state-paths-migration.md`.
 - A configuração do usuário fica em `~/.aipex/config.json` e nunca é lida de um workspace:
   - `liveSessionsCommand`: um array argv, por exemplo `["my-tool", "list-live"]`, que imprime
-    os ids das sessões ativas. Roda sem shell, para o `roster` e o contexto da sessão.
+    os ids das sessões ativas. Roda sem shell, para o `roster` e o contexto da sessão. Sem ele, o AIPEx
+    consulta `agentop session ls --json` (5 s, só leitura), a menos que `agentistics.mode` seja `off`.
   - `sessionIdEnv`: nomes de variáveis de ambiente que guardam o id da sessão (vazio por padrão).
 
 ### Id da sessão
 
 `aipex-role` precisa do id da sessão. Em ordem: `--session <id>`, `AIPEX_SESSION_ID`,
-as variáveis nomeadas em `sessionIdEnv` e o `session_id` que o hook do Claude Code recebe.
+as variáveis nomeadas em `sessionIdEnv`, o `session_id` que o hook do Claude Code recebe e `AGENTOP_MANAGED_ID`.
 O contexto de início da sessão imprime o id que encontrou, então a própria sessão pode passar `--session`.
 
 ### Papéis, tarefa e passagem
@@ -126,6 +127,10 @@ Um `cortex` exige `--superior <sessão leader ou manager>` e `--consult-id <id>`
 muda só os registros de papel locais e imprime um documento JSON (`handoff`, `local[]`, `subordinates[]`); repetir
 não muda nada. Saída 5 significa que o PE decide (`ALREADY_INHERITED`, `SUCCESSOR_HAS_ROLE`); `--transport`, `--status`
 e `--ack` saem com 2 `ADAPTER_ONLY`. Os passos seguintes estão em `method/leadership-handoff.md`.
+Com o Agentistics, `aipex agentistics handoff --session NOVA --from ANTIGA` roda esse `inherit` e imprime o plano de
+passos (`steps[]`, `next`, `complete`, `closeAllowed`); `--ack <passo> --result ok|failed [--code <c>]` registra um
+resultado, `--retry <passo>` reabre uma vez um passo que falhou, `--status` só lê. Sem o Agentistics, avisa
+`AGENTISTICS_ABSENT` e não lista passos. Uso: skill `agentistics`, `method/agentistics-adapter.md`.
 `aipex-resolve --role cortex [--repo R]` lê o overlay `.aipex/personas.cortex.yaml` e cai no Cortex geral.
 
 ### Variáveis de ambiente
@@ -134,6 +139,7 @@ e `--ack` saem com 2 `ADAPTER_ONLY`. Os passos seguintes estão em `method/leade
 |---|---|
 | `AIPEX_LANG` | `en` ou `pt` para mensagens (padrão: de `LANG`) |
 | `AIPEX_SESSION_ID` | id da sessão para `aipex-role` |
+| `AGENTOP_MANAGED_ID` | definido pelo Agentistics; id da sessão só quando nenhuma fonte acima dá um |
 | `AIPEX_WORKSPACE` | pasta do workspace (deve conter `.aipe/`) |
 | `AIPEX_PAIR_ANY` | `1` ou `true` permite commit de um par pela metade mesmo assim |
 | `AIPEX_HOME` | substitui `~/.aipex` |
@@ -145,8 +151,8 @@ um workspace com apenas `AGENTS.md` faz commit sem precisar de exceção.
 
 O AIPEx funciona por conta própria e também dentro do Agentistics (decisão do autor em 2026-11-24).
 Alguns recursos pertencem ao Agentistics: são nativos no AIPEx, mas aparecem apenas quando o
-Agentistics está presente. Sem ele, o AIPEx os perde sem quebrar. Planejados para a fase 2
-(specs 018 e 019):
+Agentistics está presente. Sem ele, o AIPEx os perde sem quebrar (specs 018 e 019). O motor
+da passagem já está disponível; a Nay e a dica chegam numa fatia posterior da fase 2:
 
 | Recurso | Com Agentistics | Sem Agentistics |
 |---|---|---|

@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MAX_CTX, fitContext, estTokens } from '../scripts/lib/context-budget.mjs';
 import { aipeDir, wsPath } from '../scripts/lib/paths.mjs';
+import { isolatedEnv, fakeAgentop } from './fixtures/agentistics/env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CAP = { description: 300, skillBody: 120, block: 40 };
@@ -87,7 +88,7 @@ test('token estimate is ceil(chars / 4)', () => {
 
 // --- installer block (A4), rendered through the real installer in a throwaway home ---
 function installEnv(home) {
-  const e = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'),
+  const e = { ...isolatedEnv(), HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'),
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig'), AIPEX_LANG: 'en' };
   for (const k of ['AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR']) delete e[k];
   return e;
@@ -114,7 +115,7 @@ test('A4: the rendered AGENTS.md and GEMINI.md blocks are each within 40 lines',
 // --- SessionStart (A5, A6) ---
 const ROLE = path.join(ROOT, 'scripts', 'role.mjs');
 function role(cwd, args, home, env = {}) {
-  const e = { ...process.env, AIPEX_HOME: home, HOME: home, AIPEX_LANG: 'en', ...env };
+  const e = { ...isolatedEnv(), AIPEX_HOME: home, HOME: home, AIPEX_LANG: 'en', ...env };
   for (const k of ['AIPEX_SESSION_ID', 'AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR']) if (!(k in env)) delete e[k];
   return spawnSync(process.execPath, [ROLE, ...args], { cwd, env: e, encoding: 'utf8' });
 }
@@ -144,6 +145,29 @@ test('A5: worst case of today\'s lines (max ids and names, dead superior) fits 1
     assert.equal(r.stderr, '');
   }
   assert.ok(fs.existsSync(wsPath(ws, 'roles')));
+});
+
+test('A5 (018 §3.8, 019 §4): worst case with dead superior, ROLE_MISMATCH and incomplete handoff fits 1,200 in en and pt', () => {
+  const ws = tmp();
+  const home = tmp();
+  fs.mkdirSync(aipeDir(ws));
+  const id = 'w'.repeat(64);
+  const old = 'o'.repeat(64);
+  const sub = 'x'.repeat(64);
+  const name = 'é'.repeat(40);
+  const stub = fakeAgentop({ sessions: [{ id, status: 'running', label: 'no tag here' }] });
+  const steps = Object.fromEntries(['announce', 'clear', 'role', 'link', 'group', `adopt:${sub}`, `notify:${sub}`, 'retire', 'close']
+    .map((s, i) => [s, { status: i < 5 ? 'done' : 'pending', code: null, attempts: 0, at: null }]));
+  fs.mkdirSync(wsPath(ws, 'roles'), { recursive: true });
+  fs.writeFileSync(path.join(wsPath(ws, 'roles'), `${id}.json`), JSON.stringify({ id, role: 'leader', product: name, front: name,
+    superior: 's'.repeat(64), since: '2026-11-24T00:00:00.000Z', inherited: { from: old, at: '2026-11-24T00:00:00.000Z', transport: 'agentistics', steps } }));
+  for (const lang of ['en', 'pt']) {
+    const r = role(ws, ['context'], home, { PATH: stub.env().PATH, AIPEX_SESSION_ID: id, AIPEX_LANG: lang });
+    const ctx = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+    assert.ok(ctx.includes('ROLE_MISMATCH') && ctx.includes(`"adopt:${sub}"`) && ctx.includes(`${'s'.repeat(64)} `), ctx);
+    assert.ok(ctx.length <= MAX_CTX, `${lang}: ${ctx.length} > ${MAX_CTX}`);
+    assert.ok(!/Tip:|Dica:|hints off/.test(ctx), 'the hint never reaches SessionStart');
+  }
 });
 
 test('A5: over 1,200 the payload is one explicit line, never a slice', () => {

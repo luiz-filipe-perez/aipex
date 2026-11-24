@@ -1,0 +1,118 @@
+// `aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <c>] | --retry <step>]`
+// The handoff step engine of the Agentistics adapter (Spec 018 §3.5-3.7, Spec 019 §3.3; owner decision D10).
+// It exists only behind the 019 detector; without Agentistics it applies the core `inherit` and warns AGENTISTICS_ABSENT.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { findWorkspace, atomicWriteJson } from './lib/common-workspace.mjs';
+import { wsPath } from './lib/paths.mjs';
+import { loadEffectiveConfig } from './lib/config-core.mjs';
+import { detect, probeAgentop } from './lib/agentistics-core.mjs';
+import { buildPlan, ack, retry, storeOf, nextStep, isComplete, closeAllowed, report, StepError, CODE_RE } from './lib/handoff-core.mjs';
+
+const ROLE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'role.mjs');
+const METHOD = 'method/leadership-handoff.md';
+const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const USAGE = 'usage: aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <code>] | --retry <step>]';
+const VALUED = new Set(['session', 'from', 'ack', 'result', 'code', 'retry']);
+
+const err = (id, message, hint = '') => ({ id, key: null, message_en: message, message_pt: message, hint });
+
+function parse(argv) {
+  const [sub, ...rest] = argv;
+  if (sub !== 'handoff') throw new StepError('USAGE', USAGE);
+  const o = {};
+  for (let i = 0; i < rest.length; i++) {
+    const k = rest[i].startsWith('--') ? rest[i].slice(2) : null;
+    if (k === 'status') { o.status = true; continue; }
+    if (!VALUED.has(k) || rest[i + 1] === undefined) throw new StepError('USAGE', USAGE);
+    o[k] = rest[++i];
+  }
+  if ([o.status, o.ack, o.retry].filter(Boolean).length > 1) throw new StepError('USAGE', USAGE);
+  if (o.ack && !['ok', 'failed'].includes(o.result)) throw new StepError('USAGE', '--ack needs --result ok|failed');
+  if (!o.ack && (o.result || o.code)) throw new StepError('USAGE', USAGE);
+  if (o.code && !CODE_RE.test(o.code)) throw new StepError('USAGE', `bad --code: ${o.code}`);
+  for (const f of ['session', 'from']) if (o[f] !== undefined && !ID_RE.test(o[f])) throw new StepError('USAGE', `--${f} missing or invalid`);
+  return o;
+}
+
+const recordFile = (ws, id) => path.join(wsPath(ws, 'roles'), `${id}.json`);
+function readRecord(ws, id) {
+  try { return JSON.parse(fs.readFileSync(recordFile(ws, id), 'utf8')); } catch { return null; }
+}
+
+function coreInherit(ws, env, to, from) {
+  const r = spawnSync(process.execPath, [ROLE, 'inherit', '--session', to, '--from', from],
+    { cwd: ws, env: { ...env, AIPEX_WORKSPACE: ws }, encoding: 'utf8' });
+  try { return { exit: r.status, env: JSON.parse(r.stdout) }; } catch { throw new StepError('ERROR', `core inherit failed: ${r.stderr.trim()}`, 1); }
+}
+
+/** Runs the command; returns the exit code. Output: one Spec 012 envelope on stdout (`log`), human text on `err`. */
+export function cli(argv, { log = console.log, err: errOut = console.error, env = process.env } = {}) {
+  const print = ({ data = null, warnings = [], errors = [], needsApproval = null }) => log(JSON.stringify(
+    { ok: !errors.length, command: 'agentistics.handoff', schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
+  try {
+    const o = parse(argv);
+    o.session = o.session || env.AGENTOP_MANAGED_ID;
+    if (!o.session || !o.from || !ID_RE.test(o.session)) throw new StepError('USAGE', USAGE);
+    const ws = findWorkspace(env);
+    if (!ws) throw new StepError('NO_WORKSPACE', 'no AIPe workspace found (no .aipe/ directory; set AIPEX_WORKSPACE)', 3);
+    let mode = 'off';
+    try { const c = loadEffectiveConfig({ workspace: ws, env }); if (c.ok) mode = c.effective.agentistics.mode; } catch {}
+    const det = detect({ mode, env, probe: () => probeAgentop(env, { cwd: ws }) });
+    const warnings = [...det.warnings];
+
+    if (!det.cli) { // 018 §3.5: degrade, never break
+      warnings.push({ id: 'AGENTISTICS_ABSENT', message: `Agentistics not detected: core inherit only, no steps; follow ${METHOD}` });
+      if (o.status) { print({ data: { method: METHOD }, warnings }); return 0; }
+      const core = coreInherit(ws, env, o.session, o.from);
+      print({ ...core.env, warnings: [...warnings, ...core.env.warnings] });
+      return core.exit;
+    }
+
+    let local = [];
+    let subs = [];
+    let coreWarnings = [];
+    if (!o.status) {
+      const core = coreInherit(ws, env, o.session, o.from);
+      if (core.exit !== 0) { print({ ...core.env, warnings: [...warnings, ...core.env.warnings] }); return core.exit; }
+      ({ local, subordinates: subs } = core.env.data);
+      coreWarnings = core.env.warnings;
+    }
+    const rec = readRecord(ws, o.session);
+    if (!rec || !rec.inherited || rec.inherited.from !== o.from) {
+      throw new StepError('HANDOFF_NOT_STARTED', `no handoff from ${o.from} to ${o.session}; run without --status first`, 4);
+    }
+    const stored = rec.inherited.steps || {};
+    if (o.status) subs = Object.keys(stored).filter((k) => k.startsWith('adopt:')).map((k) => ({ id: k.slice(6), role: (readRecord(ws, k.slice(6)) || {}).role || null, live: null }));
+    const steps = buildPlan({ from: o.from, to: o.session, role: rec.role, task: rec.task, subs, stored });
+    const now = new Date(env.AIPEX_NOW || Date.now()).toISOString();
+    if (o.ack) warnings.push(...ack(steps, o.ack, o.result, o.code, now));
+    if (o.retry) warnings.push(...retry(steps, o.retry, now));
+
+    const inherited = { ...rec.inherited, transport: 'agentistics', steps: storeOf(steps) };
+    if (!o.status && JSON.stringify(inherited) !== JSON.stringify(rec.inherited)) {
+      atomicWriteJson(recordFile(ws, o.session), { ...rec, inherited }, [ws]);
+    }
+    const r = report(steps);
+    const handoff = { from: o.from, to: o.session, role: rec.role, product: rec.product || '', front: rec.front || '',
+      superior: rec.superior || '', transport: 'agentistics' };
+    if (rec.task) handoff.task = rec.task;
+    if (rec.handoffDoc) handoff.handoffDoc = rec.handoffDoc;
+    const next = nextStep(steps);
+    const data = { handoff, local, subordinates: subs, steps: steps.map(({ retried, ...s }) => s), next,
+      complete: isComplete(steps), closeAllowed: closeAllowed(steps), method: METHOD };
+    print({ data, warnings: [...warnings, ...coreWarnings, ...r.warnings], needsApproval: r.needsApproval });
+    errOut(`handoff ${o.from} -> ${o.session}: ${data.complete ? 'complete' : `next ${next || '(retry or decide)'}`}`);
+    return 0;
+  } catch (e) {
+    const se = e instanceof StepError ? e : new StepError('ERROR', e.message, 1);
+    errOut(`agentistics: ${se.message}`);
+    const needs = se.exit === 5 ? { id: se.id, summary: se.message, raisesSpend: false, raisesPermissiveness: false } : null;
+    print({ errors: [err(se.id, se.message, se.id === 'USAGE' ? USAGE : '')], needsApproval: needs });
+    return se.exit;
+  }
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) process.exitCode = cli(process.argv.slice(2));

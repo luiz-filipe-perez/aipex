@@ -9,6 +9,7 @@ import { writeGuarded, removeGuarded, removeEmptyDir } from "./scripts/lib/safe-
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { cli as configCli } from "./scripts/config.mjs";
+import { cli as agentisticsCli } from "./scripts/agentistics.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import crypto from "node:crypto";
 
@@ -345,6 +346,7 @@ export function parseArgs(argv, msg = T.en) {
 export function run(argv, log = console.log) {
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
+  if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };

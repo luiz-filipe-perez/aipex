@@ -52,7 +52,7 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 
 1. If effective `agentistics.mode === "off"`, the adapter is **inactive**: no handoff step engine (`Spec 018 §3.5`), no Nay, no mirroring.
 2. Otherwise, check three signals without network calls:
-   - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also added to default `sessionIdEnv` lookup in `scripts/role.mjs:119-126`).
+   - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also the last fallback of `sessionId()` in `scripts/role.mjs`, after the hook `session_id`; owner decision 2026-11-24).
    - **S2 (CLI liveness):** `agentop` binary resolves on `PATH` and `agentop session ls --json` exits 0 within 5 seconds (`scripts/role.mjs:113`).
    - **S3 (MCP tools):** `agentistics_*` tools are present in the session's tool declarations (visible to the model/skill).
 3. In `"auto"`, any of S1, S2 or S3 activates the corresponding capability (S1/S2 for CLI liveness and the handoff step engine `aipex agentistics handoff` of `Spec 018 §3.5`; S3 for MCP mirroring). In `"on"`, missing signals produce warning `AGENTISTICS_UNAVAILABLE` and fall back to local behavior without crashing.
@@ -61,7 +61,7 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 
 | AIPEx concept | Agentistics primitive | Adapter rule |
 |---|---|---|
-| **Session ID** | `AGENTOP_MANAGED_ID` or `conversationId` | Recognized automatically by `sessionId()` (`scripts/role.mjs:119-126`) when present |
+| **Session ID** | `AGENTOP_MANAGED_ID` or `conversationId` | Recognized automatically by `sessionId()` as its last fallback: after `--session`, `AIPEX_SESSION_ID`, `sessionIdEnv` and the hook `session_id`, so roles registered under the conversation id in phase 1 keep matching (owner decision 2026-11-24) |
 | **Liveness (`liveIds`)** | `agentop session ls --json` | When user `liveSessionsCommand` (`scripts/role.mjs:109-116`) is unset and S2 holds, the adapter filters `sessions[]` where `status === "running"` and returns their `id` set |
 | **Role (`leader`, `worker`)** | `agentistics_session_role(role="leader"\|"worker")` | After `aipex-role set`, the skill mirrors `leader` or `worker` to `agentistics_session_role`. Before claiming `leader`, check `agentistics_sessions` for an existing live leader on the same task |
 | **Role (`manager`, B)** | `agentistics_session_role(role="leader")` + `agentistics_session_leads` | Agentistics has no native `manager` role. The adapter sets local role `manager`, calls `agentistics_session_role(role="leader")`, files the session on a management task (`label: "aipex:manager"`), and declares led front tasks via `agentistics_session_leads(add=[...])` |
@@ -70,7 +70,7 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 | **Cross-repo worker (F3)** | Spawn without `--task`, then `agentistics_task_session` | When a worker runs in a repository different from the task's inherited repo, spawn without `--task` and link afterwards via `agentistics_task_session(ref=taskId, sessionId=workerId, subtaskId=unitId)` (`Spec 018 §3.6 F3`) |
 | **Sidebar Group** | `agentistics_session_groups`, `agentistics_session_group_create`, `agentistics_session_group_edit` | Naming convention `<Product>/<Front>` (or `<Product>/Management` in B). Always call `agentistics_session_groups` first and reuse an existing group before creating one |
 | **Handback & Status** | `agentistics_session_message(to, kind="handback"\|"block"\|"question", body, awaiting?)`, `agentistics_task_status` | Start unit → `in_progress`; milestone → `agentistics_task_comment` on the `subtaskId`; partial pause → `kind="handback"` with one-line `awaiting` (<=200 chars, keeps worker open and `in_progress`); final worker delivery → `kind="handback"` without `awaiting` (moves subtask to `in_review`). **Never** set `done` from an agent; only the owner marks `done` |
-| **Roster & Context** | `role.mjs roster`, `role.mjs context` | When S2 provides task/group metadata, `roster` appends `GROUP` and `TASK` columns (`scripts/role.mjs:191`). In `SessionStart` (`scripts/role.mjs:206-223`), if local role is `leader`/`manager` but the native session label lacks `[ LEADER ]` / `[ LÍDER ]`, emit a one-line factual warning (`ROLE_MISMATCH`); never auto-mutate |
+| **Roster & Context** | `role.mjs roster`, `role.mjs context` | When S2 provides task/group metadata, `roster` appends `GROUP` and `TASK` columns (`scripts/role.mjs:191`). In `SessionStart` (`scripts/role.mjs:206-223`), if local role is `leader`/`manager` but the native session label lacks `[ LEADER ]` / `[ LÍDER ]`, emit a one-line factual warning (`ROLE_MISMATCH`); never auto-mutate. The native label is the `label` field of the probe answer; `sessionId()` skips `AGENTOP_MANAGED_ID` when `agentistics.mode` is `off` (slice 3) |
 
 ### 3.3 Implementing Spec 018 abstract handoff operations (C6, C8, D5)
 
@@ -98,6 +98,7 @@ When `agentistics` is enabled in `limits.sources` (`Spec 017 §3.7`), the skill 
 | `agentistics_plan_limits` field | Spec 017 observation field | Rule |
 |---|---|---|
 | Per-harness / per-account entry (`harness`, account id/label) | `harness`, `accountRef = sha256(harness + ":" + sourceAccountId)` | Matched against effective `accounts[].id` (`Spec 017 §3.4`). Unmapped → failure `ACCOUNT_UNMAPPED` |
+| Shape measured 2026-11-24 | `{ budgets: [ { harness, account, accountLabel, plan, fiveHourPct, weekPct, weekResetsAt, updatedAt, stale, paceStatus, status, ... } ] }`; times in epoch milliseconds | The mapper accepts `budgets[]` or a bare array, `account` as the source identity, `weekResetsAt` or `weekResetAt`, epoch ms or ISO; `updatedAt` gives `observedAt` |
 | `fiveHourPct` (0..100), `fiveHourResetAt` | `windows[]` entry `{ id: "5h", kind: "rolling", span: "PT5H", unit: "pct", used: fiveHourPct, cap: 100, usedPct: fiveHourPct, remainingPct: 100 - fiveHourPct, remaining: 100 - fiveHourPct, resetAt }` | If `fiveHourPct` is null/absent for a harness (`no-reading`), emit failure `NO_READING` for that harness |
 | `weekPct` (0..100), `weekResetAt` | `windows[]` entry `{ id: "week", kind: "fixed", span: "P7D", unit: "pct", used: weekPct, cap: 100, usedPct: weekPct, remainingPct: 100 - weekPct, remaining: 100 - weekPct, resetAt }` | Included when present |
 | `paceStatus` (`"over" \| "on" \| "under"`) | `windows[].pace` | Mapped directly (`Spec 017 §3.6`) |
