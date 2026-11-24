@@ -349,3 +349,14 @@ test('QA3: malformed Agentistics input exits 3 with PARSE_ERROR and stores nothi
   assert.equal(feed(s, [budget({ fiveHourPct: null })]).code, 0); // no reading is a failure entry, not malformed
 });
 
+test('QA4: limits without a declared reader does not rewrite limits.json', () => {
+  const s = env0();
+  feed(s, [budget()]);
+  const f = userPath(s.env, 'limits');
+  fs.utimesSync(f, 1000, 1000);
+  run(s, ['--json']);
+  assert.equal(fs.statSync(f).mtimeMs, 1000000);
+  const none = env0();
+  run(none, ['--json']);
+  assert.equal(store(none), null);
+});

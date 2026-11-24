@@ -168,10 +168,12 @@ function commandOf(userCfg, harness) {
 
 function probe(ctx, harnesses, timeoutMs) {
   let list = readStore(ctx.env);
+  let changed = false;
   if (!ctx.limits.sources.includes('cli')) return;
   for (const h of harnesses) {
     const argv = commandOf(ctx.userCfg, h);
     if (!argv) continue;
+    changed = true;
     const mine = ctx.accounts.filter((a) => a.harness === h);
     const fail = (code) => { list = upsert(list, mine.map((a) => failureEntry({ origin: 'cli', harness: h, accountRef: a.id, code }, ctx.now)), { keepGood: true }); };
     let json;
@@ -186,7 +188,7 @@ function probe(ctx, harnesses, timeoutMs) {
     if (!mapped.observations.length && !mapped.failures.length) { fail('PARSE_ERROR'); continue; }
     list = upsert(list, [...mapped.observations, ...mapped.failures.map((f) => failureEntry(f, ctx.now))], { keepGood: true });
   }
-  writeStore(ctx.env, list);
+  if (changed) writeStore(ctx.env, list);
 }
 
 // ---- show
