@@ -124,6 +124,31 @@ test('the ledger never brakes harder than the reading it is built from: more usa
   }
 });
 
+test('QA N1: an account with no outcome of its own stays NO_READING and unknown, never clear (old outcome of another account)', () => {
+  const e = effective({ accounts: [acct('h-a', 'subscription'), acct('h-b', 'subscription', { windows: ['5h'] })] });
+  const idb = e.accounts.find((a) => a.harness === 'h-b').id;
+  const caps = { [idb]: { '5h': 10000 } };
+  const lines = [dec('r-1', e, 'h-a', 'h-a-mid', ago(24 * 30)), out('r-1', { tokens: 100, at: ago(24 * 30 - 1) })];
+  const obs = ledgerObservations(lines, { accounts: e.accounts, manualCaps: caps, now: NOWMS });
+  assert.equal(obs.find((o) => o.accountRef === idb).failure.code, 'NO_READING');
+  const recs = selectLimit({ observations: obs, accounts: e.accounts, limits: { ...e.limits, manualCaps: caps }, now: NOWMS });
+  const rb = recs.find((r) => r.account === idb);
+  assert.deepEqual([rb.origin, band(rb, e.policy.brakes)], ['none', 'unknown']);
+  const r = route({ kind: 'docs', signals: [] }, e, recs, catalog(), NOW, null);
+  assert.equal(r.decision.quota.find((q) => q.account === idb).band, 'unknown');
+});
+
+test('QA N1: a band read only from the ledger is never clear (LEDGER_BLIND_SPOT): at most limit', () => {
+  const e = effective({ accounts: [acct('h-a', 'subscription', { windows: ['5h'] })] });
+  const a = e.accounts[0];
+  const caps = { [a.id]: { '5h': 10000 } };
+  const at = (tokens) => {
+    const obs = ledgerObservations([dec('r-1', e, 'h-a', 'h-a-mid'), out('r-1', { tokens })], { accounts: e.accounts, manualCaps: caps, now: NOWMS });
+    return band(selectLimit({ observations: obs, accounts: e.accounts, limits: { ...e.limits, manualCaps: caps }, now: NOWMS })[0], e.policy.brakes);
+  };
+  assert.deepEqual([at(0), at(5000), at(7500), at(9000)], ['limit', 'limit', 'limit', 'stop']);
+});
+
 test('the summary feeds route: a share over the mix moves the pick (A23 through the ledger)', () => {
   const e = effective({ accounts: [acct('h-a', 'subscription'), acct('h-b', 'subscription')], policy: { mix: { 'h-b': { targets: { light: 70, mid: 15, strong: 10, top: 5 }, tolerance: 5, window: 'month', measure: 'cost' } } } });
   const lines = [dec('r-1', e, 'h-b', 'h-b-fast'), out('r-1', { cost: 78 }), dec('r-2', e, 'h-b', 'h-b-mid'), out('r-2', { cost: 22 })];

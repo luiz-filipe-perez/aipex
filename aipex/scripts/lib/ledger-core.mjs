@@ -137,7 +137,7 @@ export function ledgerObservations(lines, { accounts, manualCaps = {}, now }) {
       const used = r2(mine.filter((u) => u.at >= windowStart(hl.per, now)).reduce((s, u) => s + u.cost, 0));
       windows.push({ id: hl.per, kind: 'budget', span: SPAN(hl.per), unit: 'usd', used, cap: hl.amount, usedPct: Math.min(100, r2((100 * used) / hl.amount)), resetAt: null, pace: 'unknown' });
     }
-    if (!use.length || !windows.length) return { ...base, failure: { code: 'NO_READING' } };
+    if (!mine.length || !windows.length) return { ...base, failure: { code: 'NO_READING' } }; // an account needs a usage line of its own
     return { ...base, windows, blocked: false, confidence: 'estimated' };
   });
 }

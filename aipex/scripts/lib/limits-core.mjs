@@ -39,6 +39,7 @@ export function band(record, brakes) {
     if (cand.some((w) => w.usedPct >= limit) && RANK[to] > RANK[out]) out = to;
   }
   if (record.freshness === 'stale') out = out === 'clear' ? 'limit' : 'stop';
+  if (record.origin === 'ledger' && out === 'clear') out = 'limit'; // LEDGER_BLIND_SPOT: a ledger-only reading is never clear (leader decision 2026-11-24)
   return out;
 }
 

@@ -97,7 +97,7 @@ An adapter turns one source into observations: `{origin, harness, accountRef, ob
 | `cli` reported | per-harness reader declared in the harness contract (Spec 020): a usage/status command whose output gives percent or remaining | `measured` | runs only a command declared at the user layer or shipped by AIPEx (`Spec 012 §1.1`); timeout 5 s. `aipex limits` runs each declared reader before it computes records and stores the result as an observation (`--no-probe` skips it) |
 | `cli` counted | the same reader counts tokens from the harness's local session files | `derived` | `usedPct = counted / limits.manualCaps[account][window]`; without a cap: `usedPct: null`, caveat `NO_CAP` |
 | `manual` | `aipex limits set <account> --window <id> --used <n> [--unit pct] [--reset <time>]` | `declared` | a person reading the real meter; also the only path for harnesses with no reader |
-| `ledger` | sums `outcome` lines (Spec 010 §3.9, recorded from slice 7) of the current workspace's ledger inside each window; caps from the account's declared windows/budget or `limits.manualCaps` | `estimated` | always carries `LEDGER_BLIND_SPOT`; outside a workspace, or before any `outcome` line exists, failure `NO_READING` |
+| `ledger` | sums `outcome` lines (Spec 010 §3.9, recorded from slice 7) of the current workspace's ledger inside each window; caps from the account's declared windows/budget or `limits.manualCaps` | `estimated` | always carries `LEDGER_BLIND_SPOT`; outside a workspace, or before an `outcome` line of that account exists, failure `NO_READING` (leader decision 2026-11-24) |
 | `none` | no usable observation | `none` | produced by the selector, not by an adapter |
 
 ### 3.3 Precedence
@@ -166,7 +166,7 @@ Brake actions map to bands: `limit` → `limit`; `stopNew` and `excludeHarness` 
 2. Tightest brake reached by a matching window, at its capacity threshold → its band (`limit` or `stop`).
 3. `freshness: "stale"` → one step tighter (`clear` → `limit`, `limit` → `stop`).
 4. Every window `kind: "none"` (a declared no-limit account, §7 Q3) → `clear`.
-5. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override).
+5. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override). A band read only from the `ledger` origin is never `clear`, at most `limit`, because of `LEDGER_BLIND_SPOT` (leader decision 2026-11-24).
 
 Billing does not change the band; capacity does, through the thresholds above. Spend gates by billing kind stay in Spec 012 and the router. An account with `billing: unknown` receives no routed work (Spec 016 §3.3); its record still exists and carries `BILLING_UNKNOWN`, so the agent asks the Spec 012 question instead of guessing (D7).
 
