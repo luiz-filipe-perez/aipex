@@ -127,6 +127,21 @@ The guard turns on by itself after onboarding: until one account has a known bil
 `aipex doctor` also reports `CATALOG_GAP`.
 Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 
+### First run
+
+`aipex init` asks one question per assistant it finds on this machine: how that account is paid (for a subscription,
+which plan; the plans AIPEx knows are listed as options). No option is pre-selected and nothing is guessed from
+the assistant's name, a key, an environment variable or a file; "I don't know" is a valid answer and keeps that
+account out of routing until you answer. The quick path stores preset `moderate`, leadership on the strongest model
+of the assistant that runs `init`, and the answers (with who and when). `aipex init --full` asks the ten questions of
+`specs/010-router.md` §4.2; `--only <section>` (`harnesses`, `accounts`, `leadership`, `profile`, `permissiveness`,
+`caps`, `approvers`, `mix`) or `--edit` asks again with your values as defaults and keeps what you edited by hand
+("kept (your edit)"). `aipex account add --id <id>` or `--harness <h>` adds or answers one account (the exit 12 question
+of `aipex route` names this command). Everything is written to your user folder as one journaled change (`via: init`);
+the project folder is never written. `aipex init --answers <file> --dry-run` checks an answers file and writes a
+single-use token to your terminal only; `AIPEX_HUMAN_APPROVAL=<token> aipex init --answers <file>` applies it. Without a
+valid token nothing is written (exit 5).
+
 ### Where things live
 
 - The installer copies `scripts/` and `method/` to `~/.aipex/runtime/<version>/`

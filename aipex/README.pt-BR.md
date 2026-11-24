@@ -126,6 +126,21 @@ onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada pas
 `CATALOG_GAP`.
 Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
+### Primeira execução
+
+`aipex init` faz uma pergunta por assistente encontrado nesta máquina: como aquela conta é paga (e, se for assinatura,
+qual plano; os planos que o AIPEx conhece aparecem como opções). Nenhuma opção vem marcada e nada é deduzido do nome do
+assistente, de uma chave, de uma variável de ambiente ou de um arquivo; "Não sei" é resposta válida e mantém a conta
+fora do roteamento até você responder. O caminho rápido grava o perfil `moderate`, a liderança no modelo mais forte do
+assistente que roda o `init` e as respostas (com quem e quando). `aipex init --full` faz as dez perguntas de
+`specs/010-router.md` §4.2; `--only <seção>` (`harnesses`, `accounts`, `leadership`, `profile`, `permissiveness`,
+`caps`, `approvers`, `mix`) ou `--edit` perguntam de novo com os seus valores como padrão e mantêm o que você editou
+à mão ("mantido (sua edição)"). `aipex account add --id <id>` ou `--harness <h>` adiciona ou responde uma conta (a
+pergunta de saída 12 do `aipex route` cita este comando). Tudo vai para a sua pasta de usuário como uma mudança no
+diário (`via: init`); a pasta do projeto nunca é escrita. `aipex init --answers <arquivo> --dry-run` confere um arquivo
+de respostas e escreve um token de uso único só no seu terminal; `AIPEX_HUMAN_APPROVAL=<token> aipex init --answers
+<arquivo>` aplica. Sem token válido nada é gravado (saída 5).
+
 ### Onde ficam os arquivos
 
 - O instalador copia `scripts/` e `method/` para `~/.aipex/runtime/<version>/`

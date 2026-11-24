@@ -42,6 +42,15 @@ export function issueApproval(changeId, { env = process.env, now, terminal = ope
   return { ok: true, changeId, expiresAt };
 }
 
+/** True when a valid, unexpired, unused token exists for `changeId`; spends nothing (check before a write, consume after). */
+export function checkApproval(changeId, token, { env = process.env, now } = {}) {
+  if (typeof token !== 'string' || !token) return false;
+  const at = ms(now, env);
+  const h = hash(token);
+  const t = read(env).find((x) => x.hash === h && x.changeId === changeId);
+  return !!t && !t.used && Date.parse(t.expiresAt) > at;
+}
+
 /** True once for a valid, unexpired token issued for `changeId`; marks it used. */
 export function consumeApproval(changeId, token, { env = process.env, now } = {}) {
   if (typeof token !== 'string' || !token) return false;
