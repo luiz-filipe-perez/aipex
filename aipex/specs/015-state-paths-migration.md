@@ -124,7 +124,7 @@ The installer writes `.aipex/.gitignore` (a nested file, so the repository's roo
 
 ## 4. Migration
 
-A migration is a pure step `layout N -> N+1`, run through the `aipex migrate` command of 012 (`012:279-283`: exit 8, snapshot first, one journal entry per file, `actor.kind=migration`). This spec defines step `0 -> 1`.
+A migration is a pure step `layout N -> N+1`, run by `aipex migrate`, which this spec owns. It is not `aipex config migrate` (012 §7.3, schema version of config files); it follows the same rules: exit 8, snapshot first, one journal entry per file, `actor.kind=migration`. This spec defines step `0 -> 1`.
 
 ### 4.1 Layouts
 

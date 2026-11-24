@@ -299,7 +299,7 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 - On any command, files with an older version trigger exit 8 with "run `aipex config migrate`". Read-only commands (`show`, `validate`, `explain`, `doctor`) migrate in memory without writing.
 - `migrate` snapshots first, journals one entry per file (`actor.kind=migration`), is idempotent, and `--dry-run` prints the diff. Unknown keys are preserved under `x-unknown` and reported, never dropped.
 - Downgrade: not supported. A newer file refuses with `SCHEMA_NEWER`; the snapshot allows manual restore.
-- Step `0 -> 1` is the layout migration defined in Spec 015 §4 (`aipex migrate`); it is journaled like any schema migration.
+- Two commands, two jobs. `aipex config migrate` upgrades the schema version of config files (this section). `aipex migrate` moves the workspace and user folders to a new layout and is owned by Spec 015 §4; its step `0 -> 1` follows the same snapshot and journal rules.
 
 ## 8. `aipex doctor` for configuration
 
