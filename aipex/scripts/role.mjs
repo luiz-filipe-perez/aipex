@@ -6,11 +6,11 @@ import { execFileSync } from 'node:child_process';
 import { makeT } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath, userConfigDisplay } from './lib/paths.mjs';
+import { fitContext } from './lib/context-budget.mjs';
 
 const ROLES = ['manager', 'leader', 'worker'];
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const NAME_RE = /^[\p{L}\p{N} ._-]{1,40}$/u;
-const MAX_CTX = 10000;
 const KNOWN = new Set(['session', 'role', 'product', 'front', 'superior', 'from', 'all', 'stdin']);
 const FLAGS = new Set(['all', 'stdin']);
 
@@ -38,6 +38,7 @@ const T = makeT({
     ctxSup: 'Its superior is session {sup}, which receives its reports instead of the PE.',
     ctxSupDead: 'Superior {sup} is not live; the PE decides who replaces it.',
     ctxA: 'In arrangement A the session reports to the PE.',
+    ctxOver: 'AIPEx context not injected: OVER_BUDGET, {actual} of {limit} characters (+{excess}). Run aipex-role get --session <id> to read the role.',
   },
   pt: {
     badId: '{field} ausente ou invalido',
@@ -62,6 +63,7 @@ const T = makeT({
     ctxSup: 'O superior e a sessao {sup}, que recebe os relatos no lugar do PE.',
     ctxSupDead: 'O superior {sup} nao esta vivo; o PE decide quem o substitui.',
     ctxA: 'No arranjo A a sessao responde ao PE.',
+    ctxOver: 'Contexto do AIPEx nao injetado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Rode aipex-role get --session <id> para ler o papel.',
   },
 });
 
@@ -236,7 +238,8 @@ function cmdContext(argv) {
   } catch {
     lines = [T('ctxActive'), T('ctxFail')];
   }
-  const text = lines.join('\n').slice(0, MAX_CTX);
+  const { text, over } = fitContext(lines.join('\n'), (o) => T('ctxOver', o));
+  if (over) process.stderr.write(`aipex: OVER_BUDGET SessionStart additionalContext ${over.actual} > ${over.limit} (+${over.excess})\n`);
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }
 
