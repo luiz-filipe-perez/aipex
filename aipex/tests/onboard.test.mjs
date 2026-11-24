@@ -285,6 +285,27 @@ test('account add: --harness adds an account, --id of an unknown id exits 2, a n
   assert.equal(policyOf(s).preset, undefined, 'account add never sets the preset or the leader');
 });
 
+test('slice 6 QA note: account add --harness --identifier finds the stored account instead of adding a second one', () => {
+  const ident = 'me@x.test';
+  const byId = world({ files: { 'user:accounts': { accounts: [{ id: accountId('h-a', ident), harness: 'h-a', label: 'mine', billing: 'unknown' }] } } });
+  assert.equal(runAccount(byId, ['add', '--harness', 'h-a', '--identifier', ident], { input: ['4', 'n', '', '1', 'y'] }).code, 0);
+  assert.deepEqual(accountsOf(byId).map((a) => [a.id, a.label, a.billing]), [[accountId('h-a', ident), 'mine', 'api-company']]);
+  const custom = world({ files: { 'user:accounts': { accounts: [{ id: 'custom-1', harness: 'h-a', identifier: ident, label: 'mine', billing: 'unknown' }] } } });
+  assert.equal(runAccount(custom, ['add', '--harness', 'h-a', '--identifier', ident], { input: ['4', 'n', '', '1', 'y'] }).code, 0);
+  assert.deepEqual(accountsOf(custom).map((a) => [a.id, a.billing]), [['custom-1', 'api-company']]);
+  const twice = { id: accountId('h-a', ident), harness: 'h-a', label: 'x', billing: 'unknown' };
+  const dup = world({ files: { 'user:accounts': { accounts: [twice, { ...twice, label: 'y' }] } } });
+  const before = fs.readFileSync(userPath(dup.env, 'accounts'), 'utf8');
+  const r = runAccount(dup, ['add', '--harness', 'h-a', '--identifier', ident, '--json'], { input: ['4', 'n', '', '1', 'y'] });
+  assert.deepEqual([r.code, r.json().errors[0].id], [3, 'ACCOUNT_AMBIGUOUS']);
+  assert.equal(fs.readFileSync(userPath(dup.env, 'accounts'), 'utf8'), before);
+});
+
+test('slice 6 QA note: the ACCOUNT_UNKNOWN text names an account only', () => {
+  const m = onboardMessages('ACCOUNT_UNKNOWN');
+  assert.ok(!/assistant|assistente/.test(m.message_en + m.message_pt), JSON.stringify(m));
+});
+
 // ---- A15, A16 end to end; A17, A18 properties
 
 const SILENT_FRONTIER = { policy: { kinds: { design: { class: 'frontier' } } } };
