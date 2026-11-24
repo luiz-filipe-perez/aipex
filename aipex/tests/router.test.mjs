@@ -376,6 +376,17 @@ test('A9: route runs with fs, process.env and the clock stubbed to throw', () =>
   assert.ok(!/process\.|Date\.now|new Date\(\)|require\(/.test(src));
 });
 
+test('N4, A9 static: route-core and what it imports load no fs or child_process and name neither process.env nor Date.now', () => {
+  const impure = (src) => [
+    ...[...src.matchAll(/(?:^|\n)\s*import[^;]*?from\s*['"]([^'"]+)['"]/g)].map((m) => m[1]).filter((i) => /(^|:)(fs|child_process)(\/|$)/.test(i)),
+    ...[/\bprocess\.env\b/, /\bDate\.now\b/, /\brequire\(/, /\bimport\(/].filter((re) => re.test(src)).map(String),
+  ];
+  assert.ok(impure("import fs from 'node:fs';\nconst x = process.env.A + Date.now();").length >= 3); // the check bites
+  for (const f of ['route-core.mjs', 'limits-core.mjs', 'limits-i18n.mjs']) {
+    assert.deepEqual(impure(fs.readFileSync(path.join(ROOT, 'scripts/lib', f), 'utf8')), [], f);
+  }
+});
+
 // ---- Spec 023 §3.4: --consult
 
 const consultEff = (policy = {}) => effective({ accounts: [acct('h-a', 'subscription'), acct('h-b', 'subscription')], policy: { leadership: { harness: 'h-a' }, ...policy } });
