@@ -201,7 +201,7 @@ Operations Spec 019 must implement, with a normalized result vocabulary:
 
 ### 3.8 SessionStart context
 
-When the session's own record has `inherited` with `complete: false`, `role.mjs context` adds one factual line: `Handoff from <old> is incomplete: <n> steps open, next "<step>".` It stays within the Spec 014 character ceiling and adds nothing when the handoff is complete or absent.
+When the session's own record has `inherited` with `complete: false`, `role.mjs context` adds one factual line: `Handoff from <old> is incomplete: <n> steps open, next "<step>".` The line counts inside the 1,200-character total of Spec 014 (never measured apart from it); together with every other notice it stays within that ceiling (worst case tested per Spec 021 §3.2) and adds nothing when the handoff is complete or absent.
 
 ## 4. Limits
 
