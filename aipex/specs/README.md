@@ -1,8 +1,7 @@
 # AIPEx specifications
 
-These documents describe the current implementation. Retroactive specs are
-marked `implemented (retroactive)` and record code behavior, not a desired
-future design.
+Specs marked `implemented (retroactive)` record current code behavior, not a
+desired future design. Specs marked `draft` describe planned phase 2 work.
 
 | Spec | Subject | Status |
 |---|---|---|
@@ -30,8 +29,8 @@ future design.
 | [022](022-verification-release.md) | verification matrix and release criteria | draft |
 | [023](023-cortex.md) | Cortex, on-demand heavy-reasoning worker for coordinators | draft |
 
-Code changes that specs 015-022 require are listed by phase 2 slice in
+Code changes that specs 015-023 require are listed by phase 2 slice in
 [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md).
 
 Read each retroactive spec with its cited source files and tests. Spec 011
-remains reserved for later work and are intentionally not implemented here.
+remains reserved for later work and is intentionally not implemented here.
