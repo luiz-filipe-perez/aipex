@@ -174,7 +174,7 @@ test('human output leads with the label, harness, binding window, units, origin 
   const r = run(s, ['--no-probe', '--harness', 'h-a']);
   assert.match(r.out, /^team plan h-a: 38% left in 5h = 1\.9 of 5 units \(agentistics, 7 min ago\) · clear/);
   const none = run(s, ['--no-probe', '--harness', 'h-b']).out;
-  assert.match(none, /^api box h-b: no reading/);
+  assert.match(none, /^api box h-b: No usage reading/);
   assert.match(none, /unknown/);
   assert.match(run(env0({ 'user:accounts': { accounts: [{ harness: 'h-a', identifier: 'x', label: 'solo', billing: 'subscription', answeredBy: 'human' }] } }),
     ['--no-probe']).out, /solo h-a:/);
