@@ -117,7 +117,7 @@ inválido (nada é montado). `--workspace <dir>` e `--lang en|pt` como acima.
 ### Id da sessão
 
 `aipex-role` precisa do id da sessão. Em ordem: `--session <id>`, `AIPEX_SESSION_ID`,
-as variáveis nomeadas em `sessionIdEnv`, `AGENTOP_MANAGED_ID` e o `session_id` que o hook do Claude Code recebe.
+as variáveis nomeadas em `sessionIdEnv`, o `session_id` que o hook do Claude Code recebe e `AGENTOP_MANAGED_ID`.
 O contexto de início da sessão imprime o id que encontrou, então a própria sessão pode passar `--session`.
 
 ### Papéis, tarefa e passagem
@@ -139,7 +139,7 @@ resultado, `--retry <passo>` reabre uma vez um passo que falhou, `--status` só 
 |---|---|
 | `AIPEX_LANG` | `en` ou `pt` para mensagens (padrão: de `LANG`) |
 | `AIPEX_SESSION_ID` | id da sessão para `aipex-role` |
-| `AGENTOP_MANAGED_ID` | definido pelo Agentistics; id da sessão quando `AIPEX_SESSION_ID` e `sessionIdEnv` estão vazios |
+| `AGENTOP_MANAGED_ID` | definido pelo Agentistics; id da sessão só quando nenhuma fonte acima dá um |
 | `AIPEX_WORKSPACE` | pasta do workspace (deve conter `.aipe/`) |
 | `AIPEX_PAIR_ANY` | `1` ou `true` permite commit de um par pela metade mesmo assim |
 | `AIPEX_HOME` | substitui `~/.aipex` |

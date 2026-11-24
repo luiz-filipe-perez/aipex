@@ -119,7 +119,7 @@ size comes from `capacityUnits` in `~/.aipex/plans.json`. Exit codes: 0 ok, 2 us
 ### Session id
 
 `aipex-role` needs the id of the session. In order: `--session <id>`, `AIPEX_SESSION_ID`,
-the variables named in `sessionIdEnv`, `AGENTOP_MANAGED_ID`, and the `session_id` the Claude Code hook receives.
+the variables named in `sessionIdEnv`, the `session_id` the Claude Code hook receives, and `AGENTOP_MANAGED_ID`.
 The session start context prints the id it saw, so a session can pass `--session` itself.
 
 ### Roles, tasks and handoff
@@ -141,7 +141,7 @@ and lists no steps. Usage: skill `agentistics`, `method/agentistics-adapter.md`.
 |---|---|
 | `AIPEX_LANG` | `en` or `pt` for messages (default: from `LANG`) |
 | `AIPEX_SESSION_ID` | session id for `aipex-role` |
-| `AGENTOP_MANAGED_ID` | set by Agentistics; session id when `AIPEX_SESSION_ID` and `sessionIdEnv` are empty |
+| `AGENTOP_MANAGED_ID` | set by Agentistics; session id only when no other source above gives one |
 | `AIPEX_WORKSPACE` | workspace folder (must contain `.aipe/`) |
 | `AIPEX_PAIR_ANY` | `1` or `true` lets a half-staged pair commit anyway |
 | `AIPEX_HOME` | replaces `~/.aipex` |

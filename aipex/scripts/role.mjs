@@ -188,16 +188,18 @@ function liveIds(ws) {
   } catch { return null; }
 }
 
-// Order: --session, AIPEX_SESSION_ID, env names listed in user config `sessionIdEnv`, AGENTOP_MANAGED_ID
-// (unless agentistics.mode is "off", 019 §3.1), hook stdin `session_id`.
-function sessionId(explicit, stdinJson, ws) {
+// Order: --session, AIPEX_SESSION_ID, env names listed in user config `sessionIdEnv`, hook stdin `session_id`,
+// then AGENTOP_MANAGED_ID as the last fallback (unless agentistics.mode is "off", 019 §3.1), so phase-1 roles
+// registered under the conversation id keep matching. `managed: false` stops before that fallback.
+function sessionId(explicit, stdinJson, ws, { managed = true } = {}) {
   const e = process.env;
   if (explicit) return explicit;
   if (e.AIPEX_SESSION_ID) return e.AIPEX_SESSION_ID;
   const names = [].concat(readUserConfig().sessionIdEnv || []).filter((n) => typeof n === 'string' && n);
   for (const n of names) if (e[n]) return e[n];
-  if (e.AGENTOP_MANAGED_ID && adapterMode(ws) !== 'off') return e.AGENTOP_MANAGED_ID;
-  return (stdinJson && typeof stdinJson.session_id === 'string' && stdinJson.session_id) || '';
+  if (stdinJson && typeof stdinJson.session_id === 'string' && stdinJson.session_id) return stdinJson.session_id;
+  if (managed && e.AGENTOP_MANAGED_ID && adapterMode(ws) !== 'off') return e.AGENTOP_MANAGED_ID;
+  return '';
 }
 
 function parseArgs(argv) {
@@ -388,7 +390,7 @@ function cmdContext(argv) {
   let lines;
   try {
     const o = parseArgs(argv);
-    const stdinJson = !sessionId(o.session, null, ws) && o.stdin ? readStdinJson() : null;
+    const stdinJson = !sessionId(o.session, null, ws, { managed: false }) && o.stdin ? readStdinJson() : null;
     lines = buildContext(ws, sessionId(o.session, stdinJson, ws));
   } catch {
     lines = [T('ctxActive'), T('ctxFail')];

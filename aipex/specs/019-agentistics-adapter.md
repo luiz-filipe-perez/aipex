@@ -52,7 +52,7 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 
 1. If effective `agentistics.mode === "off"`, the adapter is **inactive**: no handoff step engine (`Spec 018 §3.5`), no Nay, no mirroring.
 2. Otherwise, check three signals without network calls:
-   - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also added to default `sessionIdEnv` lookup in `scripts/role.mjs:119-126`).
+   - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also the last fallback of `sessionId()` in `scripts/role.mjs`, after the hook `session_id`; owner decision 2026-11-24).
    - **S2 (CLI liveness):** `agentop` binary resolves on `PATH` and `agentop session ls --json` exits 0 within 5 seconds (`scripts/role.mjs:113`).
    - **S3 (MCP tools):** `agentistics_*` tools are present in the session's tool declarations (visible to the model/skill).
 3. In `"auto"`, any of S1, S2 or S3 activates the corresponding capability (S1/S2 for CLI liveness and the handoff step engine `aipex agentistics handoff` of `Spec 018 §3.5`; S3 for MCP mirroring). In `"on"`, missing signals produce warning `AGENTISTICS_UNAVAILABLE` and fall back to local behavior without crashing.
@@ -61,7 +61,7 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 
 | AIPEx concept | Agentistics primitive | Adapter rule |
 |---|---|---|
-| **Session ID** | `AGENTOP_MANAGED_ID` or `conversationId` | Recognized automatically by `sessionId()` (`scripts/role.mjs:119-126`) when present |
+| **Session ID** | `AGENTOP_MANAGED_ID` or `conversationId` | Recognized automatically by `sessionId()` as its last fallback: after `--session`, `AIPEX_SESSION_ID`, `sessionIdEnv` and the hook `session_id`, so roles registered under the conversation id in phase 1 keep matching (owner decision 2026-11-24) |
 | **Liveness (`liveIds`)** | `agentop session ls --json` | When user `liveSessionsCommand` (`scripts/role.mjs:109-116`) is unset and S2 holds, the adapter filters `sessions[]` where `status === "running"` and returns their `id` set |
 | **Role (`leader`, `worker`)** | `agentistics_session_role(role="leader"\|"worker")` | After `aipex-role set`, the skill mirrors `leader` or `worker` to `agentistics_session_role`. Before claiming `leader`, check `agentistics_sessions` for an existing live leader on the same task |
 | **Role (`manager`, B)** | `agentistics_session_role(role="leader")` + `agentistics_session_leads` | Agentistics has no native `manager` role. The adapter sets local role `manager`, calls `agentistics_session_role(role="leader")`, files the session on a management task (`label: "aipex:manager"`), and declares led front tasks via `agentistics_session_leads(add=[...])` |

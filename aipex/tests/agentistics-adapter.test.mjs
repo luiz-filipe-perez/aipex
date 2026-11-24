@@ -185,15 +185,21 @@ function sandbox(userConfig) {
 }
 const ctx = (r) => JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
 
-test('sessionId: AGENTOP_MANAGED_ID after AIPEX_SESSION_ID and sessionIdEnv, before hook stdin; ignored when off', () => {
+test('sessionId: AGENTOP_MANAGED_ID is the last fallback, after the hook session_id; ignored when off', () => {
   const s = sandbox();
-  assert.equal(s.role(['set', '--role', 'worker'], { ...isolatedEnv(), AGENTOP_MANAGED_ID: 'mgd1' }).status, 0);
-  assert.equal(JSON.parse(s.role(['get', '--session', 'mgd1']).stdout).role, 'worker');
   const env = { ...isolatedEnv(), AGENTOP_MANAGED_ID: 'mgd1' };
-  assert.match(ctx(s.role(['context', '--stdin'], env, '{"session_id":"hook1"}')), /session id is mgd1/);
+  // A phase-1 role registered under the conversation id still matches inside Agentistics.
+  assert.equal(s.role(['set', '--session', 'conv1', '--role', 'leader', '--front', 'F']).status, 0);
+  const c = ctx(s.role(['context', '--stdin'], env, '{"session_id":"conv1"}'));
+  assert.match(c, /session id is conv1/);
+  assert.match(c, /This session is leader of front "F"/);
+  // No other id: the managed id answers (CLI calls without --session or hook stdin).
+  assert.equal(s.role(['set', '--role', 'worker'], env).status, 0);
+  assert.equal(JSON.parse(s.role(['get', '--session', 'mgd1']).stdout).role, 'worker');
+  assert.match(ctx(s.role(['context'], env)), /session id is mgd1/);
   assert.match(ctx(s.role(['context'], { ...env, AIPEX_SESSION_ID: 'aip1' })), /session id is aip1/);
   const off = sandbox({ agentistics: { mode: 'off' } });
-  assert.match(ctx(off.role(['context', '--stdin'], env, '{"session_id":"hook1"}')), /session id is hook1/);
+  assert.match(ctx(off.role(['context'], env)), /No session id was visible/);
 });
 
 test('A12: role.mjs starts agentop only as "session ls --json", never with mode off or a user liveSessionsCommand', () => {

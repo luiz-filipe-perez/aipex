@@ -19,7 +19,7 @@ Scripts never speak MCP. The model calls the tools and feeds each result back to
 
 | AIPEx | Agentistics | Rule |
 |---|---|---|
-| session id | `AGENTOP_MANAGED_ID` | read by `aipex-role` after `AIPEX_SESSION_ID` and `sessionIdEnv`, before the hook's `session_id` |
+| session id | `AGENTOP_MANAGED_ID` | `aipex-role`'s last fallback, after `AIPEX_SESSION_ID`, `sessionIdEnv` and the hook's `session_id` |
 | liveness | `agentop session ls --json` | used when no `liveSessionsCommand` is set; `status: "running"` is live |
 | leader, worker | `agentistics_session_role` | mirror after `aipex-role set`; check for a live leader on the same task first |
 | manager | `agentistics_session_role(role="leader")` + `agentistics_session_leads(add=[...])` | Agentistics has no manager role; file it on a `Management` task |
