@@ -125,6 +125,7 @@ aliases a harness documents, else `null` until you fill them in. In Claude Code 
 subagent or a harness launch with no explicit model; other harnesses get one line in the instruction block.
 The guard turns on by itself after onboarding: until one account has a known billing it lets every call through.
 `aipex doctor` also reports `CATALOG_GAP`.
+Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 
 ### Where things live
 

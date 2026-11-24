@@ -124,6 +124,7 @@ até você preencher. No Claude Code um hook PreToolUse recusa subagente ou aber
 explícito; os outros assistentes recebem uma linha no bloco de instruções. A guarda liga sozinha depois do
 onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada passar. `aipex doctor` também relata
 `CATALOG_GAP`.
+Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
 ### Onde ficam os arquivos
 
