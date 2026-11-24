@@ -14,6 +14,8 @@ import { cli as doctorCli } from "./scripts/doctor.mjs";
 import { cli as agentisticsCli } from "./scripts/agentistics.mjs";
 import { cli as routeCli } from "./scripts/route.mjs";
 import { cli as catalogCli } from "./scripts/catalog.mjs";
+import { cli as initCli } from "./scripts/init.mjs";
+import { cli as accountCli } from "./scripts/account.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import crypto from "node:crypto";
 
@@ -359,6 +361,8 @@ export function run(argv, log = console.log) {
   if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
   if (argv[0] === "route") return routeCli(argv.slice(1), { log });
   if (argv[0] === "catalog") return catalogCli(argv.slice(1), { log });
+  if (argv[0] === "init") return initCli(argv.slice(1), { log });
+  if (argv[0] === "account") return accountCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };

@@ -82,7 +82,7 @@ test('A14: an answers file without billing is refused before anything is written
 });
 
 test('A14: static search, no billing line in the onboarding code reads environment, files, labels or plan names', () => {
-  const files = ['scripts/init.mjs', 'scripts/account.mjs', 'scripts/lib/onboard-core.mjs', 'scripts/lib/config-write.mjs'];
+  const files = ['scripts/init.mjs', 'scripts/account.mjs', 'scripts/lib/onboard-core.mjs', 'scripts/lib/onboard-ask.mjs', 'scripts/lib/config-write.mjs'];
   const bad = /process\.env|\benv\b|\bPATH\b|\.label|readFileSync|\.harness\b|sk-|apiKey|API_KEY/;
   for (const f of files) {
     const lines = fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n');
