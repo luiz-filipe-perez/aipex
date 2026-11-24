@@ -130,7 +130,7 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
     }
   }
   if (has('accounts') || has('approvers')) {
-    const parts = has('accounts') ? { billing: true, ceiling: !quick, approver: has('approvers') } : { approver: true };
+    const parts = has('accounts') ? { billing: true, pool: !quick, ceiling: !quick, approver: has('approvers') } : { approver: true };
     const rows = new Map();
     for (const h of usable) rows.set(accountId(h, null), { harness: h, identifier: null, label: h, cur: null });
     for (const e of entries) {
@@ -215,9 +215,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     } else {
       const reader = makeReader(input);
       if (!reader) return fail(5, 'NO_TERMINAL');
-      const q = makeAsk({ reader, log, lang });
-      if (!o.only && !o.full && !o.edit) log(onboardText('QUICK_INTRO', lang));
-      const r = interview({ o, q, detected, offers, files, running, log, lang });
+      const say = o.json ? err : log; // with --json stdout carries the envelope only
+      const q = makeAsk({ reader, log: say, lang });
+      if (!o.only && !o.full && !o.edit) say(onboardText('QUICK_INTRO', lang));
+      const r = interview({ o, q, detected, offers, files, running, log: say, lang });
       if (r.empty) return 0;
       ({ answers, keepKeys, asked } = r);
       o.reader = q;

@@ -94,7 +94,7 @@ export function validateAnswers(a, ctx) {
         if (x.approver != null && !(x.approver === 'you' || x.approver === 'nobody' || (isObj(x.approver) && typeof x.approver.label === 'string' && x.approver.label.trim()))) err(errors, 'ANSWER_TYPE', `${key}.approver`);
         v.accounts.push({
           harness: x.harness, identifier: typeof x.identifier === 'string' ? x.identifier : null, label: typeof x.label === 'string' && x.label ? x.label : x.harness, labelAnswered: typeof x.label === 'string' && !!x.label,
-          billing: x.billing, plan: x.plan ?? null, pool: x.pool === true, hardLimit: x.hardLimit ? { amount: x.hardLimit.amount, per: x.hardLimit.per } : null,
+          billing: x.billing, plan: x.plan ?? null, pool: x.pool === true, hardLimit: x.hardLimit === undefined ? undefined : x.hardLimit ? { amount: x.hardLimit.amount, per: x.hardLimit.per } : null,
           approver: x.approver === undefined ? undefined : x.approver,
         });
       });

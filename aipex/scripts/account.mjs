@@ -54,9 +54,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!target) return fail(2, 'ACCOUNT_UNKNOWN');
   const reader = makeReader(input);
   if (!reader) return fail(5, 'NO_TERMINAL');
-  const q = makeAsk({ reader, log, lang });
+  const q = makeAsk({ reader, log: o.json ? err : log, lang }); // with --json stdout carries the envelope only
   const offers = loadOffers(env);
-  const parts = { billing: true, ceiling: true, approver: true }; // questions 3 to 6
+  const parts = { billing: true, pool: true, ceiling: true, approver: true }; // questions 3 to 6
   const a = askAccount(q, { harness: target.harness, label: target.label, identifier: target.identifier, offers: offers[target.harness] || [], parts, cur: target.cur });
   if (!a) return fail(5, 'NO_ANSWER');
   if (o.label) a.label = o.label; else if (target.cur && typeof target.cur.label === 'string') a.label = target.cur.label;

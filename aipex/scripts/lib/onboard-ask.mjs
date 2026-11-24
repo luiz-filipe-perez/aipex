@@ -36,6 +36,7 @@ export function loadOffers(env) {
  * `next()` gives a string, or `null` at end of input.
  */
 export function makeReader(input) {
+  if (input && typeof input.next === 'function') return input; // an injected reader
   if (Array.isArray(input)) { const q = [...input]; return { next: () => (q.length ? String(q.shift()) : null) }; }
   if (!process.stdin.isTTY) return null;
   return { next: () => {
@@ -94,7 +95,7 @@ export function askAccount(q, { harness, label, identifier = null, offers = [], 
     out.billing = opts[i].billing;
     out.plan = opts[i].plan;
     out.pool = cur && cur.pool === true && out.billing === 'api-company';
-    if (out.billing === 'api-company') {
+    if (out.billing === 'api-company' && parts.pool) {
       const y = q.yesNo(q.t('Q_POOL'));
       if (y === null) return null;
       out.pool = y;
