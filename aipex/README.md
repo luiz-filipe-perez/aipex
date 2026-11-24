@@ -123,6 +123,7 @@ label or path; `--dry-run` writes nothing). Leadership is not routed. `aipex cat
 shipped catalog merged with `~/.aipex/catalog.json` (dated prices, never a stored order); shipped models are
 aliases a harness documents, else `null` until you fill them in. In Claude Code a PreToolUse hook refuses a
 subagent or a harness launch with no explicit model; other harnesses get one line in the instruction block.
+The guard turns on by itself after onboarding: until one account has a known billing it lets every call through.
 `aipex doctor` also reports `CATALOG_GAP`.
 
 ### Where things live

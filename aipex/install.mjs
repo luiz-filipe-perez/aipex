@@ -42,6 +42,7 @@ const T = {
     kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", edited: "edited since install",
     noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
     needUninstall: "--purge needs --uninstall",
+    guardNote: "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
   },
   pt: {
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
@@ -57,6 +58,7 @@ const T = {
     kept: "mantido", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
     needUninstall: "--purge exige --uninstall",
+    guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
   },
 };
 
@@ -317,12 +319,14 @@ export function applyClaude(opts, msg) {
   if (opts.uninstall || !have) {
     opts.log(opts.dry ? `${msg.dry} ${msg.run}:` : opts.uninstall ? msg.unplugin : msg.claudeMissing);
     for (const c of cmds) opts.log("  claude " + c.join(" "));
+    if (!opts.uninstall) opts.log(msg.guardNote);
     return;
   }
   for (const c of cmds) {
     opts.log(`${msg.run}: claude ${c.join(" ")}`);
     spawnSync("claude", c, { stdio: "inherit", shell, cwd: opts.workspace });
   }
+  opts.log(msg.guardNote);
 }
 
 export function parseArgs(argv, msg = T.en) {

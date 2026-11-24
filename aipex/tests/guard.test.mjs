@@ -68,9 +68,11 @@ test('agentModel reads the frontmatter; the shipped role agents carry one, corte
   assert.equal(agentModel(path.join(ROOT, 'nope.md')), null);
 });
 
-function hook(input, extraEnv = {}) {
+const READY = [{ harness: 'claude', label: 'mine', billing: 'subscription', answeredBy: 'human' }];
+function hook(input, extraEnv = {}, accounts = READY) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-guard-'));
   const env = { PATH: process.env.PATH, HOME: path.join(home, 'h'), AIPEX_HOME: path.join(home, 'x'), CLAUDE_PLUGIN_ROOT: ROOT, LANG: 'en_US.UTF-8', ...extraEnv };
+  if (accounts) { fs.mkdirSync(env.AIPEX_HOME, { recursive: true }); fs.writeFileSync(path.join(env.AIPEX_HOME, 'accounts.json'), JSON.stringify({ accounts })); }
   const r = spawnSync(process.execPath, [GUARD], { input: typeof input === 'string' ? input : JSON.stringify(input), env, encoding: 'utf8', timeout: 10000 });
   return { status: r.status, out: JSON.parse(r.stdout) };
 }
@@ -89,6 +91,16 @@ test('the hook process: refuses with a PreToolUse deny, allows with {}, never fa
   const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-guard-cat-'));
   fs.writeFileSync(path.join(broken, 'catalog.json'), '{nope');
   assert.deepEqual(hook({ tool_name: 'Bash', tool_input: { command: 'codex exec "x"' } }, { AIPEX_HOME: broken }).out, {}); // no catalog: shell check off
+});
+
+test('N1: the guard stays silent until the router can answer (an account with a known billing)', () => {
+  const task = { tool_name: 'Task', cwd: os.tmpdir(), tool_input: { prompt: 'x' } };
+  const launch = { tool_name: 'Bash', tool_input: { command: 'codex exec "x"' } };
+  assert.deepEqual(hook(task, {}, null).out, {}); // fresh install, no accounts
+  assert.deepEqual(hook(launch, {}, null).out, {});
+  assert.deepEqual(hook(task, {}, [{ harness: 'claude', label: 'mine', billing: 'unknown' }]).out, {}); // billing not answered yet
+  assert.equal(hook(task).out.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(hook(launch).out.hookSpecificOutput.permissionDecision, 'deny');
 });
 
 test('hooks.json: the guard is a PreToolUse hook on subagent and shell tools; SessionStart unchanged', () => {

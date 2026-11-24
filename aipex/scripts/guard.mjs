@@ -1,14 +1,16 @@
 // Spec 010 §3.10 explicit-model guard, as a Claude Code PreToolUse hook (`hooks/hooks.json`). It refuses
 // (1) a subagent dispatch that names no role agent whose definition carries `model` and passes no model, and
 // (2) a shell command that starts a catalog harness's `launch.command` without that harness's model flag.
-// It checks that a model is explicit, not that `aipex route` chose it. No environment bypass. Input it cannot
-// read is allowed, so a broken or absent router never breaks the harness (Spec 020 §3.2 degrade).
+// It checks that a model is explicit, not that `aipex route` chose it. No environment bypass. It refuses only once
+// the router can answer: at least one account with a known billing (leader decision 2026-11-24, 010 §3.10).
+// Before that, and on input it cannot read, it allows, so a fresh install never breaks the harness (020 §3.2).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
+import { loadEffectiveConfig } from './lib/config-core.mjs';
 
 const SUBAGENT_TOOLS = ['Task', 'Agent'];
 const HELP = new Set(['--version', '-v', '-V', '--help', '-h']);
@@ -100,11 +102,19 @@ export function guardDecision(input, { hasModelAgent, harnesses = {}, lang = 'en
   return { deny: false };
 }
 
+/** True once the effective object has an account whose billing was answered (the router can then route). */
+export function routerReady(env) {
+  try {
+    const r = loadEffectiveConfig({ workspace: null, env });
+    return r.ok && r.effective.accounts.some((a) => a.billing !== 'unknown');
+  } catch { return false; }
+}
+
 /** The hook: reads the event from stdin, prints the PreToolUse answer, always exits 0. */
 export function main({ stdin = 0, env = process.env, write = (s) => process.stdout.write(s) } = {}) {
   let input;
   try { input = JSON.parse(fs.readFileSync(stdin, 'utf8')); } catch { write('{}\n'); return 0; }
-  if (!input || typeof input !== 'object') { write('{}\n'); return 0; }
+  if (!input || typeof input !== 'object' || !routerReady(env)) { write('{}\n'); return 0; }
   const cat = (() => { try { return loadCatalog({ env }); } catch { return { ok: false }; } })();
   const dirs = agentDirs(input.cwd, env);
   const hasModelAgent = (name) => {

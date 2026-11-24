@@ -121,7 +121,8 @@ escrito; 12 pergunta como a conta é cobrada; 13 é uma lacuna do catálogo. Cad
 roteada. `aipex catalog show|validate` lê o catálogo de fábrica somado a `~/.aipex/catalog.json` (preços com
 data, nunca uma ordem guardada); os modelos de fábrica são apelidos que o assistente documenta, senão `null`
 até você preencher. No Claude Code um hook PreToolUse recusa subagente ou abertura de assistente sem modelo
-explícito; os outros assistentes recebem uma linha no bloco de instruções. `aipex doctor` também relata
+explícito; os outros assistentes recebem uma linha no bloco de instruções. A guarda liga sozinha depois do
+onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada passar. `aipex doctor` também relata
 `CATALOG_GAP`.
 
 ### Onde ficam os arquivos
