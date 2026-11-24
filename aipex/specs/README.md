@@ -20,6 +20,8 @@ future design.
 | [012](012-config-management.md) | configuration management | draft |
 | [013](013-project-adjustments.md) | project adjustments | draft |
 | [014](014-token-budget.md) | token and credit budget | draft |
+| [015](015-state-paths-migration.md) | state paths, file owners and migration | draft |
+| [020](020-harness-contract.md) | harness contract and degradation | draft |
 
 Read each retroactive spec with its cited source files and tests. Specs 010 and
 011 remain reserved for later work and are intentionally not implemented here.
