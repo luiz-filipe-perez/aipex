@@ -36,6 +36,10 @@ Everything in 010 §3 stays; F2 adds a sixth pure input and steps between §3.5 
   live Cortex beyond each caller's first, read from the ledger, are added to `parallelLive`. Per-caller counting lands with `aipex cortex` (slice 11).
 - Exit 11 returns a decision with `brake` and null pick fields; the shell records it in the ledger like any decision.
 - A second `outcome` for the same id writes nothing and answers `already: true` (no double count).
+- Ledger windows are UTC: `day`, ISO `week`, `month`, rolling `<n>h`/`<n>d`. The 017 `ledger` origin is added only inside a
+  workspace that has a ledger file; it counts tokens against `limits.manualCaps` per declared window and cost against `hardLimit`.
+- `account add --harness --identifier`: `matchAccounts` first, then an entry of that harness with that identifier (an account
+  stored under its own id); two matches exit 3 `ACCOUNT_AMBIGUOUS`.
 
 ## Steps (test first in each)
 
