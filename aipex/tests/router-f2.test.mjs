@@ -235,40 +235,96 @@ test('CAP_SPEND: a harness whose spend reached caps.spend is removed', () => {
 
 // ---- properties
 
-const bOK = (r) => r.exit !== 11 && !skipped(r).some((s) => s.harness === 'h-b' && /^(BRAKE_|BLOCKED|CAP_|LEADER_RESERVE$)/.test(s.code));
+// Generated space, fixed seed (QA N3): 1 to 3 accounts of mixed billing, every kind, the three presets, leadership off,
+// one harness or multimodel, parallelLive 0-4 with and without a browser, bands from no reading to blocked, stale
+// readings, pace over, plan sizes 1 and 5, mix and spend caps fed through the ledger summary.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const KINDS = ['hard-bug', 'design', 'merge', 'spec-impl', 'polish', 'mechanical', 'docs', 'sweep', 'probe', 'qa', 'review'];
+const HS = ['h-a', 'h-b', 'h-c'];
+const MIXP = { 'h-b': { targets: { light: 40, mid: 30, strong: 20, top: 10 }, tolerance: 5, window: 'month', measure: 'cost' } };
+const effCache = new Map();
+function effOf(spec) {
+  const k = JSON.stringify(spec);
+  if (!effCache.has(k)) effCache.set(k, effective({ accounts: spec.accounts.map(([h, billing]) => acct(h, billing)), policy: spec.policy }));
+  return effCache.get(k);
+}
+function genCase(R) {
+  const pick = (xs) => xs[Math.floor(R() * xs.length)];
+  const hs = HS.filter(() => R() < 0.6);
+  if (!hs.length) hs.push(pick(HS));
+  const accounts = hs.map((h) => [h, pick(['subscription', 'subscription', 'api-personal', 'local'])]);
+  const lead = pick([null, 'one', 'multi']);
+  const policy = { profile: 'balanced' }; // brakes only differ between presets (profile shifts move the class, not the brakes)
+  if (lead === 'one') policy.leadership = { harness: pick(hs) };
+  if (lead === 'multi') policy.leadership = { mode: 'multimodel', harnesses: hs.filter(() => R() < 0.5).concat(pick(hs)) };
+  if (R() < 0.4) policy.mix = MIXP;
+  if (R() < 0.3) policy.caps = { spend: { [pick(hs)]: { dayPct: 50 } } };
+  const kind = pick(KINDS);
+  const task = { kind, signals: R() < 0.2 && !['polish', 'mechanical'].includes(kind) ? ['silent'] : [], parallelLive: Math.floor(R() * 5), browser: R() < 0.2,
+    ...(['qa', 'review'].includes(kind) ? { authorModel: 'model-x', authorHarness: 'h-x' } : {}) };
+  const reading = hs.map((h) => ({ h, used: R() < 0.15 ? null : Math.floor(R() * 101), pace: R() < 0.2 ? 'over' : 'on', freshness: R() < 0.2 ? 'stale' : 'fresh', blocked: R() < 0.05, units: R() < 0.3 ? 5 : 1 }));
+  const summary = { schema: 'aipex/ledger-summary/1', mix: { 'h-b': { shares: { light: Math.floor(R() * 60), mid: Math.floor(R() * 60), strong: Math.floor(R() * 40) } } },
+    spend: Object.fromEntries(hs.map((h) => [h, { day: { pct: Math.floor(R() * 100) } }])), cortex: { live: 0, beyondFirst: Math.floor(R() * 2) }, caveats: ['LEDGER_BLIND_SPOT'] };
+  return { accounts, policy, task, reading, summary, x: pick(hs) };
+}
+const recsOf = (e, reading) => reading.map((r) => rec(e, r.h, r.used, r));
+const BRAKE = /^(BRAKE_STOP|BLOCKED|BRAKE_LIMIT|CAP_SPEND|CAP_PARALLEL)$/;
+/** The account of harness `h` is held back: removed by a brake or cap, by the coordinator reserve (`reserve`), or exit 11. */
+const held = (r, e, h, reserve) => r.exit === 11 || r.exit === 12 || skipped(r).some((s) => (s.account === idOf(e, h) || (!s.account && (s.harness === h || s.code === 'CAP_PARALLEL')))
+  && (BRAKE.test(s.code) || (reserve && s.code === 'LEADER_RESERVE')));
+const W = { none: 0, notify: 1, ask: 2, approver: 3 };
+const CASES = 400;
 
-test('property: adding usage never loosens a decision', () => {
-  for (const preset of ['conservative', 'moderate', 'liberal']) {
-    for (const leader of [null, 'h-b']) {
-      const e = two({ preset, ...(leader ? { leadership: { harness: leader } } : {}) });
-      for (const p of [0, 1, 2, 3]) {
-        for (const stale of [false, true]) {
-          let prev = null;
-          for (let u = 0; u <= 100; u += 5) {
-            const r = run({ kind: 'docs', parallelLive: p }, e, [rec(e, 'h-a', 50), rec(e, 'h-b', u, { freshness: stale ? 'stale' : 'fresh' })]);
-            const now = { ok: bOK(r), picked: r.decision && r.decision.harness === 'h-b', eleven: r.exit === 11 };
-            if (prev) {
-              assert.ok(prev.ok || !now.ok, `${preset} ${leader} p${p} u${u}: h-b came back`);
-              assert.ok(prev.picked || !now.picked, `${preset} ${leader} p${p} u${u}: h-b picked only with more usage`);
-              assert.ok(!prev.eleven || now.eleven, `${preset} ${leader} p${p} u${u}: exit 11 lifted`);
-            }
-            prev = now;
-          }
-        }
-      }
-    }
+test('property (generated, seed 20261124): adding usage never loosens a decision', () => {
+  const R = rng(20261124);
+  let checked = 0;
+  for (let n = 0; n < CASES; n++) {
+    const c = genCase(R);
+    const e = effOf({ accounts: c.accounts, policy: { ...c.policy, preset: ['conservative', 'moderate', 'liberal'][n % 3] } });
+    const before = c.reading;
+    const i = before.findIndex((r) => r.h === c.x);
+    const bump = { ...before[i] };
+    const step = Math.floor(R() * 4);
+    if (step === 0) bump.used = bump.used === null ? Math.floor(R() * 101) : Math.min(100, bump.used + 1 + Math.floor(R() * 30));
+    else if (step === 1) bump.freshness = 'stale';
+    else if (step === 2) bump.blocked = true;
+    else bump.used = bump.used === null ? null : 100;
+    if (bump.used === null && before[i].used !== null) continue;
+    if (step === 0 && before[i].used === null) continue; // no reading to a reading is not "more usage"
+    const after = before.map((r, j) => (j === i ? bump : r));
+    const a = run(c.task, e, recsOf(e, before), c.summary);
+    const b = run(c.task, e, recsOf(e, after), c.summary);
+    const tag = `case ${n} ${JSON.stringify({ c: { ...c, summary: undefined }, bump })}`;
+    assert.ok(!held(a, e, c.x, true) || held(b, e, c.x, true), `${tag}: ${c.x} came back with more usage`);
+    assert.ok(a.exit !== 11 || b.exit === 11, `${tag}: exit 11 lifted`);
+    const xa = a.decision && a.decision.account === idOf(e, c.x);
+    const xb = b.decision && b.decision.account === idOf(e, c.x);
+    assert.ok(!xb || xa, `${tag}: ${c.x} picked only with more usage`);
+    if (xa && xb && a.exit !== 11) assert.ok(W[b.decision.approval] >= W[a.decision.approval], `${tag}: lighter approval with more usage`);
+    checked++;
   }
+  assert.ok(checked > CASES / 2, `only ${checked} cases checked`);
 });
 
-test('property: a tighter preset never brakes later than a looser one', () => {
+test('property (generated, seed 20261124): a tighter preset never brakes later than a looser one', () => {
+  const R = rng(20261124 ^ 0x5bd1e995);
   const order = ['conservative', 'moderate', 'liberal']; // tightest first
-  const effs = order.map((preset) => two({ preset }));
-  for (let u = 0; u <= 100; u += 1) {
-    for (const p of [0, 1, 2, 3]) {
-      const ok = effs.map((e) => bOK(run({ kind: 'docs', parallelLive: p }, e, [rec(e, 'h-a', 0), rec(e, 'h-b', u)])));
-      for (let i = 0; i + 1 < ok.length; i++) assert.ok(!ok[i] || ok[i + 1], `u${u} p${p}: ${order[i]} allowed h-b but ${order[i + 1]} did not`);
+  let bites = 0;
+  for (let n = 0; n < CASES; n++) {
+    const c = genCase(R);
+    const runs = order.map((preset) => { const e = effOf({ accounts: c.accounts, policy: { ...c.policy, preset } }); return { e, r: run(c.task, e, recsOf(e, c.reading), c.summary) }; });
+    for (let k = 0; k + 1 < runs.length; k++) {
+      const [t, l] = [runs[k], runs[k + 1]];
+      const tag = `case ${n} ${order[k]} vs ${order[k + 1]} ${JSON.stringify({ ...c, summary: undefined })}`;
+      for (const [h] of c.accounts) assert.ok(!held(l.r, l.e, h, false) || held(t.r, t.e, h, false), `${tag}: ${h} braked by the looser preset only`);
+      assert.ok(l.r.exit !== 11 || t.r.exit === 11, `${tag}: exit 11 under the looser preset only`);
+      if (c.accounts.some(([h]) => held(t.r, t.e, h, false) && !held(l.r, l.e, h, false))) bites++;
     }
   }
+  assert.ok(bites > 10, `the presets differ in only ${bites} cases`); // the space reaches the thresholds
 });
 
 test('determinism: the same inputs give the same F2 decision', () => {
