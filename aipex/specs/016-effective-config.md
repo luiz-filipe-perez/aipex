@@ -1,6 +1,6 @@
 # Spec 016: Effective configuration contract
 
-Status: draft. Scope: the typed, in-memory object that Spec 012 builds from its layers and that the router (Spec 010, reserved) receives as a pure input. Resolves review findings C2 (two owners for policy and accounts) and C3 (Spec 013 attributes model choice to configuration). No code in this spec.
+Status: draft. Scope: the typed, in-memory object that Spec 012 builds from its layers and that the router ([Spec 010](010-router.md)) receives as a pure input. Resolves review findings C2 (two owners for policy and accounts) and C3 (Spec 013 attributes model choice to configuration). No code in this spec.
 Related: [012](012-config-management.md) owns storage, layers, journal and approval; [013](013-project-adjustments.md) owns project adjustments; 015 owns every path; 017 owns the usage-limits record; 010 owns the route algorithm and the catalog schema.
 
 ## Index
@@ -52,7 +52,7 @@ Build order:
 |---|---|
 | 1 | Read user, workspace and session layers (env `AIPEX_*`, active overrides for this workspace id). Each file is validated against its 012 schema; older versions migrate in memory (012 §7.3) |
 | 2 | Resolve `policy.preset` alone across layers (default `moderate`, D7), with workspace tighten-only (`conservative` is tighter than `moderate`, which is tighter than `liberal`) |
-| 3 | Build the default layer from that preset's table (owned by 010) |
+| 3 | Build the default layer from that preset's table (Spec 010 §3.6) |
 | 4 | Merge `default < user < workspace < session` with 012 §1.2 and §1.3: objects by key, scalars replace, `union` arrays union, `null` falls through, looser workspace risk values ignored with `WORKSPACE_LOOSENS` |
 | 5 | Drop expired overrides (lazy, with `now`) and any raising override without `approvedBy: human` (`OVERRIDE_UNAPPROVED`) |
 | 6 | Normalize: scalar `permissiveness` becomes the per-billing map; gate refs are parsed |
@@ -84,7 +84,8 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
     "brakes": [ { "window": "5h", "atPct": 70, "action": "limit", "maxFronts": 2 }, { "window": "5h", "atPct": 85, "action": "stopNew" } ],
     "escalation": { "afterFailures": 2, "maxStepsUp": 2, "preferCrossHarness": true },
     "qa": { "differentModel": true, "preferDifferentHarness": true, "depth": "risk" },
-    "learning": { "enabled": true, "window": "14d", "apply": "propose" }
+    "learning": { "enabled": true, "window": "14d", "apply": "propose" },
+    "leadership": { "harness": "h-a" }
   },
   "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "agentistics": { "mode": "auto" },
@@ -119,7 +120,8 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 |---|---|
 | `fingerprint` | sha256 of the canonical JSON without `builtAt`, `provenance`, `warnings`. Same inputs give the same value |
 | `preset` | `conservative`, `moderate`, `liberal`. Kept for display; every value it implies is already resolved in `policy` |
-| `policy.*` | the 012 `policy` schema after merge; vocabulary (class, effort, kinds, brakes) is 010's |
+| `policy.*` | the 012 `policy` schema after merge; vocabulary (class, effort, kinds, brakes) is Spec 010 §3.3's |
+| `policy.leadership.harness` | a harness id; display, onboarding and the Spec 010 F2 reserve; never routes a coordinator |
 | `policy.permissiveness` | always the per-billing map, values 0 to 3. Billing floors are not applied here; the router applies them (010) |
 | gate refs | `<harness or *>:<class or bucket>` or a rung id. Bad syntax is an error; a target missing from the catalog is a warning |
 | `policy.learning.apply` | `propose` or `apply-notify`. Learned floors are router state (010), never written into a layer |
@@ -255,7 +257,7 @@ No network in any test.
 2. Should a `route` preference be allowed to raise spend with a human yes? Decided by author; owner may override: no. That is a configuration allowance (012 §5), which already has expiry and approval; one mechanism per decision.
 3. Should contradicting preferences block routing, as contradicting 013 rules block an action? Decided by author; owner may override: no. A soft preference is dropped with `PREF_CONFLICT`; blocking dispatch on a tie-break costs more than it protects.
 4. Exit-code collision: the router design uses 3 for a catalog gap, 012 uses 3 for validation. Decided by author; owner may override: 3 stays validation everywhere; 010 should use 13 for a catalog gap.
-5. Where do billing floors live? Decided by author; owner may override: in 010, as code constants applied per rung at route time. The loader only warns (`BELOW_BILLING_FLOOR`), so a person sees early that a setting will not apply.
+5. Where do billing floors live? Decided by author; owner may override: in 010, as code constants applied per rung at route time (Spec 010 §3.7). The loader only warns (`BELOW_BILLING_FLOOR`), so a person sees early that a setting will not apply.
 
 ## 8. Changes required elsewhere
 

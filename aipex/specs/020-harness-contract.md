@@ -64,6 +64,10 @@ When a harness lacks a native capability, the adapter MUST apply the correspondi
 
 Each adapter declares `usage: reported | counted | none` and, when not `none`, the reader: a status command whose output gives percent or remaining (`reported`), or the local session files it counts tokens from (`counted`). Every harness starts at `none`; a value changes only after live verification (section 4). The `cli` origin of Spec 017 §3.2 runs only a declared reader or the user's own `limits.cli.<harness>.command`. Decided by consolidator; owner may override.
 
+### 3.2.2 Launch template (for Spec 010)
+
+Each adapter declares `launch.command`, the model argument, `effort.how` (`arg`, `suffix`, `frontmatter` or `none`) and whether it has a pre-tool hook for the Spec 010 guard. The shipped catalog copies these declarations.
+
 ### 3.3 Common contract tests
 
 Every Tier 1 harness adapter MUST pass a shared contract suite (`tests/harness-contract.test.mjs`, to be added in Phase 2) parameterized over the harness list:

@@ -65,8 +65,8 @@ Each Phase 2 delivery slice MUST pass its gate before the next slice begins:
 | **2** | Local `role.mjs inherit`, `method/leadership-handoff.md`, worker list | JSON output separates local state from adapter actions; the local plan lists live workers with `notify` steps, re-points `superior` and sets `replaced_by`; no adapter call | [018](018-leadership-handoff.md) |
 | **3** | Optional Agentistics adapter (role, task, subtask, group, handback, C8 order) | Integration fixture tests C8 order (`leader` → `task_session` → `retirePredecessor` → group → workers) and mid-flight adapter failure | [018](018-leadership-handoff.md), [019](019-agentistics-adapter.md) |
 | **4** | Normalized usage limits (`agentistics`, `cli`, `ledger`, `manual`, `none`) + dated price catalog | Fixtures for all 5 sources + stale/unavailable + dated price transition emit identical schema | [017](017-usage-limits.md) |
-| **5–7** | Static router, account/billing onboarding, live quota brakes & mixing | Account billing never assumed; quota brake blocks new fronts; deterministic route tests without live network | 010 (reserved), [016](016-effective-config.md), [017](017-usage-limits.md) |
-| **8–9** | Escalation ladder, cross-model QA, `doctor`, refresh, harness adapters | `tests/harness-contract.test.mjs` green for all Tier 1 harnesses; `doctor --budget` matches `tests/budget.test.mjs` | 010 (reserved), [020](020-harness-contract.md), [022](022-verification-release.md) |
+| **5–7** | Static router, account/billing onboarding, live quota brakes & mixing | Account billing never assumed; quota brake blocks new fronts; deterministic route tests without live network | [010](010-router.md): slice 5 F1, 6 F1b, 7 F2; [016](016-effective-config.md), [017](017-usage-limits.md) |
+| **8–9** | Escalation ladder, cross-model QA, `doctor`, refresh, harness adapters | `tests/harness-contract.test.mjs` green for all Tier 1 harnesses; `doctor --budget` matches `tests/budget.test.mjs` | [010](010-router.md) §6: slice 8 F3; [020](020-harness-contract.md), [022](022-verification-release.md) |
 | **10** | Occasional Agentistics hint & Nay option (off by default) | Verified only after non-Agentistics path is stable; hint never in injected context, max once per period | [014](014-token-budget.md), [019](019-agentistics-adapter.md) |
 
 ### 3.4 Release criteria
@@ -97,7 +97,7 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 
 | Layer | Proof |
 |---|---|
-| Matrix audit | Review links every row in sections 3.1–3.3 to an existing spec (`001`–`009`, `012`–`021`; 010 is reserved). |
+| Matrix audit | Review links every row in sections 3.1–3.3 to an existing spec (`001`–`009`, `010`, `012`–`021`). |
 | Automated CI/local | `npm test` on Node 18 and current Node covers unit, `tests/budget.test.mjs`, and `tests/harness-contract.test.mjs`. |
 | E2E disposable script | Single disposable `HOME` script exercises Phase 1 fixture → migrate → install → 2nd run → `doctor --budget` → `--uninstall`. |
 | Release checklist | Dry-run release gate verifies `claude plugin validate`, `M14` icon decision, `git diff --check`, and leakage grep across `git log -p --all`. |

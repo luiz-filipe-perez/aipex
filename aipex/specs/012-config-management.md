@@ -1,7 +1,7 @@
 # Spec 012: Configuration management after setup
 
 Status: draft. Scope: how a user views, changes, overrides, shares and audits AIPEx configuration after `aipex init`. No code in this spec.
-Related: router (010, reserved), [Spec 013](013-project-adjustments.md), [Spec 017](017-usage-limits.md) (usage limits), [Spec 019](019-agentistics-adapter.md) (optional Agentistics adapter).
+Related: router ([010](010-router.md)), [Spec 013](013-project-adjustments.md), [Spec 017](017-usage-limits.md) (usage limits), [Spec 019](019-agentistics-adapter.md) (optional Agentistics adapter).
 Names: CLI `aipex`, env prefix `AIPEX_`. Paths: see [Spec 015](015-state-paths-migration.md), the single source of the tree. Effective object: [Spec 016](016-effective-config.md).
 
 ## 0. Principles
@@ -32,7 +32,7 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 
 | Content | default | user | workspace | session |
 |---|---|---|---|---|
-| Profile name, permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
+| Profile name, `policy.leadership.harness` (user and session only), permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
 | `agentistics.mode`, `nay.enabled`, `nay.openManager` (Spec 019 §3.1) | yes | yes | `off` / `false` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
@@ -132,7 +132,7 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | 9 | concurrent change detected (file changed since read), retry |
 | 11 | blocked by a hard cap (same code as the router) |
 
-10, 12 and 13 are reserved for the router (010); 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); 4 keeps its doctor meaning for every `aipex` command. Decided by consolidator; owner may override.
+Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); 4 keeps its doctor meaning for every `aipex` command. Decided by consolidator; owner may override.
 
 ## 3. Journal, history and undo
 
@@ -224,7 +224,7 @@ Behavior:
 
 ### 6.1 `aipex init --only`
 
-Sections: `harnesses`, `accounts`, `profile`, `permissiveness`, `caps`, `brakes`, `approvers`, `mix`, `workspace`, `language`. The questionnaire for a section reuses the same questions as full onboarding, with the current value as default (Enter keeps it). Changes are shown as a diff before writing; derived values marked `derivedFrom` are refreshed only when their source changed, and hand-edited values win and are shown in the diff as "kept (your edit)".
+Sections: `harnesses`, `accounts`, `leadership`, `profile`, `permissiveness`, `caps`, `brakes`, `approvers`, `mix`, `workspace`, `language`. The questionnaire for a section reuses the same questions as full onboarding, with the current value as default (Enter keeps it). The quick and full paths and their questions are Spec 010 §4.2. Changes are shown as a diff before writing; derived values marked `derivedFrom` are refreshed only when their source changed, and hand-edited values win and are shown in the diff as "kept (your edit)".
 
 `aipex init --edit` stays an alias for "all sections, current values as defaults".
 
@@ -260,8 +260,8 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 | `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `nay.enabled`, `nay.openManager` (`x-risk: raises-spend`), `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` | user | `aipex/accounts/1` |
 | `policy.json` | user and workspace | `aipex/policy/1` |
-| `catalog.json` | user (default shipped) | `aipex/catalog/1` |
-| `plans.json` | user (default shipped) | `aipex/plans/1` |
+| `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |
+| `plans.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/plans/1` |
 | `workspace.json` (workspace id, preset reference, schema version) | workspace | `aipex/workspace/1` |
 | `presets/*.json` | workspace, user | `aipex/preset/1` |
 | `journal.jsonl`, `overrides.json` | state | `aipex/journal/1`, `aipex/overrides/1` |
@@ -307,6 +307,7 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 |---|---|---|
 | `CONFLICT_LAYERS` | warn | A key set in two layers with different values (informational, shows winner) |
 | `WORKSPACE_LOOSENS` | warn | Section 1.2 |
+| `CATALOG_GAP` | warn | A class used by a kind has no rung with a model in any enabled harness (Spec 010 §3.8) |
 | `CATALOG_STALE` | warn | Catalog older than 30 days or a CLI lists models the catalog lacks |
 | `PLANS_STALE` | warn | Plan facts older than 30 days |
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |

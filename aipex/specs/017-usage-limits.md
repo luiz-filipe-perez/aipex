@@ -1,7 +1,7 @@
 # Spec 017: Usage limits and their sources
 
 Status: draft. Scope: one normalized usage-limit record per harness and account, the adapters that feed it, their single precedence, freshness and uncertainty, dated prices, and the threshold keys the router consumes. Resolves review finding C4. No code in this spec.
-Related: [Spec 012](012-config-management.md) (storage, layers, accounts, catalog, approval), Spec 015 (state paths, in parallel), Spec 016 (effective configuration, in parallel), Spec 019 (Agentistics adapter), Spec 020 (harness contract), router (010, reserved).
+Related: [Spec 012](012-config-management.md) (storage, layers, accounts, catalog, approval), Spec 015 (state paths, in parallel), Spec 016 (effective configuration, in parallel), Spec 019 (Agentistics adapter), Spec 020 (harness contract), router ([010](010-router.md)).
 
 ## Index
 
@@ -154,12 +154,12 @@ Billing does not change the band. Spend gates by billing kind stay in Spec 012 a
 
 Catalog rungs (owned by Spec 012, `catalog.json`) carry `price: [{from, until?, in, out, unit, source, checkedAt}]`, one row per validity period, never a rank.
 
-- `priceAt(rung, date)` returns the row with `from <= date < until` (open-ended `until` = latest `from`), or `null` → caller falls back to the catalog's cost index and says so.
+- `priceAt(rung, date)` returns the row with `from <= date < until` (open-ended `until` = latest `from`), or `null` → caller falls back to the catalog's cost index and says so. Cost compares the blend `(3 × in + out) / 4` within one `unit`; different units fall back to `costIndex` (Spec 010 §3.4).
 - `costOrder(rungs, date)` is computed on every call. No file stores an order.
 - `doctor` warns `PRICE_INVERSION_AHEAD` when a dated row within the next 14 days reverses the order of two rungs of the same class, naming both and the date. It never switches anything (`Spec 012 §8`).
 - Fixture: `model-b` costs less than `model-a` until 2026-11-30 and more from 2026-12-01; `costOrder` on each side of the date returns opposite orders from the same file.
 
-Prices apply to pay-per-use and credit accounts; for subscriptions the router weighs quota, not price (router spec).
+Prices apply to pay-per-use and credit accounts; for subscriptions the router weighs quota, not price (Spec 010 §3.5: billing order across accounts, price only inside one account).
 
 ### 3.9 Storage
 
