@@ -3,6 +3,8 @@
 Status: draft, 2026-11-24. The code half of the "Changes required elsewhere" sections of specs 015-022.
 The document half is already applied. Slices follow [Spec 022](022-verification-release.md) §3.3; each
 slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
+Spec 023 (Cortex) rows were added later the same day; its document half is not applied yet (023 §8), and
+slice 11 is proposed there until Spec 022 §3.3 lists it.
 
 ## 1. Changes
 
@@ -54,6 +56,13 @@ slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
 | `aipex doctor` | `LEGACY_PATH_PRESENT`, `STRAY_USER_ROLES` | 015 §4.5 | 8-9 |
 | `scripts/role.mjs:158-187` | Write `.aipex/nay/roster.json` and `README.md` on `set` and `inherit` only while the Agentistics adapter is active; no `nay.*` key (owner decision 2026-11-24) | 019 §3.5 | 10 |
 | `aipex status`, `limits`, `doctor` | Occasional hint, on by default, at most once per 7 days, rotating texts (`lastTextId`), `~/.aipex/state/hints.json`, alias `aipex hints off` (owner decision 2026-11-24) | 019 §3.6 | 10 |
+| `scripts/role.mjs:158-165,206-223` | `set --role cortex` (superior must be a leader or manager); Cortex SessionStart line inside the 1,200 cap | 023 §3.9 | 2 |
+| `scripts/lib/resolve-core.mjs` | Role `cortex`; overlay registry `personas.cortex.yaml` in the workspace state tree; general Cortex (`repo: null`); `CORTEX_GENERAL_FALLBACK` | 023 §3.9 | 2 |
+| `scripts/lib/route-core.mjs` | `--consult`, `--coordinator-rung`: read-only launch, effort floor, `CROSS_PROVIDER` order key, decision field `consult` | 023 §3.4 | 5 |
+| new `agents/cortex.md` | Read-only advisor role file, no fixed model | 023 §3.10, 003 | 5 |
+| router ledger | `parallelLive` counts live Cortex; `ledger` adapter sums `cortex.close` usage | 023 §3.3, §3.7 | 7 |
+| new command `aipex cortex` (`open`, `approve`, `close`, `status`, `hire`) | Caps, approval modes, brakes, brief and report shape, snapshot check, ledger lines, rollups, nudge, both transports | 023 §3.2-3.11 | 11 (proposed, gate after 5 and 7) |
+| new `tests/cortex.test.mjs`, `tests/fixtures/cortex/` | §6 of 023 with invented harnesses, models and repos | 023 §6 | 11 |
 | `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset once created; finishing work, not a release gate (owner decision 2026-11-24) | 021 §3.4, 022 §3.4 | finishing |
 
 ## 2. Decided by consolidator; owner may override

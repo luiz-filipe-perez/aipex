@@ -28,6 +28,7 @@ future design.
 | [020](020-harness-contract.md) | harness contract and degradation | draft |
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
 | [022](022-verification-release.md) | verification matrix and release criteria | draft |
+| [023](023-cortex.md) | Cortex, on-demand heavy-reasoning worker for coordinators | draft |
 
 Code changes that specs 015-022 require are listed by phase 2 slice in
 [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md).
