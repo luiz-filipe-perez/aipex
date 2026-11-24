@@ -19,11 +19,11 @@ const PT_KEYS = {
 };
 const PT_FIELDS = { harness: 'assistente', label: 'nome', billing: 'como paga', plan: 'plano', windows: 'janelas de uso', pool: 'compartilhada com equipe', hardLimit: 'limite de gasto', approver: 'quem aprova', answeredAt: 'respondida em', answeredBy: 'respondida por' };
 /** Plain-words name of a changed key for the pt diff: never a raw key and never the English word "account". */
-function ptLabel(key, accountLabel, field) {
+function ptLabel(key, accountLabel, field, approvers = {}) {
   if (accountLabel) { const f = String(field || '').replace(/^\./, ''); return f ? `conta "${accountLabel}": ${PT_FIELDS[f] || f}` : `conta "${accountLabel}"`; }
   if (PT_KEYS[key]) return PT_KEYS[key];
   if (key.startsWith('policy.mix.')) return `mistura de ${key.slice(11)}`;
-  if (key.startsWith('approvers.')) return key === 'approvers.self' ? 'quem aprova: você' : `quem aprova: ${key.slice(10)}`;
+  if (key.startsWith('approvers.')) return key === 'approvers.self' ? 'quem aprova: você' : `quem aprova: ${(approvers[key.slice(10)] && approvers[key.slice(10)].label) || key.slice(10)}`;
   return key;
 }
 const PT_BILLING = { subscription: 'Assinatura', 'api-company': 'Pago por uso, pela empresa', 'api-personal': 'Pago por uso, por você', free: 'Plano gratuito', local: 'Modelo nesta máquina', unknown: 'Não sei' };
@@ -32,7 +32,8 @@ const PT_WORDS = { strongest: 'um só, no modelo mais forte', multimodel: 'vári
 const PT_PERM = ['Sempre perguntar', 'Perguntar antes do que é caro', 'Decidir e avisar', 'Decidir dentro dos limites'];
 const pad = (n) => String(n).padStart(2, '0');
 /** Plain-words value for the pt diff: the words of the questions, a dd/mm/aaaa hh:mm date (UTC), sim/não. */
-function ptValue(key, v) {
+function ptValue(key, v, approvers = {}) {
+  if (/\.approver$/.test(key) && typeof v === 'string' && v !== 'self') return (approvers[v] && approvers[v].label) || v;
   if (v === null || v === undefined) return '-';
   if (typeof v === 'boolean') return v ? 'sim' : 'não';
   if (Array.isArray(v)) return v.length ? v.map((x) => ptValue(key, x)).join(', ') : '-';
@@ -76,20 +77,25 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
     return 2;
   }
   const derived = derivedOff ? {} : { preset: 'moderate', leadership: { harness: running } };
-  const plan = planChange({ intent: { ...v.value, keepKeys }, derived, policy: files.policy.obj, accounts: files.accounts.obj, last, now: new Date(now).toISOString(), offers });
+  let plan;
+  try { plan = planChange({ intent: { ...v.value, keepKeys }, derived, policy: files.policy.obj, accounts: files.accounts.obj, last, now: new Date(now).toISOString(), offers }); } catch (e) {
+    if (e.code === 'ACCOUNT_AMBIGUOUS') return fail(3, e.code);
+    if (e.code === 'ACCOUNT_UNKNOWN') return fail(2, e.code);
+    throw e;
+  }
   // the token binds the exact change (the answers and the diff, not the clock), so a changed leader or file voids it
   if (o.answers) changeId = answersChangeId({ answers: v.value, changes: plan.changes.filter((c) => !/\.answeredAt$/.test(c.key)).map((c) => [c.key, c.from, c.to]) });
   const label = (key) => {
     const m = /^accounts\[(sha256:[0-9a-f]+)\](.*)$/.exec(key);
     const e = m && (plan.accounts.accounts || []).find((x) => x.id === m[1]);
-    if (lang === 'pt') return ptLabel(key, m && (e && e.label ? e.label : m[1].slice(0, 15)), m && m[2]);
+    if (lang === 'pt') return ptLabel(key, m && (e && e.label ? e.label : m[1].slice(0, 15)), m && m[2], plan.accounts.approvers || {});
     return m ? `account "${e && e.label ? e.label : m[1].slice(0, 15)}"${m[2]}` : key;
   };
   const show = (x) => (x === null || x === undefined ? '-' : typeof x === 'string' ? x : JSON.stringify(x));
   if (!o.json) {
     log(onboardText('DIFF_TITLE', lang));
     if (!plan.changes.length && !plan.kept.length) log(`  ${onboardText('DIFF_NONE', lang)}`);
-    for (const c of plan.changes) log(lang === 'pt' ? `  ${label(c.key)}  ${ptValue(c.key, c.from)} -> ${ptValue(c.key, c.to)}` : `  ${label(c.key)}  ${show(c.from)} -> ${show(c.to)}`);
+    for (const c of plan.changes) log(lang === 'pt' ? `  ${label(c.key)}  ${ptValue(c.key, c.from, plan.accounts.approvers || {})} -> ${ptValue(c.key, c.to, plan.accounts.approvers || {})}` : `  ${label(c.key)}  ${show(c.from)} -> ${show(c.to)}`);
     for (const k of plan.kept) log(`  ${label(k)}  ${onboardText('KEPT', lang)}`);
     if (derived.leadership && derived.leadership.harness) log(onboardText('SUMMARY_LEAD', lang, { harness: derived.leadership.harness }));
   }
@@ -179,12 +185,13 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
       rows.set(id, { harness: e.harness, identifier: e.identifier ?? null, label: typeof e.label === 'string' ? e.label : e.harness, cur: e });
     }
     answers.accounts = [];
-    for (const r of rows.values()) {
+    for (const [rowId, r] of rows) {
       if (quick && answeredByPerson(r.cur)) continue; // already answered by the person
       if (!parts.billing && !r.cur) continue; // the approver question needs an answered account first
       const a = askAccount(q, { harness: r.harness, label: r.label, identifier: r.identifier, offers: offers[r.harness] || [], parts, cur: r.cur, approvers: isObjLike(cur.approvers) ? cur.approvers : {} });
       if (!a) stop();
       if (r.cur && typeof r.cur.label === 'string') a.label = r.cur.label;
+      if (r.cur) a.id = r.cur.id || rowId; // an existing entry is addressed by its own id
       asked += parts.billing ? 1 : 0;
       answers.accounts.push(a);
     }

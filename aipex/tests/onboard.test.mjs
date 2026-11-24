@@ -588,3 +588,101 @@ test('M7: an account labelled like a plan, with a billing nobody answered, is un
   assert.deepEqual([accountsOf(s)[0].billing, accountsOf(s)[0].answeredBy], ['unknown', 'human']);
   assert.equal(eff(s).accounts[0].billing, 'unknown');
 });
+
+// ---- QA slice 6, third round: the account id travels with the answer
+
+import crypto from 'node:crypto';
+const idOf = (s) => `sha256:${crypto.createHash('sha256').update(s).digest('hex')}`;
+const ENT = (o) => ({ label: 'x', billing: 'unknown', ...o });
+
+test('R1 (a): an account with only its id (hash of harness and an email) is answered in place; no phantom account; route sends work to it', () => {
+  const id = idOf('h-a:me@work.example');
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [ENT({ id, harness: 'h-a', label: 'work plan' })] } } });
+  assert.equal(routeJson(s, ['--kind', 'docs', '--dry-run']).code, 12);
+  const r = runAccount(s, ['add', '--id', id], { input: ['1', '', '', 'y'] });
+  assert.equal(r.code, 0, r.errs + r.out);
+  const list = accountsOf(s);
+  assert.equal(list.length, 1);
+  assert.deepEqual([list[0].id, list[0].label, list[0].billing, list[0].plan, list[0].answeredBy], [id, 'work plan', 'subscription', 'plan-s', 'human']);
+  const ro = routeJson(s, ['--kind', 'docs', '--dry-run']);
+  assert.equal(ro.code, 0);
+  assert.equal(ro.j.data.account, id);
+});
+
+test('R1 (b): a custom-id account and an id-less one of the same harness: --id custom changes only the custom one, the other stays byte for byte', () => {
+  const custom = idOf('custom-account');
+  const other = { harness: 'h-a', label: 'second', billing: 'local', answeredBy: 'human', answeredAt: '2026-11-01T00:00:00.000Z' };
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [ENT({ id: custom, harness: 'h-a', label: 'custom' }), other] } } });
+  const r = runAccount(s, ['add', '--id', custom], { input: ['4', 'n', '', '1', 'y'] });
+  assert.equal(r.code, 0, r.errs + r.out);
+  const list = accountsOf(s);
+  assert.equal(list.length, 2);
+  assert.deepEqual(list[1], other);
+  assert.deepEqual([list[0].id, list[0].label, list[0].billing], [custom, 'custom', 'api-company']);
+});
+
+test('R1: an unknown --id exits 2 and creates nothing; two entries that resolve to one id exit with an error and write nothing', () => {
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [ENT({ harness: 'h-a' })] } } });
+  const before = fs.readFileSync(userPath(s.env, 'accounts'), 'utf8');
+  assert.equal(runAccount(s, ['add', '--id', accountId('h-b', null)], { input: ['1', '', '', 'y'] }).code, 2);
+  assert.equal(runAccount(s, ['add', '--id', idOf('nothing')], { input: ['1', '', '', 'y'] }).code, 2);
+  const dup = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [ENT({ harness: 'h-a' }), ENT({ id: accountId('h-a', null), harness: 'h-a', label: 'twin' })] } } });
+  const b2 = fs.readFileSync(userPath(dup.env, 'accounts'), 'utf8');
+  const r = runAccount(dup, ['add', '--id', accountId('h-a', null)], { input: ['1', '', '', 'y'] });
+  assert.notEqual(r.code, 0);
+  assert.equal(fs.readFileSync(userPath(dup.env, 'accounts'), 'utf8'), b2);
+  assert.equal(fs.readFileSync(userPath(s.env, 'accounts'), 'utf8'), before);
+});
+
+test('R1 (c) property: over generated account files, `account add --id X` changes exactly the entry of X or errors without writing', () => {
+  let seed = 7;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+  const harnesses = ['h-a', 'h-b'];
+  for (let round = 0; round < 40; round++) {
+    const n = 1 + rnd(4);
+    const entries = [];
+    for (let i = 0; i < n; i++) {
+      const h = harnesses[rnd(2)];
+      const kind = rnd(4);
+      const e = { harness: h, label: `acct-${round}-${i}`, billing: ['unknown', 'local', 'free'][rnd(3)], answeredBy: 'human' };
+      if (kind === 0) e.id = idOf(`${h}:mail-${round}-${i}`);
+      else if (kind === 1) e.id = idOf(`custom-${round}-${i}`);
+      else if (kind === 2) e.identifier = `ident-${round}-${i}`;
+      entries.push(e);
+    }
+    const idsOf = (e) => e.id || accountId(e.harness, e.identifier);
+    const all = entries.map(idsOf);
+    const s = world({ detect: ['h-a', 'h-b'], files: { 'user:accounts': { accounts: entries } } });
+    const target = rnd(5) === 0 ? idOf(`ghost-${round}`) : all[rnd(n)];
+    const before = fs.readFileSync(userPath(s.env, 'accounts'), 'utf8');
+    const r = runAccount(s, ['add', '--id', target], { input: ['6', '', '1', 'y'] });
+    const dupes = all.filter((x) => x === target).length;
+    if (!all.includes(target) || dupes !== 1) {
+      assert.notEqual(r.code, 0, `round ${round}`);
+      assert.equal(fs.readFileSync(userPath(s.env, 'accounts'), 'utf8'), before, `round ${round} wrote on an error`);
+      continue;
+    }
+    assert.equal(r.code, 0, `round ${round}: ${r.errs}${r.out}`);
+    const after = accountsOf(s);
+    assert.equal(after.length, n, `round ${round}: no account appears`);
+    const changed = after.map((e, i) => JSON.stringify(e) !== JSON.stringify(entries[i]));
+    assert.deepEqual(changed.map((c, i) => (c ? i : -1)).filter((i) => i >= 0), [all.indexOf(target)], `round ${round}`);
+  }
+});
+
+test('minors: "nobody" on an account with no approver is stored and Enter keeps it; the pt diff shows the name as typed, and the slug has no accents', () => {
+  const id = accountId('h-a', null);
+  const s = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ id, harness: 'h-a', label: 'h-a', billing: 'api-company', ...HUMAN }] } } });
+  assert.equal(runInit(s, ['--only', 'approvers'], { input: ['3', 'y'] }).code, 0);
+  assert.equal(accountsOf(s)[0].approver, null);
+  assert.ok('approver' in accountsOf(s)[0], 'the answer "nobody" is stored');
+  const again = runInit(s, ['--only', 'approvers'], { input: [''] });
+  assert.match(again.out, /Nothing to change/);
+  assert.equal(accountsOf(s)[0].approver, null);
+  const t = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ id, harness: 'h-a', label: 'h-a', billing: 'api-company', ...HUMAN }] } } });
+  const r = runInit(t, ['--lang', 'pt', '--only', 'approvers'], { input: ['2', 'João Silva', 'y'] });
+  assert.equal(r.code, 0, r.errs + r.out);
+  assert.match(r.out, /João Silva/);
+  assert.doesNotMatch(r.out, /jo-o|joao-silva/);
+  assert.equal(accountsOf(t)[0].approver, 'joao-silva');
+});

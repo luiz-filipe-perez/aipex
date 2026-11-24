@@ -18,7 +18,7 @@ export const accountId = (harness, identifier) => `sha256:${sha(`${harness}:${id
 /** Stable change id from the exact answers: the approval token is issued for it (012 §4.3). */
 export const answersChangeId = (answers) => `init-${sha(JSON.stringify(answers)).slice(0, 16)}`;
 export const slug = (s) => {
-  const k = String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'person';
+  const k = String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'person';
   return k === 'self' ? 'person-self' : k; // `self` is reserved for "you" (010 §4.2)
 };
 
@@ -28,6 +28,16 @@ export function billingOptions(offers = []) {
   list.push({ billing: 'subscription', plan: null, text: 'O_SUB_OTHER' });
   for (const [b, t] of [['api-company', 'O_COMPANY'], ['api-personal', 'O_PERSONAL'], ['free', 'O_FREE'], ['local', 'O_LOCAL'], ['unknown', 'O_UNKNOWN']]) list.push({ billing: b, plan: null, text: t });
   return list;
+}
+
+/**
+ * Indexes of the entries an id names: first the entries whose stored `id` is it, else the entries with no `id`
+ * whose derived id (harness plus identifier) is it. Two or more is ambiguous; none means unknown.
+ */
+export function matchAccounts(entries, id) {
+  const stored = entries.map((e, i) => (e && e.id === id ? i : -1)).filter((i) => i >= 0);
+  if (stored.length) return stored;
+  return entries.map((e, i) => (e && !e.id && typeof e.harness === 'string' && accountId(e.harness, e.identifier) === id ? i : -1)).filter((i) => i >= 0);
 }
 
 // ---- answers validation (A14: billing has no default)
@@ -96,7 +106,7 @@ export function validateAnswers(a, ctx) {
         if (x.hardLimit != null && !(isObj(x.hardLimit) && typeof x.hardLimit.amount === 'number' && x.hardLimit.amount > 0 && ['day', 'month'].includes(x.hardLimit.per))) err(errors, 'ANSWER_RANGE', `${key}.hardLimit`);
         if (x.approver != null && !(x.approver === 'you' || x.approver === 'nobody' || (isObj(x.approver) && typeof x.approver.label === 'string' && x.approver.label.trim()))) err(errors, 'ANSWER_TYPE', `${key}.approver`);
         v.accounts.push({
-          harness: x.harness, identifier: typeof x.identifier === 'string' ? x.identifier : null, label: typeof x.label === 'string' && x.label ? x.label : x.harness, labelAnswered: typeof x.label === 'string' && !!x.label,
+          id: typeof x.id === 'string' && x.id ? x.id : undefined, harness: x.harness, identifier: typeof x.identifier === 'string' ? x.identifier : null, label: typeof x.label === 'string' && x.label ? x.label : x.harness, labelAnswered: typeof x.label === 'string' && !!x.label,
           billing: x.billing, plan: x.plan ?? null, pool: x.pool === true, hardLimit: x.hardLimit === undefined ? undefined : x.hardLimit ? { amount: x.hardLimit.amount, per: x.hardLimit.per } : null,
           approver: x.approver === undefined ? undefined : x.approver,
         });
@@ -183,15 +193,18 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
   // accounts: always the person's answer (human fact), stored with who and when
   const approvers = isObj(A.approvers) ? A.approvers : (A.approvers = {});
   for (const x of intent.accounts || []) {
-    const id = accountId(x.harness, x.identifier);
-    let entry = A.accounts.find((e) => e && (e.id || accountId(e.harness, e.identifier)) === id);
+    // the id travels with the answer and is the key; without one it comes from harness and identifier
+    const id = x.id || accountId(x.harness, x.identifier);
+    const found = matchAccounts(A.accounts, id);
+    if (found.length > 1 || (x.id && !found.length)) throw Object.assign(new Error(found.length ? 'ACCOUNT_AMBIGUOUS' : 'ACCOUNT_UNKNOWN'), { code: found.length ? 'ACCOUNT_AMBIGUOUS' : 'ACCOUNT_UNKNOWN' });
+    let entry = A.accounts[found[0]];
     const isNew = !entry;
     if (isNew) { entry = { id }; A.accounts.push(entry); }
     const k = (f) => `accounts[${id}].${f}`;
-    const set = (f, to, human = true, raises = false) => {
+    const set = (f, to, human = true, raises = false, force = false) => {
       const from = entry[f];
       if (from !== undefined && same(from, to)) return;
-      if (!isNew && from === undefined && (to === null || to === false || (Array.isArray(to) && !to.length))) return; // an empty answer for a field the entry never had stores nothing
+      if (!force && !isNew && from === undefined && (to === null || to === false || (Array.isArray(to) && !to.length))) return; // an empty answer for a field the entry never had stores nothing
       entry[f] = to;
       changes.push({ file: 'accounts', key: k(f), from: from === undefined ? null : clone(from), to: clone(to), human, raises });
     };
@@ -213,7 +226,7 @@ export function planChange({ intent, derived = {}, policy = {}, accounts = {}, l
         if (!same(approvers[name], to)) { changes.push({ file: 'accounts', key: `approvers.${name}`, from: approvers[name] ?? null, to, human: true, raises: false }); approvers[name] = to; }
         ap = name;
       }
-      set('approver', ap);
+      set('approver', ap, true, false, true); // "nobody" is an answer too: stored as null
     }
     if (changes.length > answersBefore || entry.answeredBy !== 'human') { set('answeredAt', now); set('answeredBy', 'human'); } // any changed answer is answered again, now
   }

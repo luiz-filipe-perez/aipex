@@ -5,7 +5,7 @@ import { nowMs } from './lib/config-core.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { readUserFiles, lastJournaled } from './lib/config-write.mjs';
 import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
-import { accountId, ANSWERS_SCHEMA } from './lib/onboard-core.mjs';
+import { accountId, matchAccounts, ANSWERS_SCHEMA } from './lib/onboard-core.mjs';
 import { loadOffers, makeReader, makeAsk, askAccount } from './lib/onboard-ask.mjs';
 import { commit } from './init.mjs';
 
@@ -43,9 +43,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const entries = Array.isArray(files.accounts.obj.accounts) ? files.accounts.obj.accounts.filter((e) => e && typeof e.harness === 'string') : [];
   let target = null;
   if (o.id) {
-    const e = entries.find((x) => (x.id || accountId(x.harness, x.identifier)) === o.id);
-    if (e) target = { harness: e.harness, identifier: e.identifier ?? null, label: typeof e.label === 'string' ? e.label : e.harness, cur: e };
-    else { const h = known.find((x) => accountId(x, null) === o.id); if (h) target = { harness: h, identifier: null, label: h, cur: null }; }
+    const hit = matchAccounts(entries, o.id);
+    if (hit.length > 1) return fail(3, 'ACCOUNT_AMBIGUOUS');
+    if (hit.length === 1) { const e = entries[hit[0]]; target = { id: o.id, harness: e.harness, identifier: e.identifier ?? null, label: typeof e.label === 'string' ? e.label : e.harness, cur: e }; }
   } else if (known.includes(o.harness)) {
     const id = accountId(o.harness, o.identifier);
     const e = entries.find((x) => (x.id || accountId(x.harness, x.identifier)) === id) || null;
@@ -59,6 +59,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const parts = { billing: true, pool: true, ceiling: true, approver: true }; // questions 3 to 6
   const a = askAccount(q, { harness: target.harness, label: target.label, identifier: target.identifier, offers: offers[target.harness] || [], parts, cur: target.cur, approvers: files.accounts.obj.approvers || {} });
   if (!a) return fail(5, 'NO_ANSWER');
+  if (target.id) a.id = target.id;
   if (o.label) a.label = o.label; else if (target.cur && typeof target.cur.label === 'string') a.label = target.cur.label;
   o.reader = q;
   return commit({

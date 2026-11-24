@@ -21,6 +21,7 @@
       "items": {
         "type": "object", "required": ["harness", "billing"], "additionalProperties": false,
         "properties": {
+          "id": { "type": "string", "description_en": "The account id; when given it is the key, and an unknown id is an error.", "description_pt": "O id da conta; quando vem, é a chave, e um id desconhecido é erro." },
           "harness": { "type": "string" }, "identifier": { "type": ["string", "null"] }, "label": { "type": "string" },
           "billing": { "enum": ["subscription", "api-company", "api-personal", "free", "local", "unknown"], "description_en": "Required. No default.", "description_pt": "Obrigatório. Sem padrão." },
           "plan": { "type": ["string", "null"], "description_en": "Only on a subscription, and only an offered plan id.", "description_pt": "Só em assinatura, e só um id de plano oferecido." },
