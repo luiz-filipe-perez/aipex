@@ -192,6 +192,8 @@ All decided by author; owner may override:
 
 ## 8. Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 The leader applies these in series.
 
 | File and line | Proposed change |

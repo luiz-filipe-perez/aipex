@@ -270,6 +270,8 @@ All decided by author; owner may override.
 
 ## 8. Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 | File and line | Change |
 |---|---|
 | `method/handoff-template.md:1-4` | After line 2 insert: `**Scope:** screens only. Passing a leader or manager role to a successor is `leadership-handoff.md`.` |

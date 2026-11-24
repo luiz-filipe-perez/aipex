@@ -221,6 +221,8 @@ The router receives `UsageLimit[]` as an argument together with the Spec 016 eff
 
 ## 8. Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 | File | Line | Proposed change |
 |---|---|---|
 | `specs/012-config-management.md` | 39 | `limits.source.command` → `limits.cli.<harness>.command` (Spec 017 §3.7) |

@@ -29,5 +29,8 @@ future design.
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
 | [022](022-verification-release.md) | verification matrix and release criteria | draft |
 
+Code changes that specs 015-022 require are listed by phase 2 slice in
+[PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md).
+
 Read each retroactive spec with its cited source files and tests. Specs 010 and
 011 remain reserved for later work and are intentionally not implemented here.

@@ -98,6 +98,8 @@ Phase 1 passed its 73-test suite, yet six concrete gaps remain before Phase 2 ca
 
 ## Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 | File & line | Proposed change |
 |---|---|
 | `scripts/role.mjs:12,238-239` | Change `MAX_CTX` from `10000` to `1200` and replace silent `.slice(0, MAX_CTX)` with an explicit over-budget error/diagnostic per Spec 014. |

@@ -106,6 +106,8 @@ Every Tier 1 harness adapter MUST pass a shared contract suite (`tests/harness-c
 
 ## 8. Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 - `specs/007-plugin-and-hooks.md:41`: update "The hook is Claude-specific; Codex and Gemini receive installer Markdown blocks" to reference [Spec 020](020-harness-contract.md) for the multi-harness hook and degradation matrix.
 - `specs/008-installer.md:16-30`: add a note referencing [Spec 020](020-harness-contract.md) for Tier 1/Tier 2 harness adapters beyond `claude`, `codex`, and `gemini`.
 - `install.mjs:241-246`: when Phase 2 adapters are implemented, dispatch via a harness adapter table instead of hardcoded `if/else` branches.

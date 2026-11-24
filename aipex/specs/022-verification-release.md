@@ -111,6 +111,8 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 
 ## 8. Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 - `specs/README.md:7-22`: add entries for Specs `015`–`022` (including `022-verification-release.md`) when accepted by the leader.
 - `.claude-plugin/marketplace.json:5-11` and `.claude-plugin/plugin.json:1-8`: add `icon` field (and asset) or document owner waiver before marketplace release (`M14`).
 - `package.json:15`: ensure `npm test` (`node --test`) discovers `tests/budget.test.mjs` and `tests/harness-contract.test.mjs` as Slices 0 and 9 land.

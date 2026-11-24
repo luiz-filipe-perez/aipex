@@ -265,6 +265,8 @@ Tests (`node --test`, no new dependency): P1 and P2 as `tests/paths.test.mjs`; P
 
 ## 10. Changes required elsewhere
 
+Consolidated on 2026-11-24: document rows below are applied; code rows are tracked in [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md), which also lists the conflicts decided by the consolidator.
+
 Paths are relative to the repository root unless noted. The leader applies these in series.
 
 | File and line | Change |

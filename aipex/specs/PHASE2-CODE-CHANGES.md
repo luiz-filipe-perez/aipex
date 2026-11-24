@@ -1,0 +1,60 @@
+# Phase 2 code changes from specs 015-022
+
+Status: draft, 2026-11-24. The code half of the "Changes required elsewhere" sections of specs 015-022.
+The document half is already applied. Slices follow [Spec 022](022-verification-release.md) §3.3; each
+slice passes its gate before the next starts. Line numbers are as of 2026-11-24.
+
+## 1. Changes
+
+| File:line | Change | Owner spec | Slice |
+|---|---|---|---|
+| `scripts/lib/common-workspace.mjs:35,38-40` | Move `stateDir` and `userDir` into new `scripts/lib/paths.mjs`, with one function per row of 015 §3.1-3.2 | 015 §3.7 | 0 |
+| `scripts/lib/common-workspace.mjs:52-62` | `atomicWriteJson` calls `assertWritable` (refuses `.aipe/` and `~/.aipe/`, after `realpath`) | 015 §3.7 | 0 |
+| `scripts/lib/pair-core.mjs:11`, `install.mjs:81,149,151,188`, `scripts/role.mjs:71` | Replace hand-built `.aipex` paths with the helper | 015 §3.7 | 0 |
+| new command `aipex migrate` | Layout step 0->1: lock, plan, backup, journal, `layout.json` last, report; `--dry-run`, `--layer`, `--rollback <id>`, `--remove-legacy` | 015 §4 | 0 |
+| `install.mjs:185-195` (`applyConfig`) | Run the layout step for workspace and user tree; write the nested `.aipex/.gitignore` managed block | 015 §3.4, §5 | 0 |
+| `install.mjs:104-112,160-170,247-251` | Write `.aipex/manifest.json` and the runtime manifest with hashes; `--uninstall` also removes `~/.aipex/runtime/<version>/` and keeps `config.json`; new `--purge` removes only manifest files whose hash still matches | 015 §5, 021 §3.3 | 0 |
+| `scripts/role.mjs:12,238` | `MAX_CTX` 1,200; no silent slice; explicit over-budget diagnostic | 021 §3.2 | 0 |
+| new `tests/budget.test.mjs` | Every cap of 014 §5, with +1 overflow fixtures | 021 §3.2 | 0 |
+| new `tests/paths.test.mjs`, `tests/migrate-layout.test.mjs`, `tests/fixtures/paths/` | P1-P12 of 015 | 015 §8 | 0 |
+| `tests/role.test.mjs:80,83,200`, `tests/install.test.mjs:73,86,92-97`, `tests/pair-guard.test.mjs:128,133,153` | Use the helper constants | 015 §10 | 0 |
+| `package.json:9` (no edit) | Run `npm test` and both `bin/` shims on Node 18 LTS | 021 §3.1 | 0 |
+| `package.json:15` (no edit) | `node --test` already finds `tests/*.test.mjs`; confirm new suites run | 022 §8 | 0, 9 |
+| new 012 library | `loadEffectiveConfig`, `aipex config show --effective --json`, JSON Schema for `aipex/effective/1` | 016 §3.1, §6 | 1 |
+| `scripts/role.mjs:13-14` | `KNOWN` gains `task`, `handoff`, `transport`, `status`, `ack`, `result`, `code`; `FLAGS` gains `status` | 018 §3.3 | 2 |
+| `scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 018 §3.2 | 018 §3.2 | 2 |
+| `scripts/role.mjs:173-187` | `inherit` per 018 §3.3-3.7: refusals (exit 5), idempotent local changes keeping `since`, plan JSON, `--status`, `--ack`, F1/F2 resets, two-try stuck rule | 018 §3.3-3.7 | 2 |
+| `scripts/role.mjs:206-223` | `buildContext` adds the incomplete-handoff line | 018 §3.8 | 2 |
+| `tests/role.test.mjs`, new `tests/handoff.test.mjs`, fake adapter in `tests/fixtures/` | Scenarios S1-S13 | 018 §6 | 2, 3 |
+| `skills/leadership/SKILL.md:19,51-62` | Add `--status` and `--ack` usage when the code lands (document deferred, see section 2) | 018 §8 | 2 |
+| `scripts/role.mjs:119-126` | `sessionId()` falls back to `AGENTOP_MANAGED_ID` | 019 §3.1 | 3 |
+| `scripts/role.mjs:109-116` | `liveIds()` falls back to `agentop session ls --json` when `agentistics.mode` is not `off` (5 s, no shell) | 019 §3.2 | 3 |
+| `scripts/role.mjs:206-223` | `ROLE_MISMATCH` line when the native label disagrees | 019 §3.2 | 3 |
+| `scripts/role.mjs:173-187` | `--transport auto` uses the 019 detector | 018 §3.3, 019 §3.1 | 3 |
+| new `method/agentistics-adapter.md`, `skills/agentistics/SKILL.md` | Tool tables of 019 §3.2-3.5; skill description at most 300 chars, body at most 120 lines (document deferred, see section 2) | 019 §8 | 3 |
+| new `tests/agentistics-adapter.test.mjs` | Detection, result normalizer, plan-limits mapper, roster, hint gates | 019 §6 | 3 |
+| new command `aipex limits` (`ingest`, `set`, `clear`) | `selectLimit`, `band`, `priceAt`, `costOrder`; `~/.aipex/state/limits.json` | 017 §3 | 4 |
+| `aipex limits ingest --origin agentistics` | Plan-limits field mapping | 019 §3.4 | 4 |
+| `aipex doctor` | `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` | 017, 012 §8 | 4 |
+| router (010, reserved) | Takes the 016 object and 017 records, never files; exits 10, 12, 13 | 010 | 5-7 |
+| `install.mjs:241-246` | Dispatch through a harness adapter table instead of `if/else` | 020 §8 | 8-9 |
+| per-harness adapters | Declare `usage: reported \| counted \| none` and the reader | 020 §3.2.1 | 8-9 |
+| new `tests/harness-contract.test.mjs` | Shared suite over Tier 1 harnesses | 020 §3.3 | 9 |
+| `aipex doctor` | `LEGACY_PATH_PRESENT`, `STRAY_USER_ROLES` | 015 §4.5 | 8-9 |
+| `scripts/role.mjs:158-187` | Write `.aipex/nay/roster.json` and `README.md` on `set` and `inherit` only when `nay.enabled` | 019 §3.5 | 10 |
+| `aipex status`, `limits`, `doctor` | Optional hint, `~/.aipex/state/hints.json`, alias `aipex hints off` | 019 §3.6 | 10 |
+| `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset, or an owner waiver | 021 §3.4, 022 §3.4 | release |
+
+## 2. Decided by consolidator; owner may override
+
+| # | Conflict | Decision |
+|---|---|---|
+| 1 | 015 listed `handoffs/` as git-ignored; 018 wants handoff documents committed | Committed, at `.aipex/handoffs/<product>-<front>.md`; dropped from the ignore list |
+| 2 | 016 kept limits keys out of the effective object; 017 reads them from it | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` join the object; `limits.manualCaps` and `limits.cli.*` stay out |
+| 3 | 017: `billing: unknown` keeps the strictest gates; 016 and D7: no routed work | 016 wins: no routed work, and the person is asked |
+| 4 | Exit 4: 012 "doctor found problems"; `aipex-role inherit` "predecessor missing" (tested today) | Kept for phase-1 compatibility, scoped by command in 012 §2.2 |
+| 5 | 021 named `.aipex/install-manifest.json`; 015 and 012 name `.aipex/manifest.json` | `manifest.json`, with hashes |
+| 6 | 021: `--purge` removes `config.json`; 015: purge removes only files whose hash matches | Purge removes an unmodified `config.json` and keeps an edited one |
+| 7 | 015 static check forbade any `.aipex` literal, also in documents | The rule covers code only |
+| 8 | 018 and 019 skill and method text describes flags and a skill that do not exist yet | Method and skills state what works today plus a phase-2 pointer; the new flags, `method/agentistics-adapter.md` and `skills/agentistics/SKILL.md` ship with their code |
+| 9 | 017 asked 020 for a usage capability | 020 §3.2.1: every harness starts at `none` until verified live |
