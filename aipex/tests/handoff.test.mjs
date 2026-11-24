@@ -217,6 +217,26 @@ test('S9/A8: unavailable at group: method close rule; after recovery role and li
   assert.ok(!warnIds(end).includes('ADAPTER_PENDING'));
 });
 
+test('S9b: degraded with an adopt pending: notify may go first, retire is refused until every adopt resolves', () => {
+  const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  const fake = fakeFront({ script: { 'session.adopt': [null] } });
+  const mid = drive(h, fake, { stopAt: (o) => warnIds(o).includes('ADAPTER_PENDING') });
+  assert.deepEqual([step(mid, 'adopt:wrk-7').status, step(mid, 'adopt:wrk-7').code], ['pending', 'unavailable']);
+  let out = mid;
+  for (const id of ['notify:wrk-7', 'notify:wrk-8']) out = h.run('--ack', id, '--result', 'ok');
+  assert.equal(out.exit, 0);
+  assert.notEqual(out.json.data.next, 'retire');
+  const before = h.snap();
+  const r = h.run('--ack', 'retire', '--result', 'ok');
+  assert.equal(r.exit, 2);
+  assert.equal(r.json.errors[0].id, 'OUT_OF_ORDER');
+  assert.match(r.json.errors[0].message_en, /adopt:wrk-7/);
+  assert.deepEqual(h.snap(), before);
+  const end = drive(h, fake);
+  assert.equal(end.json.data.complete, true);
+  assert.equal(fake.parents['wrk-7'], NEW);
+});
+
 test('S10: crash after executing retire, before its ack: the rerun re-executes, gets already, completes', () => {
   const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
   const fake = fakeFront();

@@ -20,7 +20,8 @@ export function planSteps({ from, to, role, task, subs }) {
     { id: 'group', kind: 'adapter', op: 'group.join', args: { session: to, like: from }, after: ['link'], tolerate: ['already', 'no_group'] },
     ...ids.map((c) => ({ id: `adopt:${c}`, kind: 'adapter', op: 'session.adopt', args: { child: c, parent: to }, after: ['group'], tolerate: ['already', 'not_live', 'unsupported'] })),
     ...ids.map((c) => ({ id: `notify:${c}`, kind: 'message', after: [`adopt:${c}`] })),
-    { id: 'retire', kind: 'adapter', op: 'session.setRole', args: { session: to, role, retirePredecessor: from }, after: ['link', 'clear', ...ids.map((c) => `notify:${c}`)], tolerate: ['already', 'not_live'] },
+    // retire also waits for every adopt by name: while degraded a notify may pass its adopt, retire never does.
+    { id: 'retire', kind: 'adapter', op: 'session.setRole', args: { session: to, role, retirePredecessor: from }, after: ['link', 'clear', ...ids.map((c) => `adopt:${c}`), ...ids.map((c) => `notify:${c}`)], tolerate: ['already', 'not_live'] },
     { id: 'close', kind: 'close', after: ['retire'] },
   ];
 }

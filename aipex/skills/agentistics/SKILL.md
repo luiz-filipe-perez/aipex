@@ -38,7 +38,8 @@ The successor runs the engine; never run a second sequence by hand beside it.
 4. `announce` and `notify:<id>` are messages you send; `clear` is your check that the predecessor
    runs no subagent (a dead predecessor counts as clear); `close` is acked once `retire` is done.
 5. `unavailable` keeps the step pending (`ADAPTER_PENDING`): go on by the method, write the open
-   steps in section 8 of the handoff document, and rerun when Agentistics answers.
+   steps in section 8 of the handoff document, and rerun when Agentistics answers. You may send
+   the notices meanwhile, but `retire` waits until every `adopt:<id>` is done or tolerated.
 6. A `failed` step: `--retry <step>` once. `HANDOFF_STUCK` means stop and send
    `BLOCKED handoff: <step> <code> | tried: 2 | need: <decision>` to your superior or the PE.
 7. The predecessor runs `--status` (read-only) and stops when `closeAllowed` is true;
