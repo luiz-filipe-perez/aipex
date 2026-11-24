@@ -12,6 +12,7 @@ import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { selectLimit } from './lib/limits-core.mjs';
 import { route } from './lib/route-core.mjs';
+import { parseLedger, ledgerSummary, ledgerObservations } from './lib/ledger-core.mjs';
 import { issueApproval, consumeApproval } from './lib/approvals.mjs';
 import { requireLayout1 } from './migrate.mjs';
 
@@ -19,16 +20,18 @@ const USAGE = [
   'usage: aipex route [--kind <k>] [--signals <s>[,<s>]] [--size small|medium|large] [--harness <h>] [--rung <id>]',
   '                   [--author-model <m>] [--author-harness <h>] [--reason "<text>"] [--unit <id>] [--journey <id>] [--task <id>]',
   '                   [--consult --trigger T<n> [--coordinator <h>] [--coordinator-rung <id>] [--coordinator-effort <e>] [--away] [--heavier-approved]]',
-  '                   [--why] [--dry-run] [--json] [--lang en|pt]',
+  '                   [--parallel-live <n>] [--browser] [--coordinator <h>] [--why] [--dry-run] [--json] [--lang en|pt]',
   '       aipex route approve --id <decision> --quote "<the person\'s words>" [--json] [--lang en|pt]',
+  '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--minutes <n>] [--cost <x>] [--estimated] [--json]',
 ].join('\n');
 const VALUE = {
   '--kind': 'kind', '--signals': 'signals', '--size': 'size', '--harness': 'harness', '--rung': 'rung', '--author-model': 'authorModel',
   '--author-harness': 'authorHarness', '--reason': 'reason', '--unit': 'unit', '--journey': 'journey', '--task': 'task', '--lang': 'lang',
   '--trigger': 'trigger', '--coordinator': 'coordinator', '--coordinator-rung': 'coordinatorRung', '--coordinator-effort': 'coordinatorEffort',
-  '--id': 'id', '--quote': 'quote',
+  '--id': 'id', '--quote': 'quote', '--parallel-live': 'parallelLive', '--result': 'result', '--qa': 'qa', '--tokens': 'tokens',
+  '--minutes': 'minutes', '--cost': 'cost',
 };
-const FLAG = { '--why': 'why', '--dry-run': 'dryRun', '--json': 'json', '--consult': 'consult', '--away': 'away', '--heavier-approved': 'heavierApproved' };
+const FLAG = { '--why': 'why', '--dry-run': 'dryRun', '--json': 'json', '--consult': 'consult', '--away': 'away', '--heavier-approved': 'heavierApproved', '--browser': 'browser', '--estimated': 'estimated' };
 const TEXT = {
   NO_WORKSPACE: ['No AIPe workspace here: the ledger has nowhere to go. Use --dry-run to only see the decision.',
     'Nenhum workspace AIPe aqui: o registro não tem onde ficar. Use --dry-run para só ver a decisão.'],
@@ -42,6 +45,8 @@ const TEXT = {
   APPROVAL_TOKEN_SENT: ['This decision needs its approver. A single-use token was written to the terminal; run again with AIPEX_HUMAN_APPROVAL=<token>.',
     'Esta decisão precisa de quem aprova. Um token de uso único foi escrito no terminal; rode de novo com AIPEX_HUMAN_APPROVAL=<token>.'],
   NO_TERMINAL: ['This decision needs its approver at an interactive terminal; none is attached.', 'Esta decisão precisa de quem aprova num terminal interativo; não há nenhum.'],
+  OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (a brake or cap stopped it), so it has no outcome.', 'Esta decisão não despachou nada (um freio ou teto parou), então não tem resultado.'],
+  BRAKE: ['A brake or cap is on: open nothing new until it clears.', 'Um freio ou teto está ativo: não abra nada novo até ele liberar.'],
   APPROVAL_INVALID: ['The approval token is not valid for this decision.', 'O token de aprovação não vale para esta decisão.'],
 };
 const text = (id) => ({ message_en: (TEXT[id] || [id])[0], message_pt: (TEXT[id] || [id, id])[1] });
@@ -58,6 +63,16 @@ function parse(argv) {
   }
   if (typeof o.signals === 'string') o.signals = o.signals.split(',').map((s) => s.trim()).filter(Boolean);
   if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'USAGE');
+  if (o.parallelLive !== undefined) {
+    if (!/^\d+$/.test(o.parallelLive)) throw new Exit(2, 'USAGE');
+    o.parallelLive = Number(o.parallelLive);
+  }
+  for (const k of ['tokens', 'minutes', 'cost']) {
+    if (o[k] === undefined) continue;
+    const n = Number(o[k]);
+    if (o[k] === '' || !Number.isFinite(n) || n < 0) throw new Exit(2, 'USAGE');
+    o[k] = n;
+  }
   return o;
 }
 
@@ -68,6 +83,8 @@ const readLines = (file) => {
   return t.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 };
 const LEDGER_MAX = 2048;
+/** The workspace ledger as lines, or null when there is none yet. */
+const ledgerOf = (ws) => { try { return parseLedger(fs.readFileSync(wsPath(ws, 'ledger'), 'utf8')); } catch { return null; } };
 
 function ledgerWritable(ws) {
   if (!ws) throw new Exit(2, 'NO_WORKSPACE');
@@ -95,20 +112,26 @@ function routeCmd(o, env, now) {
   const cat = loadCatalog({ env });
   if (!cat.ok) throw new Exit(3, cat.errors[0].id, { errors: cat.errors });
   const e = eff.effective;
+  const cfg = readUserConfig(env);
+  const manualCaps = (cfg.limits && cfg.limits.manualCaps) || {};
+  const nowN = Date.parse(now);
+  const lines = ws ? ledgerOf(ws) : null; // null: no workspace or no ledger yet
   let records = [];
   if (e.limits.sources.length) {
     let observations = [];
     try { const j = JSON.parse(fs.readFileSync(userPath(env, 'limits'), 'utf8')); if (Array.isArray(j.observations)) observations = j.observations; } catch {}
-    const cfg = readUserConfig(env);
-    records = selectLimit({ observations, accounts: e.accounts, limits: { ...e.limits, manualCaps: (cfg.limits && cfg.limits.manualCaps) || {} }, now: Date.parse(now) });
+    if (lines && e.limits.sources.includes('ledger')) observations = [...observations, ...ledgerObservations(lines, { accounts: e.accounts, manualCaps, now: nowN })];
+    records = selectLimit({ observations, accounts: e.accounts, limits: { ...e.limits, manualCaps }, now: nowN });
   }
+  const summary = ledgerSummary(lines || [], { effective: e, catalog: cat.catalog, manualCaps, now: nowN });
   const task = {
     kind: o.kind, signals: o.signals, size: o.size, harness: o.harness, rung: o.rung, authorModel: o.authorModel,
     authorHarness: o.authorHarness, reason: o.reason, why: !!o.why,
+    parallelLive: o.parallelLive || 0, browser: !!o.browser, coordinator: o.consult ? undefined : o.coordinator,
     consult: o.consult ? { trigger: o.trigger || null, coordinator: o.coordinator, coordinatorRung: o.coordinatorRung,
       coordinatorEffort: o.coordinatorEffort, away: !!o.away, heavierApproved: !!o.heavierApproved } : null,
   };
-  const r = route(task, e, records, cat.catalog, now);
+  const r = route(task, e, records, cat.catalog, now, summary);
   if (r.decision) {
     r.decision.id = `r-${compact(now)}-${crypto.randomBytes(2).toString('hex')}`;
     if (!o.dryRun) append(ws, decisionLine(r.decision, o));
@@ -142,16 +165,36 @@ function approveCmd(o, env, now, terminal) {
   return { data: { id: o.id, approved: true, by } };
 }
 
+/** `aipex route outcome` (010 §3.9, §6): the only spend record; one per decision, a second one writes nothing. */
+function outcomeCmd(o, env, now) {
+  if (!o.id || !['ok', 'retry', 'failed'].includes(o.result) || (o.qa !== undefined && !['pass', 'reject'].includes(o.qa))) throw new Exit(2, 'USAGE');
+  const ws = findWorkspace(env);
+  ledgerWritable(ws);
+  const lines = readLines(wsPath(ws, 'ledger'));
+  const d = lines.find((l) => l.t === 'decision' && l.id === o.id);
+  if (!d) throw new Exit(2, 'ROUTE_UNKNOWN_ID');
+  if (!d.rung || !d.account) throw new Exit(2, 'OUTCOME_NOT_DISPATCHED'); // exit 11: nothing was dispatched
+  if (lines.some((l) => l.t === 'outcome' && l.id === o.id)) return { id: o.id, recorded: false, already: true };
+  append(ws, { t: 'outcome', id: o.id, at: now, result: o.result, qa: o.qa ?? null, tokens: o.tokens ?? null, minutes: o.minutes ?? null, cost: o.cost ?? null, estimated: !!o.estimated });
+  return { id: o.id, recorded: true };
+}
+
 /** `cli(argv, { log, err, env, terminal })`; exit codes of Spec 010 §3.8. */
 export function cli(argv, { log = console.log, err = console.error, env = process.env, terminal } = {}) {
   const approve = argv[0] === 'approve';
-  const command = approve ? 'route approve' : 'route';
+  const outcome = argv[0] === 'outcome';
+  const command = approve ? 'route approve' : outcome ? 'route outcome' : 'route';
   let o = { signals: [] };
   const now = new Date(nowMs(undefined, env)).toISOString();
   const out = (ok, data, warnings, errors, needsApproval) => log(JSON.stringify({ ok, command, schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
   try {
-    o = parse(approve ? argv.slice(1) : argv);
+    o = parse(approve || outcome ? argv.slice(1) : argv);
     const lang = o.lang || envLang(env);
+    if (outcome) {
+      const data = outcomeCmd(o, env, now);
+      if (o.json) out(true, data, [], [], null); else log(data.already ? (lang === 'pt' ? `já registrado ${data.id}` : `already recorded ${data.id}`) : (lang === 'pt' ? `registrado ${data.id}` : `recorded ${data.id}`));
+      return 0;
+    }
     if (approve) {
       const { data } = approveCmd(o, env, now, terminal);
       if (o.json) out(true, data, [], [], null); else log(lang === 'pt' ? `aprovada ${data.id}` : `approved ${data.id}`);
@@ -163,6 +206,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       const payload = r.decision || r.question || r.error;
       const needs = r.exit === 10 ? { id: r.decision.id, approval: r.decision.approval, reasonRequired: r.decision.reasonRequired } : null;
       out(r.exit === 0, payload, warn, r.error ? [r.error] : [], needs);
+    } else if (r.exit === 11) {
+      const b = r.decision.brake;
+      err(`${r.decision.id}: ${b.code}${b.detail ? ` (${b.detail})` : ''}: ${TEXT.BRAKE[lang === 'pt' ? 1 : 0]}`);
+      for (const s of r.decision.skipped.filter((x) => /^(BRAKE_|BLOCKED|CAP_|LEADER_RESERVE)/.test(x.code))) err(`  ${s.harness || s.rung}${s.account ? ` ${s.account.slice(0, 15)}` : ''}: ${s.code}`);
     } else if (r.decision) {
       const d = r.decision;
       log(`${d.id}: ${d.kind} -> ${d.harness} ${d.model} ${d.effort ?? '-'} (${d.rung}, ${d.class}), approval ${d.approval}${d.reasonRequired ? ', reason required' : ''}`);

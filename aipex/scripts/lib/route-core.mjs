@@ -192,13 +192,41 @@ function question(a) {
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const SOURCE_RANK = (s) => (s === 'local' ? 0 : s === 'team' ? 1 : 2);
 
+// ---- F2 (010 §5): bands, reserve, mix, caps
+
+const BAND_RANK = { clear: 0, limit: 1, unknown: 1, stop: 2 };
+const F2_EXIT_ORDER = ['CAP_PARALLEL', 'BRAKE_STOP', 'BLOCKED', 'CAP_SPEND', 'BRAKE_LIMIT'];
+
+/** `maxFronts` of a `limit` band: the tightest of the `limit` brakes that carry one, or null. */
+const maxFrontsOf = (brakes) => {
+  const list = (brakes || []).filter((b) => b.action === 'limit' && typeof b.maxFronts === 'number').map((b) => b.maxFronts);
+  return list.length ? Math.min(...list) : null;
+};
+
+/** Does a `downshift` brake match a window at pace `over` in this record? */
+const paceOverOf = (rec, brakes) => {
+  if (!rec) return false;
+  const over = (rec.windows || []).filter((w) => w.pace === 'over');
+  if (!over.length) return false;
+  return (brakes || []).some((b) => b.action === 'downshift' && (b.window === 'any' || (b.window === 'binding' ? rec.binding && over.some((w) => w.id === rec.binding.window) : over.some((w) => w.id === b.window))));
+};
+
+/** Harnesses whose accounts hold the coordinator (010 §5.2, §4.4): `--coordinator`, else the leadership keys. */
+function reservedHarnesses(task, policy, rungs) {
+  if (task.coordinator) return new Set([task.coordinator]);
+  const lead = policy.leadership || {};
+  const entries = lead.mode === 'multimodel' ? lead.harnesses || [] : lead.harness ? [lead.harness] : [];
+  return new Set(entries.map((x) => (rungs.find((r) => r.id === x) || { harness: x }).harness));
+}
+
 /**
- * `route(task, effective, limits, catalog, now) -> { exit, decision | question | error }` (010 §3.1).
- * `task`: `{ kind, signals, size, harness, rung, authorModel, authorHarness, reason, why, consult }`;
+ * `route(task, effective, limits, catalog, now, ledgerSummary) -> { exit, decision | question | error }` (010 §3.1, §5.1).
+ * `task`: `{ kind, signals, size, harness, rung, authorModel, authorHarness, reason, why, consult, parallelLive, browser, coordinator }`;
  * `consult`: `{ trigger, coordinator, coordinatorRung, coordinatorEffort, away, heavierApproved }` (023 §3.4).
- * `limits`: 017 records (F1 reads them only for the subscription top floor); `now`: ISO timestamp.
+ * `limits`: 017 records, read only through `band` and window pace; `now`: ISO timestamp.
+ * `ledgerSummary`: `aipex/ledger-summary/1` built by the shell from the ledger (mix shares, spend percent, live Cortex), or null.
  */
-export function route(task, effective, limits, catalog, now) {
+export function route(task, effective, limits, catalog, now, ledgerSummary = null) {
   if (!effective || effective.schema !== 'aipex/effective/1') return fail(8, 'EFFECTIVE_VERSION');
   const t = task || {};
   const signals = t.signals || [];
@@ -250,10 +278,18 @@ export function route(task, effective, limits, catalog, now) {
   const heavierByModel = (r) => heavierThan(r, 'low') && r.id !== coord.id;
   const cross = (r) => !!coordHarness && r.harness !== coordHarness && (!coord || !coord.family || r.family !== coord.family);
 
-  // Step 1: class. Step 2: profiled harness.
+  // F2 readings per account: the record, its band (no record reads as `unknown`, 017 rule 5) and pace (010 §5.2).
+  const brakes = policy.brakes || [];
+  const recOf = new Map(accounts.map((a) => [a.id, (limits || []).find((r) => r.account === a.id) || null]));
+  const bandOf = new Map(accounts.map((a) => [a.id, recOf.get(a.id) ? band(recOf.get(a.id), brakes) : 'unknown']));
+  const paceOver = new Map(accounts.map((a) => [a.id, paceOverOf(recOf.get(a.id), brakes)]));
+  const down = !c.silent && !c.startsStrong && CI(cls) > 0 ? CLASSES[CI(cls) - 1] : null;
+  const shifted = (a) => !!down && paceOver.get(a.id);
+
+  // Step 1: class (one step down for accounts ahead of pace, PACE_DOWNSHIFT). Step 2: profiled harness.
   const allH = [...new Set([...Object.keys(harnesses), ...rungs.map((r) => r.harness)])].sort();
-  const r1 = rungs.filter((r) => usable(r) && r.class === cls);
-  for (const h of allH) if (!r1.some((r) => r.harness === h)) skip({ harness: h, code: 'NO_RUNG_FOR_CLASS' });
+  const r1 = rungs.filter((r) => usable(r) && (r.class === cls || (down && r.class === down && accounts.some((a) => a.harness === r.harness && shifted(a)))));
+  for (const h of allH) if (!r1.some((r) => r.harness === h && r.class === cls)) skip({ harness: h, code: 'NO_RUNG_FOR_CLASS' });
   trace.push({ step: 1, rule: 'class', before: rungs.map((r) => r.id), after: r1.map((r) => r.id) });
   const profiled = new Set(accounts.map((a) => a.harness));
   for (const h of [...new Set(r1.map((r) => r.harness))]) if (!profiled.has(h)) skip({ harness: h, code: 'HARNESS_UNPROFILED' });
@@ -261,7 +297,12 @@ export function route(task, effective, limits, catalog, now) {
   trace.push({ step: 2, rule: 'profiled', before: r1.map((r) => r.id), after: r2.map((r) => r.id) });
 
   let live = [];
-  for (const rung of r2) for (const account of accounts) if (account.harness === rung.harness) live.push({ rung, account });
+  for (const rung of r2) {
+    for (const account of accounts) if (account.harness === rung.harness && rung.class === (shifted(account) ? down : cls)) live.push({ rung, account });
+  }
+  for (const a of accounts) if (shifted(a) && r2.some((r) => r.harness === a.harness) && !live.some((p) => p.account === a)) skip({ harness: a.harness, account: a.id, code: 'NO_RUNG_FOR_CLASS', detail: down });
+  const considered = accounts.filter((a) => live.some((p) => p.account === a));
+  if (live.some((p) => p.rung.class !== cls)) reasons.push({ code: 'PACE_DOWNSHIFT', detail: `${cls} -> ${down}` });
   let pending = []; // removed only by BILLING_UNKNOWN: still checked by the later steps (010 §3.5)
   const filter = (step, rule, test, { pendingToo = true } = {}) => {
     const before = live.map(pairKey);
@@ -281,7 +322,7 @@ export function route(task, effective, limits, catalog, now) {
   live = live.filter((p) => p.account.billing !== 'unknown');
   for (const p of pending) skip({ harness: p.account.harness, account: p.account.id, code: 'BILLING_UNKNOWN' });
   trace.push({ step: 4, rule: 'billing known', before: before4, after: live.map(pairKey) });
-  filter(5, 'billing floor', ({ rung, account }) => (floorRefuses(account.billing, cls, c.silent) ? { rung: rung.id, account: account.id, code: 'BILLING_FLOOR' } : null), { pendingToo: false });
+  filter(5, 'billing floor', ({ rung, account }) => (floorRefuses(account.billing, rung.class, c.silent) ? { rung: rung.id, account: account.id, code: 'BILLING_FLOOR' } : null), { pendingToo: false });
   const authorFamilies = new Set(rungs.filter((r) => t.authorModel && r.model === t.authorModel && r.family).map((r) => r.family));
   filter(6, 'different model', ({ rung }) => (['qa', 'review'].includes(c.kind)
     && (rung.model === t.authorModel || (rung.family && authorFamilies.has(rung.family))) ? { rung: rung.id, code: 'SAME_MODEL' } : null));
@@ -318,17 +359,97 @@ export function route(task, effective, limits, catalog, now) {
     return fail(13, 'NO_CANDIDATE', { class: cls, skipped });
   }
 
+  // F2 (010 §5.2), after step 9 and before the order. A consult route is the caller's first live Cortex: exempt from
+  // CAP_PARALLEL and LEADER_RESERVE, and its maxFronts counts only live Cortex beyond each coordinator's first (023 §3.3).
+  const S = ledgerSummary || {};
+  const cortexExtra = (S.cortex && S.cortex.beyondFirst) || 0;
+  const fronts = consult ? cortexExtra : (t.parallelLive || 0) + cortexExtra;
+  const quota = considered.map((a) => {
+    const r = recOf.get(a.id);
+    return {
+      harness: a.harness, account: a.id, origin: r ? r.origin : 'none', freshness: r ? r.freshness : 'none', confidence: r ? r.confidence : 'none',
+      ageMinutes: r ? r.ageMinutes : null, band: bandOf.get(a.id), window: r && r.binding ? r.binding.window : null,
+      remainingPct: r && r.binding ? r.binding.remainingPct : null, remainingUnits: r && r.binding ? r.binding.remainingUnits : null,
+    };
+  });
+  for (const a of considered) if (recOf.get(a.id) && recOf.get(a.id).freshness === 'stale') reasons.push({ code: 'STALE', detail: `${a.harness} ${recOf.get(a.id).ageMinutes} min` });
+  const caps = policy.caps || {};
+  const par = caps.parallel || {};
+  const capHit = !consult && ((typeof par.max === 'number' && fronts >= par.max) || (t.browser && typeof par.withBrowser === 'number' && fronts >= par.withBrowser));
+  if (capHit) filter('f2', 'parallel cap', () => ({ code: 'CAP_PARALLEL', detail: `${fronts} live` }), { pendingToo: false });
+  filter('f2', 'brakes', ({ account }) => {
+    const b = bandOf.get(account.id);
+    const rec = recOf.get(account.id);
+    if (rec && rec.blocked === true) return { harness: account.harness, account: account.id, code: 'BLOCKED' };
+    if (b === 'stop') return { harness: account.harness, account: account.id, code: 'BRAKE_STOP' };
+    return null;
+  }, { pendingToo: false });
+  const spendHit = (h) => Object.entries((caps.spend || {})[h] || {}).find(([k, cap]) => {
+    const w = k.replace(/Pct$/, '');
+    const pct = S.spend && S.spend[h] && S.spend[h][w] ? S.spend[h][w].pct : null;
+    return typeof cap === 'number' && typeof pct === 'number' && pct >= cap;
+  });
+  filter('f2', 'spend caps', ({ rung }) => { const hit = spendHit(rung.harness); return hit ? { harness: rung.harness, code: 'CAP_SPEND', detail: hit[0] } : null; }, { pendingToo: false });
+  const mf = maxFrontsOf(brakes);
+  filter('f2', 'limit fronts', ({ account }) => (BAND_RANK[bandOf.get(account.id)] === 1 && mf !== null && fronts >= mf
+    ? { harness: account.harness, account: account.id, code: 'BRAKE_LIMIT', detail: `${fronts} of ${mf}` } : null), { pendingToo: false });
+  const reserved = reservedHarnesses(t, policy, rungs);
+  if (consult && live.some((p) => reserved.has(p.account.harness))) reasons.push({ code: 'CONSULT_RESERVE' });
+  else if (live.length) {
+    const kept = live.filter((p) => !(reserved.has(p.account.harness) && bandOf.get(p.account.id) !== 'clear'));
+    if (!kept.length) reasons.push({ code: 'LEADER_RESERVE_LAST' });
+    else filter('f2', 'leader reserve', (p) => (kept.includes(p) ? null : { harness: p.account.harness, account: p.account.id, code: 'LEADER_RESERVE' }), { pendingToo: false });
+  }
+  if (!live.length) {
+    if (pending.length) return { exit: 12, question: question(pending[0].account) };
+    const code = F2_EXIT_ORDER.find((x) => skipped.some((s) => s.code === x)) || 'NO_CANDIDATE';
+    const first = skipped.find((s) => s.code === code) || {};
+    const decision = {
+      schema: 'aipex/route-decision/1', id: null, at: new Date(at).toISOString(), priceDate,
+      kind: c.kind, matchedRule: c.matchedRule, group, class: cls, effort: null,
+      harness: null, account: null, rung: null, model: null, launch: null,
+      approval: null, needsApproval: false, approverLabel: null, reasonRequired: false,
+      qa: { required: qaRequired, mustDiffer: { models: [], families: [] }, suggested: null },
+      reasons, skipped, preferences: [],
+      effective: { fingerprint: effective.fingerprint, warnings: [...new Set((effective.warnings || []).map((w) => w.id))] },
+      catalog: catalog.hash || null,
+      next: null, quota, brake: { code, ...(first.detail ? { detail: first.detail } : {}), parallelLive: fronts, maxFronts: mf },
+    };
+    if (t.why) decision.trace = trace;
+    return { exit: 11, decision };
+  }
+  if (live.some((p) => BAND_RANK[bandOf.get(p.account.id)] === 1)) {
+    reasons.push({ code: 'BRAKE_LIMIT', detail: [...new Set(live.filter((p) => BAND_RANK[bandOf.get(p.account.id)] === 1).map((p) => p.account.harness))].join(', ') });
+  }
+
+  // Mix (010 §5.2): share of the bucket over target + tolerance, and pool accounts without a mix.
+  const mixOver = (p) => {
+    const m = (policy.mix || {})[p.rung.harness];
+    const target = m && m.targets ? m.targets[p.rung.bucket] : undefined;
+    const sh = S.mix && S.mix[p.rung.harness] && S.mix[p.rung.harness].shares ? S.mix[p.rung.harness].shares[p.rung.bucket] : undefined;
+    return typeof target === 'number' && typeof sh === 'number' && sh > target + (m.tolerance || 0);
+  };
+  const cheapestBucket = (h) => {
+    const list = rungs.filter((r) => r.harness === h && usable(r) && r.model);
+    const { keys } = costKeys(list, priceDate);
+    return list.sort((a, b) => keys.get(a.id) - keys.get(b.id) || byId(a, b)).map((r) => r.bucket ?? r.id)[0];
+  };
+  const poolNoMix = (p) => p.account.billing === 'api-company' && p.account.pool && !(policy.mix || {})[p.rung.harness]
+    && (p.rung.bucket ?? p.rung.id) !== cheapestBucket(p.rung.harness);
+
   // Approval per candidate (010 §3.7), then the total order (§3.5).
   const approvers = effective.approvals.approvers || {};
   const gates = policy.gates || {};
   const prefer = (policy.harnesses.prefer || {})[group] || [];
-  const record = (a) => (limits || []).find((r) => r.account === a.id) || null;
   const cand = live.map((p) => {
-    const rec = record(p.account);
+    const level = policy.permissiveness[p.account.billing] ?? 0;
     let approval = approvalOf({
-      cls, billing: p.account.billing, pool: p.account.pool, level: policy.permissiveness[p.account.billing] ?? 0,
-      band: rec ? band(rec, policy.brakes) : null, paceOver: !!rec && (rec.windows || []).some((w) => w.pace === 'over'),
+      cls: p.rung.class, billing: p.account.billing, pool: p.account.pool, level,
+      band: bandOf.get(p.account.id), paceOver: (((recOf.get(p.account.id) || {}).windows) || []).some((w) => w.pace === 'over'), // 3.7 floor: any window ahead of pace
     });
+    const over = mixOver(p);
+    const noMix = poolNoMix(p);
+    if (noMix) approval = heavier(approval, 'ask');
     if ((gates.human || []).some((g) => gateHit(g, p.rung))) approval = heavier(approval, 'ask');
     if ((gates.notify || []).some((g) => gateHit(g, p.rung))) approval = heavier(approval, 'notify');
     const reasonRequired = (gates.reason || []).some((g) => gateHit(g, p.rung));
@@ -347,14 +468,17 @@ export function route(task, effective, limits, catalog, now) {
       ...p, approval, reasonRequired, unmet: reasonRequired && !hasReason, allowance,
       approverLabel: approval === 'approver' && who && typeof who === 'object' ? who.label : null,
       cross: consult ? cross(p.rung) : false, pos: pos < 0 ? prefer.length : pos, bill: BILLING_ORDER.indexOf(bill), cost: cost(p),
+      band: BAND_RANK[bandOf.get(p.account.id)], over, noMix, level,
     };
   });
   const rest = (a, b) => a.pos - b.pos || a.bill - b.bill || a.cost - b.cost
     || (b.rung.capability || 0) - (a.rung.capability || 0) || byId(a.rung, b.rung) || byId(a.account, b.account);
-  const order = (a, b) => W[a.approval] - W[b.approval] || a.unmet - b.unmet || (consult ? b.cross - a.cross : 0) || rest(a, b);
+  // Band first (clear before limit), then over-mix last, then 010 §3.5.
+  const f2 = (a, b) => a.band - b.band || a.over - b.over;
+  const order = (a, b) => f2(a, b) || W[a.approval] - W[b.approval] || a.unmet - b.unmet || (consult ? b.cross - a.cross : 0) || rest(a, b);
   cand.sort(order);
   let pick = cand[0];
-  const ungated = [...cand].sort((a, b) => (consult ? b.cross - a.cross : 0) || rest(a, b))[0];
+  const ungated = [...cand].sort((a, b) => f2(a, b) || (consult ? b.cross - a.cross : 0) || rest(a, b))[0];
   if (ungated !== pick && (W[ungated.approval] > W[pick.approval] || ungated.unmet)) {
     reasons.push({ code: 'APPROVAL_FIRST', detail: `${ungated.rung.harness} needs ${ungated.unmet ? 'a reason' : ungated.approval}` });
   }
@@ -379,12 +503,23 @@ export function route(task, effective, limits, catalog, now) {
     for (const h of p.route.preferHarness) {
       const x = cand.find((q) => q.rung.harness === h);
       if (!x) { code = code || 'NO_CANDIDATE'; continue; }
+      if (x.band > orig.band || x.over > orig.over) { code = code || 'BRAKED'; continue; }
       if (W[x.approval] > W[orig.approval] || (x.unmet && !orig.unmet)) { code = code || 'GATED'; continue; }
       if (x.cost > orig.cost) { code = code || 'COSTLIER'; continue; }
       pick = x; followed = true; break;
     }
     prefOut.push(followed ? `followed ${p.id}` : `ignored ${p.id}: ${code}`);
   }
+
+  if (cand.some((x) => x.over)) reasons.push({ code: 'MIX_OVER', detail: [...new Set(cand.filter((x) => x.over).map((x) => `${x.rung.harness}:${x.rung.bucket}`))].join(', ') });
+  if (pick.over) {
+    // Still the pick while over its mix: at least ask (levels 0-2) or notify (level 3); an ask goes to a named approver.
+    let a = heavier(pick.approval, pick.level >= 3 ? 'notify' : 'ask');
+    const who = pick.account.approver ? approvers[pick.account.approver] : undefined;
+    if (a === 'ask' && who && typeof who === 'object') a = 'approver';
+    pick = { ...pick, approval: a, approverLabel: a === 'approver' && who && typeof who === 'object' ? who.label : pick.approverLabel };
+  }
+  if (pick.noMix) reasons.push({ code: 'POOL_NO_MIX' });
 
   // Effort for the picked rung, then the launch.
   const h = harnesses[pick.rung.harness] || { launch: { command: [pick.rung.harness], model: [], effort: { how: 'none' } } };
@@ -401,7 +536,7 @@ export function route(task, effective, limits, catalog, now) {
 
   const decision = {
     schema: 'aipex/route-decision/1', id: null, at: new Date(at).toISOString(), priceDate,
-    kind: c.kind, matchedRule: c.matchedRule, group, class: cls, effort,
+    kind: c.kind, matchedRule: c.matchedRule, group, class: pick.rung.class, effort,
     harness: pick.rung.harness, account: pick.account.id, rung: pick.rung.id, model: pick.rung.model,
     launch: launchOf(h, pick.rung, effort, consult),
     approval: pick.approval, needsApproval: W[pick.approval] >= W.ask || pick.unmet, approverLabel: pick.approverLabel, reasonRequired: pick.reasonRequired,
@@ -409,7 +544,7 @@ export function route(task, effective, limits, catalog, now) {
     reasons, skipped, preferences: prefOut,
     effective: { fingerprint: effective.fingerprint, warnings: [...new Set((effective.warnings || []).map((w) => w.id))] },
     catalog: catalog.hash || null,
-    next: null, quota: null, brake: null,
+    next: null, quota, brake: null,
   };
   if (consult) decision.consult = { trigger: consult.trigger || null, heavierThanLeader: heavierThan(pick.rung, effort || 'low'), crossProvider: pick.cross };
   if (t.why) decision.trace = trace;

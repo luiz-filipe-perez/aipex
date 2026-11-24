@@ -5,12 +5,13 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
-import { userPath, userDir } from './lib/paths.mjs';
+import { userPath, userDir, wsPath } from './lib/paths.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { mapPlanLimits } from './lib/agentistics-core.mjs';
 import { selectLimit, band } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
+import { parseLedger, ledgerObservations } from './lib/ledger-core.mjs';
 
 const SCHEMA = 'aipex/limits-observations/1';
 const USAGE = [
@@ -209,7 +210,13 @@ function show(o, ctx, opts) {
   if (!o.noProbe) probe(ctx, harnesses, opts.timeoutMs ?? 5000);
   const accounts = ctx.accounts.filter((a) => (!o.harness || a.harness === o.harness) && (!o.account || resolve(ctx.accounts, o.account) === a));
   if (o.account && !accounts.length) throw bad('ACCOUNT_UNKNOWN', `no declared account matches "${o.account}"`);
-  const records = selectLimit({ observations: readStore(ctx.env), accounts, limits: { ...ctx.limits, manualCaps: ctx.manualCaps }, now: ctx.now })
+  let observations = readStore(ctx.env);
+  if (ctx.ws && ctx.limits.sources.includes('ledger')) { // 017 §3.2: the ledger origin, only inside a workspace that has a ledger
+    let text = null;
+    try { text = fs.readFileSync(wsPath(ctx.ws, 'ledger'), 'utf8'); } catch {}
+    if (text !== null) observations = [...observations, ...ledgerObservations(parseLedger(text), { accounts, manualCaps: ctx.manualCaps, now: ctx.now })];
+  }
+  const records = selectLimit({ observations, accounts, limits: { ...ctx.limits, manualCaps: ctx.manualCaps }, now: ctx.now })
     .map((r) => ({ ...r, band: band(r, ctx.brakes) }));
   const labels = new Map(accounts.map((a) => [a.id, a.label]));
   return { data: { records }, lines: records.map((r) => humanLine(r, labels.get(r.account), ctx.lang)) };
@@ -236,7 +243,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       else throw usage();
     }
     if (o.lang && !['en', 'pt'].includes(o.lang)) throw usage();
-    const r = loadEffectiveConfig({ workspace: findWorkspace(env), env });
+    const ws = findWorkspace(env);
+    const r = loadEffectiveConfig({ workspace: ws, env });
     const lang = o.lang || envLang(env);
     if (!r.ok) {
       const errors = r.errors.map((e) => ({ id: e.id, key: e.key, ...messages(e.id, e.key) }));
@@ -245,7 +253,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     }
     const e = r.effective;
     const userCfg = readUserConfig(env);
-    const ctx = { env, now: nowMs(undefined, env), lang, accounts: e.accounts, limits: e.limits, brakes: e.policy.brakes, userCfg,
+    const ctx = { env, ws, now: nowMs(undefined, env), lang, accounts: e.accounts, limits: e.limits, brakes: e.policy.brakes, userCfg,
       manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {} };
     let result;
     if (sub === 'ingest') result = { data: ingest(o, ctx, { stdin }) };

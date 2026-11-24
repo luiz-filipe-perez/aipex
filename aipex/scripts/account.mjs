@@ -47,9 +47,12 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (hit.length > 1) return fail(3, 'ACCOUNT_AMBIGUOUS');
     if (hit.length === 1) { const e = entries[hit[0]]; target = { id: o.id, harness: e.harness, identifier: e.identifier ?? null, label: typeof e.label === 'string' ? e.label : e.harness, cur: e }; }
   } else if (known.includes(o.harness)) {
-    const id = accountId(o.harness, o.identifier);
-    const e = entries.find((x) => (x.id || accountId(x.harness, x.identifier)) === id) || null;
-    target = { harness: o.harness, identifier: o.identifier ?? null, label: o.label || (e && e.label) || o.harness, cur: e };
+    // The same login: the stored or derived id (matchAccounts), else an entry of this harness with this identifier.
+    let hit = matchAccounts(entries, accountId(o.harness, o.identifier));
+    if (!hit.length && o.identifier) hit = entries.map((x, i) => (x.harness === o.harness && x.identifier === o.identifier ? i : -1)).filter((i) => i >= 0);
+    if (hit.length > 1) return fail(3, 'ACCOUNT_AMBIGUOUS');
+    const e = hit.length ? entries[hit[0]] : null;
+    target = { ...(e && e.id ? { id: e.id } : {}), harness: o.harness, identifier: o.identifier ?? null, label: o.label || (e && e.label) || o.harness, cur: e };
   }
   if (!target) return fail(2, 'ACCOUNT_UNKNOWN');
   const reader = makeReader(input);

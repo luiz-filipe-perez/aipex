@@ -219,7 +219,7 @@ test('floors: frontier is ask on subscription in F1 and approver on api-company 
   assert.equal(run({ kind: 'design' }, self).decision.approval, 'ask');
   const pool = effective({ accounts: [acct('h-a', 'api-company', { pool: true })] });
   assert.equal(run({ kind: 'hard-bug' }, pool).decision.approval, 'ask'); // pool floor notify, permissiveness 1 asks for reasoning
-  const lvl2 = effective({ accounts: [acct('h-a', 'api-company', { pool: true })], policy: { permissiveness: { 'api-company': 2 } } });
+  const lvl2 = effective({ accounts: [acct('h-a', 'api-company', { pool: true })], policy: { permissiveness: { 'api-company': 2 }, mix: { 'h-a': { targets: { light: 40, mid: 30, strong: 20, top: 10 }, tolerance: 5, window: 'month', measure: 'cost' } } } }); // a pool with a mix (F2 POOL_NO_MIX)
   assert.deepEqual([run({ kind: 'hard-bug' }, lvl2).exit, run({ kind: 'hard-bug' }, lvl2).decision.approval], [0, 'notify']);
 });
 
@@ -346,7 +346,8 @@ test('decision: launch agent or argv, effort adjust and unsupported, no billing 
   for (const banned of ['subscription', 'h-a plan', 'identifier']) assert.ok(!text.includes(banned), banned);
   assert.equal(d.schema, 'aipex/route-decision/1');
   assert.equal(d.id, null); // the shell assigns it
-  assert.deepEqual([d.next, d.quota, d.brake], [null, null, null]);
+  assert.deepEqual([d.next, d.brake], [null, null]); // F2 fills quota (010 §5.2)
+  assert.ok(Array.isArray(d.quota));
   assert.match(d.effective.fingerprint, /^sha256:/);
 });
 

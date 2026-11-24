@@ -70,7 +70,7 @@ const M = {
   CONFIG_CONCURRENT: ['A configuration file changed while you answered. Nothing was written; run again.', 'Um arquivo de configuração mudou enquanto você respondia. Nada foi gravado; rode de novo.'],
   ACCOUNT_USAGE: ['usage: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]', 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]'],
   ACCOUNT_AMBIGUOUS: ['Two accounts have this id. Nothing was changed; fix accounts.json by hand.', 'Duas contas têm este id. Nada foi mudado; corrija o accounts.json à mão.'],
-  ACCOUNT_UNKNOWN: ['No account or assistant matches this id. Use --harness to add one.', 'Nenhuma conta ou assistente tem esse id. Use --harness para adicionar uma.'],
+  ACCOUNT_UNKNOWN: ['No account matches this id. Use --harness to add one.', 'Nenhuma conta tem esse id. Use --harness para adicionar uma.'],
 };
 
 /** `{ message_en, message_pt }` for an id; `{key}` and other `{vars}` are filled in. Unknown ids fall back to the id. */
