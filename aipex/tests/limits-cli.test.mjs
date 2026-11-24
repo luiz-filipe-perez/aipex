@@ -310,3 +310,18 @@ test('doctor: clean setup exits 0 and writes nothing', () => {
   assert.deepEqual(r.d.data.findings, []);
   assert.equal(tree(s.root), before);
 });
+
+// ---- QA notes
+
+const withReader = (body) => { const s = env0(); const command = script(s, body);
+  fs.mkdirSync(path.dirname(userPath(s.env, 'config')), { recursive: true });
+  fs.writeFileSync(userPath(s.env, 'config'), JSON.stringify({ limits: { cli: { 'h-a': { command } } } })); return s; };
+
+test('QA1: a reader that ignores SIGTERM and never exits is killed at the timeout', () => {
+  const s = withReader("process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);");
+  const t0 = Date.now();
+  const rec = run(s, ['--json'], { timeoutMs: 300 }).json().data.records.find((x) => x.account === A);
+  assert.equal(rec.failure.code, 'SOURCE_ERROR');
+  assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`);
+});
+

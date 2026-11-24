@@ -170,7 +170,7 @@ function probe(ctx, harnesses, timeoutMs) {
     const fail = (code) => { list = upsert(list, mine.map((a) => failureEntry({ origin: 'cli', harness: h, accountRef: a.id, code }, ctx.now)), { keepGood: true }); };
     let json;
     try {
-      const out = execFileSync(argv[0], argv.slice(1), { env: ctx.env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1 << 20,
+      const out = execFileSync(argv[0], argv.slice(1), { env: ctx.env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 1 << 20,
         stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: false });
       try { json = JSON.parse(out); } catch { fail('PARSE_ERROR'); continue; }
     } catch { fail('SOURCE_ERROR'); continue; }
