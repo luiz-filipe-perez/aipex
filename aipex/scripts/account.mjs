@@ -57,7 +57,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const q = makeAsk({ reader, log: o.json ? err : log, lang }); // with --json stdout carries the envelope only
   const offers = loadOffers(env);
   const parts = { billing: true, pool: true, ceiling: true, approver: true }; // questions 3 to 6
-  const a = askAccount(q, { harness: target.harness, label: target.label, identifier: target.identifier, offers: offers[target.harness] || [], parts, cur: target.cur });
+  const a = askAccount(q, { harness: target.harness, label: target.label, identifier: target.identifier, offers: offers[target.harness] || [], parts, cur: target.cur, approvers: files.accounts.obj.approvers || {} });
   if (!a) return fail(5, 'NO_ANSWER');
   if (o.label) a.label = o.label; else if (target.cur && typeof target.cur.label === 'string') a.label = target.cur.label;
   o.reader = q;

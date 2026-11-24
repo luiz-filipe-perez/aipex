@@ -12,6 +12,7 @@ const M = {
   O_FREE: ['Free tier', 'Plano gratuito'],
   O_LOCAL: ['A model on this machine', 'Um modelo nesta máquina'],
   O_UNKNOWN: ["I don't know", 'Não sei'],
+  Q_KEEPS: ['Enter keeps: {value}', 'Enter mantém: {value}'],
   Q_POOL: ['Are these credits shared with a team? (y/N)', 'Esses créditos são compartilhados com uma equipe? (s/N)'],
   Q_CEILING: ['A ceiling you must not pass? Type amount/day or amount/month, or Enter for none.', 'Há um teto que não pode passar? Digite valor/dia ou valor/mês, ou Enter para nenhum.'],
   Q_APPROVER: ['Who approves the most expensive model?', 'Quem aprova o modelo mais caro?'],

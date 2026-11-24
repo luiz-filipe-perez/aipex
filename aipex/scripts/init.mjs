@@ -10,8 +10,9 @@ import { issueApproval, consumeApproval } from './lib/approvals.mjs';
 import { readUserFiles, lastJournaled, applyChange } from './lib/config-write.mjs';
 import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
 import { validateAnswers, planChange, answersChangeId, accountId, SECTIONS, ANSWERS_SCHEMA } from './lib/onboard-core.mjs';
-import { detectHarnesses, loadOffers, makeReader, makeAsk, askAccount } from './lib/onboard-ask.mjs';
+import { detectHarnesses, loadOffers, makeReader, makeAsk, askAccount, answeredByPerson } from './lib/onboard-ask.mjs';
 
+const isObjLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const VALUE = { '--only': 'only', '--answers': 'answers', '--harness': 'harness', '--lang': 'lang' };
 const FLAG = { '--full': 'full', '--edit': 'edit', '--dry-run': 'dryRun', '--json': 'json' };
 const parse = (argv) => {
@@ -140,9 +141,9 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
     }
     answers.accounts = [];
     for (const r of rows.values()) {
-      if (quick && r.cur && r.cur.billing && r.cur.billing !== 'unknown') continue; // already answered by the person
+      if (quick && answeredByPerson(r.cur)) continue; // already answered by the person
       if (!parts.billing && !r.cur) continue; // the approver question needs an answered account first
-      const a = askAccount(q, { harness: r.harness, label: r.label, identifier: r.identifier, offers: offers[r.harness] || [], parts, cur: r.cur });
+      const a = askAccount(q, { harness: r.harness, label: r.label, identifier: r.identifier, offers: offers[r.harness] || [], parts, cur: r.cur, approvers: isObjLike(cur.approvers) ? cur.approvers : {} });
       if (!a) stop();
       if (r.cur && typeof r.cur.label === 'string') a.label = r.cur.label;
       asked += parts.billing ? 1 : 0;

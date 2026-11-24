@@ -9,6 +9,7 @@ import { cli as route } from '../scripts/route.mjs';
 import { approvalOf } from '../scripts/lib/route-core.mjs';
 import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
+import { accountId } from '../scripts/lib/onboard-core.mjs';
 import { effective } from './fixtures/router/fixture.mjs';
 import { ONBOARD_IDS, onboardMessages } from '../scripts/lib/onboard-i18n.mjs';
 
@@ -375,4 +376,48 @@ test('messages: every id has en and pt text, short, no em dash, no placeholder l
     }
     assert.notEqual(m.message_en, m.message_pt, `${id} is translated`);
   }
+});
+
+// ---- QA slice 6 fixes
+
+const HUMAN = { answeredBy: 'human', answeredAt: '2026-11-01T00:00:00.000Z' };
+
+test('B1: a billing value no person gave is never pre-selected or kept with Enter, in account add and in the quick path', () => {
+  const orphan = { id: accountId('h-a', null), harness: 'h-a', label: 'h-a', billing: 'api-personal' }; // no answeredBy
+  const s = world({ files: { 'user:accounts': { accounts: [orphan] } } });
+  assert.equal(eff(s).accounts[0].billing, 'unknown');
+  const before = fs.readFileSync(userPath(s.env, 'accounts'), 'utf8');
+  // the exit 12 store command: Enter is not an answer, the question repeats, then nothing is written
+  const r = runAccount(s, ['add', '--id', orphan.id], { input: ['', '', ''] });
+  assert.equal(r.code, 5);
+  assert.equal((r.out.match(/How is "h-a" paid/g) || []).length, 3);
+  assert.equal(fs.readFileSync(userPath(s.env, 'accounts'), 'utf8'), before);
+  // the quick path asks about it too
+  const q = runInit(s, ['--json'], { input: ['8', '6', 'y'] });
+  assert.equal(q.code, 0, q.errs);
+  assert.equal(q.json().data.asked, 2);
+  assert.equal(accountsOf(s).find((a) => a.harness === 'h-a').billing, 'unknown');
+  // a human-answered value is kept with Enter, and the hint names it
+  const h = world({ files: { 'user:accounts': { accounts: [{ ...orphan, ...HUMAN }] } } });
+  const k = runAccount(h, ['add', '--id', orphan.id], { input: ['', '', '', 'y'] });
+  assert.equal(k.code, 0, k.errs + k.out);
+  assert.match(k.out, /Enter keeps: Your own API/);
+  assert.equal(accountsOf(h)[0].billing, 'api-personal');
+});
+
+test('B2: --edit with Enter keeps pool true and the approver', () => {
+  const acc = { id: accountId('h-a', null), harness: 'h-a', label: 'h-a', billing: 'api-company', pool: true, approver: 'pat-lee', ...HUMAN };
+  const s = world({ detect: ['h-a'], files: {
+    'user:accounts': { accounts: [acc], approvers: { 'pat-lee': { label: 'Pat Lee' } } },
+    'user:policy': { preset: 'moderate' },
+  } });
+  const r = runInit(s, ['--edit'], { input: ['', '', '', '', '', '', '', '', '', '', '', '', 'y'] });
+  assert.equal(r.code, 0, r.errs + r.out);
+  const a = accountsOf(s)[0];
+  assert.deepEqual([a.pool, a.approver, a.billing], [true, 'pat-lee', 'api-company']);
+  assert.deepEqual(readJson(userPath(s.env, 'accounts')).approvers, { 'pat-lee': { label: 'Pat Lee' } });
+  // nobody stays nobody, you stays you
+  const n = world({ detect: ['h-a'], files: { 'user:accounts': { accounts: [{ ...acc, pool: false, approver: null }] } } });
+  runInit(n, ['--edit'], { input: ['', '', '', '', '', '', '', '', '', '', '', '', 'y'] });
+  assert.equal(accountsOf(n)[0].approver ?? null, null);
 });

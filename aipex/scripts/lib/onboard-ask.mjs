@@ -39,19 +39,29 @@ export function makeReader(input) {
   if (input && typeof input.next === 'function') return input; // an injected reader
   if (Array.isArray(input)) { const q = [...input]; return { next: () => (q.length ? String(q.shift()) : null) }; }
   if (!process.stdin.isTTY) return null;
+  return lineReader(0);
+}
+
+/**
+ * Reads one line at a time from a file descriptor, a byte at a time so nothing past the line is consumed, and
+ * decodes the whole line as UTF-8 at once ("João", "50/mês" stay whole). `null` at end of input with no text.
+ */
+export function lineReader(fd) {
   return { next: () => {
-    const buf = Buffer.alloc(1);
-    let s = '';
+    const bytes = [];
+    const one = Buffer.alloc(1);
     for (;;) {
       let n = 0;
-      try { n = fs.readSync(0, buf, 0, 1, null); } catch (e) { if (e.code === 'EAGAIN') continue; if (e.code === 'EOF') return s || null; throw e; }
-      if (n === 0) return s || null;
-      const c = buf.toString('utf8');
-      if (c === '\n') return s.replace(/\r$/, '');
-      s += c;
+      try { n = fs.readSync(fd, one, 0, 1, null); } catch (e) { if (e.code === 'EAGAIN') continue; if (e.code === 'EOF') n = 0; else throw e; }
+      if (n === 0) return bytes.length ? Buffer.from(bytes).toString('utf8').replace(/\r$/, '') : null;
+      if (one[0] === 0x0a) return Buffer.from(bytes).toString('utf8').replace(/\r$/, '');
+      bytes.push(one[0]);
     }
   } };
 }
+
+/** A stored billing counts only when a person gave it (`answeredBy: human`) and it is not `unknown` (012 §4.3). */
+export const answeredByPerson = (e) => !!(e && e.answeredBy === 'human' && e.billing && e.billing !== 'unknown');
 
 const TRIES = 3;
 /** `{ ask, pick, yesNo }` over a reader. `ask` prints the question and returns the trimmed line, or null at end of input. */
@@ -73,7 +83,8 @@ export function makeAsk({ reader, log, lang }) {
     }
     return null;
   };
-  const yesNo = (text) => { const l = ask(text); if (l === null) return null; return /^(y|yes|s|sim)$/i.test(l); };
+  /** y/n; Enter means `fallback` (default no). */
+  const yesNo = (text, fallback = false) => { const l = ask(text); if (l === null) return null; return l === '' ? fallback : /^(y|yes|s|sim)$/i.test(l); };
   return { ask, pick, yesNo, t };
 }
 
@@ -83,20 +94,20 @@ const CEILING = /^(\d+(?:\.\d+)?)\s*\/\s*(day|month|dia|mes|mês)$/i;
  * `ceiling`, `approver`. `cur` is the stored entry (its human answers are what Enter keeps, never a guess).
  * Returns an answers-file account, or null when the person gave no answer.
  */
-export function askAccount(q, { harness, label, identifier = null, offers = [], parts, cur = null, approverLabel = null }) {
+export function askAccount(q, { harness, label, identifier = null, offers = [], parts, cur = null, approvers = {} }) {
   const out = { harness, identifier, label };
   if (parts.billing) {
     const opts = billingOptions(offers);
     const labels = opts.map((o) => (o.offer ? o.offer.label : q.t(o.text)));
-    const known = cur && cur.billing && cur.billing !== 'unknown';
+    const known = answeredByPerson(cur);
     const keep = known ? opts.findIndex((o) => o.billing === cur.billing && (o.plan ?? null) === (cur.plan ?? null)) : -1;
-    const i = q.pick(q.t('Q_BILLING', { label, harness }), labels, { fallback: keep >= 0 ? keep : undefined, hint: q.t('Q_BILLING_HINT') });
+    const i = q.pick(q.t('Q_BILLING', { label, harness }), labels, { fallback: keep >= 0 ? keep : undefined, hint: keep >= 0 ? q.t('Q_KEEPS', { value: labels[keep] }) : q.t('Q_BILLING_HINT') });
     if (i === null) return null;
     out.billing = opts[i].billing;
     out.plan = opts[i].plan;
     out.pool = cur && cur.pool === true && out.billing === 'api-company';
     if (out.billing === 'api-company' && parts.pool) {
-      const y = q.yesNo(q.t('Q_POOL'));
+      const y = q.yesNo(q.t('Q_POOL'), !!(cur && cur.pool === true));
       if (y === null) return null;
       out.pool = y;
     }
@@ -113,10 +124,15 @@ export function askAccount(q, { harness, label, identifier = null, offers = [], 
     }
   }
   if (parts.approver) {
-    const i = q.pick(q.t('Q_APPROVER'), [q.t('KEY_YOU'), q.t('KEY_OTHER'), q.t('KEY_NOBODY')], { fallback: 0 });
+    // Enter keeps the stored answer; with none stored it means "you" (the 010 §4.2 default)
+    const stored = cur && cur.approver !== undefined ? cur.approver : 'self';
+    const kept = stored === 'self' ? 0 : stored === null ? 2 : 1;
+    const keptLabel = kept === 1 ? (approvers[stored] && approvers[stored].label) || String(stored) : null;
+    const i = q.pick(q.t('Q_APPROVER'), [q.t('KEY_YOU'), q.t('KEY_OTHER'), q.t('KEY_NOBODY')], { fallback: kept });
     if (i === null) return null;
     if (i === 0) out.approver = 'you';
     else if (i === 2) out.approver = 'nobody';
+    else if (i === kept && keptLabel) out.approver = { label: keptLabel };
     else {
       const l = q.ask(q.t('Q_APPROVER_LABEL'));
       if (!l) return null;
