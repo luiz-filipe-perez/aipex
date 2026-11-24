@@ -26,6 +26,16 @@ export function writeGuarded(file, data, roots, { append = false, exclusive = fa
   if (mode !== undefined) { try { fs.chmodSync(file, mode); } catch {} }
 }
 
+/**
+ * The interactive terminal (`/dev/tty`, the Windows console), never stdout or stderr: a writer that writes
+ * once and closes, or null when the process has no terminal (Spec 012 §4.3).
+ */
+export function openTerminal() {
+  let fd;
+  try { fd = fs.openSync(process.platform === 'win32' ? 'CONOUT$' : '/dev/tty', 'w'); } catch { return null; }
+  return (text) => { try { fs.writeSync(fd, text); } finally { fs.closeSync(fd); } };
+}
+
 /** Removes one file (missing is fine), inside `roots` only. */
 export function removeGuarded(file, roots) {
   assertWritable(file, { roots });
