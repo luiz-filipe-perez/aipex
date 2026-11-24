@@ -103,7 +103,7 @@ When `agentistics` is enabled in `limits.sources` (`Spec 017 §3.7`), the skill 
 | `weekPct` (0..100), `weekResetAt` | `windows[]` entry `{ id: "week", kind: "fixed", span: "P7D", unit: "pct", used: weekPct, cap: 100, usedPct: weekPct, remainingPct: 100 - weekPct, remaining: 100 - weekPct, resetAt }` | Included when present |
 | `paceStatus` (`"over" \| "on" \| "under"`) | `windows[].pace` | Mapped directly (`Spec 017 §3.6`) |
 | `status === "hold"` | `blocked: true` | Else `blocked: false` (`Spec 017 §3.1`) |
-| `stale: true` or timestamp | `observedAt` | If `stale: true` is flagged by the tool and no older timestamp is given, backdate `observedAt` past `limits.ttlMinutes.agentistics` so `Spec 017 §3.5` classifies it as `stale` |
+| `stale: true` or timestamp | `observedAt` | `stale: true` is stored as `sourceStale: true` on the observation and `observedAt` is left as reported; `Spec 017 §3.5` classifies it as `stale` whatever the age and whatever `limits.ttlMinutes.agentistics` says |
 | Plan names / billing labels | **Discarded** | Billing is never inferred from `plan_limits` (`D7`, `Spec 017 §2.5, §3.2`); nor is plan size: capacity comes only from the plan the person declared (`Spec 017 §3.1`, owner decision 2026-11-24) |
 | `recommendation` (`harness`, `model`, `cadence.parallel`) | **Discarded from limits record** | `Spec 017 §3.2`: advice is not a limit. The router (`Spec 010`) decides model and parallelism from effective policy (`Spec 016`) and normalized limits (`Spec 017`); if the router's choice differs from `recommendation`, the router logs `agentisticsDisagreed: true` in its ledger |
 

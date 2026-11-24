@@ -173,7 +173,7 @@ export function selectLimit({ observations, accounts, limits, now }) {
       const live = all.filter((w) => !(w.resetAt && Date.parse(w.resetAt) <= now));
       if (!live.length) { drop('EXPIRED'); continue; }
       const ttl = limits.ttlMinutes[o.origin];
-      const fresh = o.origin === 'ledger' || ttl === undefined || (now - Date.parse(o.observedAt)) / 60000 <= ttl;
+      const fresh = o.origin === 'ledger' || (!o.sourceStale && (ttl === undefined || (now - Date.parse(o.observedAt)) / 60000 <= ttl));
       valid.push({ o, windows: live, fresh, expired: live.length < all.length, rank: rankOf(o) });
     }
     valid.sort((a, b) => a.rank - b.rank);

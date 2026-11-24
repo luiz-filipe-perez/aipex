@@ -325,3 +325,17 @@ test('QA1: a reader that ignores SIGTERM and never exits is killed at the timeou
   assert.ok(Date.now() - t0 < 3000, `took ${Date.now() - t0} ms`);
 });
 
+test('QA2: the Agentistics stale flag survives a higher TTL and is not shown as a false age', () => {
+  const s = env0();
+  feed(s, [budget({ updatedAt: MIN(1), stale: true })]);
+  assert.equal(store(s).observations[0].sourceStale, true);
+  fs.mkdirSync(path.dirname(userPath(s.env, 'config')), { recursive: true });
+  fs.writeFileSync(userPath(s.env, 'config'), JSON.stringify({ limits: { ttlMinutes: { agentistics: 600 } } }));
+  const rec = run(s, ['--json', '--no-probe', '--account', A]).json().data.records[0];
+  assert.equal(rec.freshness, 'stale');
+  assert.equal(rec.ageMinutes, 1);
+  assert.equal(rec.band, 'limit');
+  feed(s, [budget({ updatedAt: MIN(1), stale: false })]);
+  assert.equal(run(s, ['--json', '--no-probe', '--account', A]).json().data.records[0].freshness, 'fresh');
+});
+
