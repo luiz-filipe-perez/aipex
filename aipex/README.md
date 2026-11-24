@@ -1,3 +1,5 @@
+Português: [README.pt-BR.md](README.pt-BR.md)
+
 # AIPEx (AIPE eXtended)
 
 An add-on for [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
