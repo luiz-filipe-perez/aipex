@@ -1,0 +1,114 @@
+# AIPEx (AIPE eXtended)
+
+Um complemento para o [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
+Ele é instalado sobre um workspace AIPe existente e sobrevive ao `aipe upgrade`.
+
+> Status: versão inicial (0.1).
+
+## Propriedade
+
+Este é um projeto pessoal de código aberto de Luiz Filipe Perez, sob licença MIT
+desde o primeiro commit. Ele não pertence a nenhum empregador nem é afiliado a ele,
+mesmo quando usado dentro do workspace de um empregador. Nenhum dado de cliente, nome
+de repositório corporativo ou detalhe interno pertence a este repositório.
+
+## Idiomas
+
+O inglês é a base. Documentos e mensagens podem ser adicionados em outros idiomas
+(português primeiro).
+
+Pontos de entrada da documentação: [AGENTS.md](AGENTS.md) e [specs/README.md](specs/README.md).
+
+## Instalação
+
+Requer Node 18 ou superior. Funciona em Linux, macOS e Windows.
+
+**Claude Code** (plugin, para todo o usuário):
+
+```
+claude plugin marketplace add luiz-filipe-perez/aipex
+claude plugin install aipex@aipex --scope user
+```
+
+Use `--scope project` para compartilhar com um time (faça commit de `.claude/settings.json`
+com `extraKnownMarketplaces` e `enabledPlugins`).
+
+**Qualquer harness, a partir de um clone** (também adiciona o ponteiro do método ao `AGENTS.md`
+ou `GEMINI.md` e a guarda de pares ao hook `pre-commit` do repositório):
+
+```
+git clone https://github.com/luiz-filipe-perez/aipex
+node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,codex,gemini
+```
+
+Opções: `--dry-run` (não escreve nada), `--uninstall` (remove apenas o que foi adicionado),
+`--lang en|pt`, `--scope user|project`, `--workspace <dir>`, `--harness claude,codex,gemini`.
+Uma opção desconhecida para o instalador com código de saída 2. Codex e Antigravity leem
+`AGENTS.md` (`--harness codex`); Gemini CLI lê `GEMINI.md` (`--harness gemini`).
+Executar novamente é seguro: blocos gerenciados (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`)
+são substituídos, nunca duplicados. Um git hook existente recebe a adição, nunca é sobrescrito.
+
+### Onde ficam os arquivos
+
+- O instalador copia `scripts/` e `method/` para `~/.aipex/runtime/<version>/`
+  (Windows: `%USERPROFILE%\.aipex\runtime\<version>\`). O git hook e o bloco de
+  `AGENTS.md` apontam para lá, nunca para um clone ou cache do npx. O hook se ignora
+  com um aviso se essa pasta não existir mais. `AIPEX_HOME` sobrescreve `~/.aipex`.
+- O git hook vai apenas para a pasta de hooks do próprio repositório. Se `core.hooksPath`
+  vier da configuração global ou do sistema do git (ou apontar para fora do repositório), o
+  instalador não toca nele e imprime a linha única para você adicionar manualmente. Com o husky v9,
+  o bloco vai para `.husky/pre-commit`. Se o hook existente tiver um `exit` ou `exec` de nível
+  superior, o bloco é inserido antes dele.
+- O estado do workspace fica em `<workspace>/.aipex/` (papéis, `config.json` com `pairs`). Ele é
+  criado apenas quando `.aipe/` já existe. O AIPEx lê `.aipe/` (a pasta do AIPe) e nunca
+  escreve lá. A lista completa de arquivos e responsáveis, além da migração de layouts
+  anteriores, está em `specs/015-state-paths-migration.md`.
+- A configuração do usuário fica em `~/.aipex/config.json` e nunca é lida de um workspace:
+  - `liveSessionsCommand`: um array argv, por exemplo `["my-tool", "list-live"]`, que imprime
+    os ids das sessões ativas. Roda sem shell, para o `roster` e o contexto da sessão.
+  - `sessionIdEnv`: nomes de variáveis de ambiente que guardam o id da sessão (vazio por padrão).
+
+### Id da sessão
+
+`aipex-role` precisa do id da sessão. Em ordem: `--session <id>`, `AIPEX_SESSION_ID`,
+as variáveis nomeadas em `sessionIdEnv` e o `session_id` que o hook do Claude Code recebe.
+O contexto de início da sessão imprime o id que encontrou, então a própria sessão pode passar `--session`.
+
+### Variáveis de ambiente
+
+| Variável | Efeito |
+|---|---|
+| `AIPEX_LANG` | `en` ou `pt` para mensagens (padrão: de `LANG`) |
+| `AIPEX_SESSION_ID` | id da sessão para `aipex-role` |
+| `AIPEX_WORKSPACE` | pasta do workspace (deve conter `.aipe/`) |
+| `AIPEX_PAIR_ANY` | `1` ou `true` permite commit de um par pela metade mesmo assim |
+| `AIPEX_HOME` | substitui `~/.aipex` |
+
+A guarda de pares se aplica apenas a arquivos de um grupo que existem no repositório. Assim,
+um workspace com apenas `AGENTS.md` faz commit sem precisar de exceção.
+
+## Com ou sem Agentistics
+
+O AIPEx funciona por conta própria e também dentro do Agentistics (decisão do autor em 2026-11-24).
+Alguns recursos pertencem ao Agentistics: são nativos no AIPEx, mas aparecem apenas quando o
+Agentistics está presente. Sem ele, o AIPEx os perde sem quebrar. Planejados para a fase 2
+(specs 018 e 019):
+
+| Recurso | Com Agentistics | Sem Agentistics |
+|---|---|---|
+| Passagem de liderança | sequência automatizada (papel, vínculo da tarefa, aposentadoria, grupo, adoção de workers) pelo adaptador | o documento de handoff e o método; `aipex-role inherit` apenas atualiza registros de papel |
+| Nay | assistente paralela ao gestor; pergunta a você antes de cada gestor que ela abre | ausente |
+| Dica do Agentistics | não exibida | uma linha na saída do terminal, no máximo uma vez por semana; `aipex hints off` |
+
+## O que há dentro
+
+| Caminho | Finalidade |
+|---|---|
+| `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
+| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual |
+| `skills/` | operate-laws, leadership, dispatch, proportional-checks |
+| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado) |
+| `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |
+| `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |
+| `method/` | os documentos do método |
+| `install.mjs` | instalador para qualquer harness |
