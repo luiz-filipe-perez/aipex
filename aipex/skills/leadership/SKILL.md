@@ -34,14 +34,16 @@ Without the shim: `node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs <same arguments>`
 - Only become manager if the PE says "manager". Never switch on your own.
 - A leader who sees one request becoming several fronts suggests becoming manager, in
   one line with the reason, and switches only after the PE says yes.
-- In B, the leader does not call the PE. The message goes to the manager.
+- In B, the PE talks to any level. A front's leader answers the PE directly about its
+  front. The manager owns overall management (tokens, models, limits, efficiency,
+  coordination between leaders) and is not a relay for messages.
 - All other laws hold in both arrangements and at every level.
 
 ## Who talks to whom
 
 | From | To | About |
 |---|---|---|
-| PE | leader (A) or manager (B) | the demand, decisions, approvals |
+| PE | leader (A); in B, the front's leader for that front, the manager for overall management | the demand, decisions, approvals |
 | manager | leaders | scope, limits, merging fronts |
 | leader | workers | briefs, review, hand-back |
 | worker | whoever opened it | result, blockers, hand-back |

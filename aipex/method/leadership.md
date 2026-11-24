@@ -16,8 +16,8 @@ The PE declares the arrangement when opening the session. It is never inferred.
 
 | Role | Does | Does not do |
 |---|---|---|
-| **Manager** (B only) | Merge order across fronts, QA queue, conflicts of file, quota or scope, one single message to the PE, tidy groups and tasks, limits of all fronts | Edit repos, dispatch front workers, close a leader with live subagents, investigate product code |
-| **Leader** | Owns the front's task, handoff notes and workers; dispatches specialists | Edit repos (it coordinates). In B, does not call the PE |
+| **Manager** (B only) | Overall management: tokens, models, usage limits, efficiency; merge order across fronts, QA queue, conflicts of file, quota or scope; coordination between leaders when needed; tidy groups and tasks | Edit repos, dispatch front workers, close a leader with live subagents, investigate product code, relay messages between the PE and a leader |
+| **Leader** | Owns the front's task, handoff notes and workers; dispatches specialists; answers the PE directly about its front (also in B) | Edit repos (it coordinates) |
 | **Worker** | Does only the brief it was given, then hands back to whoever opened it | Becomes a coordinator, or takes other fronts |
 
 A product request from the PE to a manager becomes an order to the front's leader at once. A manager that catches itself searching product code is out of role: stop and dispatch.
@@ -29,7 +29,7 @@ A manager may open workers only for its own work (reading, reviewing a document)
 |---|---|---|
 | Nothing about the role | **Leader** (A) | Talks directly to the PE |
 | "manager" | **Manager** (B) | Maps without giving orders, presents the plan, waits for "yes", then sends orders |
-| "leader" of a front that already has a live manager | **Front leader** in B | Reports to the manager and introduces itself |
+| "leader" of a front that already has a live manager | **Front leader** in B | Introduces itself to the manager; answers the PE directly about its front |
 
 - Silence is leader. Do not ask which role. Do not promote yourself because there are several fronts.
 - A session that takes over by hand-off inherits the role written in the hand-off, not the silence rule.
@@ -51,13 +51,15 @@ With the "yes":
 
 ## 5. Messages in B
 
+**Default in B (owner's rule, 2026-11-24).** The PE talks to any level directly. To get information from a front or hand it something, the PE talks to that front's leader, and the leader answers the PE directly. For overall management, the PE talks to the manager. The manager owns overall management: tokens, models, usage limits, efficiency, and coordination between leaders when needed. The manager is not a relay for messages. Anything can also be asked of the manager directly when the PE prefers.
+
 | From to | First line | Body |
 |---|---|---|
 | Manager to leader | `[Manager to <front>] <order in one sentence>` | Rule, reason, what to answer |
-| Leader to manager | `<Front>: <state in one sentence>` | Up to 3 lines: state, next step, what waits on the PE |
-| Manager to PE | Verdict first | Table per front: what to look at (link), what to decide, in which order |
+| Leader to manager | `<Front>: <state in one sentence>` | Up to 3 lines: state, next step, what other fronts need to know |
+| Manager to PE | Verdict first | Overall management: limits, models, cross-front order; what to decide, in which order |
 
-A leader's messages to the PE come in two kinds. An **inform** is a screen ready to look at, with a link and no decision. A **request** is a decision or question, always with options. The manager groups informs and takes requests first.
+A leader's messages to the PE come in two kinds, and go to the PE directly. An **inform** is a screen ready to look at, with a link and no decision. A **request** is a decision or question, always with options.
 A leader changing state (QA passed or failed, a hash, a block, a stuck worker) sends the manager one line. Leaders agree on file ownership directly, copying the manager.
 
 ## 6. QA queue
@@ -71,7 +73,7 @@ A leader changing state (QA passed or failed, a hash, a block, a stuck worker) s
 
 - **A to B:** the PE opens the manager. It maps without orders (reads hand-offs and the log, lists sessions, checks limits), presents the plan, waits for "yes", then sends the section 5 rules to each leader.
 - **B to A:** the PE tells the manager. It tells each leader "back to A: talk to the PE directly", writes the last consolidated state in its hand-off, and closes (with no live subagent).
-- **A one-front task while B is on:** the PE may talk to that leader directly. The leader tells the manager in one line.
+- **A front while B is on:** the PE talks to that leader directly (section 5). The leader tells the manager in one line only when it affects other fronts (QA queue, merge, quota).
 
 ## 8. Context hand-off (manager, leader and worker alike)
 
