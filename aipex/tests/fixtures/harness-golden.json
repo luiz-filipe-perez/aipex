@@ -13,7 +13,7 @@
       "ws/AGENTS.md": "06ac51651893c2a10291dba22613e8092ce19b0594a4770a8286e0b58cd20ad6",
       "ws/GEMINI.md": "9590c1d4df9199d9405056765efb0470f55576d067674c9f65ab18f3ff6198d6",
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
     },
@@ -45,7 +45,7 @@
       "ws/AGENTS.md": "48fc2baad688d43f7045cffd2911a5619f8667a3209b65dacaf5f9d0a8be3cd1",
       "ws/GEMINI.md": "9590c1d4df9199d9405056765efb0470f55576d067674c9f65ab18f3ff6198d6",
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
     },
@@ -74,7 +74,7 @@
       "ws/AGENTS.md": "06ac51651893c2a10291dba22613e8092ce19b0594a4770a8286e0b58cd20ad6",
       "ws/GEMINI.md": "f2f3d9d6ee2ffaa3a210b160b7749dd1e8ed7490c7c5013b942a17a25eafac63",
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
     },
@@ -103,7 +103,7 @@
       "ws/AGENTS.md": "48fc2baad688d43f7045cffd2911a5619f8667a3209b65dacaf5f9d0a8be3cd1",
       "ws/GEMINI.md": "f2f3d9d6ee2ffaa3a210b160b7749dd1e8ed7490c7c5013b942a17a25eafac63",
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
     },

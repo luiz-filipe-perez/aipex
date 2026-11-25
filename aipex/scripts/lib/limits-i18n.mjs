@@ -15,11 +15,13 @@ const M = {
   LIMITS_STALE: ['Every enabled usage source is stale or missing for this account.', 'Toda fonte de uso ligada está velha ou ausente para esta conta.'],
   CATALOG_GAP: ['A class some kind uses has no rung with a model on an enabled harness; routes of that class exit 13.', 'Uma classe usada por algum tipo não tem degrau com modelo num assistente habilitado; rotas dessa classe saem com 13.'],
   PRICE_INVERSION_AHEAD: ['Two models of one class swap cost order on {date}.', 'Dois modelos de uma classe trocam a ordem de custo em {date}.'],
+  LEGACY_PATH_PRESENT: ['The old folder {path} is still there after the migration. AIPEx never reads it. To remove it, run: {command}', 'A pasta antiga {path} ainda existe depois da migração. O AIPEx não lê essa pasta. Para apagar, rode: {command}'],
+  STRAY_USER_ROLES: ['{path} is not part of the layout and no script reads it. Move what you need or delete the folder yourself.', '{path} não faz parte do layout e nenhum script lê essa pasta. Mova o que precisar ou apague a pasta você mesmo.'],
 };
 
-/** `{ message_en, message_pt }` for a code; `{date}` is filled from `vars`. */
+/** `{ message_en, message_pt }` for a code; `{date}`, `{path}` and `{command}` are filled from `vars`. */
 export function limitsMessage(code, vars = {}) {
   const [en, pt] = M[code] || [code, code];
-  const fill = (s) => s.replace('{date}', vars.date ?? '');
+  const fill = (s) => s.replace(/\{(date|path|command)\}/g, (_, k) => vars[k] ?? '');
   return { message_en: fill(en), message_pt: fill(pt) };
 }
