@@ -32,6 +32,7 @@ const TEXT = {
 };
 Object.assign(TEXT, {
   REVIEW_NOT_FOUND: ['No such catalog review.', 'Revisão de catálogo não encontrada.'],
+  REVIEW_ALTERED: ['The review file was changed after refresh --review made it; run refresh --review again.', 'O arquivo da revisão foi alterado depois do refresh --review; rode refresh --review de novo.'],
   REVIEW_STALE: ['The catalog changed since this review was made; run refresh --review again.', 'O catálogo mudou desde esta revisão; rode refresh --review de novo.'],
   APPROVAL_REQUIRED: ['A new model needs a human approval token: run apply --dry-run, then set AIPEX_HUMAN_APPROVAL.', 'Um modelo novo precisa de token de aprovação humana: rode apply --dry-run e defina AIPEX_HUMAN_APPROVAL.'],
   APPROVAL_INVALID: ['The approval token is not valid for this review.', 'O token de aprovação não vale para esta revisão.'],
@@ -50,6 +51,7 @@ function describe(c, i) {
   return `${c.rung}: ${c.old.join(',')} -> ${c.new.join(',')}`;
 }
 const REVIEW_ID = /^cr-\d{8}T\d{6}-[0-9a-f]{4}$/;
+const hashChanges = (changes) => crypto.createHash('sha256').update(JSON.stringify(changes)).digest('hex');
 const msg = (x) => ({ ...x, message_en: (TEXT[x.id] || [x.id])[0], message_pt: (TEXT[x.id] || [x.id, x.id])[1] });
 
 export function cli(argv, { log = console.log, err = console.error, env = process.env, read = defaultReader, terminal } = {}) {
@@ -81,7 +83,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const data = { catalogHash: catalog.hash, harnesses: rf.harnesses, changes: rf.changes, reviewId: null };
     if (o.review) {
       const id = `cr-${new Date(nowMs(undefined, env)).toISOString().replace(/[-:]/g, '').slice(0, 15)}-${crypto.randomBytes(2).toString('hex')}`;
-      writeGuarded(`${userPath(env, 'reviews')}/${id}.json`, JSON.stringify({ schema: 'aipex/catalog-review/1', id, catalogHash: catalog.hash, createdAt: new Date(nowMs(undefined, env)).toISOString(), changes: rf.changes, warnings: rf.warnings }, null, 2) + '\n', [userDir(env)]);
+      writeGuarded(`${userPath(env, 'reviews')}/${id}.json`, JSON.stringify({ schema: 'aipex/catalog-review/1', id, catalogHash: catalog.hash, createdAt: new Date(nowMs(undefined, env)).toISOString(), changesHash: hashChanges(rf.changes), changes: rf.changes, warnings: rf.warnings }, null, 2) + '\n', [userDir(env)]);
       data.reviewId = id;
     }
     if (o.json) { envelope(true, data, rf.warnings, []); return 0; }
@@ -98,16 +100,20 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     let review;
     try { review = JSON.parse(fs.readFileSync(`${userPath(env, 'reviews')}/${o.id}.json`, 'utf8')); } catch { return fail(2, 'REVIEW_NOT_FOUND'); }
     if (review.schema !== 'aipex/catalog-review/1' || review.id !== o.id || !Array.isArray(review.changes)) return fail(2, 'REVIEW_NOT_FOUND');
+    if (review.changesHash !== hashChanges(review.changes)) return fail(9, 'REVIEW_ALTERED');
     if (review.catalogHash !== catalog.hash) return fail(9, 'REVIEW_STALE');
     const picked = o.only ? o.only.map((n) => review.changes.find((c) => c.n === n)) : review.changes;
     if (picked.some((c) => !c)) return fail(2, 'ONLY_UNKNOWN');
-    const needs = picked.some((c) => c.kind === 'new-model');
+    // approval is derived from what gets written (a rung not in the catalog, or a class/gate change), never from the `kind` label
+    const gated = picked.filter((c) => { const cur = catalog.rungs.find((r) => r.id === c.proposed.id); return !cur || (cur.class ?? null) !== (c.proposed.class ?? null) || cur.gate !== c.proposed.gate; });
+    const needs = gated.length > 0;
+    const key = `${review.id}:${[...new Set(picked.map((c) => c.n))].sort((a, b) => a - b).join(',')}`; // the token covers this exact set
     const now = nowMs(undefined, env);
-    const approval = needs ? { id: review.id, summary: picked.filter((c) => c.kind === 'new-model').map((c) => c.rung).join(', '), raisesSpend: true, raisesPermissiveness: false } : null;
+    const approval = needs ? { id: review.id, changes: key.slice(review.id.length + 1), summary: gated.map((c) => c.rung).join(', '), raisesSpend: true, raisesPermissiveness: false } : null;
     const data = { reviewId: review.id, applied: picked.map((c) => ({ n: c.n, kind: c.kind, rung: c.rung })), written: false };
     if (o.dryRun) {
       if (needs) {
-        const issued = issueApproval(review.id, { env, now, ...(terminal ? { terminal } : {}) });
+        const issued = issueApproval(key, { env, now, ...(terminal ? { terminal } : {}) });
         if (!issued.ok) return fail(5, 'NO_TERMINAL');
         data.tokenIssued = true;
       }
@@ -115,7 +121,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       return 0;
     }
     if (needs) {
-      const bad = !env.AIPEX_HUMAN_APPROVAL ? 'APPROVAL_REQUIRED' : !checkApproval(review.id, env.AIPEX_HUMAN_APPROVAL, { env, now }) ? 'APPROVAL_INVALID' : null;
+      const bad = !env.AIPEX_HUMAN_APPROVAL ? 'APPROVAL_REQUIRED' : !checkApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now }) ? 'APPROVAL_INVALID' : null;
       if (bad) { const e = msg({ id: bad, at: command }); if (o.json) envelope(false, null, [], [e], approval); else err(`${bad}: ${e[`message_${lang}`]}`); return 5; }
     }
     const files = readUserFiles(env);
@@ -124,10 +130,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const v = validateCatalog(mergeCatalog(shippedCatalog(), { schema: 'aipex/catalog/1', ...next }));
     if (v.errors.length) { const es = v.errors.map(msg); if (o.json) envelope(false, null, [], es); else for (const e of es) err(`${e.id} ${e.at}: ${e[`message_${lang}`]}`); return 3; }
     const before = new Map((Array.isArray(files.catalog.obj.rungs) ? files.catalog.obj.rungs : []).map((x) => [x.id, x]));
-    const changes = picked.map((c) => ({ file: 'catalog', key: `catalog.rungs.${c.proposed.id}`, from: before.get(c.proposed.id) ?? null, to: c.proposed, raises: c.kind === 'new-model' }));
+    const changes = picked.map((c) => ({ file: 'catalog', key: `catalog.rungs.${c.proposed.id}`, from: before.get(c.proposed.id) ?? null, to: c.proposed, raises: gated.includes(c) }));
     const w = applyChange({ env, workspace: findWorkspace(env), files: { catalog: next }, before: { catalog: files.catalog.hash }, changes, via: 'catalog', why: `catalog refresh ${review.id}`, now });
     if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
-    if (needs) consumeApproval(review.id, env.AIPEX_HUMAN_APPROVAL, { env, now });
+    if (needs) consumeApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now });
     data.written = true; data.changeId = w.id;
     if (o.json) envelope(true, data, [], []); else log(L(`Applied ${picked.length} change(s), journal ${w.id}.`, `${picked.length} mudança(s) aplicada(s), diário ${w.id}.`));
     return 0;

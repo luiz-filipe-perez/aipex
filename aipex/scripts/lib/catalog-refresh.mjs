@@ -78,6 +78,7 @@ export function computeRefresh({ catalog, read = defaultReader, today, policy = 
   const harnesses = [];
   const changes = [];
   const proposedRungs = new Map();
+  const taken = new Set(catalog.rungs.map((r) => r.id)); // a new rung never reuses an id
   for (const h of Object.keys(catalog.harnesses || {}).sort()) {
     const listing = catalog.harnesses[h].listing;
     const res = read(h, listing, env);
@@ -109,7 +110,9 @@ export function computeRefresh({ catalog, read = defaultReader, today, policy = 
     const known = new Set(rungs.map((r) => r.model).filter((m) => typeof m === 'string'));
     for (const m of res.models) {
       if (known.has(m.model)) continue;
-      const id = `${h}-${slug(m.model)}`;
+      let id = `${h}-${slug(m.model)}`;
+      for (let n = 2, base = id; taken.has(id); n++) id = `${base}-${n}`;
+      taken.add(id);
       const proposed = {
         id, harness: h, model: m.model, class: null, gate: 'human', efforts: m.efforts || ['medium'],
         ...(m.price ? { price: [{ from: today, ...m.price, source: 'cli listing', checkedAt: today }] } : {}),

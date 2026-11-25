@@ -2,6 +2,7 @@
 // `defaultReader` is covered with `node` running a temp script as the "CLI".
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -198,4 +199,45 @@ test('defaultReader: no listing, binary missing, lines, json and a failing listi
 test('the catalog needs a well-formed listing declaration', () => {
   const { env } = setup({ 'user:catalog': { schema: 'aipex/catalog/1', harnesses: { claude: { launch: { command: ['claude', '-p'], model: ['--model', '{model}'], effort: { how: 'frontmatter' } }, listing: { command: [], format: 'x' } } } } });
   assert.equal(run(['validate', '--json'], env).code, 3);
+});
+
+// QA F1-F3: approval follows what is written, the token covers one exact set, a new rung never reuses an id.
+const revFile = (env, id) => path.join(userPath(env, 'reviews'), `${id}.json`);
+const edit = (env, id, fn) => { const f = revFile(env, id); const j = JSON.parse(fs.readFileSync(f, 'utf8')); fn(j); fs.writeFileSync(f, JSON.stringify(j)); };
+const onlyNew = { claude: { status: 'ok', models: [{ model: 'sonnet' }, { model: 'opus' }, { model: 'haiku' }, { model: 'Nova 9' }, { model: 'Nova 10' }] } };
+const tokenFor = (env, argv) => { let sent = ''; const r = run(argv, env, { terminal: () => (s) => { sent += s; } }); assert.equal(r.code, 0); return sent.match(/AIPEX_HUMAN_APPROVAL=(\S+)/)[1]; };
+
+test('F1: relabelling a new model, even with a recomputed hash, cannot skip the token; an edited review is refused', () => {
+  const { env } = world();
+  const id = run(['refresh', '--review', '--json'], env, { read: reader(onlyNew) }).json().data.reviewId;
+  const sha = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
+  edit(env, id, (j) => { j.changes[0].kind = 'efforts-changed'; j.changes[0].proposed.class = 'reasoning'; j.changes[0].proposed.gate = 'auto'; });
+  const tampered = run(['apply', id, '--only', '1', '--json'], env);
+  assert.equal(tampered.code, 9);
+  assert.equal(tampered.json().errors[0].id, 'REVIEW_ALTERED');
+  edit(env, id, (j) => { j.changesHash = sha(j.changes); }); // an attacker who also fixes the hash still needs the token
+  const r = run(['apply', id, '--only', '1', '--json'], env);
+  assert.equal(r.code, 5);
+  assert.equal(r.json().errors[0].id, 'APPROVAL_REQUIRED');
+  assert.equal(read(userPath(env, 'catalog')), null);
+});
+
+test('F2: a token issued for --only 1 does not approve another set; the same set applies', () => {
+  const { env } = world();
+  const id = run(['refresh', '--review', '--json'], env, { read: reader(onlyNew) }).json().data.reviewId;
+  const token = tokenFor(env, ['apply', id, '--only', '1', '--dry-run', '--json']);
+  const all = run(['apply', id, '--json'], { ...env, AIPEX_HUMAN_APPROVAL: token });
+  assert.equal(all.code, 5);
+  assert.equal(all.json().errors[0].id, 'APPROVAL_INVALID');
+  assert.equal(read(userPath(env, 'catalog')), null);
+  const same = run(['apply', id, '--only', '1', '--json'], { ...env, AIPEX_HUMAN_APPROVAL: token });
+  assert.equal(same.code, 0, same.errs);
+  assert.deepEqual(JSON.parse(fs.readFileSync(userPath(env, 'catalog'), 'utf8')).rungs.map((x) => x.id).filter((x) => x.includes('nova')), ['claude-nova-9']);
+});
+
+test('F3: a new rung never overwrites an existing id, and two models with one slug stay distinct', () => {
+  const { env } = world();
+  const ids = (table) => run(['refresh', '--json'], env, { read: reader(table) }).json().data.changes.filter((c) => c.kind === 'new-model').map((c) => c.rung);
+  assert.deepEqual(ids({ claude: { status: 'ok', models: [{ model: 'sonnet' }, { model: 'opus' }, { model: 'haiku' }, { model: 'mid' }] } }), ['claude-mid-2']);
+  assert.deepEqual(ids({ claude: { status: 'ok', models: [{ model: 'sonnet' }, { model: 'opus' }, { model: 'haiku' }, { model: 'Nova 9' }, { model: 'nova-9' }] } }), ['claude-nova-9', 'claude-nova-9-2']);
 });
