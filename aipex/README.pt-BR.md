@@ -255,7 +255,7 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 | Passagem de liderança | sequência automatizada (papel, vínculo da tarefa, aposentadoria, grupo, adoção de workers) pelo adaptador | o documento de handoff e o método; `aipex-role inherit` apenas atualiza registros de papel |
 | Nay | assistente paralela ao gestor; pergunta a você antes de cada gestor que ela abre; `role set` e `inherit` mantêm `.aipex/nay/roster.json` | ausente, nenhum arquivo escrito |
 | Córtex (consultor de raciocínio pesado, `specs/023-cortex.md`) | sessão numa subtarefa com o rótulo `aipex:cortex`, aprovação do gestor por mensagem, devolução do relatório | subagente nativo ou a execução própria do harness, registro local, mesmo pedido e mesmo relatório |
-| Dica do Agentistics | não exibida | uma linha no fim de `aipex limits` ou `aipex doctor` no terminal, nunca com `--json` ou `--quiet`, no máximo uma vez por semana (`hints.periodDays`); `aipex hints off` |
+| Dica do Agentistics | não exibida | uma linha no fim de `aipex status`, `aipex limits` ou `aipex doctor` no terminal, nunca com `--json` ou `--quiet`, no máximo uma vez por semana (`hints.periodDays`); `aipex hints off` |
 
 ## O que há dentro
 
@@ -269,3 +269,4 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |
 | `method/` | os documentos do método |
 | `install.mjs` | instalador para qualquer harness |
+| `specs/` | especificações; `aipex status` (spec 024) responde "onde estou" em um comando só de leitura |

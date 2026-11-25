@@ -254,7 +254,7 @@ tip ship now:
 | Leadership handoff | automated sequence (role, task link, group, adopt workers, retire) through the adapter | the handoff document and the method; `aipex-role inherit` only updates role records |
 | Nay | assistant parallel to the manager; asks you before each manager she opens; `role set` and `inherit` keep `.aipex/nay/roster.json` | absent, no files written |
 | Cortex (heavy-reasoning advisor, `specs/023-cortex.md`) | session on a subtask labelled `aipex:cortex`, manager approval by message, handback of the report | native subagent or the harness's own exec, local ledger, same brief and report |
-| Agentistics tip | not shown | one line at the end of `aipex limits` or `aipex doctor` on a terminal, never with `--json` or `--quiet`, at most once a week (`hints.periodDays`); `aipex hints off` |
+| Agentistics tip | not shown | one line at the end of `aipex status`, `aipex limits` or `aipex doctor` on a terminal, never with `--json` or `--quiet`, at most once a week (`hints.periodDays`); `aipex hints off` |
 
 ## What's inside
 
@@ -268,4 +268,4 @@ tip ship now:
 | `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |
 | `method/` | the method documents |
 | `install.mjs` | installer for any harness |
-| `specs/` | specifications; `aipex status` (spec 024, draft) will answer "where am I" in one read-only command |
+| `specs/` | specifications; `aipex status` (spec 024) answers "where am I" in one read-only command |

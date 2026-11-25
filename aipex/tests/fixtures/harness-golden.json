@@ -177,14 +177,17 @@
     "scripts/lib/pair-i18n.mjs",
     "scripts/lib/paths.mjs",
     "scripts/lib/resolve-core.mjs",
+    "scripts/lib/role-io.mjs",
     "scripts/lib/route-core.mjs",
     "scripts/lib/safe-fs.mjs",
+    "scripts/lib/status-i18n.mjs",
     "scripts/limits.mjs",
     "scripts/migrate.mjs",
     "scripts/pair-guard.mjs",
     "scripts/pause.mjs",
     "scripts/resolve-specialist.mjs",
     "scripts/role.mjs",
-    "scripts/route.mjs"
+    "scripts/route.mjs",
+    "scripts/status.mjs"
   ]
 }

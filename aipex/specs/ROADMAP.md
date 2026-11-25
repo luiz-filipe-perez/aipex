@@ -8,7 +8,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | Item | Where |
 |---|---|
 | Slice 12, finishing | merged on `main` (QA blocker fixed: `prune` refuses a symlinked `cortex/` base; `scripts/cortex.mjs:535-538`) |
-| Spec 024, `aipex status` | merged on `main`; approved by the lead under the owner's delegation (2026-11-25), code is slice 13 ([024](024-status.md) §1) |
+| Spec 024, `aipex status` | implemented (slice 13; `scripts/status.mjs`, `scripts/lib/route-core.mjs`, `tests/status.test.mjs`; [024](024-status.md)) |
 | `aipex doctor --budget` (item 2 below) | merged on `main` (`scripts/doctor.mjs:15-108`; `scripts/lib/budget-core.mjs`, shared with `tests/budget.test.mjs`) |
 | Release gates of 022 §3.4 (item 1 below) | recorded in [RELEASE-0.2.0-GATES.md](RELEASE-0.2.0-GATES.md): 1, 2, 4, 6 passing; 3 (`win32`) deferred to a later release; 5 failing on one local path in history. `v0.2.0` is not tagged |
 | `install.mjs --harness auto` | merged on `main` (`install.mjs:35-70`; [020](020-harness-contract.md) §7 Q1, [008](008-installer.md) §2) |

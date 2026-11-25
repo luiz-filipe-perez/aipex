@@ -223,6 +223,31 @@ function show(o, ctx, opts) {
   return { data: { records }, lines: records.map((r) => humanLine(r, labels.get(r.account), ctx.lang)) };
 }
 
+/** Read-only stored limits projection for `aipex status` (Spec 024 §3.2, 017 §3.10 `--no-probe`). */
+export function storedLimits({ env = process.env, ws = null, effective, manualCaps = {}, now }) {
+  if (!effective.accounts || !effective.accounts.length) return { ok: false, reason: 'NO_ACCOUNTS', records: [] };
+  const file = userPath(env, 'limits');
+  let observations = [];
+  if (fs.existsSync(file)) {
+    try {
+      const j = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!j || typeof j !== 'object' || !Array.isArray(j.observations)) return { ok: false, reason: 'LIMITS_UNREADABLE', records: [] };
+      observations = j.observations;
+    } catch {
+      return { ok: false, reason: 'LIMITS_UNREADABLE', records: [] };
+    }
+  }
+  const nowN = typeof now === 'number' ? now : Date.parse(now);
+  if (ws && effective.limits.sources.includes('ledger')) {
+    let text = null;
+    try { text = fs.readFileSync(wsPath(ws, 'ledger'), 'utf8'); } catch {}
+    if (text !== null) observations = [...observations, ...ledgerObservations(parseLedger(text), { accounts: effective.accounts, manualCaps, now: nowN })];
+  }
+  const records = selectLimit({ observations, accounts: effective.accounts, limits: { ...effective.limits, manualCaps }, now: nowN })
+    .map((r) => ({ ...r, band: band(r, effective.policy.brakes) }));
+  return { ok: true, reason: null, records };
+}
+
 // ---- command
 
 export function cli(argv, { log = console.log, err = console.error, env = process.env, stdin, timeoutMs, tty = process.stdout.isTTY === true } = {}) {

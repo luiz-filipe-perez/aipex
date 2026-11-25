@@ -770,3 +770,69 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   if (tt.why) decision.trace = [];
   return { exit: 10, decision };
 }
+
+/**
+ * Pure router status projection (Spec 024 §3.2, 010 §5): reuses `band`, `maxFrontsOf`, `paceOverOf` and `ledgerSummary`.
+ * Reads no files, environment, clock or network.
+ */
+export function routerStatus({ effective, limits = [], ledgerSummary = null, liveFronts = 0, now = 0 }) {
+  const policy = (effective && effective.policy) || {};
+  const accounts = (effective && effective.accounts) || [];
+  const brakesCfg = policy.brakes || [];
+  const recOf = new Map((limits || []).map((r) => [r.account, r]));
+  const lf = typeof liveFronts === 'object' && liveFronts !== null
+    ? { count: Number(liveFronts.count) || 0, basis: liveFronts.basis || 'registry' }
+    : { count: Number(liveFronts) || 0, basis: 'registry' };
+  const cortexExtra = (ledgerSummary && ledgerSummary.cortex && ledgerSummary.cortex.beyondFirst) || 0;
+  const fronts = lf.count + cortexExtra;
+  const capsCfg = policy.caps || {};
+  const parMax = capsCfg.parallel && typeof capsCfg.parallel.max === 'number' ? capsCfg.parallel.max : null;
+  const caps = { parallel: { max: parMax, used: fronts, hit: parMax !== null && fronts >= parMax } };
+
+  const brakes = [];
+  if (policy.pause) brakes.push({ code: 'OWNER_PAUSE', harness: null, account: null, label: null, window: null, until: null });
+  const mf = maxFrontsOf(brakesCfg);
+  const mfMin = maxFrontsOf(brakesCfg, (x) => MINIMUM.has(x), 1);
+  for (const a of accounts) {
+    const rec = recOf.get(a.id);
+    const b = rec ? band(rec, brakesCfg) : 'unknown';
+    const win = rec && rec.binding ? rec.binding.window : null;
+    const until = rec && rec.binding ? (rec.binding.resetAt ?? null) : null;
+    if (b === 'blocked') brakes.push({ code: 'BLOCKED', harness: a.harness, account: a.id, label: a.label, window: win, until });
+    else if (b === 'minimum') brakes.push({ code: 'DECELERATE_FRONTS', harness: a.harness, account: a.id, label: a.label, window: win, until, maxFronts: mfMin });
+    else if (b === 'limit') brakes.push({ code: 'BRAKE_LIMIT', harness: a.harness, account: a.id, label: a.label, window: win, until, maxFronts: mf });
+    else if (paceOverOf(rec, brakesCfg)) brakes.push({ code: 'PACE_OVER', harness: a.harness, account: a.id, label: a.label, window: win, until });
+  }
+  for (const [h, spendCaps] of Object.entries(capsCfg.spend || {})) {
+    for (const [k, cap] of Object.entries(spendCaps || {})) {
+      const w = k.replace(/Pct$/, '');
+      const pct = ledgerSummary && ledgerSummary.spend && ledgerSummary.spend[h] && ledgerSummary.spend[h][w]
+        ? ledgerSummary.spend[h][w].pct : null;
+      if (typeof cap === 'number' && typeof pct === 'number' && pct >= cap) {
+        brakes.push({ code: 'CAP_SPEND', harness: h, account: null, label: null, window: w, until: null });
+      }
+    }
+  }
+
+  let mix = null;
+  if (ledgerSummary) {
+    mix = {};
+    for (const [h, m] of Object.entries(policy.mix || {})) {
+      const sh = (ledgerSummary.mix && ledgerSummary.mix[h]) || { window: m.window, measure: m.measure || 'cost', total: 0, shares: {} };
+      const over = Object.entries(m.targets || {})
+        .filter(([b, target]) => typeof sh.shares?.[b] === 'number' && sh.shares[b] > target + (m.tolerance || 0))
+        .map(([b]) => b);
+      mix[h] = { window: m.window, measure: sh.measure, total: sh.total, targets: m.targets || {}, tolerance: m.tolerance || 0, shares: sh.shares || {}, over };
+    }
+  }
+
+  return {
+    at: new Date(now).toISOString(),
+    liveFronts: lf,
+    caps,
+    brakes,
+    mix,
+    spend: ledgerSummary ? ledgerSummary.spend : null,
+    warnings: ledgerSummary ? (ledgerSummary.caveats || ['LEDGER_BLIND_SPOT']) : [],
+  };
+}

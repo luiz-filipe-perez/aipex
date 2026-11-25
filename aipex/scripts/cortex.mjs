@@ -564,7 +564,7 @@ function pruneCmd(o, env, now) {
 
 // ---- status
 
-function statusCmd(o, env, now, lang) {
+export function statusCmd(o, env, now, lang) {
   const ws = findWorkspace(env);
   if (!ws) throw new Exit(2, 'NO_WORKSPACE');
   const { e, records } = routeInputs(ws, env, now);

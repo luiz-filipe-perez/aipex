@@ -156,6 +156,14 @@ export function routeInputs(ws, env, now) {
   return { e, catalog: cat.catalog, records, lines, manualCaps, warnings: eff.warnings };
 }
 
+/** Builds `ledgerSummary` for a workspace, or returns null when there is no workspace or no ledger file. */
+export function buildLedgerSummary(ws, { effective, catalog, manualCaps = {}, now }) {
+  const lines = ws ? ledgerOf(ws) : null;
+  if (!lines) return null;
+  const nowN = typeof now === 'number' ? now : Date.parse(now);
+  return ledgerSummary(lines, { effective, catalog, manualCaps, now: nowN });
+}
+
 function routeCmd(o, env, now) {
   const ws = findWorkspace(env);
   if (!o.dryRun) ledgerWritable(ws);

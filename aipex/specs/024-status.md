@@ -1,6 +1,6 @@
 # Spec 024: `aipex status`, one read-only answer to "where am I"
 
-Status: approved by the lead under the owner's delegation (2026-11-25), not yet implemented. Lead decision (D3): approved as drafted (read-only, `--strict` exits 4, no `cli` refresh). Scope: the single command that summarizes this session's role, the effective configuration, usage-limit bands, router state, live Cortex, layout and doctor state, in about 15 lines or one JSON envelope. It owns no data: every number is read through the library its own spec defines. No code in this spec.
+Status: implemented (slice 13, 2026-11-25). Lead decision (D3): approved as drafted (read-only, `--strict` exits 4, no `cli` refresh). Scope: the single command that summarizes this session's role, the effective configuration, usage-limit bands, router state, live Cortex, layout and doctor state, in about 15 lines or one JSON envelope. It owns no data: every number is read through the library its own spec defines. No code in this spec.
 Related: [004](004-role-registry.md) (role), [009](009-workspace-and-i18n.md) (language), [010](010-router.md) §5 (brakes, mix, caps), [012](012-config-management.md) §2, §7.2, §8 (flags, envelope, exit codes, doctor), [015](015-state-paths-migration.md) (paths, layout), [016](016-effective-config.md) (effective object), [017](017-usage-limits.md) (bands), [018](018-leadership-handoff.md) (roles), [019](019-agentistics-adapter.md) §2, §3.1, §3.6 (adapter, hint), [023](023-cortex.md) §3.7 (`cortex status`).
 
 ## Index

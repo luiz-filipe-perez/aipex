@@ -28,9 +28,9 @@ function readState(file, now) {
  * Prints the hint through `log` when every gate passes. Returns true when it printed. Never throws.
  * `effective` is the loaded effective configuration; `tty` is whether stdout is an interactive terminal.
  */
-export function maybeHint({ env = process.env, effective, tty = false, json = false, quiet = false, lang = 'en', log = console.log }) {
+export function maybeHint({ env = process.env, effective, tty = false, json = false, quiet = false, lang = 'en', log = console.log, noProbe = false, detected = null }) {
   try {
-    if (!tty || json || quiet || !effective) return false;
+    if (!tty || json || quiet || !effective || detected === true) return false;
     const mode = effective.agentistics.mode;
     if (mode === 'off' || effective.hints.agentistics === false) return false;
     const now = nowMs(undefined, env);
@@ -41,7 +41,10 @@ export function maybeHint({ env = process.env, effective, tty = false, json = fa
     const d = prev === 'corrupt' ? null
       : hintDecision({ hints: effective.hints, mode, detected: false, tty, json, quiet, state: prev === 'missing' ? null : prev, now });
     if (d && (!d.show || !HINT_IDS.includes(d.textId))) return false;
-    if (detect({ mode, env }).cli) return false;
+    if (detected === null) {
+      const s1 = typeof env.AGENTOP_MANAGED_ID === 'string' && env.AGENTOP_MANAGED_ID !== '';
+      if (s1 || (!noProbe && detect({ mode, env }).cli)) return false;
+    }
     if (!d) { // corrupt state: restart the period; show nothing this time
       writeGuarded(file, `${JSON.stringify({ schema: SCHEMA, agentistics: { lastShownAt: new Date(now).toISOString(), lastTextId: null, count: 0 } }, null, 2)}\n`, roots);
       return false;
