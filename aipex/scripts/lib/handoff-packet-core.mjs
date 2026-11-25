@@ -43,6 +43,13 @@ export function createPacket(input, nowIso) {
   }
   const from = input.from || {};
   const limit = input.limit || {};
+  let usedPct = null;
+  if (limit.usedPct !== undefined && limit.usedPct !== null) {
+    if (typeof limit.usedPct !== 'number' || !Number.isFinite(limit.usedPct) || limit.usedPct < 0 || limit.usedPct > 100) {
+      throw new PacketError('INVALID_LIMIT_PCT', 'limit.usedPct must be a finite number between 0 and 100', 2);
+    }
+    usedPct = limit.usedPct;
+  }
   const work = input.work || {};
   const governance = input.governance || {};
   const agentistics = input.agentistics || {};
@@ -64,7 +71,7 @@ export function createPacket(input, nowIso) {
     to: null,
     limit: {
       window: limit.window || null,
-      usedPct: limit.usedPct ?? null,
+      usedPct,
       resetAt: limit.resetAt || null,
       blocked: Boolean(limit.blocked),
       returnTo: limit.returnTo || null,
@@ -154,7 +161,7 @@ export function checkElection(packets, { product, front, role, id, nowMs = 0 } =
     return true;
   });
   const openPackets = matches.filter((p) => p.status === 'open').map((p) => p.id);
-  const claimed = matches.find((p) => p.status === 'claimed');
+  const claimed = matches.find((p) => p.status === 'claimed' || p.status === 'resumed');
   const activeClaim = claimed
     ? { id: claimed.id, session: claimed.to?.session || null, harness: claimed.to?.harness || null, claimedAt: claimed.to?.claimedAt || null }
     : null;

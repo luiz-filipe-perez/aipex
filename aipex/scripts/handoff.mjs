@@ -129,9 +129,24 @@ function runSubscript(script, args, ws, env) {
 }
 
 function readInputJson(spec, ws) {
-  if (!spec) return {};
-  const raw = spec === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(ws, spec), 'utf8');
-  try { return JSON.parse(raw); } catch { throw new PacketError('INVALID_INPUT', 'invalid JSON in --input', 2); }
+  if (spec === undefined) return {};
+  if (!spec) throw new PacketError('INVALID_INPUT', '--input path cannot be empty', 2);
+  let raw;
+  try {
+    raw = spec === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(path.resolve(ws, spec), 'utf8');
+  } catch (e) {
+    throw new PacketError('INVALID_INPUT', `cannot read --input: ${e.message}`, 2);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new PacketError('INVALID_INPUT', 'invalid JSON in --input', 2);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new PacketError('INVALID_INPUT', '--input must contain a JSON object', 2);
+  }
+  return parsed;
 }
 
 function adapterMode(ws, env) {
@@ -163,7 +178,15 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const nowIso = new Date(nowMs).toISOString();
 
     if (sub === 'save') {
-      const base = o.input ? readInputJson(o.input, ws) : {};
+      const base = o.input !== undefined ? readInputJson(o.input, ws) : {};
+      let limitPct;
+      if (o['limit-pct'] !== undefined) {
+        const rawPct = String(o['limit-pct']).trim();
+        limitPct = rawPct === '' ? NaN : Number(rawPct);
+        if (!Number.isFinite(limitPct) || limitPct < 0 || limitPct > 100) {
+          throw new PacketError('INVALID_LIMIT_PCT', '--limit-pct must be a number between 0 and 100', 2);
+        }
+      }
       const fromSession = o['from-session'] ?? base.from?.session ?? env.AIPEX_SESSION_ID ?? env.AGENTOP_MANAGED_ID ?? null;
       const kind = o.kind ?? base.kind ?? 'leader';
       const subs = base.subordinates ?? (['leader', 'manager'].includes(kind) ? readSubordinates(ws, fromSession) : []);
@@ -182,7 +205,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
         limit: {
           ...(base.limit || {}),
           ...(o['limit-window'] !== undefined ? { window: o['limit-window'] } : {}),
-          ...(o['limit-pct'] !== undefined ? { usedPct: Number(o['limit-pct']) } : {}),
+          ...(limitPct !== undefined ? { usedPct: limitPct } : {}),
           ...(o['limit-reset'] !== undefined ? { resetAt: o['limit-reset'] } : {}),
           ...(o['limit-blocked'] ? { blocked: true } : {}),
           ...(o['return-to'] !== undefined ? { returnTo: o['return-to'] } : {}),

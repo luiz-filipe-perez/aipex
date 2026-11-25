@@ -266,3 +266,81 @@ test('E2E with Agentistics: leader resume drives D5 handoff, switchAccount norma
   assert.equal(wRes.json.data.coreInherit, null);
   assert.equal(wRes.json.data.agentistics.adapterPlan, null);
 });
+
+// ---- QA non-blocking notes regression tests ----
+
+test('handoff CLI: --input nonexistent file, invalid JSON, and null/non-object JSON exit 2 with INVALID_INPUT', () => {
+  const { ws, baseEnv } = makeWorkspace();
+
+  const missing = runJson(HANDOFF_CLI, ['save', '--id', 'in-missing', '--input', 'does-not-exist.json', '--json'], baseEnv, ws);
+  assert.equal(missing.status, 2);
+  assert.equal(missing.json.ok, false);
+  assert.equal(missing.json.errors[0].id, 'INVALID_INPUT');
+
+  const nullFile = path.join(ws, 'null.json');
+  fs.writeFileSync(nullFile, 'null');
+  const nullRes = runJson(HANDOFF_CLI, ['save', '--id', 'in-null', '--input', nullFile, '--json'], baseEnv, ws);
+  assert.equal(nullRes.status, 2);
+  assert.equal(nullRes.json.ok, false);
+  assert.equal(nullRes.json.errors[0].id, 'INVALID_INPUT');
+
+  const arrFile = path.join(ws, 'arr.json');
+  fs.writeFileSync(arrFile, '[1, 2, 3]');
+  const arrRes = runJson(HANDOFF_CLI, ['save', '--id', 'in-arr', '--input', arrFile, '--json'], baseEnv, ws);
+  assert.equal(arrRes.status, 2);
+  assert.equal(arrRes.json.ok, false);
+  assert.equal(arrRes.json.errors[0].id, 'INVALID_INPUT');
+});
+
+test('handoff-packet-core: checkElection treats resumed packet as activeClaim/activeHolder', () => {
+  const openOld = createPacket({
+    id: 'pkt-old-open',
+    kind: 'leader',
+    reason: 'limit',
+    work: { product: 'Demo', front: 'Core' },
+  }, '2026-11-25T11:00:00Z');
+  const pkt = createPacket({
+    id: 'pkt-resumed',
+    kind: 'leader',
+    reason: 'limit',
+    work: { product: 'Demo', front: 'Core' },
+  }, '2026-11-25T12:00:00Z');
+  const claimed = claimPacket(pkt, { session: 'lead-2', harness: 'harness-b' }, '2026-11-25T12:05:00Z').packet;
+  const resumed = { ...claimed, status: 'resumed', to: { ...claimed.to, resumedAt: '2026-11-25T12:06:00Z' } };
+
+  const single = checkElection([resumed], { id: 'pkt-resumed' });
+  assert.equal(single.claimable, false);
+  assert.equal(single.activeHolder, 'lead-2');
+  assert.equal(single.claimedBy, 'lead-2');
+  assert.equal(single.activeClaim.id, 'pkt-resumed');
+  assert.equal(single.activeClaim.session, 'lead-2');
+
+  const scoped = checkElection([openOld, resumed], { product: 'Demo', front: 'Core' });
+  assert.equal(scoped.claimable, false);
+  assert.equal(scoped.activeHolder, 'lead-2');
+  assert.equal(scoped.activeClaim.id, 'pkt-resumed');
+});
+
+test('handoff CLI & core: --limit-pct non-numeric or outside 0..100 exits 2', () => {
+  const { ws, baseEnv } = makeWorkspace();
+
+  for (const bad of ['notanumber', '', '-1', '101', 'Infinity']) {
+    const res = runJson(HANDOFF_CLI, ['save', '--id', 'pct-bad', '--limit-pct', bad, '--json'], baseEnv, ws);
+    assert.equal(res.status, 2, `expected exit 2 for --limit-pct=${JSON.stringify(bad)}, got ${res.status}`);
+    assert.equal(res.json.ok, false);
+    assert.equal(res.json.errors[0].id, 'INVALID_LIMIT_PCT');
+  }
+
+  assert.throws(
+    () => createPacket({ id: 'pct-core', limit: { usedPct: 120 } }, '2026-11-25T12:00:00Z'),
+    (e) => e instanceof PacketError && e.id === 'INVALID_LIMIT_PCT' && e.exit === 2,
+  );
+  assert.throws(
+    () => createPacket({ id: 'pct-core-nan', limit: { usedPct: NaN } }, '2026-11-25T12:00:00Z'),
+    (e) => e instanceof PacketError && e.id === 'INVALID_LIMIT_PCT' && e.exit === 2,
+  );
+
+  const ok = runJson(HANDOFF_CLI, ['save', '--id', 'pct-ok', '--limit-pct', '0', '--json'], baseEnv, ws);
+  assert.equal(ok.status, 0);
+  assert.equal(ok.json.data.packet.limit.usedPct, 0);
+});
