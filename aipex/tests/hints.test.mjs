@@ -153,3 +153,14 @@ test('H12: the hint catalog has at least three texts, each two lines at most, in
   assert.ok(HINT_IDS.length >= 3);
   for (const id of HINT_IDS) for (const l of ['en', 'pt']) assert.ok(!/!/.test(hintText(id, l)) && hintText(id, l).split('\n').length <= 2);
 });
+
+test('H12: inside the period the agentop probe never runs; after it, the probe runs and an answer silences the hint', () => {
+  const s = mk();
+  go(doctor, s, []); // first showing, no agentop on PATH
+  const fake = fakeAgentop({ sessions: [] });
+  const env = { PATH: fake.env().PATH };
+  assert.equal(hintLines(go(doctor, s, [], { days: 3, env })).length, 0);
+  assert.deepEqual(fake.calls(), []);
+  assert.equal(hintLines(go(doctor, s, [], { days: 8, env })).length, 0); // due, but agentop answers: silent
+  assert.equal(fake.calls().length, 1);
+});

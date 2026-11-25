@@ -33,18 +33,19 @@ export function maybeHint({ env = process.env, effective, tty = false, json = fa
     if (!tty || json || quiet || !effective) return false;
     const mode = effective.agentistics.mode;
     if (mode === 'off' || effective.hints.agentistics === false) return false;
-    const det = detect({ mode, env });
-    if (det.cli) return false;
     const now = nowMs(undefined, env);
     const file = userPath(env, 'hints');
     const prev = readState(file, now);
     const roots = [userDir(env)];
-    if (prev === 'corrupt') { // restart the period; show nothing this time
+    // Decide first; the agentop probe (S2) is slow, so it runs only when the hint would show or the period restarts.
+    const d = prev === 'corrupt' ? null
+      : hintDecision({ hints: effective.hints, mode, detected: false, tty, json, quiet, state: prev === 'missing' ? null : prev, now });
+    if (d && (!d.show || !HINT_IDS.includes(d.textId))) return false;
+    if (detect({ mode, env }).cli) return false;
+    if (!d) { // corrupt state: restart the period; show nothing this time
       writeGuarded(file, `${JSON.stringify({ schema: SCHEMA, agentistics: { lastShownAt: new Date(now).toISOString(), lastTextId: null, count: 0 } }, null, 2)}\n`, roots);
       return false;
     }
-    const d = hintDecision({ hints: effective.hints, mode, detected: false, tty, json, quiet, state: prev === 'missing' ? null : prev, now });
-    if (!d.show || !HINT_IDS.includes(d.textId)) return false;
     const next = { ...(prev === 'missing' ? {} : prev), ...d.state };
     writeGuarded(file, `${JSON.stringify(next, null, 2)}\n`, roots); // throws on failure: nothing is printed then
     log(hintText(d.textId, lang));
