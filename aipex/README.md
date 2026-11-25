@@ -1,5 +1,7 @@
 Português: [README.pt-BR.md](README.pt-BR.md)
 
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" alt="AIPEx" height="56"></picture></p>
+
 # AIPEx (AIPE eXtended)
 
 An add-on for [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).

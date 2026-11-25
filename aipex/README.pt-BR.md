@@ -1,3 +1,5 @@
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" alt="AIPEx" height="56"></picture></p>
+
 # AIPEx (AIPE eXtended)
 
 Um complemento para o [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
