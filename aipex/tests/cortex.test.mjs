@@ -650,3 +650,80 @@ test('A20: adopt copies one draft of a closed adopted/partial consult to a new p
   assert.equal(run(t, ['adopt', '--id', id2, '--draft', 'plan.md', '--to', 'x.md', '--json'], { as: 'l1' }).code, 2);
   assert.ok(!fs.existsSync(path.join(t.ws, 'x.md')));
 });
+
+// ---- slice 12: prune (023 §3.6, A21). The silent-failure risk is deleting a live or pending consult, or anything outside cortex/.
+
+test('A21: prune removes only folders of consults closed more than N days ago; live, pending, unknown, recent, ledger and outside stay', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s.setLimits(both(s));
+  const cortexDir = wsPath(s.ws, 'cortex');
+  const mk = (id, files = ['report.md']) => { fs.mkdirSync(path.join(cortexDir, id, 'drafts'), { recursive: true }); for (const f of files) fs.writeFileSync(path.join(cortexDir, id, f), 'x\n'); };
+  const line = (o) => JSON.stringify({ caller: 'l1', budget: 1000, ...o });
+  const days = (n) => new Date(Date.parse(NOW) - n * 86400000).toISOString();
+  const lines = [
+    line({ t: 'cortex.open', id: 'old-closed', at: days(40) }), line({ t: 'cortex.close', id: 'old-closed', at: days(31), result: 'adopted', tokens: 1 }),
+    line({ t: 'cortex.open', id: 'recent-closed', at: days(5) }), line({ t: 'cortex.close', id: 'recent-closed', at: days(2), result: 'adopted', tokens: 1 }),
+    line({ t: 'cortex.open', id: 'old-live', at: days(90) }), // opened long ago, never closed: live
+    line({ t: 'cortex.close', id: 'close-without-open', at: days(60), result: 'aborted', tokens: 1 }), // a close the ledger cannot tie to an open
+  ];
+  fs.mkdirSync(path.dirname(wsPath(s.ws, 'ledger')), { recursive: true });
+  fs.writeFileSync(wsPath(s.ws, 'ledger'), lines.join('\n') + '\n');
+  for (const id of ['old-closed', 'recent-closed', 'old-live', 'pending-old', 'unknown-dir', 'close-without-open']) mk(id);
+  fs.writeFileSync(path.join(cortexDir, 'stray-file.txt'), 'keep\n');
+  fs.writeFileSync(path.join(cortexDir, 'old-closed', 'pending.json'), '{}'); // even a leftover file inside goes with its closed consult
+  fs.mkdirSync(path.join(s.ws, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(s.ws, 'src', 'keep.js'), 'a\n');
+  const outside = path.join(s.root, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'precious.txt'), 'p\n');
+  fs.symlinkSync(outside, path.join(cortexDir, 'old-closed', 'link-out')); // a link inside a removed folder: removed as a link, never followed
+  const ledgerText = fs.readFileSync(wsPath(s.ws, 'ledger'), 'utf8');
+  const tree = () => fs.readdirSync(cortexDir).sort().join('|');
+
+  const before = tree();
+  const dry = run(s, ['prune', '--older-than', '30', '--dry-run', '--json']);
+  assert.equal(dry.code, 0);
+  assert.deepEqual(dry.json().data.removed, ['old-closed']);
+  assert.equal(tree(), before, 'dry run removes nothing');
+
+  const r = run(s, ['prune', '--older-than', '30', '--json']);
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.json().data.removed, ['old-closed']);
+  assert.equal(tree(), 'close-without-open|old-live|pending-old|recent-closed|stray-file.txt|unknown-dir');
+  assert.equal(fs.readFileSync(wsPath(s.ws, 'ledger'), 'utf8'), ledgerText, 'the ledger is never edited');
+  assert.equal(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8'), 'p\n', 'a symlink out of the folder is not followed');
+  assert.equal(fs.readFileSync(path.join(s.ws, 'src', 'keep.js'), 'utf8'), 'a\n');
+  assert.equal(run(s, ['prune', '--older-than', '1', '--json']).json().data.removed.join(), 'recent-closed', 'a smaller N takes the recent one, still never the live or pending');
+  assert.equal(fs.existsSync(path.join(cortexDir, 'old-live')), true);
+  assert.equal(fs.existsSync(path.join(cortexDir, 'pending-old')), true);
+
+  for (const bad of [[], ['--older-than', '0'], ['--older-than', '-3'], ['--older-than', 'x'], ['--older-than', '1.5']]) {
+    const e = run(s, ['prune', ...bad, '--json']);
+    assert.equal(e.code, 2, bad.join(' '));
+  }
+  // a cortex/ that is itself a link out, or an id that is a link: nothing outside is touched
+  const t = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  const out2 = path.join(t.root, 'out2');
+  fs.mkdirSync(out2);
+  fs.writeFileSync(path.join(out2, 'keep.txt'), 'k\n');
+  fs.mkdirSync(wsPath(t.ws, 'cortex'), { recursive: true });
+  fs.symlinkSync(out2, path.join(wsPath(t.ws, 'cortex'), 'linked'));
+  fs.mkdirSync(path.dirname(wsPath(t.ws, 'ledger')), { recursive: true });
+  fs.writeFileSync(wsPath(t.ws, 'ledger'), [line({ t: 'cortex.open', id: 'linked', at: days(50) }), line({ t: 'cortex.close', id: 'linked', at: days(49), result: 'adopted', tokens: 1 })].join('\n') + '\n');
+  assert.equal(run(t, ['prune', '--older-than', '30', '--json']).code, 0);
+  assert.equal(fs.readFileSync(path.join(out2, 'keep.txt'), 'utf8'), 'k\n');
+  assert.equal(fs.existsSync(path.join(wsPath(t.ws, 'cortex'), 'linked')), true, 'a link is not a consult folder');
+});
+
+test('A22: perDayTokens 0 is accepted and means every open asks; the yes opens it and the raise adds 0 (owner keeps the bound)', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'], config: { cortex: { caps: { perDayTokens: 0 } } } });
+  s.setLimits(both(s));
+  const first = open(s, 'l1');
+  assert.deepEqual([first.code, errId(first), first.json().needsApproval.gate], [10, 'CORTEX_DAY_CAP_ASK', 'dayCap']);
+  const id = idOf(first);
+  assert.equal(run(s, ['approve', '--id', id, '--quote', 'yes', '--json']).code, 0);
+  assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 0, 'the yes opens it');
+  closeOk(s, id, 'l1');
+  const next = open(s, 'l1');
+  assert.deepEqual([next.code, errId(next)], [10, 'CORTEX_DAY_CAP_ASK'], 'the raise added 0: the next one asks again');
+});
