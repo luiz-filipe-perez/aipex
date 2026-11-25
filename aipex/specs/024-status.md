@@ -51,7 +51,7 @@ Each section is `{ "state": "ok" | "absent" | "unavailable" | "skipped", "reason
 |---|---|---|---|
 | `role` | registry record of the session (004) | `role`, `product`, `front`, `superior`, `task`, `handoffDoc`; `inherited` if present; role `none` when no record | no session id: `absent`, reason `NO_SESSION` |
 | `config` | effective object (016 §3.2) | `preset`, `policy.profile`, exact `policy.leadership.mode`, enabled harnesses, count of `overrides.active` with the next expiry, and `fingerprint` from `effective.fingerprint` rendered as `sha256:<first 8 hex of the digest payload>` | no config: `absent`; invalid: `unavailable`, `CONFIG_INVALID` |
-| `limits` | stored observations (017 §3.10 `--no-probe` behaviour) plus `band` | per account: label, binding window, percent left, capacity units left, band `clear\|limit\|stop\|unknown`, freshness (`fresh\|stale\|none`), `blocked` | no accounts declared: `absent` |
+| `limits` | stored observations (017 §3.10 `--no-probe` behaviour) plus `band` | per account: label, binding window, percent left, capacity units left, band `clear\|limit\|minimum\|blocked\|unknown`, freshness (`fresh\|stale\|none`), `blocked` | no accounts declared: `absent` |
 | `router` | the pure `routerStatus` function defined by 010 §5, given `ledgerSummary`, the stored limits and the effective policy | live fronts (live leader records), caps (`parallel.max` and used), brakes that would fire now (with code, e.g. `BRAKE_LIMIT`), bucket mix against target per harness, `LEDGER_BLIND_SPOT` | no ledger: `absent` (mix and spend `null`); no effective config: `unavailable` |
 | `cortex` | the `cortex status` library function (023 §3.7) | live count and caps, consults in 14 days, tokens, band, nudge code | no ledger: `absent` |
 | `layout` | `layout.json` of workspace and user tree (015 §4) | `workspace` and `user` layout numbers, `migrationPending: bool` (older than the code's layout), `LEGACY_PATH_PRESENT` flag | no `layout.json`: layout `0`, `migrationPending: true` |
@@ -84,7 +84,7 @@ Agentistics: not detected
 Tip: Agentistics adds live session liveness, task rollups and quota meters to AIPEx. Turn this tip off: aipex hints off
 ```
 
-Verdict word: `ok` when every present section is clear and doctor has no warnings or errors; `attention` for any warning, a `limit` band or a pending migration; `blocked` for any `stop` band, `blocked: true` record, error finding or invalid config. The word is for reading, never for exit codes (§3.5). No colour beyond the normal output; no progress or animation.
+Verdict word: `ok` when every present section is clear and doctor has no warnings or errors; `attention` for any warning, a `limit` band or a pending migration; `blocked` for any `blocked` band (a provider block, Spec 017 §3.7), `policy.pause`, error finding or invalid config; a `minimum` band is `attention`, because AIPEx decelerates there and never stops on its own (owner decision 2026-11-25). The word is for reading, never for exit codes (§3.5). No colour beyond the normal output; no progress or animation.
 
 ### 3.4 JSON
 
@@ -137,7 +137,7 @@ With `--no-probe`, S1 is still read, but S2 is not attempted and is represented 
 - ST8. A probe that hangs is cut at 5 s (fake clock and fake `agentop`); the call still returns, `liveSessions` is `unknown`, exit 0.
 - ST9. Each section is built by the owner's function: a test spy replaces only `routerStatus` and proves the status module calls it exactly once; the status module does not call `band`, `ledgerSummary` or any lower-level brake helper directly, and has no second router implementation (static check: no `usedPct` comparison or brake arithmetic in the status module).
 - ST10. A corrupt `limits.json` makes `limits` `unavailable` (`LIMITS_UNREADABLE`) while the other sections stay `ok` and exit stays 0.
-- ST11. Verdict is `blocked` with one account in band `stop`, `attention` with one in `limit` or one doctor warning, `ok` with none; exit 0 in all three; `--strict` gives exit 4 for the last two only when doctor has a finding.
+- ST11. Verdict is `blocked` with one account in band `blocked`, `attention` with one in `limit` or `minimum` or one doctor warning, `ok` with none; exit 0 in all three; `--strict` gives exit 4 for the last two only when doctor has a finding.
 - ST12. `status` shows band `unknown` for an account with no reading and says no routed work goes there; it never prints a plan size inferred from billing (017 §3.1, D7).
 - ST13. With a live Cortex in the fixture ledger, the entire `status.data.cortex` projection equals the complete `aipex cortex status --json` `data` object field-for-field, recursively (including `live`, `caps`, `consults`, `tokens`, `band`, `nudge` and all cost/estimated subfields).
 - ST14. `layout` reports `migrationPending: true` for a phase 1 fixture (no `layout.json`) and `false` after `aipex migrate`; `doctor` includes `LEGACY_PATH_PRESENT` when the legacy mod folder still exists (015 §4.5).
