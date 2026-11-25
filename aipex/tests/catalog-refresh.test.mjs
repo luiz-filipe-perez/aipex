@@ -10,6 +10,7 @@ import { setup } from './config-fixture.mjs';
 import { cli } from '../scripts/catalog.mjs';
 import { defaultReader } from '../scripts/lib/catalog-refresh.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
+import { loadCatalog } from '../scripts/lib/catalog.mjs';
 
 const NOW = '2026-11-24T10:00:00Z';
 const SHIPPED_PRICE = { in: 3, out: 15, unit: 'usd/Mtok' };
@@ -216,6 +217,18 @@ test('F1: relabelling a new model, even with a recomputed hash, cannot skip the 
   assert.equal(tampered.code, 9);
   assert.equal(tampered.json().errors[0].id, 'REVIEW_ALTERED');
   edit(env, id, (j) => { j.changesHash = sha(j.changes); }); // an attacker who also fixes the hash still needs the token
+  const r = run(['apply', id, '--only', '1', '--json'], env);
+  assert.equal(r.code, 5);
+  assert.equal(r.json().errors[0].id, 'APPROVAL_REQUIRED');
+  assert.equal(read(userPath(env, 'catalog')), null);
+});
+
+test('F1b: pointing a change at an existing rung with a different model still needs the token', () => {
+  const { env } = world();
+  const id = run(['refresh', '--review', '--json'], env, { read: reader(onlyNew) }).json().data.reviewId;
+  const sha = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
+  const cur = loadCatalog({ env }).catalog.rungs.find((r) => typeof r.model === 'string' && r.class);
+  edit(env, id, (j) => { j.changes[0].kind = 'efforts-changed'; j.changes[0].rung = cur.id; j.changes[0].proposed = { ...cur, model: 'nova-9' }; j.changesHash = sha(j.changes); });
   const r = run(['apply', id, '--only', '1', '--json'], env);
   assert.equal(r.code, 5);
   assert.equal(r.json().errors[0].id, 'APPROVAL_REQUIRED');

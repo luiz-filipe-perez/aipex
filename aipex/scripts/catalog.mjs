@@ -104,8 +104,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (review.catalogHash !== catalog.hash) return fail(9, 'REVIEW_STALE');
     const picked = o.only ? o.only.map((n) => review.changes.find((c) => c.n === n)) : review.changes;
     if (picked.some((c) => !c)) return fail(2, 'ONLY_UNKNOWN');
-    // approval is derived from what gets written (a rung not in the catalog, or a class/gate change), never from the `kind` label
-    const gated = picked.filter((c) => { const cur = catalog.rungs.find((r) => r.id === c.proposed.id); return !cur || (cur.class ?? null) !== (c.proposed.class ?? null) || cur.gate !== c.proposed.gate; });
+    // approval is derived from what gets written (a rung not in the catalog, or a model/class/gate change), never from the `kind` label
+    const gated = picked.filter((c) => { const cur = catalog.rungs.find((r) => r.id === c.proposed.id); return !cur || cur.model !== c.proposed.model || (cur.class ?? null) !== (c.proposed.class ?? null) || cur.gate !== c.proposed.gate; });
     const needs = gated.length > 0;
     const key = `${review.id}:${[...new Set(picked.map((c) => c.n))].sort((a, b) => a - b).join(',')}`; // the token covers this exact set
     const now = nowMs(undefined, env);
