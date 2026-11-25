@@ -11,6 +11,12 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | Spec 024, `aipex status` | merged on `main` as draft; code is slice 13, after owner approval |
 | `aipex doctor --budget` (item 2 below) | merged on `main` (`scripts/lib/budget-core.mjs`, shared with `tests/budget.test.mjs`) |
 | Release gates of 022 §3.4 (item 1 below) | recorded in [RELEASE-0.2.0-GATES.md](RELEASE-0.2.0-GATES.md): 1, 2, 4 passing; 3 (`win32`) pending; 5 failing on one local path in history; 6 pending. `v0.2.0` is not tagged |
+| `install.mjs --harness auto` | merged on `main` (020 §7 Q1, 008 §2) |
+| `aipex catalog refresh [--review]` and `catalog apply` | merged on `main` (012 §6.3; approval derived from what is written, token bound to the exact set) |
+| Cortex report pruning | merged with slice 12 (`aipex cortex prune --older-than`) |
+| Old runtime version garbage collection | draft spec [025](025-runtime-gc.md), awaiting owner approval |
+| Combined cap on injected descriptions | draft amendment [014](014-token-budget.md) §8.1 with the measured baseline, awaiting owner approval |
+| `skills/dispatch/SKILL.md` and `method/dispatch.md` point at `aipex route` | already true on `main`; nothing left |
 
 ## 1. Approved spec, not coded
 
@@ -45,7 +51,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 1. Release gates of 022 §3.4: recorded; left: one real `win32` run and the owner's call on the history hit (item 5).
 2. `aipex doctor --budget`: done.
 3. Spec 011 economics, after the owner approves it: the router already records `outcome` cost, so the view is mostly read-only.
-4. `aipex catalog refresh`: prices and plans change on dated rows; 011 depends on fresh catalog data.
+4. `aipex catalog refresh`: done.
 5. Real `usage` readers per harness: they make every limit `measured` instead of `declared`, which 011 pacing needs.
-6. `sync-upstream`, then `--harness auto`: convenience, no other spec waits on them.
+6. `sync-upstream` (`--harness auto` is done): convenience; 015 §3.6 is one paragraph, so it needs a fuller spec first.
 7. F4 learning, Cortex band revision, net-value ledger: all wait on weeks of real ledger data; start the clock now.
