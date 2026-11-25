@@ -229,6 +229,18 @@ test('cli reader: failure, bad output and timeout are failures; a good stored re
   assert.equal(rec.fallbackFrom[0].code, 'SOURCE_ERROR');
 });
 
+test('cli reader: a program that is not installed is SOURCE_ABSENT, and the manual fallback lists that code', () => {
+  const s = env0();
+  const command = [path.join(s.root, 'no-such-usage-program')];
+  fs.mkdirSync(path.dirname(userPath(s.env, 'config')), { recursive: true });
+  fs.writeFileSync(userPath(s.env, 'config'), JSON.stringify({ limits: { cli: { 'h-a': { command } } } }));
+  assert.equal(run(s, ['--json']).json().data.records.find((x) => x.account === A).failure.code, 'SOURCE_ABSENT');
+  run(s, ['set', 'team plan', '--window', '5h', '--used', '20']);
+  const rec = run(s, ['--json']).json().data.records.find((x) => x.account === A);
+  assert.equal(rec.origin, 'manual');
+  assert.equal(rec.fallbackFrom[0].code, 'SOURCE_ABSENT');
+});
+
 test('security: a probe command in the workspace layer is refused (exit 3), nothing runs', () => {
   const marker = 'ran.txt';
   const s = env0();

@@ -1,7 +1,7 @@
 // Messages for Spec 017 codes and the limits findings of `aipex doctor` (Spec 012 §7.2), en and pt. Never prints a value.
 const M = {
   NOT_CONFIGURED: ['This usage source is turned off in limits.sources.', 'Esta fonte de uso está desligada em limits.sources.'],
-  SOURCE_ABSENT: ['No usage reading exists for this account.', 'Não há leitura de uso para esta conta.'],
+  SOURCE_ABSENT: ['No usage reading exists for this account, or the usage command is not installed.', 'Não há leitura de uso para esta conta, ou o comando de uso não está instalado.'],
   SOURCE_ERROR: ['The usage command failed or took longer than 5 seconds.', 'O comando de uso falhou ou levou mais de 5 segundos.'],
   PARSE_ERROR: ['The usage source answered something AIPEx cannot read.', 'A fonte de uso respondeu algo que o AIPEx não consegue ler.'],
   NO_READING: ['The source exists but has no meter for this harness.', 'A fonte existe, mas não tem medidor para este harness.'],
