@@ -221,14 +221,14 @@ workspace with only `AGENTS.md` commits without an escape.
 
 AIPEx works on its own and inside Agentistics alike (owner decision 2026-11-24). A few features
 belong to Agentistics: they are native in AIPEx but appear only when Agentistics is present, and
-without it AIPEx loses them without breaking (specs 018 and 019). The handoff engine ships now; Nay and the
-tip arrive in a later phase 2 slice:
+without it AIPEx loses them without breaking (specs 018 and 019). The handoff engine, the Nay roster file and the
+tip ship now:
 
 | Feature | With Agentistics | Without Agentistics |
 |---|---|---|
 | Leadership handoff | automated sequence (role, task link, group, adopt workers, retire) through the adapter | the handoff document and the method; `aipex-role inherit` only updates role records |
-| Nay | assistant parallel to the manager; asks you before each manager she opens | absent |
-| Agentistics tip | not shown | one line in terminal output, at most once a week; `aipex hints off` |
+| Nay | assistant parallel to the manager; asks you before each manager she opens; `role set` and `inherit` keep `.aipex/nay/roster.json` | absent, no files written |
+| Agentistics tip | not shown | one line at the end of `aipex limits` or `aipex doctor` on a terminal, never with `--json` or `--quiet`, at most once a week (`hints.periodDays`); `aipex hints off` |
 
 ## What's inside
 
