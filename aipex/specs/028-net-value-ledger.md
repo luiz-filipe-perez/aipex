@@ -1,6 +1,6 @@
 # Spec 028: net-value ledger, a voluntary local before/after record
 
-Status: draft, awaiting owner approval. Scope: `aipex value`, an opt-in record of finished tasks (task kind, active minutes, reruns, defects found by QA, handoff rounds, and whether AIPEx was used), and a comparison of medians per kind. It answers the question left open in [014](014-token-budget.md) §8 Q1 and does not edit 014. Nothing leaves the machine. No code in this spec.
+Status: draft, awaiting owner approval. Scope: `aipex value`, an opt-in record of finished tasks (task kind, active minutes, reruns, QA rejections, handoff rounds, and whether AIPEx was used), and a comparison of medians per kind. It answers the question left open in [014](014-token-budget.md) §8 Q1 and does not edit 014. Nothing leaves the machine. No code in this spec.
 Related: [010](010-router.md) §3.3, §3.9 (kinds, ledger lines `decision` and `outcome`), [011](011-economics.md) (cost view; this spec holds no money), [012](012-config-management.md) §1.1, §2.1, §2.2, §7.2 (layers, envelope, exits, messages), [014](014-token-budget.md) §8 Q1, [015](015-state-paths-migration.md) §3.2 (state paths), [018](018-leadership-handoff.md) (handoff packets), [023](023-cortex.md) (no new class).
 
 ## Index
@@ -20,8 +20,8 @@ AIPEx claims it saves time and rework. Nothing in the repository can show it wit
 
 What exists today, and what it cannot answer:
 
-- The router ledger holds one `decision` line per route and one `outcome` line per dispatched piece of work with `result`, `qa`, `tokens`, `minutes`, `cost`, `estimated` (010 §3.9; written at `scripts/route.mjs:216`). It covers only work routed in this workspace, and it has no line for a task done without AIPEx (the `LEDGER_BLIND_SPOT` of `scripts/lib/ledger-core.mjs:120`).
-- `outcome.result` can be `retry` and `qa` can be `reject` (`scripts/route.mjs:208`), so reruns and QA defects are already recorded per piece. Nobody sums them per task.
+- The router ledger holds one `decision` line per route and one `outcome` line per dispatched piece of work with `result`, `qa`, `tokens`, `minutes`, `cost`, `estimated` (010 §3.9; written at `scripts/route.mjs:218`). It covers only work routed in this workspace, and it has no line for a task done without AIPEx (the `LEDGER_BLIND_SPOT` of `scripts/lib/ledger-core.mjs:120`).
+- `outcome.result` can be `retry` and `qa` can be `reject` (`scripts/route.mjs:210`), so reruns and QA rejections are already recorded per piece. Nobody sums them per task.
 - There is no "before": no record of a task done by the old way, so there is nothing to compare against.
 - Handoff rounds live in handoff packets (018), not in the ledger.
 
@@ -48,7 +48,7 @@ A comparison needs two groups of tasks of the same kind, with the same few numbe
 
 ### 3.2 Where it lives
 
-`~/.aipex/state/value.jsonl`, a new user-tree row `value` in `USER_ROWS` (`scripts/lib/paths.mjs:23-29`), owner spec 028, listed in the 015 §3.2 table. Built only through `userPath(env, 'value')`; written only after `assertWritable` (`paths.mjs:114`).
+`~/.aipex/state/value.jsonl`, a new user-tree row `value` in `USER_ROWS` (`scripts/lib/paths.mjs:20-25`), owner spec 028, listed in the 015 §3.2 table. Built only through `userPath(env, 'value')`; written only after `assertWritable` (`paths.mjs:113`).
 
 Why the user tree and not the workspace ledger:
 
@@ -63,7 +63,7 @@ Append-only JSON lines, at most 512 bytes each, one `fsync` per append, an exclu
 ### 3.3 Entry: `aipex/value-entry/1`
 
 ```json
-{"schema":"aipex/value-entry/1","id":"v-3fa91c20","day":"2026-11-25","group":"after","kind":"spec-impl","activeMinutes":95,"reruns":1,"qaDefects":2,"handoffRounds":0,"source":{"activeMinutes":"ledger","reruns":"ledger","qaDefects":"ledger","handoffRounds":"typed"}}
+{"schema":"aipex/value-entry/1","id":"v-3fa91c20","day":"2026-11-25","group":"after","kind":"spec-impl","activeMinutes":95,"reruns":1,"qaRejects":2,"handoffRounds":0,"source":{"activeMinutes":"ledger","reruns":"ledger","qaRejects":"ledger","handoffRounds":"typed"}}
 ```
 
 | Field | Rule |
@@ -75,7 +75,7 @@ Append-only JSON lines, at most 512 bytes each, one `fsync` per append, an exclu
 | `kind` | one of the 010 §3.3 kinds except `lead`: `hard-bug`, `design`, `merge`, `spec-impl`, `polish`, `mechanical`, `docs`, `sweep`, `probe`, `qa`, `review`. The task class is the router's kind, so there is no second vocabulary (023 adds none) |
 | `activeMinutes` | integer 0 to 10080: minutes of active work, not wall clock; the person's number or the sum from the ledger (3.4) |
 | `reruns` | integer 0 to 99: times the same work was run again after a failed or rejected attempt |
-| `qaDefects` | integer 0 to 99: defects the QA step found in this task, counted once per distinct defect |
+| `qaRejects` | integer 0 to 99: QA rejection events in this task, one per `qa: reject` outcome. The same defect rejected in two attempts counts twice: the ledger holds no defect id and this spec adds none (no content), so this is a count of rejections, never of distinct defects |
 | `handoffRounds` | integer 0 to 99: leadership or worker handoffs the task went through (018) |
 | `source` | per field `ledger` (derived at record time) or `typed` (the person's number); informative, so a reader can tell how sure a number is |
 
@@ -83,14 +83,15 @@ No other key is accepted: a write with an unknown key is refused (exit 3). Strin
 
 ### 3.4 Recording
 
-`aipex value record --group before|after --kind <kind> [--minutes N] [--reruns N] [--defects N] [--handoffs N] [--decision <id>...] [--yes] [--json]`
+`aipex value record --group before|after --kind <kind> [--minutes N] [--reruns N] [--rejects N] [--handoffs N] [--decision <id>...] [--approval <token>] [--json]`
 
 1. Refuse with `VL_OFF` (exit 2) while `value.enabled` is false. Nothing is written.
-2. Show the entry exactly as it will be stored and ask "Record this entry?" (`--yes` skips the question only for a skill that already asked the person; a script alone never passes it).
-3. `--group after` with `--decision <id>...` (decision ids of this workspace's router ledger) fills three fields from the router ledger, read once: `activeMinutes` is the sum of `outcome.minutes`, `reruns` the number of `outcome` lines with `result` `retry` or `failed` followed by another `decision` in the same `journey` chain (F3 `previous`, 010 §3.9), `qaDefects` the number of `outcome` lines with `qa: reject`. A decision with no `outcome`, a null `minutes`, or an id the ledger does not hold makes that field `typed`-required: the command asks for it and never writes a guess.
+2. Show the entry exactly as it will be stored and ask "Record this entry?" on the terminal. There is no `--yes`: a flag proves nothing about who answered. A skill that already asked the person passes `--approval <token>`, the same one-use terminal approval token of 012 §4.3, issued by the person on a terminal, bound to the sha256 of this exact entry (day included) and spent on the write. No terminal and no valid token: exit 5 `VL_APPROVAL_MISSING`, nothing written.
+3. `--group after` with `--decision <id>...` (decision ids of this workspace's router ledger) fills three fields from the router ledger, read once: `activeMinutes` is the sum of `outcome.minutes`, `reruns` the number of rerun links in the chain, `qaRejects` the number of chain `outcome` lines with `qa: reject`. The chain is the set of `decision` ids reached from the `--decision` ids by the router's own link, `decision.prev` (the `--prev` flag of 010 §6, written at `scripts/route.mjs:112`; `journey` is an opaque id and is never used to link): from each given id follow `prev` backwards to the first decision, and forwards to every `decision` whose `prev` is in the set, until no new id appears. Ids are deduplicated in a set; a `prev` that points to an id the ledger does not hold ends that branch and, because the history is then incomplete, makes `reruns` and `qaRejects` `typed`-required. An `outcome` joins its decision by `outcome.id == decision.id` (010 §3.9; a duplicate outcome for one id counts once, as `usageOf` does). One rerun link is a `decision` in the chain whose `prev` is in the chain and whose previous decision has an `outcome` with `result` `retry` or `failed`, or `qa: reject`. A decision with no `outcome`, a null `minutes`, or an id the ledger does not hold makes that field `typed`-required: the command asks for it and never writes a guess.
 4. An explicit flag always wins over a derived number, and marks that field `typed`.
 5. `handoffRounds` is `typed` in this version. The handoff packets (018) are not parsed here; 7 Q3 asks whether they should be.
 6. `--group before` has nothing to derive from, so every field is `typed`. Typing a number the person does not know is not allowed to default: an omitted field in a `before` entry is refused (`VL_FIELD_REQUIRED`).
+6b. `--group after` is held to the same rule per metric: each of `activeMinutes`, `reruns`, `qaRejects`, `handoffRounds` needs an explicit flag or a valid derivation (3 above). Any metric with neither is refused with `VL_FIELD_REQUIRED` (exit 3, naming the field), checked before the lock is taken and before any byte is written. `--group after` without `--decision` is therefore all-typed, like `before`. No default and no zero fill ever reaches the file.
 7. Append once; echo `{ id, day, group, kind }`. A second run never edits the entry. A wrong entry is removed with `aipex value delete --id <id>` (the only line edit, 3.6).
 
 Who writes: only this command, from the person's shell or from a skill the person told to record. The router, Cortex, `status`, `doctor`, `limits` and the handoff command never write the file.
@@ -99,7 +100,7 @@ Who writes: only this command, from the person's shell or from a skill the perso
 
 `aipex value list [--kind K] [--group G] [--json]` prints entries newest first (default 20), with `invalid` and `total` counts.
 
-`aipex value compare [--kind K] [--json]` prints, for each kind that has entries, and for each metric (`activeMinutes`, `reruns`, `qaDefects`, `handoffRounds`):
+`aipex value compare [--kind K] [--json]` prints, for each kind that has entries, and for each metric (`activeMinutes`, `reruns`, `qaRejects`, `handoffRounds`):
 
 | Cell | Rule |
 |---|---|
@@ -108,7 +109,7 @@ Who writes: only this command, from the person's shell or from a skill the perso
 | `insufficient sample` | printed in place of the median when `n < value.minSample`, with `n` and the minimum (for example `5 of 10`). No number is printed for that group |
 | `delta` | `after - before`, printed only when both groups reach the minimum; absolute, in the metric's unit; no percentage, no verdict word |
 
-A `handoffRounds` cell excludes entries whose `source.handoffRounds` is `typed` only if the person passes `--derived-only` (default includes both). With `--derived-only` the cell counts only entries whose field came from the ledger, and says so in a caveat.
+With `--derived-only` (default off, which includes `ledger` and `typed` entries) every metric cell is computed on the filtered set: only entries whose `source.<metric>` is `ledger`. `n`, the minimum test, `median`, `delta` and `state` all use that filtered set, and the output carries `derivedOnly: true` and a caveat saying so. In this version `handoffRounds` is always `typed`, so its filtered `n` is 0: the cell prints `insufficient sample` with `0 of 10` (state `insufficient sample`, `median` and `delta` `null`), never a median and never the unfiltered count.
 
 Pure function `compare(entries, { minSample })` in `scripts/lib/value-core.mjs`: no fs, env or clock. The shell reads the file and passes the entries. Output is a 012 §2.1 envelope with `command: "value"`, `data.rows[]` of `{ kind, metric, before: { n, median|null }, after: { n, median|null }, delta|null, state: "ok"|"insufficient sample" }`.
 
@@ -118,10 +119,10 @@ Pure function `compare(entries, { minSample })` in `scripts/lib/value-core.mjs`:
 |---|---|---|
 | `aipex value on` / `off` | sets `value.enabled` through `scripts/lib/config-write.mjs` (journal first, 012 §3); `on` shows what is kept and asks for the yes of 012 §4.3 | 0; 5 when approval is missing |
 | `aipex value delete --id <id>` | rewrites the file without that line, atomically (temp file, rename), under the lock; the one rewrite the ledger allows | 0; 2 unknown id |
-| `aipex value purge` | deletes the file after a typed confirmation `purge`; works while `value.enabled` is false; uses `removeTreeGuarded` for the path (`scripts/lib/safe-fs.mjs`) | 0; 2 not confirmed |
+| `aipex value purge` | deletes the file after a typed confirmation `purge`; works while `value.enabled` is false; removes the file with `removeGuarded(userPath(env, 'value'), [userRoot])` (`scripts/lib/safe-fs.mjs:40`; allowed root: the `~/.aipex/` user tree only; `removeTreeGuarded` is for folders and is not used), then the lock file the same way if it is stale or absent of a holder | 0; 2 not confirmed |
 | `aipex value status` | `{ enabled, entries, invalid, perGroup, perKind }` only counts; no entry content | 0 |
 
-`aipex doctor` adds two read-only checks: `VALUE_FILE_INVALID` (more than 10% of lines unreadable) and `VALUE_ON_NO_ENTRIES` (info: enabled for 30 days with no entry). Neither changes the exit code unless the existing `--strict` rule does (012 §8).
+`aipex doctor` adds two read-only checks: `VALUE_FILE_INVALID` (more than 10% of lines unreadable) and `VALUE_ON_NO_ENTRIES` (info: enabled for 30 days with no entry). The activation date has one source, the config journal (`state/journal.jsonl`, 012 §3): the `at` of the latest line with `key: "value.enabled"` and `to: true` that no later line with `to: false` follows. No other field or file holds it, and `value.jsonl` gains no activation line. The check compares that `at` with `AIPEX_NOW` (or the clock when unset) and the entry count from `value status`; no journal line for the key (set by hand, or the journal rotated away) means the check says nothing. Neither changes the exit code unless the existing `--strict` rule does (012 §8).
 
 ### 3.7 What the report always says
 
@@ -151,7 +152,7 @@ The text exists in en and pt in the 012 §7.2 catalog. A test checks that no mes
 2. **V2.** `value.enabled` in the workspace layer is refused (exit 7); a `minSample` below 10 is refused (exit 3).
 3. **V3.** An entry holds exactly the keys of 3.3; a write with another key, a kind outside the list, a negative or over-range number, or a string for a number is refused (exit 3) before any byte is written.
 4. **V4.** No entry, command output, error or journal line contains a path, a workspace id, an account id, a task title, a user name or any text that came from the person beyond the closed lists (a test feeds hostile flag values and greps the file and the output).
-5. **V5.** `record --group after --decision <id>` derives `activeMinutes`, `reruns` and `qaDefects` from a fixture router ledger once, marks them `ledger`, and does not read the ledger again in `compare` (the test removes the ledger before `compare`).
+5. **V5.** `record --group after --decision <id>` derives `activeMinutes`, `reruns` and `qaRejects` from a fixture router ledger once, marks them `ledger`, and does not read the ledger again in `compare` (the test removes the ledger before `compare`).
 6. **V6.** A decision with no outcome, a null `minutes` or an unknown id never yields a derived number: the command asks for the field, or refuses with `VL_FIELD_REQUIRED` when run without a terminal.
 7. **V7.** `--group before` with an omitted field is refused; there is no default.
 8. **V8.** `compare` prints `insufficient sample` with `n` and the minimum for any group below the minimum, no median and no delta for it; at exactly 10 entries it prints the median.
@@ -160,11 +161,16 @@ The text exists in en and pt in the 012 §7.2 catalog. A test checks that no mes
 11. **V11.** `value.jsonl` is only ever written by `record`, `delete` and `purge` (a test greps `scripts/` for the path row); the router, Cortex, handoff, status and limits never open it.
 12. **V12.** No network: the commands run with the socket module stubbed to throw.
 13. **V13.** The 5,001st line is refused with `VL_FULL` and the file is unchanged; two concurrent `record` runs leave two valid lines (lock test).
-14. **V14.** `delete --id` removes exactly one line and keeps the others byte for byte; `purge` removes the file only after the typed confirmation.
+14. **V14.** `delete --id` removes exactly one line and keeps the others byte for byte; `purge` removes only `value.jsonl` through `removeGuarded` (never a folder) and only after the typed confirmation.
 15. **V15.** `scripts/lib/value-core.mjs` is pure (a test stubs `fs`, `process.env` and `Date` to throw); the path is built with `paths.mjs` and `tests/paths.test.mjs` still passes.
 16. **V16.** With `--json`, stdout is one 012 §2.1 envelope for every exit code; human text goes to stderr.
 17. **V17.** The doctor checks of 3.6 render in both languages and never print entry content.
 18. **V18.** `tests/budget.test.mjs` passes unchanged: nothing new is injected.
+19. **V19.** `record` with no terminal and no valid one-use token exits 5 `VL_APPROVAL_MISSING` and writes nothing; a token for another entry, or already spent, is refused; `--yes` is an unknown flag (exit 3).
+20. **V20.** A fixture ledger with the chain d1 (`outcome` retry) <- d2 (`prev: d1`, `outcome` qa reject) <- d3 (`prev: d2`, `outcome` ok), given `--decision d3` or `d1`, yields the same entry: `reruns` 2, `qaRejects` 1; a duplicate id in `--decision`, a duplicate outcome and a dangling `prev` do not inflate it, and the dangling case makes both fields `typed`-required.
+21. **V21.** `record --group after` (with or without `--decision`) that leaves any metric without a flag or valid derivation exits 3 `VL_FIELD_REQUIRED` naming the field, before any write; the file and lock are untouched.
+22. **V22.** `compare --derived-only` with ten `typed` `handoffRounds` entries prints `insufficient sample`, `0 of 10`, no median and no delta for that metric.
+23. **V23.** `VALUE_ON_NO_ENTRIES` fires only when the config journal holds the activation `at` 30 or more days before `AIPEX_NOW` and `value status` shows 0 entries; with no journal line it stays silent.
 
 ## 6. Test plan
 
@@ -173,6 +179,7 @@ New `tests/value.test.mjs` and `tests/fixtures/value/`:
 - Fixture router ledgers (invented harnesses and models, as in `tests/fixtures/router/`): one with outcomes `ok`, `retry` then `ok`, `qa: reject`; one with null `minutes`; one with a duplicate outcome (counts once, as in `usageOf`).
 - Generated entry sets with fixed seeds: sizes 0, 1, 9, 10, 11, 5,000, 5,001; odd, even, constant, skewed. A property: the median lies between min and max and equals the sorted middle.
 - Hostile inputs (V4): paths, newlines, control characters, very long strings, JSON fragments, emoji, `__proto__` as a kind. All refused before writing.
+- Chain fixtures (V20): d1<-d2<-d3 with retry and qa reject, a duplicate outcome, a dangling `prev`, and an unrelated `journey` id shared by two unlinked decisions (must not link).
 - Isolation: `HOME`, `AIPEX_HOME` and the workspace are temp folders (`tests/config-fixture.mjs`); the clock is pinned with `AIPEX_NOW`; the prompt is an injected `input` list; the approval token comes from an injected `terminal` (as in `tests/onboard-fixture.mjs`).
 - Concurrency: two child processes record at once (V13); a stale lock (older than 30 s) is taken over.
 - Privacy grep (V4, V11): the suite lists every file under `scripts/` that mentions the `value` row and expects exactly the command and its core.
@@ -192,7 +199,7 @@ New `tests/value.test.mjs` and `tests/fixtures/value/`:
 
 | Spec or file | Change |
 |---|---|
-| [015](015-state-paths-migration.md) §3.2 | add row `state/value.jsonl` (owner 028) and `state/value.lock`; add `value` and `valueLock` to `USER_ROWS` (`scripts/lib/paths.mjs:23-29`) |
+| [015](015-state-paths-migration.md) §3.2 | add row `state/value.jsonl` (owner 028) and `state/value.lock`; add `value` and `valueLock` to `USER_ROWS` (`scripts/lib/paths.mjs:20-25`) |
 | [012](012-config-management.md) §1.1, §7.1, §7.2 | add keys `value.enabled`, `value.minSample` (user only); add the `VL_*` messages in en and pt; `value on` uses the 4.3 approval |
 | [012](012-config-management.md) §8 | add the two doctor checks of 3.6 |
 | [014](014-token-budget.md) §8 Q1 | status note only, by the owner (the §8.1 amendment is pending; this branch does not touch 014) |
