@@ -156,7 +156,8 @@ test('--json envelope on usage errors and a broken policy file; usage exits 2', 
   const bad = mk({ 'user:policy': '{not json' });
   const raw = fs.readFileSync(userPath(bad.env, 'policy'), 'utf8');
   const r = run(bad, ['pause', '--json'], { input: ['y'] });
-  assert.deepEqual([r.code, r.json().errors[0].id], [3, 'CONFIG_INVALID']);
+  assert.deepEqual([r.code, r.json().errors[0].id], [3, 'POLICY_UNREADABLE']);
+  assert.match(r.json().errors[0].message_en, /Fix or delete/);
   assert.equal(fs.readFileSync(userPath(bad.env, 'policy'), 'utf8'), raw);
 });
 
@@ -174,4 +175,54 @@ test('pt messages with --lang pt; the dispatcher routes both subcommands', () =>
   assert.equal(u.status, 0);
   assert.match(u.stdout, /not paused/);
   assert.equal(policyOf(f), null);
+});
+
+test('the owner\'s order holds with an unrelated user file broken; only a broken policy.json is refused', () => {
+  const s = mk({ 'user:accounts': '{not json' });
+  const p = run(s, ['pause', '--reason', 'away'], { input: ['y'] });
+  assert.equal(p.code, 0, p.errs);
+  assert.equal(policyOf(s).pause, true);
+  assert.equal(fs.readFileSync(userPath(s.env, 'accounts'), 'utf8'), '{not json'); // the other file is left alone
+  assert.equal(journal(s).length, 1);
+  assert.equal(routeRun(s).code, 3); // still nothing opens until the owner fixes accounts.json
+  const u = run(s, ['resume'], { input: ['y'] });
+  assert.equal(u.code, 0, u.errs);
+  assert.equal(policyOf(s).pause, false);
+  // a change that itself breaks the configuration is still undone
+  const t = mk({ 'user:accounts': '{not json', 'user:policy': { caps: 'nonsense' } });
+  assert.equal(run(t, ['pause'], { input: ['y'] }).code, 0); // errors that were already there do not block
+  assert.equal(policyOf(t).pause, true);
+});
+
+test('an unreadable policy.json is refused with a message that says how to fix it; nothing is written', () => {
+  for (const op of ['pause', 'resume']) {
+    const s = mk({ 'user:policy': '[1]' });
+    const r = run(s, [op, '--json'], { input: ['y'] });
+    assert.deepEqual([r.code, r.json().errors[0].id], [3, 'POLICY_UNREADABLE']);
+    assert.match(r.json().errors[0].message_pt, /Conserte ou apague/);
+    assert.equal(fs.readFileSync(userPath(s.env, 'policy'), 'utf8'), '[1]');
+    assert.deepEqual(journal(s), []);
+  }
+});
+
+test('usage errors with --json come as an envelope; --reason never swallows the next flag', () => {
+  const s = mk();
+  for (const argv of [['pause', '--json', '--bogus'], ['resume', '--reason', 'x', '--json'], ['pause', '--reason', '--json']]) {
+    const r = run(s, argv, { input: ['y'] });
+    assert.equal(r.code, 2, argv.join(' '));
+    const e = r.json();
+    assert.deepEqual([e.ok, e.command, e.errors[0].id], [false, argv[0], 'PAUSE_USAGE']);
+    assert.ok(e.errors[0].message_en && e.errors[0].message_pt);
+  }
+  assert.equal(policyOf(s), null);
+});
+
+test('plain --dry-run says what would change, writes nothing but the token', () => {
+  const s = mk();
+  const d = run(s, ['pause', '--dry-run']);
+  assert.equal(d.code, 0);
+  assert.match(d.out, /policy\.pause to true/);
+  assert.equal(policyOf(s), null);
+  const u = run(mk({ 'user:policy': { pause: true } }), ['resume', '--dry-run', '--lang', 'pt']);
+  assert.match(u.out, /policy\.pause em false/);
 });

@@ -185,7 +185,8 @@ de respostas e escreve um token de uso único só no seu terminal; `AIPEX_HUMAN_
 <arquivo>` aplica. Sem token válido nada é gravado (saída 5).
 `aipex pause [--reason "<palavras>"]` e `aipex resume` são a sua ordem de parar: pedem o seu sim num terminal (ou aceitam o
 mesmo token, com `--dry-run` antes), gravam `policy.pause` na sua pasta de usuário como uma mudança com diário (`via: pause`)
-e são recusados com saída 5 `OWNER_ORDER_REQUIRED` quando nenhuma pessoa responde; um agente não pode rodá-los por você.
+e são recusados com saída 5 `OWNER_ORDER_REQUIRED` quando nenhuma pessoa responde. O seu sim é pedido e registrado no diário, então um agente que respeita o contrato não
+pausa nem retoma sozinho; isto não é uma trava contra um agente que emule um terminal.
 
 ### Onde ficam os arquivos
 

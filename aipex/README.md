@@ -184,7 +184,8 @@ single-use token to your terminal only; `AIPEX_HUMAN_APPROVAL=<token> aipex init
 valid token nothing is written (exit 5).
 `aipex pause [--reason "<words>"]` and `aipex resume` are your stop order: they ask your yes at a terminal (or take the same
 token, `--dry-run` first), write `policy.pause` in your user folder as one journaled change (`via: pause`), and are
-refused with exit 5 `OWNER_ORDER_REQUIRED` when no person answers; an agent cannot run them for you.
+refused with exit 5 `OWNER_ORDER_REQUIRED` when no person answers. Your yes is asked for and journaled, so an agent that
+follows the contract neither pauses nor resumes on its own; this is not a lock against an agent that fakes a terminal.
 
 ### Where things live
 

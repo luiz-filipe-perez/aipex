@@ -17,7 +17,7 @@ function parse(argv, op) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (FLAG[a]) o[FLAG[a]] = true;
-    else if (VALUE[a] && argv[i + 1] !== undefined && !(a === '--reason' && op === 'resume')) o[VALUE[a]] = argv[++i];
+    else if (VALUE[a] && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !(a === '--reason' && op === 'resume')) o[VALUE[a]] = argv[++i]; // a value never swallows the next flag
     else return null;
   }
   if (o.lang && !['en', 'pt'].includes(o.lang)) return null;
@@ -32,17 +32,18 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const op = argv[0] === 'resume' ? 'resume' : 'pause';
   const o = parse(argv.slice(1), op);
   const lang = (o && o.lang) || envLang(env);
+  const wantsJson = o ? !!o.json : argv.includes('--json');
   const emit = (ok, data, errors, needsApproval = null) => log(JSON.stringify({ ok, command: op, schemaVersion: 1, data, warnings: [], errors, needsApproval }, null, 2));
   const fail = (code, id, vars) => {
     const e = { id, ...onboardMessages(id, vars) };
-    if (o && o.json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
+    if (wantsJson) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
     return code;
   };
-  if (!o) { err(onboardText('PAUSE_USAGE', lang)); return 2; }
+  if (!o) return fail(2, 'PAUSE_USAGE');
   const to = op === 'pause';
   const now = nowMs(undefined, env);
   const files = readUserFiles(env);
-  if (files.policy.bad) return fail(3, 'CONFIG_INVALID');
+  if (files.policy.bad) return fail(3, 'POLICY_UNREADABLE'); // only the file this order writes is checked
   const from = files.policy.obj.pause === true;
   const data = { paused: from, changed: false, changeId: null };
   if (from === to) { // already so: nothing to ask, nothing to write
@@ -58,7 +59,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (!issued.ok) return fail(5, 'OWNER_ORDER_REQUIRED');
     data.tokenIssued = true;
     if (o.json) emit(true, data, [], { id: changeId, summary: `policy.pause ${from} -> ${to}`, raisesSpend: !to, raisesPermissiveness: false });
-    else log(onboardText('TOKEN_SENT', lang));
+    else { log(onboardText(to ? 'PAUSE_PLAN' : 'RESUME_PLAN', lang)); log(onboardText('TOKEN_SENT', lang)); }
     return 0;
   }
   const token = env.AIPEX_HUMAN_APPROVAL;
@@ -73,7 +74,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   }
   const w = applyChange({
     env, workspace: null, files: { policy: { ...files.policy.obj, pause: to } }, before: { policy: files.policy.hash },
-    changes: [{ file: 'policy', key: 'policy.pause', from, to, raises: !to }], via: 'pause', why: reason || 'owner order', now,
+    changes: [{ file: 'policy', key: 'policy.pause', from, to, raises: !to }], via: 'pause', why: reason || 'owner order', now, tolerateExisting: true, // the owner's order holds even when an unrelated file is broken
   });
   if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
   if (token) consumeApproval(changeId, token, { env, now }); // spent only once the write held
