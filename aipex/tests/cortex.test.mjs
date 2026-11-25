@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { world, run, open, ledger, clearObs, REPORT, NOW } from './fixtures/cortex/fixture.mjs';
 import { cli as routeCli } from '../scripts/route.mjs';
 import { wsPath, aipeDir } from '../scripts/lib/paths.mjs';
@@ -576,4 +577,76 @@ test('A19: approve refuses when the approving session is the consult caller or i
   const id4 = idOf(open(v, 'l1b'));
   assert.equal(run(v, ['approve', '--id', id4, '--quote', 'yes', '--json'], { as: 'l1' }).code, 2, 'the predecessor is the same coordinator');
   assert.equal(run(v, ['approve', '--id', id4, '--quote', 'yes', '--json'], { as: 'l1b' }).code, 2);
+});
+
+// ---- slice 12: drafts limit and adoption (023 §3.6, A20)
+
+const draftsDir = (s, id) => path.join(wsPath(s.ws, 'cortex'), id, 'drafts');
+function withDrafts(s, id, names) {
+  fs.mkdirSync(draftsDir(s, id), { recursive: true });
+  for (const n of names) fs.writeFileSync(path.join(draftsDir(s, id), n), `draft ${n}\n`);
+}
+
+test('A20: close refuses more than 3 drafts (nested count) on adopted/partial and warns on discarded/aborted; 3 pass', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s.setLimits(both(s));
+  const id = open(s, 'l1').json().data.id;
+  withDrafts(s, id, ['a.md', 'b.md', 'c.md']);
+  fs.mkdirSync(path.join(draftsDir(s, id), 'sub'));
+  fs.writeFileSync(path.join(draftsDir(s, id), 'sub', 'd.md'), 'nested\n');
+  const bad = closeOk(s, id, 'l1');
+  assert.deepEqual([bad.code, errId(bad)], [3, 'CORTEX_DRAFTS_LIMIT']);
+  assert.equal(ledger(s).filter((l) => l.t === 'cortex.close').length, 0, 'nothing closed: the consult stays live until the extras go');
+  const part = closeOk(s, id, 'l1', ['--result', 'partial']);
+  assert.equal(part.code, 3);
+  fs.rmSync(path.join(draftsDir(s, id), 'sub'), { recursive: true });
+  const ok = closeOk(s, id, 'l1');
+  assert.equal(ok.code, 0, 'exactly 3 files are allowed');
+
+  const t = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  t.setLimits(both(t));
+  const id2 = open(t, 'l1').json().data.id;
+  withDrafts(t, id2, ['a.md', 'b.md', 'c.md', 'd.md']);
+  const dead = run(t, ['close', '--id', id2, '--result', 'aborted', '--json'], { as: 'l1' });
+  assert.equal(dead.code, 0, 'a dead consult still closes');
+  assert.ok(dead.json().warnings.some((w) => w.id === 'CORTEX_DRAFTS_LIMIT'));
+  assert.equal(ledger(t).filter((l) => l.t === 'cortex.close').length, 1);
+});
+
+test('A20: adopt copies one draft of a closed adopted/partial consult to a new path inside the workspace, and refuses everything else', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'], git: true });
+  s.setLimits(both(s));
+  const id = open(s, 'l1').json().data.id;
+  withDrafts(s, id, ['plan.md']);
+  const adopt = (draft, to, extra = []) => run(s, ['adopt', '--id', id, '--draft', draft, '--to', to, '--json', ...extra], { as: 'l1' });
+  assert.deepEqual([adopt('plan.md', 'docs/plan.md').code, errId(adopt('plan.md', 'docs/plan.md'))], [2, 'CORTEX_ADOPT_REFUSED'], 'a live consult is not adopted from');
+  assert.equal(closeOk(s, id, 'l1').code, 0);
+  const wsBefore = fs.readdirSync(s.ws).sort().join('|');
+  for (const [draft, to] of [
+    ['plan.md', 'app.txt'], // exists
+    ['plan.md', '../outside.md'], ['plan.md', '/tmp/abs.md'], ['plan.md', 'a/../../x.md'],
+    ['plan.md', '.aipe/x.md'], ['plan.md', '.aipex/x.md'], ['plan.md', 'docs/.aipex/x.md'],
+    ['../brief.md', 'docs/b.md'], ['sub/plan.md', 'docs/b.md'], ['nope.md', 'docs/n.md'], ['plan.md', ''],
+  ]) {
+    const r = adopt(draft, to);
+    assert.deepEqual([r.code, errId(r)], [2, 'CORTEX_ADOPT_REFUSED'], `${draft} -> ${to}`);
+  }
+  assert.equal(fs.readdirSync(s.ws).sort().join('|'), wsBefore, 'nothing written by the refusals');
+  assert.equal(fs.readFileSync(path.join(s.ws, 'app.txt'), 'utf8'), 'one\n', 'an existing file is never overwritten');
+  const ok = adopt('plan.md', 'docs/new/plan.md');
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(fs.readFileSync(path.join(s.ws, 'docs', 'new', 'plan.md'), 'utf8'), 'draft plan.md\n');
+  assert.equal(adopt('plan.md', 'docs/new/plan.md').code, 2, 'a second adopt to the same place is refused');
+  assert.ok(fs.existsSync(path.join(draftsDir(s, id), 'plan.md')), 'the draft stays');
+  // never commits
+  assert.match(spawnSync('git', ['-C', s.ws, 'log', '--oneline'], { encoding: 'utf8' }).stdout, /^[0-9a-f]+ init\n$/);
+
+  // a discarded consult has nothing to adopt
+  const t = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  t.setLimits(both(t));
+  const id2 = open(t, 'l1').json().data.id;
+  withDrafts(t, id2, ['plan.md']);
+  run(t, ['close', '--id', id2, '--result', 'discarded', '--json'], { as: 'l1' });
+  assert.equal(run(t, ['adopt', '--id', id2, '--draft', 'plan.md', '--to', 'x.md', '--json'], { as: 'l1' }).code, 2);
+  assert.ok(!fs.existsSync(path.join(t.ws, 'x.md')));
 });

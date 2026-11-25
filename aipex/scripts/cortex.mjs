@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { wsPath, stateDir, wsDisplay, inside } from './lib/paths.mjs';
-import { writeGuarded, removeGuarded } from './lib/safe-fs.mjs';
+import { writeGuarded, removeGuarded, removeTreeGuarded } from './lib/safe-fs.mjs';
 import { nowMs, CORTEX_ROLE } from './lib/config-core.mjs';
 import { term } from './lib/config-i18n.mjs';
 import { band as bandOf } from './lib/limits-core.mjs';
@@ -29,6 +29,8 @@ const USAGE = [
   '       aipex cortex open --id <id> [--away] [--session <id>] [--json]',
   '       aipex cortex approve --id <id> (--quote "<the person\'s words>" | --by-manager <session>) [--json]',
   '       aipex cortex close --id <id> [--result adopted|partial|discarded|aborted] [--tokens <n> --cost <x> --minutes <m>] [--report -] [--json]',
+  '       aipex cortex adopt --id <id> --draft <name> --to <path> [--json]',
+  '       aipex cortex prune --older-than <days> [--dry-run] [--json]',
   '       aipex cortex status [--leader <id> | --manager <id>] [--json]',
   '       aipex cortex hire (--repo <r> | --general) [--name <name>] [--json]',
 ].join('\n');
@@ -36,9 +38,9 @@ const VALUE = {
   '--question': 'question', '--trigger': 'trigger', '--kind': 'kind', '--drafts': 'drafts', '--budget-tokens': 'budgetTokens',
   '--repo': 'repo', '--coordinator-rung': 'coordinatorRung', '--coordinator-effort': 'coordinatorEffort', '--parallel-live': 'parallelLive',
   '--session': 'session', '--id': 'id', '--quote': 'quote', '--by-manager': 'byManager', '--result': 'result', '--tokens': 'tokens',
-  '--cost': 'cost', '--minutes': 'minutes', '--report': 'report', '--leader': 'leader', '--manager': 'manager', '--name': 'name', '--lang': 'lang',
+  '--cost': 'cost', '--minutes': 'minutes', '--report': 'report', '--leader': 'leader', '--manager': 'manager', '--name': 'name', '--lang': 'lang', '--draft': 'draft', '--to': 'to', '--older-than': 'olderThan',
 };
-const FLAG = { '--away': 'away', '--json': 'json', '--general': 'general' };
+const FLAG = { '--away': 'away', '--json': 'json', '--general': 'general', '--dry-run': 'dryRun' };
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const TRIGGER_KIND = { T1: 'hard-bug', T2: 'design', T4: 'design', T6: 'design' };
 const RESULTS = ['adopted', 'partial', 'discarded', 'aborted'];
@@ -75,6 +77,9 @@ const TEXT = {
   QUOTE_REQUIRED: ['Pass the person\'s own words with --quote, or --by-manager.', 'Passe as palavras da própria pessoa com --quote, ou --by-manager.'],
   CORTEX_MANAGER_ONLY_CAP: ['A manager clears only the cap gate, never the day limit or a model approval.', 'O manager libera só o limite de quantidade, nunca o limite do dia nem a aprovação de modelo.'],
   CORTEX_SELF_APPROVE: ['The session that asked cannot approve its own consult: the manager or the person decides.', 'A sessão que pediu não aprova a própria consulta: decide o manager ou a pessoa.'],
+  CORTEX_DRAFTS_LIMIT: ['At most 3 draft files: remove the extras from the drafts folder, then close.', 'No máximo 3 rascunhos: tire os que sobram da pasta de rascunhos e feche de novo.'],
+  CORTEX_ADOPT_REFUSED: ['Nothing adopted: the consult must be closed adopted or partial, the draft a plain file in its drafts folder, and the target a new path inside the workspace (not .aipe or .aipex).',
+    'Nada adotado: a consulta deve estar fechada como adopted ou partial, o rascunho ser um arquivo simples da pasta de rascunhos, e o destino um caminho novo dentro do workspace (nunca .aipe ou .aipex).'],
   CORTEX_NOT_MANAGER: ['That session is not the live manager of the caller, the tree is full, or the band is not clear.',
     'Essa sessão não é o manager ativo de quem pediu, a árvore está cheia ou a faixa não está livre.'],
   CORTEX_MANAGER_DECIDES: ['A live manager decides this cap: use --by-manager.', 'Um manager ativo decide este limite: use --by-manager.'],
@@ -89,6 +94,7 @@ const TEXT = {
 const W = {
   MANAGER_OFFLINE: ['The manager is not live, so the person decides.', 'O manager não está ativo, então a pessoa decide.'],
   CORTEX_WROTE_CODE: ['Files changed outside the {term} folder. Check each one; keep only what a live worker owns.', 'Arquivos mudaram fora da pasta do {term}. Confira cada um; mantenha só o que um worker ativo fez.'],
+  CORTEX_DRAFTS_LIMIT: ['More than 3 draft files; the consult closed anyway.', 'Mais de 3 rascunhos; a consulta fechou mesmo assim.'],
   CORTEX_NO_REPORT: ['The consult closed without a valid report.', 'A consulta fechou sem um relatório válido.'],
   CORTEX_OVER_BUDGET: ['The {term} used more than its budget.', 'O {term} gastou mais que o orçamento.'],
   CORTEX_GENERAL_FALLBACK: ['This repo has no {term} of its own; the general one is used.', 'Este repositório não tem {term} próprio; vale o geral.'],
@@ -114,7 +120,7 @@ function parse(argv) {
     else throw new Exit(2, 'USAGE', { detail: a });
   }
   if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'USAGE');
-  for (const k of ['budgetTokens', 'parallelLive', 'tokens', 'minutes']) {
+  for (const k of ['budgetTokens', 'parallelLive', 'tokens', 'minutes', 'olderThan']) {
     if (o[k] === undefined) continue;
     if (!/^\d+$/.test(o[k])) throw new Exit(2, 'USAGE', { detail: k });
     o[k] = Number(o[k]);
@@ -456,6 +462,11 @@ function closeCmd(o, env, now, stdin) {
     const shape = text === null ? { ok: false, problems: ['report.md missing'] } : checkReport(text);
     if (['adopted', 'partial'].includes(result) && !shape.ok) throw new Exit(3, 'CORTEX_REPORT_SHAPE', { problems: shape.problems });
     const warnings = [];
+    const nDrafts = countFiles(path.join(dir, 'drafts'));
+    if (nDrafts > 3) {
+      if (['adopted', 'partial'].includes(result)) throw new Exit(3, 'CORTEX_DRAFTS_LIMIT', { drafts: nDrafts });
+      warnings.push(warn('CORTEX_DRAFTS_LIMIT'));
+    }
     if (!shape.ok) warnings.push(warn('CORTEX_NO_REPORT'));
     const base = readJson(path.join(dir, 'baseline.json'));
     if (base && base.files) {
@@ -468,6 +479,74 @@ function closeCmd(o, env, now, stdin) {
     append(ws, { t: 'cortex.close', id: o.id, at: now, result, tokens, cost: o.cost ?? null, unit: o.cost !== undefined ? 'usd' : null,
       minutes: o.minutes ?? null, estimated, warnings: warnings.map((w) => w.id) });
     return { data: { id: o.id, closed: true, result, tokens, estimated }, warnings };
+  });
+}
+
+/** Regular files under `dir`, nested ones included (a symlink counts as one file and is never followed). */
+function countFiles(dir) {
+  let n = 0;
+  let ents = [];
+  try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return 0; }
+  for (const d of ents) n += d.isDirectory() ? countFiles(path.join(dir, d.name)) : 1;
+  return n;
+}
+
+// ---- adopt (023 §3.6): one draft of a closed consult to its real place; the coordinator commits
+
+function adoptCmd(o, env, now) {
+  if (!o.id || !o.draft || o.to === undefined) throw new Exit(2, 'USAGE');
+  const ws = findWorkspace(env);
+  ledgerWritable(ws);
+  const refuse = (reason) => new Exit(2, 'CORTEX_ADOPT_REFUSED', { reason });
+  return withLock(ws, Date.parse(now), () => {
+    const lines = readLedger(ws);
+    const close = lines.find((l) => l.t === 'cortex.close' && l.id === o.id);
+    if (!lines.some((l) => l.t === 'cortex.open' && l.id === o.id) || !close) throw refuse('not closed');
+    if (!['adopted', 'partial'].includes(close.result)) throw refuse('result');
+    if (!/^[^/\\\0]+$/.test(o.draft) || o.draft === '.' || o.draft === '..') throw refuse('draft name');
+    const from = path.join(consultDir(ws, o.id), 'drafts', o.draft);
+    let st;
+    try { st = fs.lstatSync(from); } catch { throw refuse('no such draft'); }
+    if (!st.isFile()) throw refuse('draft is not a plain file');
+    const to = String(o.to);
+    const segs = to.split(/[\\/]+/);
+    if (!to.trim() || path.isAbsolute(to) || /^[A-Za-z]:/.test(to) || to.includes('\0') || segs.includes('..') || segs.some((x) => x === '.aipe' || x === '.aipex')) throw refuse('target');
+    const dest = path.resolve(ws, to);
+    if (!inside(dest, ws) || dest === path.resolve(ws)) throw refuse('target');
+    try { fs.lstatSync(dest); throw refuse('target exists'); } catch (e) { if (e instanceof Exit) throw e; }
+    try { writeGuarded(dest, fs.readFileSync(from), [ws], { exclusive: true }); } catch (e) { throw refuse(e.code === 'EEXIST' ? 'target exists' : 'target'); }
+    return { data: { id: o.id, draft: o.draft, to: shown(ws, dest) } };
+  });
+}
+
+// ---- prune (023 §3.6): closed consult folders older than N days, nothing else
+
+function pruneCmd(o, env, now) {
+  if (o.olderThan === undefined || !(o.olderThan >= 1)) throw new Exit(2, 'USAGE', { detail: 'older-than' });
+  const ws = findWorkspace(env);
+  ledgerWritable(ws);
+  const nowN = Date.parse(now);
+  return withLock(ws, nowN, () => {
+    const lines = readLedger(ws);
+    const opened = new Set(lines.filter((l) => l.t === 'cortex.open').map((l) => l.id));
+    const closedAt = new Map();
+    for (const l of lines) if (l.t === 'cortex.close' && !closedAt.has(l.id)) closedAt.set(l.id, Date.parse(l.at));
+    const base = wsPath(ws, 'cortex');
+    let names = [];
+    try { names = fs.readdirSync(base); } catch {}
+    const removed = [];
+    const kept = [];
+    for (const n of names.sort()) {
+      const dir = path.join(base, n);
+      const at = closedAt.get(n);
+      const old = opened.has(n) && at !== undefined && Number.isFinite(at) && nowN - at > o.olderThan * 86400000;
+      let real = false;
+      try { real = ID_RE.test(n) && fs.lstatSync(dir).isDirectory(); } catch {}
+      if (!old || !real) { kept.push(n); continue; }
+      if (!o.dryRun) removeTreeGuarded(dir, [base]);
+      removed.push(n);
+    }
+    return { data: { removed, kept: kept.length, dryRun: !!o.dryRun }, text: [`${o.dryRun ? 'would remove' : 'removed'} ${removed.length} consult folder(s), kept ${kept.length}`] };
   });
 }
 
@@ -562,13 +641,15 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const now = new Date(nowMs(undefined, env)).toISOString();
   const out = (ok, data, warnings, errors, needsApproval) => log(JSON.stringify({ ok, command, schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
   try {
-    if (!['open', 'approve', 'close', 'status', 'hire'].includes(sub)) throw new Exit(2, 'USAGE');
+    if (!['open', 'approve', 'close', 'adopt', 'prune', 'status', 'hire'].includes(sub)) throw new Exit(2, 'USAGE');
     o = parse(argv.slice(1));
     const lang = o.lang || envLang(env);
     let res;
     if (sub === 'open') res = openCmd(o, env, now, lang);
     else if (sub === 'approve') res = approveCortex(o, env, now, terminal);
     else if (sub === 'close') res = closeCmd(o, env, now, stdin);
+    else if (sub === 'adopt') res = adoptCmd(o, env, now);
+    else if (sub === 'prune') res = pruneCmd(o, env, now);
     else if (sub === 'status') res = statusCmd(o, env, now, lang);
     else res = hireCmd(o, env, now);
     const warnings = res.warnings || [];
