@@ -125,3 +125,43 @@ Method documents deliberately have no body-line cap: they are demand-loaded. The
 
 1. How do we prove net value without external telemetry? Proposed answer: a voluntary local before/after ledger per completed task with task class, elapsed active time, rerun count, QA-found defects, and number of handoff rounds. Compare medians by task class over at least ten tasks; show `insufficient sample` before then and never upload the ledger.
 2. Should descriptions have a combined session cap in addition to the per-item 300-character cap? Proposed answer: measure the harness-specific injected set first; add a combined cap only after that baseline is known, to avoid imposing a fictional threshold.
+
+### 8.1 Measured baseline and proposed combined cap for Q2 (draft amendment, awaiting owner approval)
+
+Measured on 2026-11-25 from the repository root at commit ccd7e1f, with `aipex doctor --budget --json` (`aipex/budget/1`, formula `ceil(chars / 4)`, estimated). Exit 0, every item `ok`. Only the numbers below come from that run; the sums are arithmetic on them.
+
+| Fixed item | Characters | Estimated tokens | Cap |
+|---|---:|---:|---:|
+| SessionStart, English, worst case | 650 | 163 | 1,200 |
+| SessionStart, Portuguese, worst case | 635 | 159 | 1,200 |
+| Injected adjustments | 0 | 0 | 1,000 |
+| Installer block (23 of 40 lines) | 1,558 | 390 | 40 lines |
+| Skill description `agentistics` | 255 | 64 | 300 |
+| Skill description `dispatch` | 257 | 65 | 300 |
+| Skill description `leadership` | 289 | 73 | 300 |
+| Skill description `operate-laws` | 285 | 72 | 300 |
+| Skill description `proportional-checks` | 285 | 72 | 300 |
+| Agent description `cortex` | 218 | 55 | 300 |
+| Agent description `interface-behavior` | 211 | 53 | 300 |
+| Agent description `mirror-and-docs` | 167 | 42 | 300 |
+| Agent description `sweep` | 141 | 36 | 300 |
+| Agent description `visual-polish` | 222 | 56 | 300 |
+
+Derived: skill descriptions 1,371 characters (five items), agent descriptions 959 characters (five items), all ten descriptions together **2,330 characters, 583 estimated tokens** (the per-item token estimates sum to 588 because each rounds up). The largest single description is 289 of 300. The per-item cap leaves 670 characters of room in the total if all ten sat at 300 (3,000). Compared with section 3's 2026-11-23 baseline, descriptions grew from 1,857 characters (eight items) to 2,330 (ten items) as `agentistics` and `cortex` joined.
+
+What this run does not measure: which harness actually loads which item. The tool measures the repository's fixed items; it does not launch a harness. The split below is therefore a statement of what to measure next, not a measurement: a per-harness baseline (Claude, Codex, Gemini, and each Tier 2 harness of Spec 020) needs one recorded session per harness, counting what that harness reports as injected, before the cap is made harness-specific.
+
+**Proposed combined cap.** All skill and agent descriptions together: **3,000 characters** (750 estimated tokens), enforced by `tests/budget.test.mjs` and reported by `doctor --budget` as one extra item `descriptions (combined)`; exit 4 above it, like any other item. It sits in addition to the 300-character per-item cap.
+
+Headroom reasoning:
+1. 3,000 is exactly ten items at the per-item cap, so it equals the ceiling the existing rule already allows for today's ten descriptions; it adds no stricter limit on what exists and does not make any current description fail.
+2. The measured total is 2,330, which leaves 670 characters (22% of the cap): room for two more descriptions at the 300-character cap (2,930) before a third would exceed it.
+3. The cap bites on item count, not on wording. An 11th description at 300 characters passes both caps (2,630), and so does a 12th (2,930); a 13th at full length (3,230) does not. That is the intended pressure: new roles must justify their always-loaded text, or shorten another.
+4. Tighter (for example 2,500) would fail the next two additions at once and would push the owner to raise it immediately; looser (for example 4,000) is a number nothing measured supports (principle 1).
+
+**If approved**, the changes are: this section becomes §5 row "All skill and agent descriptions combined, 3,000 characters", Open question 2 is closed with the pointer to it, acceptance criterion A9 is added ("a set of descriptions over 3,000 characters in total fails with the per-item breakdown"), and `scripts/lib/budget-core.mjs` plus `tests/budget.test.mjs` get the extra item and its one-character-over mutation. Per-harness figures stay open until each harness has a recorded baseline.
+
+Open questions for this amendment, with proposed answers:
+1. **Count Portuguese variants?** Proposed: no; descriptions are English in the repository, and SessionStart is already measured in both languages (worst case).
+2. **Count the installer block in the combined cap?** Proposed: no; it is read once from `AGENTS.md`/`GEMINI.md`, not copied per task (section 3), and has its own 40-line cap.
+3. **Should the cap move when a harness loads only part of the set?** Proposed: no. One number for the repository; per-harness effective cost is reported by the baseline above, not capped separately, until a harness measurement shows a harness loads more than this set.

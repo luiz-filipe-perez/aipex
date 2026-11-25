@@ -29,6 +29,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [022](022-verification-release.md) | verification matrix and release criteria | draft |
 | [023](023-cortex.md) | Cortex, on-demand heavy-reasoning worker for coordinators | draft |
 | [024](024-status.md) | `aipex status`, the read-only where-am-I command | draft |
+| [025](025-runtime-gc.md) | garbage collection of old runtime versions | draft, awaiting owner approval |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in
