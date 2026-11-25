@@ -1,7 +1,7 @@
 {
   "schema": "aipex/effective/1",
   "builtAt": "2026-11-24T10:00:00.000Z",
-  "fingerprint": "sha256:f563918d6a9ca7853848fcf9ccedb29ff497ab3ff07eb5349027ea93ea8481f6",
+  "fingerprint": "sha256:9e9afe55dfd667c2c100f24059eb02e63198a2448349ac599be6b19953f5f8e4",
   "workspaceId": null,
   "preset": "conservative",
   "policy": {
@@ -99,7 +99,7 @@
     "approval": "ask-first",
     "caps": {
       "perLeader": 1,
-      "perManager": 5,
+      "perManager": 8,
       "perDayTokens": 600000
     },
     "budget": {

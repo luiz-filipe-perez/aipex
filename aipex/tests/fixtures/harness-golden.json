@@ -150,6 +150,7 @@
     "scripts/lib/agentistics-core.mjs",
     "scripts/lib/approvals.mjs",
     "scripts/lib/blocks.mjs",
+    "scripts/lib/budget-core.mjs",
     "scripts/lib/catalog.mjs",
     "scripts/lib/common-i18n.mjs",
     "scripts/lib/common-workspace.mjs",

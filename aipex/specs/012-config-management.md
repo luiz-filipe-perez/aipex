@@ -138,7 +138,7 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | 9 | concurrent change detected (file changed since read), retry |
 | 11 | blocked by a hard cap (same code as the router) |
 
-Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); 4 keeps its doctor meaning for every `aipex` command. Decided by consolidator; owner may override.
+Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); `aipex status` is a second explicit exception and reserves exit 4 for `--strict`, so ordinary status keeps exit 0 even when doctor finds warnings or errors; 4 keeps its doctor meaning for every other `aipex` command. Decided by consolidator; owner may override.
 
 ## 3. Journal, history and undo
 
@@ -268,7 +268,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 |---|---|---|
 | `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` (accounts, and `approvers` with their contacts) | user | `aipex/accounts/1` |
-| `policy.json` (also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 10, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
+| `policy.json` (also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 16, `cortex.caps.perDayTokens` >= 10,000, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
 | `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |
 | `plans.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/plans/1` |
 | `workspace.json` (workspace id, preset reference, schema version; created when absent by install or `aipex migrate`, Spec 015 §5) | workspace | `aipex/workspace/1` |
