@@ -1,10 +1,10 @@
 // `aipex doctor [--json] [--lang en|pt]`: the usage-limit findings of Spec 012 §8 (Spec 017): LIMITS_STALE,
-// ACCOUNT_UNMAPPED, PRICE_INVERSION_AHEAD, CAPACITY_UNKNOWN; and CATALOG_GAP (Spec 010 §3.4). Read-only. Exit 4 when there is a finding (012 §2).
-// The other findings of §8 belong to the slices that own their data and print in this same output later.
+// ACCOUNT_UNMAPPED, PRICE_INVERSION_AHEAD, CAPACITY_UNKNOWN; and CATALOG_GAP (Spec 010 §3.4). Read-only. Exit 4 when there is a warning or an error (012 §2); info alone exits 0.
+// LEGACY_PATH_PRESENT (info) and STRAY_USER_ROLES (Spec 015 §4.5). The other findings of §8 belong to the slices that own their data and print in this same output later.
 import fs from 'node:fs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
-import { userPath } from './lib/paths.mjs';
+import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesShown } from './lib/paths.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
@@ -43,6 +43,32 @@ export function limitsFindings({ effective, observations, rungs, now, manualCaps
   return out;
 }
 
+const migrated = (file) => { const j = readJson(file); return !!j && Number.isInteger(j.layout) && j.layout >= 1; };
+const REMOVE_LEGACY = 'aipex migrate --remove-legacy --yes';
+
+/** Spec 015 §4.5 runtime check: legacy folders left after a migration (info), a stray `~/.aipex/roles/` (warn). Read-only. */
+export function pathFindings({ ws, env }) {
+  const out = [];
+  const seen = new Set(); // the workspace can be the home itself: one folder, one finding
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+  const legacy = (where, dir, layoutFile) => {
+    if (migrated(layoutFile) && fs.existsSync(dir) && !seen.has(real(dir))) {
+      seen.add(real(dir));
+      out.push({ id: 'LEGACY_PATH_PRESENT', severity: 'info', where, account: null, path: legacyDisplay[where], command: REMOVE_LEGACY,
+        ...limitsMessage('LEGACY_PATH_PRESENT', { path: legacyDisplay[where], command: REMOVE_LEGACY }) });
+    }
+  };
+  if (ws) legacy('workspace', legacyWsDir(ws), wsPath(ws, 'layout'));
+  legacy('user', legacyUserDir(env), userPath(env, 'layout'));
+  const stray = strayUserRolesDir(env);
+  const shown = strayUserRolesShown(env);
+  // when the workspace is the home, ~/.aipex/roles is the workspace's own live roles folder
+  if (fs.existsSync(stray) && !(ws && real(stray) === real(wsPath(ws, 'roles')))) {
+    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: shown, ...limitsMessage('STRAY_USER_ROLES', { path: shown }) });
+  }
+  return out;
+}
+
 export function cli(argv, { log = console.log, err = console.error, env = process.env } = {}) {
   const o = { json: false, lang: null };
   for (let i = 0; i < argv.length; i++) {
@@ -63,16 +89,16 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const cat = loadCatalog({ env });
   const catalog = cat.ok ? cat.catalog : null;
   const userCfg = readUserConfig(env);
-  const findings = limitsFindings({
+  const findings = [...limitsFindings({
     effective: r.effective, now: nowMs(undefined, env),
     observations: store && Array.isArray(store.observations) ? store.observations : [],
     rungs: catalog && Array.isArray(catalog.rungs) ? catalog.rungs : [],
     manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog,
-  });
+  }), ...pathFindings({ ws: findWorkspace(env), env })];
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
     if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');
   }
-  return findings.length ? 4 : 0;
+  return findings.some((f) => f.severity !== 'info') ? 4 : 0; // 012 §2: exit 4 is for warnings and errors; info alone is not a problem
 }

@@ -125,7 +125,7 @@ data, nunca uma ordem guardada); os modelos de fábrica são apelidos que o assi
 até você preencher. No Claude Code um hook PreToolUse recusa subagente ou abertura de assistente sem modelo
 explícito; os outros assistentes recebem uma linha no bloco de instruções. A guarda liga sozinha depois do
 onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada passar. `aipex doctor` também relata
-`CATALOG_GAP`.
+`CATALOG_GAP`. Também relata `LEGACY_PATH_PRESENT` (aviso simples, com o comando para apagar a pasta antiga) e `STRAY_USER_ROLES` (uma pasta `roles/` que o AIPEx nunca lê). Só aviso simples sai com 0.
 
 Freios e mix (fatia F2): o `aipex route` lê a faixa de cada conta no `aipex limits`. Conta em `stop` ou
 bloqueada não recebe trabalho. Em `limit` (ou sem leitura, `unknown`) ela fica depois de uma conta livre e deixa

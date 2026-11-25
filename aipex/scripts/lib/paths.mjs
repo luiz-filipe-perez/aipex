@@ -39,6 +39,14 @@ export const aipeHomeDir = (env = process.env) => path.join(homeOf(env), AIPE);
 export const legacyWsDir = (ws) => path.join(aipeDir(ws), 'mod');
 export const legacyUserDir = (env = process.env) => path.join(aipeHomeDir(env), 'mod');
 
+/** Display forms of the legacy folders (messages only). */
+export const legacyDisplay = Object.freeze({ workspace: `${AIPE}/mod/`, user: `~/${AIPE}/mod/` });
+/** A top-level `roles/` in the user tree is not part of the layout (015 §3.2): `doctor` reports it, nothing reads it. */
+export const strayUserRolesDir = (env = process.env) => path.join(userDir(env), 'roles');
+export const strayUserRolesDisplay = `~/${AIPEX}/roles/`;
+/** The folder as shown to the user: the resolved path when AIPEX_HOME moves it. */
+export const strayUserRolesShown = (env = process.env) => (env.AIPEX_HOME ? `${strayUserRolesDir(env)}/` : strayUserRolesDisplay);
+
 /** Workspace state directory. */
 export const stateDir = (ws) => path.join(ws, AIPEX);
 /** User directory; AIPEX_HOME overrides it (Windows: %USERPROFILE%). */

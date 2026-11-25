@@ -45,7 +45,7 @@ test('020 §3.2.2: each adapter declares launch and pre-tool hook, and the shipp
   assert.deepEqual(Object.keys(cat.harnesses).sort(), Object.keys(ADAPTERS).sort());
   for (const [h, a] of Object.entries(ADAPTERS)) {
     assert.ok(Array.isArray(a.launch.command) && a.launch.model.includes('{model}') && typeof a.preToolHook === 'boolean', h);
-    assert.deepEqual(cat.harnesses[h], a, h);
+    assert.deepEqual(cat.harnesses[h], { launch: a.launch, preToolHook: a.preToolHook }, h); // the catalog copies only these two (slice 9 added install and usage)
   }
 });
 
