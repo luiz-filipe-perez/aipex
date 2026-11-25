@@ -33,6 +33,8 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 | Content | default | user | workspace | session |
 |---|---|---|---|---|
 | Profile name, `policy.leadership.harness`, `policy.leadership.mode`, `policy.leadership.harnesses` (user and session only; mode per Spec 010 §4.4, owner decision 2026-11-24), permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
+| `cortex.approval` (`ask-first`, `leader-choice`), `cortex.caps.perLeader`, `cortex.caps.perManager`, `cortex.caps.perDayTokens`, `cortex.budget.tokens` ([Spec 023](023-cortex.md) §3.3, §3.7) | yes | yes | yes, tighten-only (`approval` only `ask-first`) | yes |
+| `cortex.budget.cost` ([Spec 023](023-cortex.md) §3.7) | no | yes | no | no |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
 | `agentistics.mode` (Spec 019 §3.1; Nay has no key of her own, owner decision 2026-11-24) | yes | yes | `off` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
@@ -57,6 +59,8 @@ For risk keys the workspace may only move toward stricter than the user layer:
 | `policy.preset` | `conservative` over `moderate` over `liberal` (Spec 016) |
 | `policy.permissiveness` | lower number, compared per billing kind; a scalar or a per-billing map, the effective object always holds the map (Spec 016) |
 | `policy.caps.*` | lower ceiling |
+| `cortex.caps.*`, `cortex.budget.tokens` | lower number ([Spec 023](023-cortex.md) §4) |
+| `cortex.approval` | `ask-first` only |
 | `policy.neverUse` | add entries, never remove |
 | `policy.gates.human`, `policy.gates.reason` | add entries, never remove |
 | `policy.profile` | `frugal` over `balanced` over `max-quality` |
@@ -183,6 +187,7 @@ Rules:
 | Change | Human yes needed |
 |---|---|
 | Raises spend: higher caps, looser mix, removing a `neverUse`, cheaper-to-costlier class shift, lifting a freeze | always, all levels |
+| `cortex.approval: leader-choice` or higher Cortex caps (raise permissiveness or spend, [Spec 023](023-cortex.md) §3.3) | always, all levels |
 | Raises permissiveness: higher level, removing `gates.human` or `gates.reason`, loosening brakes | always, all levels |
 | Changes `billing`, `plan`, `pool`, `payer`, `approvers` | always, and only when the human supplied the fact in their own words. The AI must not infer them from plan names, env vars, key formats or detected files. If undetectable, set `unknown` and say so |
 | Lowers spend or permissiveness | not required at level >= 1; required at level 0 |
@@ -263,7 +268,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 |---|---|---|
 | `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` (accounts, and `approvers` with their contacts) | user | `aipex/accounts/1` |
-| `policy.json` | user and workspace | `aipex/policy/1` |
+| `policy.json` (also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 10, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
 | `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |
 | `plans.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/plans/1` |
 | `workspace.json` (workspace id, preset reference, schema version; created when absent by install or `aipex migrate`, Spec 015 §5) | workspace | `aipex/workspace/1` |
@@ -296,8 +301,27 @@ Each error has an id, the key, a sentence, and a hint. Selected by `--lang`, `AI
 | `HINT_AGENTISTICS_1` | "Tip: Agentistics adds live session liveness to AIPEx. Turn this tip off: aipex hints off" | "Dica: o Agentistics acrescenta ao AIPEx a checagem de sessões vivas. Para desligar esta dica: aipex hints off" |
 | `HINT_AGENTISTICS_2` | "Tip: Agentistics adds task rollups to AIPEx. Turn this tip off: aipex hints off" | "Dica: o Agentistics acrescenta ao AIPEx o resumo de tarefas. Para desligar esta dica: aipex hints off" |
 | `HINT_AGENTISTICS_3` | "Tip: Agentistics adds quota meters to AIPEx. Turn this tip off: aipex hints off" | "Dica: o Agentistics acrescenta ao AIPEx os medidores de cota. Para desligar esta dica: aipex hints off" |
+| `term.cortex` | "Cortex" | "Córtex" |
+| `CORTEX_COORDINATOR_ONLY` | "Only a leader or a manager can call a Cortex. Ask your leader." | "Só um leader ou um manager pode chamar o Córtex. Peça ao seu leader." |
+| `CORTEX_OVER_CAP` | "This would be one Cortex more than allowed. The manager or the person must say yes." | "Seria um Córtex além do limite. O manager ou a pessoa precisa dizer sim." |
+| `CORTEX_OVER_CAP_AWAY` | "The person is away, so no extra Cortex opens. Try again when one finishes." | "A pessoa está ausente, então nenhum Córtex extra abre. Tente de novo quando um terminar." |
+| `CORTEX_HEAVIER_ASK` | "This Cortex runs on a heavier model than the leader's. Do you agree?" | "Este Córtex roda num modelo mais pesado que o do leader. Você concorda?" |
+| `CORTEX_DAY_CAP_ASK` | "Today's Cortex token limit was reached. Do you want one more consult?" | "O limite de tokens do Córtex de hoje foi atingido. Quer mais uma consulta?" |
+| `CORTEX_DAY_CAP_AWAY` | "Today's Cortex token limit was reached and the person is away. No consult opens." | "O limite de tokens do Córtex de hoje foi atingido e a pessoa está ausente. Nenhuma consulta abre." |
+| `CORTEX_REPORT_SHAPE` | "The Cortex report is missing a required heading." | "O relatório do Córtex não tem um título obrigatório." |
+| `CORTEX_WROTE_CODE` | "Files changed outside the Cortex folder. Check each one before keeping it." | "Arquivos mudaram fora da pasta do Córtex. Confira cada um antes de manter." |
+| `CORTEX_NO_REPORT` | "The consult closed without a valid report." | "A consulta fechou sem um relatório válido." |
+| `CORTEX_OVER_BUDGET` | "The Cortex used more than its budget." | "O Córtex gastou mais que o orçamento dele." |
+| `CORTEX_UNDERUSED` | "Heavy work passed with no Cortex. Consider one on the next." | "Houve trabalho pesado sem Córtex. Considere um no próximo." |
+| `CORTEX_OVERUSED` | "Cortex is above the expected band. Keep it for the triggers." | "O Córtex está acima da faixa esperada. Guarde para os gatilhos." |
+| `CORTEX_GENERAL_FALLBACK` | "This repo has no Cortex of its own, so the general Cortex was used." | "Este repositório não tem Córtex próprio, então usei o Córtex geral." |
+| `CORTEX_HEAVIER_SKIPPED` | "Heavier models were skipped because the person is away and did not approve them." | "Modelos mais pesados foram pulados porque a pessoa está ausente e não os aprovou." |
+| `CORTEX_EFFORT_CAPPED` | "Effort was capped at the leader's because the person is away." | "O esforço foi limitado ao do leader porque a pessoa está ausente." |
+| `MANAGER_OFFLINE` | "The manager is not live, so the person decides." | "O manager não está ativo, então a pessoa decide." |
 | `UNKNOWN_KEY` | "`policy.profil` is not a setting. Did you mean `policy.profile`?" | "`policy.profil` não é uma configuração. Quis dizer `policy.profile`?" |
 | `SCHEMA_NEWER` | "This file was written by a newer AIPEX. Update before editing." | "Este arquivo foi escrito por uma versão mais nova do AIPEX. Atualize antes de editar." |
+
+The Cortex ids above are defined in [Spec 023](023-cortex.md) §3 and §5.
 
 Messages never print secret values. Typos are suggested by edit distance <= 2.
 

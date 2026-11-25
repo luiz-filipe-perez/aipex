@@ -65,6 +65,8 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `roles/<id>.json` | 004, 018 / `role.mjs` | ignored | Live role records (`role.mjs:71,93`). Session-bound, not for sharing. |
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |
+| `router/ledger.lock` | 023 / `aipex cortex` | ignored | Short-lived lock held while `aipex cortex` re-checks caps and appends (023 §3.11); stale after 30 s. |
+| `cortex/<id>/` | 023 / `aipex cortex` | ignored | Per-consult state: `brief.md`, `report.md`, `drafts/`, `pending.json`, `baseline.json` (023 §3.5, §3.6, §3.11). |
 | `upstream/` | 010 / `aipex sync-upstream` | ignored | Proposed text for AIPe-owned policy files (3.6). |
 | `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only while the Agentistics adapter is active (owner decision 2026-11-24). |
 | `.gitignore` | 015 / installer | committed | The ignore list for the rows marked "ignored" (3.4). |
@@ -103,7 +105,7 @@ Nothing else may be created. A top-level `roles/` is not part of the layout; if 
 
 ### 3.4 Ignore list
 
-The installer writes `.aipex/.gitignore` (a nested file, so the repository's root `.gitignore` is never edited) with exactly the rows marked "ignored" in 3.1: `adjustments.local.md`, `roles/`, `router/`, `upstream/`, `nay/`, `.migrate/`. It uses a managed block, so user lines survive re-runs. Decided by author; owner may override.
+The installer writes `.aipex/.gitignore` (a nested file, so the repository's root `.gitignore` is never edited) with exactly the rows marked "ignored" in 3.1: `adjustments.local.md`, `roles/`, `router/`, `cortex/`, `upstream/`, `nay/`, `.migrate/`. It uses a managed block, so user lines survive re-runs. Decided by author; owner may override.
 
 ### 3.5 One file name, two layers
 

@@ -22,6 +22,12 @@ const M = {
   LEADERSHIP_EMPTY: ['Multimodel leadership has no harness listed, so leadership stays on the strongest model.', 'A liderança multimodelo não lista nenhum harness, então a liderança fica no modelo mais forte.'],
 };
 
+// Spec 023 §3.1: the one place the Cortex label lives (`term.cortex`); a rename changes these two strings.
+const TERMS = { 'term.cortex': ['Cortex', 'Córtex'] };
+
+/** The label of a term (`term.cortex`) in `lang` (`en` or `pt`). */
+export const term = (id, lang = 'en') => TERMS[id][lang === 'pt' ? 1 : 0];
+
 /** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
 export function messages(id, key = '') {
   const [en, pt] = M[id] || [id, id];

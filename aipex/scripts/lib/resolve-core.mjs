@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { pickLang } from './pair-i18n.mjs';
 import { findWorkspace } from './common-workspace.mjs';
 import { aipeDir, wsPath } from './paths.mjs';
+import { term } from './config-i18n.mjs';
 
 export const SCHEMA = 'aipe.specialist-resolution/v1';
 export const ROLE_ALIASES = { dev: 'dev-fullstack', 'dev-fullstack': 'dev-fullstack', qa: 'qa', cortex: 'cortex' };
@@ -166,7 +167,7 @@ const M = {
   badRole: [(v) => `invalid --role '${v}' (choose dev, dev-fullstack, qa, cortex)`, (v) => `--role '${v}' inválido (use dev, dev-fullstack, qa, cortex)`],
   cortexNoPackage: [() => '--package cannot be used with --role cortex', () => '--package não pode ser usado com --role cortex'],
   cortexRepoNull: [(n) => `cortex persona '${n}' has no repo and no general slot`, (n) => `persona cortex '${n}' sem repo`],
-  cortexDupScope: [(a, b, r) => `two Cortex personas for ${r}: '${a}' and '${b}'`, (a, b, r) => `duas personas Cortex para ${r}: '${a}' e '${b}'`],
+  cortexDupScope: [(a, b, r) => `two ${term('term.cortex')} personas for ${r}: '${a}' and '${b}'`, (a, b, r) => `duas personas ${term('term.cortex', 'pt')} para ${r}: '${a}' e '${b}'`],
   cortexPkg: [(n) => `cortex persona '${n}' must not have a package`, (n) => `persona cortex '${n}' não pode ter package`],
   cortexWsEscapes: [(n, p) => `cortex persona path '${n}' escapes the workspace: ${p}`, (n, p) => `path da persona cortex '${n}' escapa do workspace: ${p}`],
   noWorkspace: [
@@ -534,7 +535,7 @@ function loadCortex(workspace, repos, specialists, coordinatorName) {
     if (repo !== null && (typeof repo !== 'string' || !repo.trim())) throw new RegistryError(t('fieldString', record._line, 'repo'));
     if (repo !== null && !repos.has(repo)) throw new RegistryError(t('repoNotInBrain', record._line, repo));
     if (record.package != null) throw new RegistryError(t('cortexPkg', name));
-    const scope = repo === null ? 'the general Cortex' : `repo '${repo}'`;
+    const scope = repo === null ? `the general ${term('term.cortex')}` : `repo '${repo}'`;
     if (scopes.has(repo)) throw new RegistryError(t('cortexDupScope', scopes.get(repo), name, scope));
     scopes.set(repo, name);
     const rec = { ...record, name, role, repo, path: nonEmpty(record, 'path'), package: null, package_group: null };
@@ -697,7 +698,7 @@ export function run(argv, { cwd = process.cwd(), env = process.env } = {}) {
       matches = cortex.filter((r) => r.repo === (args.repo ?? null));
       if (!matches.length && args.repo !== undefined) {
         matches = cortex.filter((r) => r.repo === null);
-        if (matches.length) warnings.push({ id: 'CORTEX_GENERAL_FALLBACK', message: `no Cortex for repo '${args.repo}'; using the general Cortex` });
+        if (matches.length) warnings.push({ id: 'CORTEX_GENERAL_FALLBACK', message: `no ${term('term.cortex')} for repo '${args.repo}'; using the general ${term('term.cortex')}` });
       }
     } else {
       const role = ROLE_ALIASES[args.role];

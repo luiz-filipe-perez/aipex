@@ -54,7 +54,7 @@ const TEXT = {
 };
 const text = (id) => ({ message_en: (TEXT[id] || [id])[0], message_pt: (TEXT[id] || [id, id])[1] });
 
-class Exit { constructor(code, id, extra = {}) { this.code = code; this.id = id; this.extra = extra; } }
+export class Exit { constructor(code, id, extra = {}) { this.code = code; this.id = id; this.extra = extra; } }
 
 function parse(argv) {
   const o = { signals: [] };
@@ -83,8 +83,8 @@ function parse(argv) {
   return o;
 }
 
-const compact = (iso) => iso.replace(/[-:]/g, '').slice(0, 15);
-const readLines = (file) => {
+export const compact = (iso) => iso.replace(/[-:]/g, '').slice(0, 15);
+export const readLines = (file) => {
   let t = '';
   try { t = fs.readFileSync(file, 'utf8'); } catch { return []; }
   return t.split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
@@ -93,13 +93,13 @@ const LEDGER_MAX = 2048;
 /** The workspace ledger as lines, or null when there is none yet. */
 const ledgerOf = (ws) => { try { return parseLedger(fs.readFileSync(wsPath(ws, 'ledger'), 'utf8')); } catch { return null; } };
 
-function ledgerWritable(ws) {
+export function ledgerWritable(ws) {
   if (!ws) throw new Exit(2, 'NO_WORKSPACE');
   try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
 }
-const append = (ws, line) => writeGuarded(wsPath(ws, 'ledger'), `${JSON.stringify(line)}\n`, [stateDir(ws)], { append: true });
+export const append = (ws, line) => writeGuarded(wsPath(ws, 'ledger'), `${JSON.stringify(line)}\n`, [stateDir(ws)], { append: true });
 
-function decisionLine(d, o) {
+export function decisionLine(d, o) {
   const line = {
     t: 'decision', id: d.id, at: d.at, kind: d.kind, matchedRule: d.matchedRule, class: d.class, effort: d.effort,
     harness: d.harness, account: d.account, rung: d.rung, model: d.model, approval: d.approval, reasonRequired: d.reasonRequired,
@@ -130,10 +130,11 @@ function previousOf(o, ws) {
   return { id: p.id, kind: p.kind, rung: p.rung, harness: p.harness, class: p.class, effort: p.effort ?? null, step: p.step || 0, attempt: p.attempt || 1 };
 }
 
-function routeCmd(o, env, now) {
-  const ws = findWorkspace(env);
-  if (!o.dryRun) ledgerWritable(ws);
-  const previous = o.prev ? previousOf(o, ws) : null;
+/**
+ * The inputs of one route at `now`: effective object, catalog, 017 records (with the `ledger` origin) and the ledger lines
+ * (null without a workspace or a ledger). Shared with `aipex cortex open` so both read the same way.
+ */
+export function routeInputs(ws, env, now) {
   const eff = loadEffectiveConfig({ workspace: ws, env, now });
   if (!eff.ok) throw new Exit(eff.errors.some((e) => e.id === 'SCHEMA_NEWER') ? 8 : 3, 'EFFECTIVE_INVALID', { errors: eff.errors });
   const cat = loadCatalog({ env });
@@ -150,7 +151,16 @@ function routeCmd(o, env, now) {
     if (lines && e.limits.sources.includes('ledger')) observations = [...observations, ...ledgerObservations(lines, { accounts: e.accounts, manualCaps, now: nowN })];
     records = selectLimit({ observations, accounts: e.accounts, limits: { ...e.limits, manualCaps }, now: nowN });
   }
-  const summary = ledgerSummary(lines || [], { effective: e, catalog: cat.catalog, manualCaps, now: nowN });
+  return { e, catalog: cat.catalog, records, lines, manualCaps, warnings: eff.warnings };
+}
+
+function routeCmd(o, env, now) {
+  const ws = findWorkspace(env);
+  if (!o.dryRun) ledgerWritable(ws);
+  const previous = o.prev ? previousOf(o, ws) : null;
+  const { e, catalog, records, lines, manualCaps } = routeInputs(ws, env, now);
+  const nowN = Date.parse(now);
+  const summary = ledgerSummary(lines || [], { effective: e, catalog, manualCaps, now: nowN });
   const task = {
     kind: o.kind, signals: o.signals, size: o.size, harness: o.harness, rung: o.rung, authorModel: o.authorModel,
     authorHarness: o.authorHarness, reason: o.reason, why: !!o.why,
@@ -159,7 +169,7 @@ function routeCmd(o, env, now) {
       coordinatorEffort: o.coordinatorEffort, away: !!o.away, heavierApproved: !!o.heavierApproved } : null,
     attempt: o.attempt, lastFailure: o.lastFailure, previous,
   };
-  const r = route(task, e, records, cat.catalog, now, summary);
+  const r = route(task, e, records, catalog, now, summary);
   if (r.decision) {
     r.decision.id = `r-${compact(now)}-${crypto.randomBytes(2).toString('hex')}`;
     if (!o.dryRun) append(ws, decisionLine(r.decision, o));
@@ -167,7 +177,7 @@ function routeCmd(o, env, now) {
   return { r, warnings: e.warnings };
 }
 
-function approveCmd(o, env, now, terminal) {
+export function approveCmd(o, env, now, terminal) {
   if (!o.id) throw new Exit(2, 'USAGE');
   if (!o.quote || !String(o.quote).trim()) throw new Exit(2, 'QUOTE_REQUIRED');
   const ws = findWorkspace(env);

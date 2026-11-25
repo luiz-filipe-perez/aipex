@@ -9,7 +9,7 @@ import { writeGuarded, removeGuarded, removeLegacyTree, checkLegacyTree } from '
 
 export const LAYOUT = 1;
 /** Rows of 015 §3.1 marked "ignored" (015 §3.4). */
-export const IGNORED = ['adjustments.local.md', 'roles/', 'router/', 'upstream/', 'nay/', '.migrate/'];
+export const IGNORED = ['adjustments.local.md', 'roles/', 'router/', 'upstream/', 'nay/', 'cortex/', '.migrate/'];
 const FORBIDDEN_KEY = /account|command|secret|token|password|api_?key/i;
 const USER_FILES = new Set(['accounts.json', 'policy.json', 'catalog.json', 'plans.json']);
 

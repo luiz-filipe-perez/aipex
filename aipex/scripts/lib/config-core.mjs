@@ -9,6 +9,8 @@ import { mergePlans } from './catalog.mjs';
 
 export const SCHEMA = 'aipex/effective/1';
 export const PRESETS = ['conservative', 'moderate', 'liberal'];
+/** Spec 023 §3.1: the Cortex role id; every script imports it. Labels live in the message catalog (`term.cortex`). */
+export const CORTEX_ROLE = 'cortex';
 export const BILLINGS = ['subscription', 'api-personal', 'api-company', 'free', 'local'];
 const CLASSES = ['fast', 'standard', 'reasoning', 'frontier'];
 const EFFORTS = ['low', 'medium', 'high', 'max'];
@@ -58,6 +60,12 @@ const KEYS = [
   ['agentistics.mode', { t: 'enum', values: ['auto', 'on', 'off'], tighten: 'off', layers: ['user', 'workspace'] }],
   ['hints.agentistics', { t: 'bool', layers: ['user'] }],
   ['hints.periodDays', { t: 'int', min: 7, max: 365, layers: ['user'] }],
+  ['cortex.approval', { t: 'enum', values: ['ask-first', 'leader-choice'], tighten: ['ask-first', 'leader-choice'] }],
+  ['cortex.caps.perLeader', { t: 'int', min: 1, max: 3, tighten: 'lower' }],
+  ['cortex.caps.perManager', { t: 'int', min: 1, max: 10, tighten: 'lower' }],
+  ['cortex.caps.perDayTokens', { t: 'int', min: 0, tighten: 'lower' }],
+  ['cortex.budget.tokens', { t: 'int', min: 1, max: 1200000, tighten: 'lower' }],
+  ['cortex.budget.cost', { t: 'num', min: 0, layers: ['user'] }],
 ].map(([key, s]) => ({ key, segs: key.split('.'), layers: ALL, ...s }));
 
 const segMatch = (k, s, wild) => s === k || (k === '*' && (!wild || wild.includes(s)));
@@ -80,9 +88,9 @@ function looser(c, a, b) {
 // ---- presets (Spec 010 §3.6): the default layer
 
 const PRESET_TABLE = {
-  conservative: { profile: 'frugal', perm: [1, 1, 0], max: 2, brakes: [0.4, 0.25, 1], depth: 'silent', esc: [2, 1] },
-  moderate: { profile: 'balanced', perm: [2, 1, 1], max: 3, brakes: [0.3, 0.15, 2], depth: 'risk', esc: [2, 2] },
-  liberal: { profile: 'max-quality', perm: [3, 2, 1], max: 4, brakes: [0.2, 0.08, 3], depth: 'all-non-visual', esc: [1, 2] },
+  conservative: { profile: 'frugal', perm: [1, 1, 0], max: 2, brakes: [0.4, 0.25, 1], depth: 'silent', esc: [2, 1], cortex: 150000 },
+  moderate: { profile: 'balanced', perm: [2, 1, 1], max: 3, brakes: [0.3, 0.15, 2], depth: 'risk', esc: [2, 2], cortex: 300000 },
+  liberal: { profile: 'max-quality', perm: [3, 2, 1], max: 4, brakes: [0.2, 0.08, 3], depth: 'all-non-visual', esc: [1, 2], cortex: 600000 },
 };
 
 function defaults(preset) {
@@ -108,6 +116,8 @@ function defaults(preset) {
     limits: { sources: ['agentistics', 'cli', 'manual', 'ledger'], ttlMinutes: { agentistics: 15, cli: 15, manual: 60 }, paceTolerancePct: 10 },
     agentistics: { mode: 'auto' },
     hints: { agentistics: true, periodDays: 7 },
+    // Spec 023 §3.3, §3.7: the day ceiling is four times the per-consult budget.
+    cortex: { approval: 'ask-first', caps: { perLeader: 1, perManager: 5, perDayTokens: 4 * p.cortex }, budget: { tokens: p.cortex, cost: null } },
   };
 }
 
@@ -491,7 +501,7 @@ function build(preset, { workspace, env, at }) {
 
   const effective = {
     schema: SCHEMA, builtAt: new Date(at).toISOString(), fingerprint: '', workspaceId, preset: finalPreset,
-    policy, limits: out.limits, agentistics: out.agentistics, hints: out.hints, accounts,
+    policy, limits: out.limits, agentistics: out.agentistics, hints: out.hints, cortex: out.cortex, accounts,
     approvals: { approvers, allowances: allowances.sort((a, b) => (a.id < b.id ? -1 : 1)) },
     overrides: { active: active.sort((a, b) => (a.id < b.id ? -1 : 1)), freeze },
     preferences: [], // 016 §3.4: filled from the 013 parser when it exists

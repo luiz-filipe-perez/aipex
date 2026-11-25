@@ -73,6 +73,10 @@ Handing over applies to manager, leader and worker alike.
 A subagent cannot be transferred. The new leader closes the old one's subagents when
 they finish and does not pass work on before then.
 
+## Hard question: Cortex
+
+Before a brief, when a decision is hard (defect of unknown cause, architecture, merge with conflicts, plan with many fronts, same failure twice), consider a consult: `aipex cortex open`. Triggers and caps are in Spec 023 §3.2, §3.3. A worker asks its leader instead of calling it.
+
 ## Waiting is not idle
 
 Whoever waits for another session checks every few minutes that it is really working.

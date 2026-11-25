@@ -5,7 +5,7 @@
   "description_en": "The object built in memory from the configuration layers (Spec 016). Output only, never stored.",
   "description_pt": "O objeto montado em memória a partir das camadas de configuração (Spec 016). Só saída, nunca gravado.",
   "type": "object",
-  "required": ["schema", "builtAt", "fingerprint", "workspaceId", "preset", "policy", "limits", "agentistics", "hints", "accounts", "approvals", "overrides", "preferences", "provenance", "warnings"],
+  "required": ["schema", "builtAt", "fingerprint", "workspaceId", "preset", "policy", "limits", "agentistics", "hints", "cortex", "accounts", "approvals", "overrides", "preferences", "provenance", "warnings"],
   "additionalProperties": false,
   "properties": {
     "schema": { "const": "aipex/effective/1" },
@@ -115,6 +115,29 @@
     "hints": {
       "type": "object", "required": ["agentistics", "periodDays"], "additionalProperties": false,
       "properties": { "agentistics": { "type": "boolean" }, "periodDays": { "type": "integer", "minimum": 7, "maximum": 365 } }
+    },
+    "cortex": {
+      "type": "object", "required": ["approval", "caps", "budget"], "additionalProperties": false,
+      "description_en": "Spec 023 §3.3, §3.7. Caps and budget tokens are lowered only by the workspace; approval is only ask-first there.",
+      "description_pt": "Spec 023 §3.3, §3.7. Tetos e tokens de orçamento o workspace só abaixa; aprovação lá é só ask-first.",
+      "properties": {
+        "approval": { "enum": ["ask-first", "leader-choice"], "x-layers": ["user", "workspace", "session"], "x-risk": "raises-permissiveness" },
+        "caps": {
+          "type": "object", "required": ["perLeader", "perManager", "perDayTokens"], "additionalProperties": false,
+          "properties": {
+            "perLeader": { "type": "integer", "minimum": 1, "maximum": 3, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "perManager": { "type": "integer", "minimum": 1, "maximum": 10, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "perDayTokens": { "type": "integer", "minimum": 0, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" }
+          }
+        },
+        "budget": {
+          "type": "object", "required": ["tokens", "cost"], "additionalProperties": false,
+          "properties": {
+            "tokens": { "type": "integer", "minimum": 1, "maximum": 1200000, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "cost": { "type": ["number", "null"], "minimum": 0, "x-layers": ["user"], "x-risk": "raises-spend" }
+          }
+        }
+      }
     },
     "accounts": { "type": "array", "items": { "$ref": "#/$defs/account" } },
     "approvals": {

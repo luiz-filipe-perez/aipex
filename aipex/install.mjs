@@ -17,6 +17,7 @@ import { cli as routeCli } from "./scripts/route.mjs";
 import { cli as catalogCli } from "./scripts/catalog.mjs";
 import { cli as initCli } from "./scripts/init.mjs";
 import { cli as accountCli } from "./scripts/account.mjs";
+import { cli as cortexCli } from "./scripts/cortex.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 import crypto from "node:crypto";

@@ -19,6 +19,7 @@ The PE declares the arrangement when opening the session. It is never inferred.
 | **Manager** (B only) | Overall management: tokens, models, usage limits, efficiency; merge order across fronts, QA queue, conflicts of file, quota or scope; coordination between leaders when needed; tidy groups and tasks | Edit repos, dispatch front workers, close a leader with live subagents, investigate product code, relay messages between the PE and a leader |
 | **Leader** | Owns the front's task, handoff notes and workers; dispatches specialists; answers the PE directly about its front (also in B) | Edit repos (it coordinates) |
 | **Worker** | Does only the brief it was given, then hands back to whoever opened it | Becomes a coordinator, or takes other fronts |
+| **Cortex** | On demand, one hard question, read-only on code; writes only its report and drafts. Leaders and managers call it with `aipex cortex open`; a worker asks its leader ([Spec 023](specs/023-cortex.md) §3.2) | Edit code, commit, open sessions, or take a second question |
 
 A product request from the PE to a manager becomes an order to the front's leader at once. A manager that catches itself searching product code is out of role: stop and dispatch.
 A manager may open workers only for its own work (reading, reviewing a document), on the cheapest model that can do it.
@@ -68,6 +69,7 @@ With the "yes":
 | Manager to PE | Verdict first | Overall management: limits, models, cross-front order; in gear-up, one prioritized summary of what waits on the PE |
 
 A leader's messages to the PE come in two kinds, and go to the PE directly. An **inform** is a screen ready to look at, with a link and no decision. A **request** is a decision or question, always with options.
+The check-in and status messages include `aipex cortex status` (live Cortex, spend, nudge; [Spec 023](specs/023-cortex.md) §3.7, §3.8).
 A leader changing state (QA passed or failed, a hash, a block, a stuck worker) sends the manager one line. Leaders agree on file ownership directly, copying the manager.
 
 ## 6. QA queue

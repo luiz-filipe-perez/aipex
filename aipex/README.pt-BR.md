@@ -145,6 +145,17 @@ degrau e pede um novo brief; `rate-limited` vai para outro assistente no mesmo n
 entregue como está e o dono decide. Cada decisão diz o próximo degrau em `next`, e a que precisa de QA traz
 `qa.suggested`, uma rota de QA em outro modelo. Sem outro modelo, a rota de QA sai com 13 `QA_NO_OTHER_MODEL`,
 nunca um QA no mesmo modelo.
+Córtex (spec 023): um leader ou manager faz uma pergunta difícil com `aipex cortex open --question "<p>" --trigger T1..T6`
+(`--kind <k>` com T5, `--context <ptr>` até 10, `--drafts none|spec|plan`, `--budget-tokens n`, `--repo r`, `--away`).
+Ele roteia uma consulta só de leitura, de preferência em outro provedor, grava `.aipex/cortex/<id>/brief.md` e mostra como abrir.
+Por padrão vale um Córtex ativo por coordenador e 5 por árvore de manager. Um a mais precisa do manager ativo
+(`aipex cortex approve --id <id> --by-manager <sessão>`) ou do seu sim entre aspas (`--quote`). Um modelo mais pesado
+que o do leader pede o sim uma vez por sessão (`cortex.approval: ask-first`). O teto diário de tokens pergunta uma vez
+a cada orçamento do dia. Uma consulta travada guarda o id: aprove e rode `aipex cortex open --id <id>`. Com você
+ausente nada é perguntado (saída 11). `aipex cortex close --id <id> [--result adopted|partial|discarded|aborted]
+[--tokens n] [--report -]` confere os seis títulos do relatório e avisa de arquivos mudados fora da pasta da consulta
+(`CORTEX_WROTE_CODE`). `aipex cortex status` mostra consultas ativas, gasto e o aviso de uso.
+`aipex cortex hire (--repo r | --general) --name <nome>` cria uma persona do Córtex.
 Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
 ### Primeira execução
@@ -228,6 +239,7 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 |---|---|---|
 | Passagem de liderança | sequência automatizada (papel, vínculo da tarefa, aposentadoria, grupo, adoção de workers) pelo adaptador | o documento de handoff e o método; `aipex-role inherit` apenas atualiza registros de papel |
 | Nay | assistente paralela ao gestor; pergunta a você antes de cada gestor que ela abre; `role set` e `inherit` mantêm `.aipex/nay/roster.json` | ausente, nenhum arquivo escrito |
+| Córtex (consultor de raciocínio pesado, `specs/023-cortex.md`) | sessão numa subtarefa com o rótulo `aipex:cortex`, aprovação do gestor por mensagem, devolução do relatório | subagente nativo ou a execução própria do harness, registro local, mesmo pedido e mesmo relatório |
 | Dica do Agentistics | não exibida | uma linha no fim de `aipex limits` ou `aipex doctor` no terminal, nunca com `--json` ou `--quiet`, no máximo uma vez por semana (`hints.periodDays`); `aipex hints off` |
 
 ## O que há dentro
@@ -237,7 +249,7 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 | `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
 | `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks |
-| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado) |
+| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado), mais `cortex` (consultor só de leitura para uma pergunta difícil, sem modelo fixo) |
 | `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |
 | `method/` | os documentos do método |

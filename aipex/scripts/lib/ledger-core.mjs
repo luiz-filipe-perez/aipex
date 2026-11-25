@@ -50,13 +50,14 @@ export function usageOf(lines) {
   return out;
 }
 
-/** Live Cortex: `cortex.open` without `cortex.close`; `beyondFirst` sums each caller's live consults past its first (023 §3.3). */
-function liveCortex(lines) {
+/** Live Cortex: `cortex.open` without `cortex.close`; `beyondFirst` sums each caller's live consults past its first (023 §3.3);
+ *  `callerOf` maps a caller to its current holder along `replaced_by` (the shell knows the role records). */
+function liveCortex(lines, callerOf = (c) => c) {
   const closed = new Set(lines.filter((l) => l.t === 'cortex.close').map((l) => l.id));
   const per = new Map();
   for (const l of lines) {
     if (l.t !== 'cortex.open' || closed.has(l.id)) continue;
-    per.set(l.id, l.caller || l.id);
+    per.set(l.id, callerOf(l.caller || l.id));
   }
   const counts = new Map();
   for (const caller of per.values()) counts.set(caller, (counts.get(caller) || 0) + 1);
@@ -70,7 +71,7 @@ const capsOf = (manualCaps, a) => (manualCaps && (manualCaps[a.id] || manualCaps
  * spend in each `policy.caps.spend.<h>.<w>Pct` window with its percent of the declared denominator (`limits.manualCaps`
  * tokens per window, or the account's `hardLimit` per day or month; none: `pct: null`); live Cortex.
  */
-export function ledgerSummary(lines, { effective, catalog, manualCaps = {}, now }) {
+export function ledgerSummary(lines, { effective, catalog, manualCaps = {}, now, callerOf }) {
   const harnessOf = new Map([...(catalog.rungs || []).map((r) => [r.id, r.harness])]);
   const acctH = new Map(effective.accounts.map((a) => [a.id, a.harness]));
   const use = usageOf(lines).map((u) => ({ ...u, harness: u.harness || harnessOf.get(u.rung) || acctH.get(u.account) || null }));
@@ -109,7 +110,7 @@ export function ledgerSummary(lines, { effective, catalog, manualCaps = {}, now 
       spend[h][w] = { tokens, cost: r2(cost), pct: pcts.length ? r2(Math.max(...pcts)) : null };
     }
   }
-  return { schema: 'aipex/ledger-summary/1', mix, spend, cortex: liveCortex(lines), caveats: ['LEDGER_BLIND_SPOT'] };
+  return { schema: 'aipex/ledger-summary/1', mix, spend, cortex: liveCortex(lines, callerOf), caveats: ['LEDGER_BLIND_SPOT'] };
 }
 
 /**
