@@ -222,11 +222,15 @@ test('A12: role.mjs starts agentop only as "session ls --json", never with mode 
   off.role(['roster'], g.env());
   off.role(['inherit', '--session', 'l2', '--from', 'l1'], g.env());
   off.role(['context'], g.env({ AIPEX_SESSION_ID: 'l2' }));
-  const own = sandbox({ liveSessionsCommand: [process.execPath, '-e', "console.log('l1')"] });
-  own.role(['set', '--session', 'l1', '--role', 'leader'], g.env());
-  own.role(['roster'], g.env());
-  own.role(['inherit', '--session', 'l2', '--from', 'l1'], g.env());
   assert.deepEqual(g.calls(), []);
+  // With a user liveSessionsCommand liveness never comes from agentop; only the Nay roster detection may probe (019 §3.1).
+  const h = fakeAgentop({ sessions: [{ id: 'zz', status: 'running' }] });
+  const own = sandbox({ liveSessionsCommand: [process.execPath, '-e', "console.log('l1')"] });
+  own.role(['set', '--session', 'l1', '--role', 'leader'], h.env());
+  own.role(['set', '--session', 'zz', '--role', 'worker', '--superior', 'l1'], h.env());
+  assert.doesNotMatch(own.role(['roster'], h.env()).stdout, /zz/);
+  own.role(['inherit', '--session', 'l2', '--from', 'l1'], h.env());
+  for (const c of h.calls()) assert.deepEqual(c, ['session', 'ls', '--json']);
 });
 
 test('ROLE_MISMATCH: a coordinator whose Agentistics label lacks the leader tag gets one line; never without the probe', () => {

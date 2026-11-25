@@ -1,4 +1,4 @@
-// `aipex limits [--harness h] [--account a] [--no-probe] [--json]`, `limits ingest|set|clear` (Spec 017 §3.9, §3.10).
+// `aipex limits [--harness h] [--account a] [--no-probe] [--quiet] [--json]`, `limits ingest|set|clear` (Spec 017 §3.9, §3.10).
 // State lives in the user folder only (`state/limits.json`, aipex/limits-observations/1); nothing is written in a workspace.
 // Raw identities never reach the file: observations carry the hashed accountRef only.
 import fs from 'node:fs';
@@ -12,10 +12,11 @@ import { mapPlanLimits } from './lib/agentistics-core.mjs';
 import { selectLimit, band } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
 import { parseLedger, ledgerObservations } from './lib/ledger-core.mjs';
+import { maybeHint } from './lib/hints-io.mjs';
 
 const SCHEMA = 'aipex/limits-observations/1';
 const USAGE = [
-  'usage: aipex limits [--harness h] [--account a] [--no-probe] [--json]',
+  'usage: aipex limits [--harness h] [--account a] [--no-probe] [--quiet] [--json]',
   '       aipex limits ingest --origin agentistics|cli [-|file] [--json]',
   '       aipex limits set <account> --window <id> --used <n> [--unit pct|usd|credits|requests|tokens] [--cap <n>] [--reset <time>] [--window ...]',
   '       aipex limits clear <account> [--origin o]',
@@ -224,10 +225,11 @@ function show(o, ctx, opts) {
 
 // ---- command
 
-export function cli(argv, { log = console.log, err = console.error, env = process.env, stdin, timeoutMs } = {}) {
+export function cli(argv, { log = console.log, err = console.error, env = process.env, stdin, timeoutMs, tty = process.stdout.isTTY === true } = {}) {
   const print = ({ data = null, warnings = [], errors = [] }) => log(JSON.stringify(
     { ok: !errors.length, command: 'limits', schemaVersion: 1, data, warnings, errors, needsApproval: null }, null, 2));
   let json = argv.includes('--json');
+  let quiet = false;
   try {
     const sub = ['ingest', 'set', 'clear'].includes(argv[0]) ? argv[0] : null;
     const rest = sub ? argv.slice(1) : argv;
@@ -238,6 +240,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       if (sub === 'set' || sub === 'clear') { if (a !== '--json') positional.push(a); continue; }
       if (a === '--json') json = true;
       else if (a === '--no-probe' && !sub) o.noProbe = true;
+      else if (a === '--quiet' && !sub) quiet = true;
       else if (['--harness', '--account', '--origin', '--lang'].includes(a) && rest[i + 1] !== undefined) o[a.slice(2)] = rest[++i];
       else if (sub === 'ingest' && !a.startsWith('--') || a === '-') o.positional.push(a);
       else throw usage();
@@ -263,6 +266,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (json) print({ data: result.data });
     else if (result.lines) for (const l of result.lines) log(l);
     else log(JSON.stringify(result.data));
+    if (!sub) maybeHint({ env, effective: e, tty, json, quiet, lang, log });
     return 0;
   } catch (x) {
     if (!(x instanceof Exit)) throw x;

@@ -11,8 +11,9 @@ import { selectLimit, priceInversions } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGaps } from './lib/route-core.mjs';
+import { maybeHint } from './lib/hints-io.mjs';
 
-const USAGE = 'usage: aipex doctor [--json] [--lang en|pt]';
+const USAGE = 'usage: aipex doctor [--json] [--quiet] [--lang en|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
@@ -69,10 +70,11 @@ export function pathFindings({ ws, env }) {
   return out;
 }
 
-export function cli(argv, { log = console.log, err = console.error, env = process.env } = {}) {
-  const o = { json: false, lang: null };
+export function cli(argv, { log = console.log, err = console.error, env = process.env, tty = process.stdout.isTTY === true } = {}) {
+  const o = { json: false, quiet: false, lang: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') o.json = true;
+    else if (argv[i] === '--quiet') o.quiet = true;
     else if (argv[i] === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else { err(USAGE); return 2; }
   }
@@ -99,6 +101,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
     if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');
+    maybeHint({ env, effective: r.effective, tty, quiet: o.quiet, lang, log });
   }
   return findings.some((f) => f.severity !== 'info') ? 4 : 0; // 012 §2: exit 4 is for warnings and errors; info alone is not a problem
 }

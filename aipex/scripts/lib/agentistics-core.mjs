@@ -155,5 +155,5 @@ export function hintDecision({ hints = {}, mode = 'auto', detected = false, tty 
   if (last !== null && now - last < days * 86400000) return { show: false };
   const textId = HINT_IDS[(HINT_IDS.indexOf(prev.lastTextId) + 1) % HINT_IDS.length];
   return { show: true, textId,
-    state: { schema: 'aipex/hints/1', agentistics: { lastShownAt: iso(now), lastTextId: textId, count: (prev.count || 0) + 1 } } };
+    state: { schema: 'aipex/hints/1', agentistics: { lastShownAt: iso(now), lastTextId: textId, count: (Number.isInteger(prev.count) ? prev.count : 0) + 1 } } };
 }
