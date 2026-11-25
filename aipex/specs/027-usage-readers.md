@@ -20,7 +20,7 @@ Spec 020 §3.2.1 says every harness starts at `usage: none` and changes only aft
 
 - Every adapter ships `usage: 'none'` and `reader: null` (`scripts/lib/harness-adapters.mjs:19-30`, test `tests/harness-contract.test.mjs:83-88`).
 - `validateAdapter` checks only that a reader has a `command` or `files` list and a `verifiedAt` date (`harness-adapters.mjs:38-50`); it says nothing about the output, the parser, failure handling or fixtures.
-- `aipex limits` does not read the adapter's reader at all: its probe runs only a command the person put at `limits.cli.<harness>.command` in the user config (`scripts/limits.mjs:163-168`, `171-208`) and expects the JSON shape of the plan-limits tool (`limits.mjs:187-191`, mapper `scripts/lib/agentistics-core.mjs:93-113`).
+- `aipex limits` does not read the adapter's reader at all: its probe runs only a command the person put at `limits.cli.<harness>.command` in the user config (`scripts/limits.mjs:165-169`, `171-194`) and expects the JSON shape of the plan-limits tool (`limits.mjs:187-191`, mapper `scripts/lib/agentistics-core.mjs:93-113`).
 - That probe reports a missing program as `SOURCE_ABSENT` and every other failure as `SOURCE_ERROR` (`limits.mjs:186`, fixed on 2026-11-25 to match 017 §3.1).
 
 So a harness without the plan-limits tool has only `manual` readings (017 §3.2), and nobody can say what a correct reader is. A reader written in a hurry would guess: scrape a status page, count a file whose format changed, or report 38% from a number it half-understood. A wrong "plenty left" loosens the brakes (017 principle 4 forbids that), so the contract has to make a bad reader fail loudly and fall back, not approximate.
