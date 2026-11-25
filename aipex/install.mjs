@@ -21,6 +21,7 @@ import { cli as pauseCli } from "./scripts/pause.mjs";
 import { cli as accountCli } from "./scripts/account.mjs";
 import { cli as cortexCli } from "./scripts/cortex.mjs";
 import { cli as statusCli } from "./scripts/status.mjs";
+import { cli as spendCli } from "./scripts/spend.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
@@ -401,6 +402,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "pause" || argv[0] === "resume") return pauseCli(argv, { log });
   if (argv[0] === "cortex") return cortexCli(argv.slice(1), { log });
   if (argv[0] === "status") return statusCli(argv.slice(1), { log });
+  if (argv[0] === "spend") return spendCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };

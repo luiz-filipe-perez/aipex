@@ -53,6 +53,7 @@ const KEYS = [
   ['policy.learning.enabled', { t: 'bool' }],
   ['policy.learning.window', { t: 'str' }],
   ['policy.learning.apply', { t: 'enum', values: ['propose', 'apply-notify'] }],
+  ['policy.economics.useItOrLoseIt', { t: 'bool' }],
   ['policy.leadership.mode', { t: 'enum', values: ['strongest', 'multimodel'], layers: PERSONAL }],
   ['policy.leadership.harness', { t: 'str', layers: PERSONAL }],
   ['policy.leadership.harnesses', { t: 'arr', layers: PERSONAL }],
@@ -113,6 +114,7 @@ function defaults(preset) {
       escalation: { afterFailures: p.esc[0], maxStepsUp: p.esc[1], preferCrossHarness: true },
       qa: { differentModel: true, preferDifferentHarness: true, depth: p.depth },
       learning: { enabled: true, window: '14d', apply: 'propose' },
+      economics: { useItOrLoseIt: false },
       leadership: { mode: 'strongest', harness: null, harnesses: [] },
     },
     limits: { sources: ['agentistics', 'cli', 'manual', 'ledger'], ttlMinutes: { agentistics: 15, cli: 15, manual: 60 }, paceTolerancePct: 10 },
@@ -356,11 +358,25 @@ function buildAccounts(file, plans, ctx) {
     if (approver !== null && !Object.hasOwn(approvers, approver)) ctx.err('VAL_ENUM', `${key}.approver`);
     const id = typeof a.id === 'string' && a.id ? a.id : `sha256:${sha(`${a.harness}:${a.identifier || 'default'}`)}`;
     if (accounts.some((x) => x.id === id)) ctx.err('ACCOUNT_DUPLICATE', `${key}.id`);
+    let hardLimit = null;
+    if (a.hardLimit != null) {
+      if (!isObj(a.hardLimit)) ctx.err('VAL_TYPE', `${key}.hardLimit`);
+      else {
+        if (!['day', 'month', 'credit'].includes(a.hardLimit.per)) ctx.err('VAL_ENUM', `${key}.hardLimit.per`);
+        if (typeof a.hardLimit.amount !== 'number' || !Number.isFinite(a.hardLimit.amount) || a.hardLimit.amount <= 0) ctx.err('VAL_RANGE', `${key}.hardLimit.amount`);
+        if (a.hardLimit.currency !== undefined && (typeof a.hardLimit.currency !== 'string' || !a.hardLimit.currency)) ctx.err('VAL_TYPE', `${key}.hardLimit.currency`);
+        if (a.hardLimit.alertPct !== undefined) {
+          if (!Array.isArray(a.hardLimit.alertPct) || a.hardLimit.alertPct.some((n) => !Number.isInteger(n) || n < 1 || n > 99)) ctx.err('VAL_RANGE', `${key}.hardLimit.alertPct`);
+        }
+        hardLimit = clone(a.hardLimit);
+        if (Array.isArray(hardLimit.alertPct)) hardLimit.alertPct = [...new Set(hardLimit.alertPct)].sort((x, y) => x - y);
+      }
+    }
     accounts.push({
       id, harness: a.harness, label: typeof a.label === 'string' ? a.label : a.harness, billing, plan: a.plan ?? null,
       capacity: capacityOf(a, billing, plans, key, ctx), pool,
       windows: Array.isArray(a.windows) ? a.windows.filter((w) => typeof w === 'string') : [],
-      hardLimit: isObj(a.hardLimit) ? clone(a.hardLimit) : null, approver,
+      hardLimit, approver,
       answeredAt: a.answeredAt ?? null, answeredBy: a.answeredBy ?? null,
     });
   });

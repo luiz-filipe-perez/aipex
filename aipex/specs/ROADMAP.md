@@ -15,6 +15,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | `aipex catalog refresh [--review]` and `catalog apply` | merged on `main` (`scripts/catalog.mjs:1-140`; [012](012-config-management.md) §6.3) |
 | Cortex report pruning | merged with slice 12 (`aipex cortex prune --older-than`; [023](023-cortex.md) §3.6) |
 | Old runtime version garbage collection | implemented (`scripts/runtime-gc.mjs`, `scripts/lib/runtime-pins.mjs`, `tests/runtime-gc.test.mjs`; [025](025-runtime-gc.md)) |
+| Spec 011 economics (`aipex spend`, `spend report`, `use-it`, `hardLimit` alerts) | implemented (`scripts/spend.mjs`, `scripts/lib/spend-core.mjs`, `tests/spend.test.mjs`; [011](011-economics.md)) |
 | Combined cap on injected descriptions | [014](014-token-budget.md) §8.1 approved by the lead under the owner's delegation (2026-11-25) and enforced (`CAP.descriptionsCombined = 3000`) |
 | `skills/dispatch/SKILL.md` and `method/dispatch.md` point at `aipex route` | already true on `main` (`skills/dispatch/SKILL.md:13-20`; `method/dispatch.md:21-23`) |
 
@@ -42,7 +43,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 
 1. Release gates of 022 §3.4: recorded; gate 3 (`win32`) deferred to a later release, gate 6 passing; left: the owner's call on the history hit (item 5) ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
 2. `aipex doctor --budget`: done.
-3. Spec 011 economics (approved, not yet implemented): the router already records `outcome` cost, so the view is mostly read-only.
+3. Spec 011 economics: done (`scripts/spend.mjs`, `scripts/lib/spend-core.mjs`).
 4. `aipex catalog refresh`: done.
 5. Real `usage` readers per harness: they make every limit `measured` instead of `declared`, which 011 pacing needs.
 6. `sync-upstream` (`--harness auto` is done): convenience; 015 §3.6 is one paragraph, so it needs a fuller spec first.

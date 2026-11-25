@@ -9,7 +9,8 @@ import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { routerStatus as defaultRouterStatus } from './lib/route-core.mjs';
-import { parseLedger } from './lib/ledger-core.mjs';
+import { parseLedger, usageOf } from './lib/ledger-core.mjs';
+import { idleTokensOf } from './lib/spend-core.mjs';
 import { buildLedgerSummary } from './route.mjs';
 import { storedLimits } from './limits.mjs';
 import { statusCmd as cortexStatus } from './cortex.mjs';
@@ -174,6 +175,9 @@ function formatHuman(data, lang) {
         const why = !a.failure || a.failure.code === 'NO_READING' ? L('ST_LIMITS_WHY_UNROUTED') : `; ${a.failure.code}`;
         lines.push(`${label('ST_LABEL_LIMITS')}: ${L('ST_LIMITS_NONE', { label: a.label, band: a.band, why })}`);
       }
+      if (a.useIt && a.useIt.useIt) {
+        lines.push(`use-it: ${a.label} (${a.harness}): ${a.useIt.idleTokens} tokens before ${a.useIt.window} reset (${a.useIt.resetAt})`);
+      }
     }
     if (lim.accounts.length > 4) lines.push(`${label('ST_LABEL_LIMITS')}: ${L('ST_LIMITS_MORE', { n: lim.accounts.length - 4 })}`);
   }
@@ -284,10 +288,15 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       if (!lim.ok) limits = { state: lim.reason === 'NO_ACCOUNTS' ? 'absent' : 'unavailable', reason: lim.reason, accounts: [] };
       else {
         const acctMap = new Map(eff.effective.accounts.map((a) => [a.id, a]));
+        const usage = ledgerLines ? usageOf(ledgerLines) : [];
         limits = {
           state: 'ok',
           reason: null,
-          accounts: lim.records.map((r) => ({ ...r, label: (acctMap.get(r.account) && acctMap.get(r.account).label) || r.account })),
+          accounts: lim.records.map((r) => {
+            const acct = acctMap.get(r.account);
+            const it = acct ? idleTokensOf(acct, r, usage, manualCaps, nowN) : null;
+            return { ...r, label: (acct && acct.label) || r.account, ...(it && it.useIt ? { useIt: it } : {}) };
+          }),
         };
       }
     }

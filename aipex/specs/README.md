@@ -15,7 +15,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [008](008-installer.md) | multi-harness installer | implemented (retroactive) |
 | [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | draft |
-| [011](011-economics.md) | economics | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [011](011-economics.md) | economics | implemented (2026-11-25) |
 | [012](012-config-management.md) | configuration management | draft |
 | [013](013-project-adjustments.md) | project adjustments | draft |
 | [014](014-token-budget.md) | token and credit budget | draft (§8.1 approved by the lead under the owner's delegation, 2026-11-25) |
@@ -41,4 +41,4 @@ Code changes that specs 015-024 require are listed by phase 2 slice in
 The queue of work after phase 2 is in [ROADMAP.md](ROADMAP.md).
 
 Read each retroactive spec with its cited source files and tests. Spec 011
-is approved by the lead under the owner's delegation (2026-11-25) and is not yet implemented.
+is implemented (`scripts/spend.mjs`, `scripts/lib/spend-core.mjs`).

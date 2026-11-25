@@ -15,7 +15,7 @@
     "preset": { "enum": ["conservative", "moderate", "liberal"] },
     "policy": {
       "type": "object",
-      "required": ["profile", "permissiveness", "kinds", "harnesses", "gates", "neverUse", "mix", "caps", "pause", "brakes", "escalation", "qa", "learning", "leadership"],
+      "required": ["profile", "permissiveness", "kinds", "harnesses", "gates", "neverUse", "mix", "caps", "pause", "brakes", "escalation", "qa", "learning", "economics", "leadership"],
       "additionalProperties": false,
       "properties": {
         "profile": { "enum": ["frugal", "balanced", "max-quality", "custom"] },
@@ -88,6 +88,10 @@
         "learning": {
           "type": "object", "required": ["enabled", "window", "apply"], "additionalProperties": false,
           "properties": { "enabled": { "type": "boolean" }, "window": { "type": "string" }, "apply": { "enum": ["propose", "apply-notify"] } }
+        },
+        "economics": {
+          "type": "object", "required": ["useItOrLoseIt"], "additionalProperties": false,
+          "properties": { "useItOrLoseIt": { "type": "boolean" } }
         },
         "leadership": {
           "type": "object", "required": ["mode", "harness", "harnesses"], "additionalProperties": false,

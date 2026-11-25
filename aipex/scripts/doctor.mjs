@@ -29,6 +29,9 @@ export function limitsFindings({ effective, observations, rungs, now, manualCaps
   const known = new Set(effective.accounts.map((a) => a.id));
   for (const a of effective.accounts) {
     if (a.capacity.source === 'none' && a.billing === 'subscription') out.push(finding('CAPACITY_UNKNOWN', { account: a.label, harness: a.harness }));
+    if (['api-personal', 'api-company'].includes(a.billing) && !a.hardLimit) {
+      out.push({ id: 'NO_SPEND_CEILING', severity: 'info', account: a.label, harness: a.harness, ...limitsMessage('NO_SPEND_CEILING') });
+    }
   }
   for (const o of observations) {
     if (!known.has(o.accountRef) || (o.failure && o.failure.code === 'ACCOUNT_UNMAPPED')) {

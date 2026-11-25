@@ -18,6 +18,7 @@ const M = {
   LEGACY_PATH_PRESENT: ['The old folder {path} is still there after the migration. AIPEx never reads it. To remove it, run: {command}', 'A pasta antiga {path} ainda existe depois da migração. O AIPEx não lê essa pasta. Para apagar, rode: {command}'],
   STRAY_USER_ROLES: ['{path} is not part of the layout and no script reads it. Move what you need or delete the folder yourself.', '{path} não faz parte do layout e nenhum script lê essa pasta. Mova o que precisar ou apague a pasta você mesmo.'],
   RUNTIME_OLD: ['{count} old runtime version(s) can be removed. Run: aipex runtime gc', '{count} versão(ões) antiga(s) do runtime podem ser removidas. Rode: aipex runtime gc'],
+  NO_SPEND_CEILING: ['This pay-per-use account has no hardLimit spend ceiling declared.', 'Esta conta paga por uso não tem teto de gasto (hardLimit) declarado.'],
 };
 
 /** `{ message_en, message_pt }` for a code; `{date}`, `{path}`, `{command}` and `{count}` are filled from `vars`. */

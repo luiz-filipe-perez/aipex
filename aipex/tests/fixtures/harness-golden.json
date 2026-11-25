@@ -185,6 +185,8 @@
     "scripts/lib/route-core.mjs",
     "scripts/lib/runtime-pins.mjs",
     "scripts/lib/safe-fs.mjs",
+    "scripts/lib/spend-core.mjs",
+    "scripts/lib/spend-i18n.mjs",
     "scripts/lib/status-i18n.mjs",
     "scripts/limits.mjs",
     "scripts/migrate.mjs",
@@ -194,6 +196,7 @@
     "scripts/role.mjs",
     "scripts/route.mjs",
     "scripts/runtime-gc.mjs",
+    "scripts/spend.mjs",
     "scripts/status.mjs"
   ]
 }
