@@ -28,6 +28,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
 | [022](022-verification-release.md) | verification matrix and release criteria | draft |
 | [023](023-cortex.md) | Cortex, on-demand heavy-reasoning worker for coordinators | draft |
+| [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-023 require are listed by phase 2 slice in
 [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md).
