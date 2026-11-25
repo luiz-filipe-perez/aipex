@@ -132,7 +132,7 @@ After the human output, and only there, the rule of 019 §3.6 applies unchanged:
 - ST11. Verdict is `blocked` with one account in band `stop`, `attention` with one in `limit` or one doctor warning, `ok` with none; exit 0 in all three; `--strict` gives exit 4 for the last two only when doctor has a finding.
 - ST12. `status` shows band `unknown` for an account with no reading and says no routed work goes there; it never prints a plan size inferred from billing (017 §3.1, D7).
 - ST13. With a live Cortex in the fixture ledger, `cortex.live` and `cortex.caps` equal the `aipex cortex status --json` output field by field.
-- ST14. `layout` reports `migrationPending: true` for a phase 1 fixture (no `layout.json`) and `false` after `aipex migrate`; `doctor` includes `LEGACY_PATH_PRESENT` when `.aipe/mod/` still exists.
+- ST14. `layout` reports `migrationPending: true` for a phase 1 fixture (no `layout.json`) and `false` after `aipex migrate`; `doctor` includes `LEGACY_PATH_PRESENT` when the legacy mod folder still exists (015 §4.5).
 - ST15. The hint appears once after `status` on a TTY with Agentistics absent, then not for `hints.periodDays` (fake clock), never with `--json` or `--quiet`, and a hint shown by `aipex limits` counts toward the same period.
 - ST16. `--quiet` prints exactly one line (the verdict) and exit 0; `--json` stdout parses as one JSON value with nothing before or after it.
 - ST17. An invalid `--session` record exits 3; an unknown flag exits 2 with the usage line.
