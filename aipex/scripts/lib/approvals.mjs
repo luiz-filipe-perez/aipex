@@ -7,8 +7,9 @@ import { writeGuarded, openTerminal } from './safe-fs.mjs';
 
 const TTL_MS = 15 * 60 * 1000;
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
+// Spec 012 §4.3: the real clock, unless the process runs under the test runner (NODE_TEST_CONTEXT in its env).
 const ms = (now, env) => {
-  const v = now ?? env.AIPEX_NOW;
+  const v = env.NODE_TEST_CONTEXT ? (now ?? env.AIPEX_NOW) : undefined;
   const t = v === undefined ? Date.now() : typeof v === 'number' ? v : Date.parse(v);
   return Number.isFinite(t) ? t : Date.now();
 };
@@ -29,35 +30,35 @@ function save(env, tokens) {
  * Issues a token for `changeId` and writes it to the terminal only. Returns `{ ok, changeId, expiresAt }`
  * (never the token), or `{ ok: false, id: 'NO_TERMINAL' }` with nothing stored when there is no terminal.
  */
-export function issueApproval(changeId, { env = process.env, now, terminal = openTerminal } = {}) {
+export function issueApproval(changeId, { env = process.env, now, terminal = openTerminal, bind = '' } = {}) {
   const write = terminal();
   if (!write) return { ok: false, id: 'NO_TERMINAL' };
   const at = ms(now, env);
   const token = crypto.randomBytes(18).toString('base64url');
   const expiresAt = new Date(at + TTL_MS).toISOString();
   const tokens = read(env).filter((t) => !t.used && Date.parse(t.expiresAt) > at);
-  tokens.push({ hash: hash(token), changeId, expiresAt, used: false });
+  tokens.push({ hash: hash(token), changeId, bind: hash(String(bind)), expiresAt, used: false });
   save(env, tokens);
   write(`AIPEX_HUMAN_APPROVAL=${token}  (change ${changeId}; 15 minutes, single use)\n`);
   return { ok: true, changeId, expiresAt };
 }
 
 /** True when a valid, unexpired, unused token exists for `changeId`; spends nothing (check before a write, consume after). */
-export function checkApproval(changeId, token, { env = process.env, now } = {}) {
+export function checkApproval(changeId, token, { env = process.env, now, bind = '' } = {}) {
   if (typeof token !== 'string' || !token) return false;
   const at = ms(now, env);
   const h = hash(token);
-  const t = read(env).find((x) => x.hash === h && x.changeId === changeId);
+  const t = read(env).find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
   return !!t && !t.used && Date.parse(t.expiresAt) > at;
 }
 
 /** True once for a valid, unexpired token issued for `changeId`; marks it used. */
-export function consumeApproval(changeId, token, { env = process.env, now } = {}) {
+export function consumeApproval(changeId, token, { env = process.env, now, bind = '' } = {}) {
   if (typeof token !== 'string' || !token) return false;
   const at = ms(now, env);
   const tokens = read(env);
   const h = hash(token);
-  const t = tokens.find((x) => x.hash === h && x.changeId === changeId);
+  const t = tokens.find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
   if (!t || t.used || !(Date.parse(t.expiresAt) > at)) return false;
   t.used = true;
   save(env, tokens);

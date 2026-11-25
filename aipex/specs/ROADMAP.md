@@ -36,7 +36,6 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | Net-value proof: voluntary local before/after ledger | Draft spec [028](028-net-value-ledger.md), awaiting owner approval (answers [014](014-token-budget.md) §8 Q1) | Only way to show value without telemetry; needs ten tasks per class | M |
 | Tier 2 harness live verification (Cursor, Copilot, Kimi) | Amend [020](020-harness-contract.md) | Out of scope until Tier 1 contract tests passed (they do) | M |
 | Marketplace packaging for Cursor, Copilot, Gemini extensions | New spec | Out of scope in 020; widens reach | M |
-| Approval tokens ([012](012-config-management.md) §4.3, `scripts/lib/approvals.mjs`; used by `init`, `account add`, `pause`, `resume`): ignore `AIPEX_NOW` outside tests (an expired token can be revived), and bind the token to the hash of the file it was issued for (an unused token survives a pause/resume cycle for 15 min) | Amend [012](012-config-management.md) | Found by the pause QA (N3, N4); older than `pause`; low risk because the token shows only on the owner's terminal | S |
 | Worker-level handoff, automatic predecessor shutdown | Amend [018](018-leadership-handoff.md) | Left out on purpose; revisit only if orphaned workers recur | M |
 
 ## 3. Proposed order

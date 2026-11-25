@@ -109,11 +109,12 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const needs = gated.length > 0;
     const key = `${review.id}:${[...new Set(picked.map((c) => c.n))].sort((a, b) => a - b).join(',')}`; // the token covers this exact set
     const now = nowMs(undefined, env);
+    const bind = `catalog:${readUserFiles(env).catalog.hash}`;
     const approval = needs ? { id: review.id, changes: key.slice(review.id.length + 1), summary: gated.map((c) => c.rung).join(', '), raisesSpend: true, raisesPermissiveness: false } : null;
     const data = { reviewId: review.id, applied: picked.map((c) => ({ n: c.n, kind: c.kind, rung: c.rung })), written: false };
     if (o.dryRun) {
       if (needs) {
-        const issued = issueApproval(key, { env, now, ...(terminal ? { terminal } : {}) });
+        const issued = issueApproval(key, { env, now, bind, ...(terminal ? { terminal } : {}) });
         if (!issued.ok) return fail(5, 'NO_TERMINAL');
         data.tokenIssued = true;
       }
@@ -121,7 +122,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       return 0;
     }
     if (needs) {
-      const bad = !env.AIPEX_HUMAN_APPROVAL ? 'APPROVAL_REQUIRED' : !checkApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now }) ? 'APPROVAL_INVALID' : null;
+      const bad = !env.AIPEX_HUMAN_APPROVAL ? 'APPROVAL_REQUIRED' : !checkApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now, bind }) ? 'APPROVAL_INVALID' : null;
       if (bad) { const e = msg({ id: bad, at: command }); if (o.json) envelope(false, null, [], [e], approval); else err(`${bad}: ${e[`message_${lang}`]}`); return 5; }
     }
     const files = readUserFiles(env);
@@ -133,7 +134,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const changes = picked.map((c) => ({ file: 'catalog', key: `catalog.rungs.${c.proposed.id}`, from: before.get(c.proposed.id) ?? null, to: c.proposed, raises: gated.includes(c) }));
     const w = applyChange({ env, workspace: findWorkspace(env), files: { catalog: next }, before: { catalog: files.catalog.hash }, changes, via: 'catalog', why: `catalog refresh ${review.id}`, now });
     if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
-    if (needs) consumeApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now });
+    if (needs) consumeApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now, bind });
     data.written = true; data.changeId = w.id;
     if (o.json) envelope(true, data, [], []); else log(L(`Applied ${picked.length} change(s), journal ${w.id}.`, `${picked.length} mudança(s) aplicada(s), diário ${w.id}.`));
     return 0;

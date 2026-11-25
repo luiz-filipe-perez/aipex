@@ -55,7 +55,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const changeId = orderId(op, reason);
   const say = o.json ? err : log; // with --json stdout carries the envelope only
   if (o.dryRun) {
-    const issued = issueApproval(changeId, { env, now, ...(terminal ? { terminal } : {}) });
+    const issued = issueApproval(changeId, { env, now, bind: `policy:${files.policy.hash}`, ...(terminal ? { terminal } : {}) });
     if (!issued.ok) return fail(5, 'OWNER_ORDER_REQUIRED');
     data.tokenIssued = true;
     if (o.json) emit(true, data, [], { id: changeId, summary: `policy.pause ${from} -> ${to}`, raisesSpend: !to, raisesPermissiveness: false });
@@ -64,7 +64,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   }
   const token = env.AIPEX_HUMAN_APPROVAL;
   if (token) {
-    if (!checkApproval(changeId, token, { env, now })) return fail(5, 'OWNER_ORDER_INVALID');
+    if (!checkApproval(changeId, token, { env, now, bind: `policy:${files.policy.hash}` })) return fail(5, 'OWNER_ORDER_INVALID');
   } else {
     const reader = makeReader(input);
     if (!reader) return fail(5, 'OWNER_ORDER_REQUIRED');
@@ -77,7 +77,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     changes: [{ file: 'policy', key: 'policy.pause', from, to, raises: !to }], via: 'pause', why: reason || 'owner order', now, tolerateExisting: true, // the owner's order holds even when an unrelated file is broken
   });
   if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
-  if (token) consumeApproval(changeId, token, { env, now }); // spent only once the write held
+  if (token) consumeApproval(changeId, token, { env, now, bind: `policy:${files.policy.hash}` }); // spent only once the write held
   data.paused = to; data.changed = true; data.changeId = w.id;
   if (o.json) emit(true, data, []); else log(onboardText(to ? 'PAUSE_DONE' : 'RESUME_DONE', lang, { id: w.id }));
   return 0;
