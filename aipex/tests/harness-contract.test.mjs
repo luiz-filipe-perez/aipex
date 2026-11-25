@@ -207,6 +207,10 @@ test("slice 9 golden: files written per harness (and the log) match the output t
     const code = run(argsFor(d, h, ["--lang", "en"]), log);
     got[h] = { code, files: snapshot(d), log: l.map((s) => norm(s, d)) };
   }
+  // the runtime copy: its manifest content is volatile (hashes), but the ordered list of files it ships is pinned, so a runtime missing method/ or a script fails here
+  const rt = path.join(process.env.AIPEX_HOME, "runtime");
+  const ver = fs.readdirSync(rt)[0];
+  got.runtimeFiles = JSON.parse(fs.readFileSync(path.join(rt, ver, "manifest.json"), "utf8")).files.map((f) => f.path).sort();
   if (process.env.AIPEX_UPDATE_GOLDEN === "1") {
     fs.mkdirSync(path.dirname(GOLDEN), { recursive: true });
     fs.writeFileSync(GOLDEN, JSON.stringify(got, null, 2) + "\n");
