@@ -3,12 +3,14 @@
 Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices 0 to 11 are merged on `main`
 ([PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md) §1, [022](022-verification-release.md) §3.3). Size: S under a day, M a few days, L a week or more.
 
-## 0. In flight (not part of the queue)
+## 0. Done since this roadmap was drafted (2026-11-25)
 
-| Item | Source |
+| Item | Where |
 |---|---|
-| Slice 12, finishing (icon, docs sweep, release checklist items) | [022](022-verification-release.md) §3.4, PHASE2-CODE-CHANGES.md last row |
-| Spec 024, `aipex status` (slice 13) | `specs/024-status` branch |
+| Slice 12, finishing | merged on `main` (QA blocker fixed: `prune` refuses a symlinked `cortex/` base) |
+| Spec 024, `aipex status` | merged on `main` as draft; code is slice 13, after owner approval |
+| `aipex doctor --budget` (item 2 below) | merged on `main` (`scripts/lib/budget-core.mjs`, shared with `tests/budget.test.mjs`) |
+| Release gates of 022 §3.4 (item 1 below) | recorded in [RELEASE-0.2.0-GATES.md](RELEASE-0.2.0-GATES.md): 1, 2, 4 passing; 3 (`win32`) pending; 5 failing on one local path in history; 6 pending. `v0.2.0` is not tagged |
 
 ## 1. Approved spec, not coded
 
@@ -40,8 +42,8 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 
 ## 3. Proposed order
 
-1. Release gates of 022 §3.4 (Node 18, `win32`, E2E, `claude plugin validate`): a tag cannot ship without them.
-2. `aipex doctor --budget`: small, and 022 slice 8-9 already names it as a gate.
+1. Release gates of 022 §3.4: recorded; left: one real `win32` run and the owner's call on the history hit (item 5).
+2. `aipex doctor --budget`: done.
 3. Spec 011 economics, after the owner approves it: the router already records `outcome` cost, so the view is mostly read-only.
 4. `aipex catalog refresh`: prices and plans change on dated rows; 011 depends on fresh catalog data.
 5. Real `usage` readers per harness: they make every limit `measured` instead of `declared`, which 011 pacing needs.
