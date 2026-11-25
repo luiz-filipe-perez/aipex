@@ -92,6 +92,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/limits.json` | 017 | Raw usage observations, `aipex/limits-observations/1` (017 §3.9). Path fixed here; shape owned by 017. Not journaled. |
 | `state/hints.json` | 019 | Cadence of the optional Agentistics hint, `aipex/hints/1` (019 §3.6). |
 | `state/approvals.json` | 012 | Issued human-approval tokens, hashed, with change or decision id, expiry and used flag, `aipex/approvals/1` (`Spec 012 §4.3`). |
+| `state/runtime-pins.json` | 025 | Runtime version pins and global-hook guard list, `aipex/runtime-pins/1` (`Spec 025 §3.2`). |
 | `state/migrations/<id>/` | 015 | Backup and report of user-tree migrations. |
 
 Nothing else may be created. A top-level `roles/` is not part of the layout; if found, `doctor` reports `STRAY_USER_ROLES` and no script reads it.

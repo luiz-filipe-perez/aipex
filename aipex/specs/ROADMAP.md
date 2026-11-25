@@ -14,7 +14,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | `install.mjs --harness auto` | merged on `main` (`install.mjs:35-70`; [020](020-harness-contract.md) §7 Q1, [008](008-installer.md) §2) |
 | `aipex catalog refresh [--review]` and `catalog apply` | merged on `main` (`scripts/catalog.mjs:1-140`; [012](012-config-management.md) §6.3) |
 | Cortex report pruning | merged with slice 12 (`aipex cortex prune --older-than`; [023](023-cortex.md) §3.6) |
-| Old runtime version garbage collection | [025](025-runtime-gc.md) approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| Old runtime version garbage collection | implemented (`scripts/runtime-gc.mjs`, `scripts/lib/runtime-pins.mjs`, `tests/runtime-gc.test.mjs`; [025](025-runtime-gc.md)) |
 | Combined cap on injected descriptions | [014](014-token-budget.md) §8.1 approved by the lead under the owner's delegation (2026-11-25) and enforced (`CAP.descriptionsCombined = 3000`) |
 | `skills/dispatch/SKILL.md` and `method/dispatch.md` point at `aipex route` | already true on `main` (`skills/dispatch/SKILL.md:13-20`; `method/dispatch.md:21-23`) |
 

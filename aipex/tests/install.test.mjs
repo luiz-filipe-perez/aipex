@@ -282,17 +282,23 @@ test("--dry-run writes nothing anywhere: workspace, HOME and AIPEX_HOME", () => 
 });
 
 test("--uninstall removes this version's runtime by its manifest, keeps .aipex/ and logs the kept config", () => {
-  const d = ws();
-  run(["--workspace", d, "--harness", "codex", "--lang", "en"], q().log);
-  const rt = runtimeDir(process.env, VERSION);
-  fs.writeFileSync(path.join(rt, "user-note.txt"), "mine\n");
-  const keep = tree(stateDir(d));
-  const { l, log } = q();
-  run(["--workspace", d, "--harness", "codex", "--uninstall", "--lang", "en"], log);
-  assert.deepEqual(fs.readdirSync(rt), ["user-note.txt"], "only unlisted files survive");
-  fs.rmSync(path.join(rt, "user-note.txt"));
-  assert.deepEqual(tree(stateDir(d)), keep);
-  assert.ok(l.some((s) => s.includes("kept") && s.includes("config.json")));
+  const prevHome = process.env.AIPEX_HOME;
+  process.env.AIPEX_HOME = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-uninst-"));
+  try {
+    const d = ws();
+    run(["--workspace", d, "--harness", "codex", "--lang", "en"], q().log);
+    const rt = runtimeDir(process.env, VERSION);
+    fs.writeFileSync(path.join(rt, "user-note.txt"), "mine\n");
+    const keep = tree(stateDir(d));
+    const { l, log } = q();
+    run(["--workspace", d, "--harness", "codex", "--uninstall", "--lang", "en"], log);
+    assert.deepEqual(fs.readdirSync(rt), ["user-note.txt"], "only unlisted files survive");
+    fs.rmSync(path.join(rt, "user-note.txt"));
+    assert.deepEqual(tree(stateDir(d)), keep);
+    assert.ok(l.some((s) => s.includes("kept") && s.includes("config.json")));
+  } finally {
+    process.env.AIPEX_HOME = prevHome;
+  }
 });
 
 test("--uninstall --purge removes only unmodified manifest files, then the manifest; keeps edits, journal and unlisted files", () => {

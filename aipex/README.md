@@ -268,4 +268,4 @@ tip ship now:
 | `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |
 | `method/` | the method documents |
 | `install.mjs` | installer for any harness |
-| `specs/` | specifications; `aipex status` (spec 024) answers "where am I" in one read-only command |
+| `specs/` | specifications; `aipex status` (spec 024) answers "where am I" in one read-only command; `aipex runtime gc` (spec 025) dry-run collects superseded runtime versions |

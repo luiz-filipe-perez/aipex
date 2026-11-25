@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { assertWritable, assertContained } from './paths.mjs';
+import { assertWritable, assertContained, inside } from './paths.mjs';
 
 /**
  * Writes `data` to `file`, inside `roots` only. Default: atomic (temp file + rename).
@@ -42,6 +42,18 @@ export function openTerminal() {
 export function removeGuarded(file, roots) {
   assertWritable(file, { roots });
   fs.rmSync(file, { force: true });
+}
+
+/** Removes `rels` (relative to `base`) and then the directories left empty, never above `stop`. */
+export function removeListed(base, rels, stop) {
+  const dirs = new Set();
+  for (const rel of rels) {
+    const f = path.resolve(base, rel);
+    if (path.isAbsolute(rel) || !inside(f, stop) || f === stop) continue;
+    removeGuarded(f, [stop]);
+    for (let d = path.dirname(f); inside(d, stop); d = path.dirname(d)) { dirs.add(d); if (d === stop) break; }
+  }
+  for (const d of [...dirs].sort((a, b) => b.length - a.length)) removeEmptyDir(d, [stop]);
 }
 
 // ---- short-lived lock files (015 §4.3, 018 §4, 023 §3.11): one protocol for every lock AIPEx takes ----

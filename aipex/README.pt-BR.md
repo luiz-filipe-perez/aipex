@@ -269,4 +269,4 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |
 | `method/` | os documentos do método |
 | `install.mjs` | instalador para qualquer harness |
-| `specs/` | especificações; `aipex status` (spec 024) responde "onde estou" em um comando só de leitura |
+| `specs/` | especificações; `aipex status` (spec 024) responde "onde estou" em um comando só de leitura; `aipex runtime gc` (spec 025) simula a coleta de versões antigas do runtime |

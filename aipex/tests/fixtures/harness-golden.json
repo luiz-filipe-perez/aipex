@@ -15,7 +15,8 @@
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
       "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
-      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
+      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-pins.json": "7a606fb35dbee04d536f6d6b574b7131458eabf70069ae92d35ade80813e89ca"
     },
     "log": [
       "claude CLI not found. Run these commands yourself:",
@@ -47,7 +48,8 @@
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
       "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
-      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
+      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-pins.json": "7a606fb35dbee04d536f6d6b574b7131458eabf70069ae92d35ade80813e89ca"
     },
     "log": [
       "wrote <ws>/AGENTS.md",
@@ -76,7 +78,8 @@
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
       "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
-      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
+      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-pins.json": "7a606fb35dbee04d536f6d6b574b7131458eabf70069ae92d35ade80813e89ca"
     },
     "log": [
       "wrote <ws>/GEMINI.md",
@@ -105,7 +108,8 @@
       "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
       "home/runtime/0.1.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
-      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d"
+      "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-pins.json": "7a606fb35dbee04d536f6d6b574b7131458eabf70069ae92d35ade80813e89ca"
     },
     "log": [
       "claude CLI not found. Run these commands yourself:",
@@ -179,6 +183,7 @@
     "scripts/lib/resolve-core.mjs",
     "scripts/lib/role-io.mjs",
     "scripts/lib/route-core.mjs",
+    "scripts/lib/runtime-pins.mjs",
     "scripts/lib/safe-fs.mjs",
     "scripts/lib/status-i18n.mjs",
     "scripts/limits.mjs",
@@ -188,6 +193,7 @@
     "scripts/resolve-specialist.mjs",
     "scripts/role.mjs",
     "scripts/route.mjs",
+    "scripts/runtime-gc.mjs",
     "scripts/status.mjs"
   ]
 }

@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
-import { writeGuarded, removeGuarded, removeEmptyDir } from "./scripts/lib/safe-fs.mjs";
+import { writeGuarded, removeGuarded, removeEmptyDir, removeListed } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { cli as configCli } from "./scripts/config.mjs";
@@ -21,11 +21,13 @@ import { cli as pauseCli } from "./scripts/pause.mjs";
 import { cli as accountCli } from "./scripts/account.mjs";
 import { cli as cortexCli } from "./scripts/cortex.mjs";
 import { cli as statusCli } from "./scripts/status.mjs";
+import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
+import { recordInstallPin, recordGuardPin, removeUninstallPin } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 import crypto from "node:crypto";
 
-export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock };
+export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock, removeListed };
 
 const MOD_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MARKET = "luiz-filipe-perez/aipex";
@@ -130,18 +132,6 @@ export function installRuntime(opts, msg) {
   opts.log(`${msg.runtime} ${dest}`);
 }
 
-/** Removes `rels` (relative to `base`) and then the directories left empty, never above `stop`. */
-function removeListed(base, rels, stop) {
-  const dirs = new Set();
-  for (const rel of rels) {
-    const f = path.resolve(base, rel);
-    if (path.isAbsolute(rel) || !inside(f, stop) || f === stop) continue;
-    removeGuarded(f, [stop]);
-    for (let d = path.dirname(f); inside(d, stop); d = path.dirname(d)) { dirs.add(d); if (d === stop) break; }
-  }
-  for (const d of [...dirs].sort((a, b) => b.length - a.length)) removeEmptyDir(d, [stop]);
-}
-
 /** --uninstall: this version's runtime, by its manifest only. */
 function removeRuntime(opts, msg) {
   const dest = runtimeDir();
@@ -179,7 +169,9 @@ function purge(ws, opts, msg) {
 }
 
 export function uninstallState(ws, opts, msg) {
-  removeRuntime(opts, msg);
+  let remainingPins = 0;
+  if (!opts.dry) remainingPins = removeUninstallPin(ws, version()).remainingPins;
+  if (opts.dry || remainingPins === 0) removeRuntime(opts, msg);
   if (!fs.existsSync(aipeDir(ws))) return;
   if (opts.purge) return purge(ws, opts, msg);
   const cfg = wsPath(ws, "config");
@@ -280,7 +272,10 @@ export function applyGitHook(ws, opts, msg) {
   const h = hooksDir(ws);
   if (!h) return opts.log(msg.noGit);
   if (h.outside) {
-    if (!opts.uninstall) opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE()}`);
+    if (!opts.uninstall) {
+      if (!opts.dry) recordGuardPin(version());
+      opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE()}`);
+    }
     return;
   }
   const file = assertWritable(path.join(h.dir, "pre-commit"), { roots: h.roots });
@@ -389,6 +384,12 @@ export function run(argv, log = console.log) {
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
   if (argv[0] === "limits") return limitsCli(argv.slice(1), { log });
   if (argv[0] === "doctor") return doctorCli(argv.slice(1), { log });
+  if (argv[0] === "runtime") {
+    if (argv[1] === "gc") return runtimeGcCli(argv.slice(2), { log });
+    if (argv.includes("--json")) log(JSON.stringify({ ok: false, command: "runtime", schemaVersion: 1, data: null, warnings: [], errors: [{ id: "USAGE", message_en: "usage: aipex runtime gc [options]", message_pt: "uso: aipex runtime gc [opcoes]" }], needsApproval: null }, null, 2));
+    else console.error("usage: aipex runtime gc [options]");
+    return 2;
+  }
   if (argv[0] === "hints") return hintsCli(argv.slice(1), { log });
   if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
   if (argv[0] === "handoff") return handoffCli(argv.slice(1), { log });
@@ -416,7 +417,10 @@ export function run(argv, log = console.log) {
     else log(`${msg.unknownHarness}: ${h}`);
   }
   if (fs.existsSync(ws)) {
-    if (!o.uninstall) installRuntime(opts, msg);
+    if (!o.uninstall) {
+      installRuntime(opts, msg);
+      if (!o.dry) recordInstallPin(ws, version());
+    }
     applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
     if (o.uninstall) uninstallState(ws, opts, msg);

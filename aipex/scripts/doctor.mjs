@@ -13,6 +13,7 @@ import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGaps } from './lib/route-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
+import { planRuntimeGc } from './runtime-gc.mjs';
 import { renderFragment } from '../install.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -71,6 +72,15 @@ export function pathFindings({ ws, env }) {
   if (fs.existsSync(stray) && !(ws && real(stray) === real(wsPath(ws, 'roles')))) {
     out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: shown, ...limitsMessage('STRAY_USER_ROLES', { path: shown }) });
   }
+  try {
+    const gc = planRuntimeGc({ env });
+    if (gc.candidates.length > 0) {
+      out.push({
+        id: 'RUNTIME_OLD', severity: 'info', account: null, count: gc.candidates.length, command: 'aipex runtime gc',
+        ...limitsMessage('RUNTIME_OLD', { count: gc.candidates.length }),
+      });
+    }
+  } catch {}
   return out;
 }
 

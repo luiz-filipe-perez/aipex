@@ -77,7 +77,7 @@ copy/fallback and cleanup of empty files.
 ## 5. Gaps
 
 - The installer has no manifest recording all touched files; uninstall relies on markers and current paths. Planned: Spec 021 §3.3.
-- Version changes create a new runtime directory; old runtime versions are not garbage-collected.
+- Version changes create a new runtime directory; old runtime versions are garbage-collected by `aipex runtime gc` ([Spec 025](025-runtime-gc.md)).
 - Claude subprocess exit statuses are not surfaced as installer failures after a command runs.
 
 ## 6. Context cost
