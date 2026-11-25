@@ -47,7 +47,7 @@ A new method file. It holds the rules below and a fill-in skeleton. One instance
 | 1. State | at most 3 lines: done, in progress, blocked | holder, at every change |
 | 2. Next step | one line | holder |
 | 3. What bites first | up to 5 lines: the traps the successor would hit in its first hour | holder |
-| 4. Live subordinates | table: session id, kind (worker or leader), harness and model, unit or subtask, folder or worktree, where it writes its report | holder, at every dispatch, handback and close |
+| 4. Live subordinates | table: session id, kind (worker, leader or `cortex`, [Spec 023](023-cortex.md) §3.10), harness and model, unit or subtask, folder or worktree, where it writes its report | holder, at every dispatch, handback and close |
 | 5. Queue | units waiting, in order (dispatch queue, QA queue, merge order) | holder |
 | 6. Decisions in force | owner decisions, one line each, with date and source (message or file) | holder |
 | 7. Subagents | `none live` or the list still running inside the holder's harness | holder, before it stops working |
@@ -210,7 +210,7 @@ Operations Spec 019 must implement, with a normalized result vocabulary:
 | F4 | The predecessor is already dead (reboot, crash) | The successor acks `clear` as done (a dead predecessor runs no subagent, act 2 of §3.5); `retire` returns `not_live`: tolerated, and `close` becomes `tolerated`. Subagents of a dead predecessor are lost; their work is recovered from commits and from section 4 report paths |
 | F5 | A worker's adapter parent stays the old id unless adopted, so its handback goes nowhere | `adopt:<id>` for each live subordinate. `unsupported` is tolerated with warning `WORKER_PARENT_STALE`, and its `notify:<id>` tells the worker to address handbacks to `<new>` explicitly |
 | F6 | In-harness subagents cannot be transferred | `clear` gates `retire` and `close`: the predecessor stops only when none of its subagents is running, and `retire` comes last so its end never cuts the notices |
-| F7 | A child exists in the adapter but was never registered locally | Before the adapter command, the runner calls `session.listChildren(OLD)` and registers each missing live child with `set --role worker --superior OLD`; then it reruns `aipex agentistics handoff`, which adds the steps (idempotent) |
+| F7 | A child exists in the adapter but was never registered locally | Before the adapter command, the runner calls `session.listChildren(OLD)` and registers each missing live child with `set --role worker --superior OLD`, except a child labelled `aipex:cortex`, which is registered as `cortex` (`set --role cortex --superior OLD --consult-id <id>`, [Spec 023](023-cortex.md) §3.10); then it reruns `aipex agentistics handoff`, which adds the steps (idempotent) |
 
 ### 3.7 Failure in the middle, and rerun (adapter engine)
 

@@ -25,6 +25,7 @@ shape, not by the current session default.
 | `agents/visual-polish.md:1-16` | apply a decided color, spacing, alignment, font, radius or short copy | `sonnet`, medium | mid |
 | `agents/mirror-and-docs.md:1-16` | mirror a model, write docs, test tooling, listed text changes | `sonnet`, medium | mid |
 | `agents/sweep.md:1-15` | search, count, list and compare without writing | `haiku`, low | light |
+| `agents/cortex.md` | read-only advisor for one hard question; writes only inside `cortex/<id>/`; launched only through `aipex cortex open` ([Spec 023](023-cortex.md) §3.10) | no fixed `model:` (the launch passes the route's model) | router |
 
 The role is selected by `skills/dispatch/SKILL.md:9-29` and classes are defined
 in `method/dispatch.md:13-32`. Interface behavior is strongest because an error

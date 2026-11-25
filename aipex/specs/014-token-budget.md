@@ -96,6 +96,8 @@ Skills must point to method files instead of reproducing them, request only the 
 | Active adjustment rule | 160 characters | Spec 013 validation |
 | All injected active adjustments | 1,000 characters | Spec 013 validation and hook guard |
 
+Cortex ([Spec 023](023-cortex.md) §4): `agents/cortex.md` and every Cortex persona body stay under the same description and body caps, and the Cortex SessionStart line counts inside the 1,200 characters. It is injected only in a Cortex session.
+
 Method documents deliberately have no body-line cap: they are demand-loaded. The 120-line cap covers only skills, whose bodies are liable to enter context often.
 
 ## 6. Acceptance criteria

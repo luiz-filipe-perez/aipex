@@ -90,7 +90,7 @@ aipex catalog show|validate [--json]
 | `reason` | at least 15 characters; satisfies `gates.reason` and goes to the ledger |
 | `unit`, `journey`, `task` | opaque ids, copied to the ledger only |
 
-F2 adds `--parallel-live <n>`, `--browser`, `--coordinator <harness>` and `aipex route outcome` (5.1); F3 adds `--attempt <n>`, `--last-failure <event>`, `--prev <decision>`.
+F2 adds `--parallel-live <n>`, `--browser`, `--coordinator <harness>` and `aipex route outcome` (5.1); a Cortex consult adds `--consult`, `--trigger T<n>`, `--coordinator-rung <rung>`, `--coordinator-effort <e>`, `--away` and `--heavier-approved` ([Spec 023](023-cortex.md) §3.4); F3 adds `--attempt <n>`, `--last-failure <event>`, `--prev <decision>`.
 
 ### 3.3 Kinds, classes and effort
 
@@ -136,6 +136,8 @@ Class and effort pipeline, in order: kind table → `policy.kinds.<kind>` overri
 | `balanced` | unchanged | unchanged |
 | `max-quality` | unchanged | effort one step up (cap `high`) |
 
+With `--consult`, `max-quality` allows effort `max` (the `high` cap is lifted) and trigger T5 takes one ladder step up (6.1) ([Spec 023](023-cortex.md) §3.4, `CX2`, `CX6`).
+
 Preference group, used to read `policy.harnesses.prefer`: `qa` for `qa` and `review`; `heavy` for class `reasoning` or above; `bulk` otherwise.
 
 ### 3.4 Catalog: `aipex/catalog/1`
@@ -166,7 +168,7 @@ Facts only. Shipped default plus user edits at `~/.aipex/catalog.json` (015 §3.
 
 | Field | Rule |
 |---|---|
-| `harnesses.<h>.launch` | argv template from the 020 adapter; `effort.how` is `arg`, `suffix`, `frontmatter` or `none`; `map` renames an effort for that harness |
+| `harnesses.<h>.launch` | argv template from the 020 adapter; `effort.how` is `arg`, `suffix`, `frontmatter` or `none`; `map` renames an effort for that harness; optional `readOnly` and `budget` declarations copied from 020 §3.2.2 ([Spec 023](023-cortex.md) §3.4) |
 | `rungs[].model` | string or `null`. `null` is a gap: a route that needs it exits 13 |
 | `family` | optional model identity across harnesses (one model served by two harnesses shares a family); used by "different model" |
 | `class` | a class of 3.3, or `null` for a new, unclassified model (012 §6.3). `null` is never a candidate |
@@ -197,10 +199,11 @@ A candidate is a pair (rung, account) where `rung.harness` = `account.harness`. 
 | 7 | `--harness`, `--rung` restrictions | `RESTRICTED` |
 | 8 | Rung has a model | `MODEL_NULL` |
 | 9 | Per (harness, account, bucket), keep the cheapest rung at the price date; ties by higher `capability` | `COSTLIER_SIBLING` |
+| 10 | Only with `--consult --away` and no `--heavier-approved`: remove candidates heavier than `--coordinator-rung` ([Spec 023](023-cortex.md) §3.4) | `CORTEX_HEAVIER_SKIPPED` |
 
 A candidate removed by `BILLING_UNKNOWN` is still checked against steps 5 to 8; it counts for exit 12 only when it passes them, so that answering the question would unlock work.
 
-Approval (3.7) is computed for each remaining candidate. The total order is, key by key: approval level (lower first) → position of the harness in `policy.harnesses.prefer[group]` (unlisted harnesses after, by name) → billing order `local`, `free`, `subscription`, `api-company` with `pool`, `api-personal`, `api-company` (spend what is already paid first) → cost at the date → higher `capability` (capability first, Spec 014 §4.3) → rung id, then account id. The first candidate is the pick. A gate exists so that an ungated alternative is used when one serves; among equally gated candidates, the owner's order wins over billing order.
+Approval (3.7) is computed for each remaining candidate. The total order is, key by key: approval level (lower first) → `CROSS_PROVIDER` (only with `--consult`: harness and `family` differ from the coordinator's first; [Spec 023](023-cortex.md) §3.4) → position of the harness in `policy.harnesses.prefer[group]` (unlisted harnesses after, by name) → billing order `local`, `free`, `subscription`, `api-company` with `pool`, `api-personal`, `api-company` (spend what is already paid first) → cost at the date → higher `capability` (capability first, Spec 014 §4.3) → rung id, then account id. The first candidate is the pick. A gate exists so that an ungated alternative is used when one serves; among equally gated candidates, the owner's order wins over billing order.
 
 Then 016 §3.4 preferences: a `route` preference may move the pick sideways or down only, among remaining candidates with the same or lower approval level and cost; the decision says `followed adj-N` or `ignored adj-N: <code>`.
 
@@ -219,6 +222,8 @@ No candidate left, exits in this priority: 13 when no enabled harness has a rung
 | `policy.qa.depth` | `silent` | `risk` (`silent`, `design`, `hard-bug`) | `all-non-visual` |
 | `policy.escalation` `afterFailures` / `maxStepsUp` | 2 / 1 | 2 / 2 | 1 / 2 |
 | `policy.learning.apply` | `propose` | `propose` | `propose` (F4 deferred) |
+| `cortex.budget.tokens` / `cortex.caps.perDayTokens` ([Spec 023](023-cortex.md) §3.7) | 150,000 / 600,000 | 300,000 / 1,200,000 | 600,000 / 2,400,000 |
+| expected Cortex nudge band, `consults / events` ([Spec 023](023-cortex.md) §3.8) | 10 to 30% | 20 to 50% | 30 to 70% |
 
 Equal in all three: `qa.differentModel: true`, the person's `gates.human`, the floors, hard caps.
 
@@ -297,8 +302,9 @@ Exit 10 when the pick needs `ask` or `approver`, or `reasonRequired` without `--
 
 | Line `t` | Fields | Slice |
 |---|---|---|
-| `decision` | `id`, `at`, `kind`, `matchedRule`, `class`, `effort`, `harness`, `account` (id), `rung`, `model`, `approval`, `reasonRequired`, `reason`, `unit`, `journey`, `task`, `effective.fingerprint`, `effective.warnings`, `catalog` hash, `priceDate` | F1 |
+| `decision` | `id`, `at`, `kind`, `matchedRule`, `class`, `effort`, `harness`, `account` (id), `rung`, `model`, `approval`, `reasonRequired`, `reason`, `unit`, `journey`, `task`, `effective.fingerprint`, `effective.warnings`, `catalog` hash, `priceDate`; `consult` (`trigger`, `heavierThanLeader`, `crossProvider`) on a Cortex route | F1 |
 | `approval` | `id`, `at`, `by` (`self` or approver label key), `quote` (at most 200 characters) | F1 |
+| `cortex.open`, `cortex.approval`, `cortex.close` | `cortex.open` carries `account` (id or `null`); `cortex.approval` carries `caller`; all three keep the 2 KB cap and privacy rules. Fields in [Spec 023](023-cortex.md) §3.7 | 11 |
 | `outcome` | `id`, `at`, `result`, `qa`, `tokens`, `minutes`, `cost`, `estimated`; the only spend record, read by `caps.spend` (5.1) and the Spec 017 `ledger` origin | F2 |
 
 No billing, label, contact, prompt text or path. A write on layout 0 exits 8 (015 §5).
@@ -378,6 +384,7 @@ Rules:
 - The router still routes no coordinator in either mode (principle 7); the mode only says which models a coordinator may be opened on, and which accounts get the F2 reserve (§5.2).
 - `multimodel` with an empty or unknown `harnesses` list falls back to `strongest` with warning `LEADERSHIP_EMPTY` (016 §3.6); it never blocks a session.
 - User and session layers only; a workspace value is ignored (`WORKSPACE_LOOSENS`, 012 §1.1).
+- A Cortex is a worker, so the router sizes it; coordinators stay unrouted and `strongest` by default. `multimodel` makes `CROSS_PROVIDER` look for a third provider ([Spec 023](023-cortex.md) §3.4, `CX6`).
 
 ## 5. Contract level: F2 brakes and mix
 
@@ -389,7 +396,7 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 |---|---|
 | `limits` | 017 records; `band(record, policy.brakes)` is the only reading of them (shared with `aipex limits`, 017 §3.7) |
 | `ledgerSummary` (`aipex/ledger-summary/1`, new sixth input) | per (harness, bucket) share of the `mix.window` by `mix.measure`; per harness spend in the `caps.spend` windows, summed from `outcome` lines (3.9, recorded from F2 by `aipex route outcome`). Built by the shell from the ledger, pure for `route`; carries `LEDGER_BLIND_SPOT` (work outside this workspace is not seen) |
-| task | `parallelLive` (live workers the coordinator owns), `browser`, `coordinator` harness |
+| task | `parallelLive` (live workers the coordinator owns, plus live Cortex except each coordinator's first, `CX14`), `browser`, `coordinator` harness |
 
 ### 5.2 Rules
 
@@ -405,6 +412,8 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 | `parallelLive >= caps.parallel.max` (or `withBrowser`) | exit 11 | `CAP_PARALLEL` |
 | `caps.spend.<harness>` reached | harness removed | `CAP_SPEND` |
 | subscription top floor | `notify` only with band `clear` and pace not `over` (3.7) | |
+
+With `--consult` ([Spec 023](023-cortex.md) §3.3, §3.4): the caller's first live Cortex is exempt from `LEADER_RESERVE` and from `CAP_PARALLEL`; a `limit` brake's `maxFronts` counts the tree's live Cortex beyond each coordinator's first instead of `parallelLive`; in away mode an effort above `--coordinator-effort` is capped with `CORTEX_EFFORT_CAPPED`.
 
 Band ordering is a new first key of the total order in 3.5 (`clear` before `limit`). The decision fills `quota` (per considered account: origin, freshness, confidence, band, binding window, remaining percent and remaining capacity units) and `brake` (the brake that fired). Billing never changes the band (017).
 

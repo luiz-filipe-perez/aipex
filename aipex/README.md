@@ -228,6 +228,7 @@ tip arrive in a later phase 2 slice:
 |---|---|---|
 | Leadership handoff | automated sequence (role, task link, group, adopt workers, retire) through the adapter | the handoff document and the method; `aipex-role inherit` only updates role records |
 | Nay | assistant parallel to the manager; asks you before each manager she opens | absent |
+| Cortex (heavy-reasoning advisor, `specs/023-cortex.md`) | session on a subtask labelled `aipex:cortex`, manager approval by message, handback of the report | native subagent or the harness's own exec, local ledger, same brief and report |
 | Agentistics tip | not shown | one line in terminal output, at most once a week; `aipex hints off` |
 
 ## What's inside
@@ -237,7 +238,7 @@ tip arrive in a later phase 2 slice:
 | `.claude-plugin/` | plugin manifest and marketplace entry |
 | `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks |
-| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed) |
+| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed), plus `cortex` (read-only advisor for one hard question, no fixed model) |
 | `scripts/` | role, specialist resolver and pair guard (Node, no dependencies) |
 | `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |
 | `method/` | the method documents |

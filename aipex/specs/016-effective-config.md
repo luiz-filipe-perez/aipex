@@ -87,6 +87,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
     "learning": { "enabled": true, "window": "14d", "apply": "propose" },
     "leadership": { "mode": "strongest", "harness": "h-a", "harnesses": [] }
   },
+  "cortex": { "approval": "ask-first", "caps": { "perLeader": 1, "perManager": 5, "perDayTokens": 1200000 }, "budget": { "tokens": 300000, "cost": null } },
   "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "agentistics": { "mode": "auto" },
   "hints": { "agentistics": true, "periodDays": 7 },
@@ -128,6 +129,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | gate refs | `<harness or *>:<class or bucket>` or a rung id. Bad syntax is an error; a target missing from the catalog is a warning |
 | `policy.learning.apply` | `propose` or `apply-notify`. Learned floors are router state (010), never written into a layer |
 | `policy.brakes` | Spec 017 §3.7 shape and defaults; `window` is a window id, `binding` or `any`; each brake has `reserveUnits` (capacity margin in base-plan units) or `atPct` (base-plan percentage, converted to `reserveUnits` at load), never both (owner decision 2026-11-24) |
+| `cortex` | `approval` (`ask-first` or `leader-choice`), `caps.perLeader`, `caps.perManager`, `caps.perDayTokens`, `budget.tokens`, `budget.cost`; defaults by preset, layers and bounds in [Spec 023](023-cortex.md) §3.3, §3.7, §4 and Spec 012 §1.1. `budget.cost` is user only |
 | `limits` | `sources`, `ttlMinutes`, `paceTolerancePct` of Spec 017 §3.7, merged with the tighten rules of 012 §1.2; read by `selectLimit` and `band`. Decided by consolidator; owner may override |
 | `agentistics.mode` | `auto`, `on`, `off`; default `auto`. Spec 019 §3.1 reads it from here. Tighten-only: a workspace may only set `off` (012 §1.2) |
 | no `nay` keys | Nay has no switch: she is present exactly when the Agentistics adapter is active, and each manager she opens needs the user's yes at that moment (Spec 019 §3.1, §3.5; owner decision 2026-11-24) |

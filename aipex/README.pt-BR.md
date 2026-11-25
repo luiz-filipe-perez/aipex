@@ -228,6 +228,7 @@ da passagem já está disponível; a Nay e a dica chegam numa fatia posterior da
 |---|---|---|
 | Passagem de liderança | sequência automatizada (papel, vínculo da tarefa, aposentadoria, grupo, adoção de workers) pelo adaptador | o documento de handoff e o método; `aipex-role inherit` apenas atualiza registros de papel |
 | Nay | assistente paralela ao gestor; pergunta a você antes de cada gestor que ela abre | ausente |
+| Córtex (consultor de raciocínio pesado, `specs/023-cortex.md`) | sessão numa subtarefa com o rótulo `aipex:cortex`, aprovação do gestor por mensagem, devolução do relatório | subagente nativo ou a execução própria do harness, registro local, mesmo pedido e mesmo relatório |
 | Dica do Agentistics | não exibida | uma linha na saída do terminal, no máximo uma vez por semana; `aipex hints off` |
 
 ## O que há dentro
@@ -237,7 +238,7 @@ da passagem já está disponível; a Nay e a dica chegam numa fatia posterior da
 | `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
 | `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks |
-| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado) |
+| `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado), mais `cortex` (consultor só de leitura para uma pergunta difícil, sem modelo fixo) |
 | `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |
 | `method/` | os documentos do método |

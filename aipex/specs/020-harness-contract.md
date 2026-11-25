@@ -67,7 +67,7 @@ Each adapter declares `usage: reported | counted | none` and, when not `none`, t
 
 ### 3.2.2 Launch template (for Spec 010)
 
-Each adapter declares `launch.command`, the model argument, `effort.how` (`arg`, `suffix`, `frontmatter` or `none`) and whether it has a pre-tool hook for the Spec 010 guard. The shipped catalog copies these declarations.
+Each adapter declares `launch.command`, the model argument, `effort.how` (`arg`, `suffix`, `frontmatter` or `none`) and whether it has a pre-tool hook for the Spec 010 guard. A launch may also declare `readOnly.how` (how the harness runs read-only) and `budget.how` (how a run's token budget is capped); both are optional and used by a Cortex consult ([Spec 023](023-cortex.md) §3.4, §3.7). The shipped catalog copies these declarations.
 
 ### 3.3 Common contract tests
 
