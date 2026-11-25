@@ -34,7 +34,8 @@ export function shipped(root) {
 
 /** Worst case of the SessionStart line (max ids and names, dead superior), measured through role.mjs in a throwaway home. */
 export function worstSessionStart(root, lang, env = process.env) {
-  const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+  const base = fs.realpathSync(os.tmpdir());
+  const tmp = (p) => fs.mkdtempSync(path.join(base, p));
   const ws = tmp('aipex-bud-ws-');
   const home = tmp('aipex-bud-home-');
   try {
@@ -52,8 +53,8 @@ export function worstSessionStart(root, lang, env = process.env) {
     if (r.status !== 0) return null;
     return JSON.parse(r.stdout).hookSpecificOutput.additionalContext.length;
   } finally {
-    removeTreeGuarded(ws, [ws]);
-    removeTreeGuarded(home, [home]);
+    removeTreeGuarded(ws, [base]);
+    removeTreeGuarded(home, [base]);
   }
 }
 

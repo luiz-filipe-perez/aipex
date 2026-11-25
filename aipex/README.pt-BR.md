@@ -148,14 +148,17 @@ nunca um QA no mesmo modelo.
 Córtex (spec 023): um leader ou manager faz uma pergunta difícil com `aipex cortex open --question "<p>" --trigger T1..T6`
 (`--kind <k>` com T5, `--context <ptr>` até 10, `--drafts none|spec|plan`, `--budget-tokens n`, `--repo r`, `--away`).
 Ele roteia uma consulta só de leitura, de preferência em outro provedor, grava `.aipex/cortex/<id>/brief.md` e mostra como abrir.
-Por padrão vale um Córtex ativo por coordenador e 5 por árvore de manager. Um a mais precisa do manager ativo
+Por padrão vale um Córtex ativo por coordenador e 8 por árvore de manager (passou disso, só o seu sim abre mais um, nunca com você ausente). Um a mais precisa do manager ativo
 (`aipex cortex approve --id <id> --by-manager <sessão>`) ou do seu sim entre aspas (`--quote`). Um modelo mais pesado
 que o do leader pede o sim uma vez por sessão (`cortex.approval: ask-first`). O teto diário de tokens pergunta uma vez
 a cada orçamento do dia. Uma consulta travada guarda o id: aprove e rode `aipex cortex open --id <id>`. Com você
 ausente nada é perguntado (saída 11). `aipex cortex close --id <id> [--result adopted|partial|discarded|aborted]
 [--tokens n] [--report -]` confere os seis títulos do relatório e avisa de arquivos mudados fora da pasta da consulta
-(`CORTEX_WROTE_CODE`). `aipex cortex status` mostra consultas ativas, gasto e o aviso de uso.
-`aipex cortex hire (--repo r | --general) --name <nome>` cria uma persona do Córtex.
+(`CORTEX_WROTE_CODE`). `aipex cortex status` mostra consultas ativas, gasto, o aviso de uso e as últimas aprovações (vista temporária).
+`aipex cortex hire (--repo r | --general) --name <nome>` cria uma persona do Córtex. A sessão que pediu não aprova a
+própria consulta (`CORTEX_SELF_APPROVE`). O `close` recusa mais de 3 rascunhos (`CORTEX_DRAFTS_LIMIT`).
+`aipex cortex adopt --id <id> --draft <nome> --to <caminho>` copia um rascunho para um caminho novo no workspace (o commit é seu).
+`aipex cortex prune --older-than <dias> [--dry-run]` apaga as pastas de consultas fechadas há tanto tempo, nunca uma ativa ou pendente.
 Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
 ### Primeira execução
