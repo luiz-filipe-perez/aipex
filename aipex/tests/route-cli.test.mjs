@@ -162,5 +162,5 @@ test('consult flags reach route: read-only launch and the consult field', () => 
 test('install.mjs dispatches route and catalog', () => {
   const lines = [];
   const saved = console.error; console.error = () => {};
-  try { assert.equal(aipex(['catalog', 'refresh'], (x) => lines.push(x)), 2); assert.equal(aipex(['route', '--bogus'], (x) => lines.push(x)), 2); } finally { console.error = saved; }
+  try { assert.equal(aipex(['catalog', 'bogus'], (x) => lines.push(x)), 2); assert.equal(aipex(['route', '--bogus'], (x) => lines.push(x)), 2); } finally { console.error = saved; }
 });

@@ -123,7 +123,9 @@ pessoa>"`; quem aprova uma conta da empresa confirma com um token que só aparec
 escrito; 12 pergunta como a conta é cobrada; 13 é uma lacuna do catálogo. Cada decisão vira uma linha em
 `.aipex/router/ledger.jsonl` (sem cobrança, rótulo ou caminho; `--dry-run` não escreve nada). Liderança não é
 roteada. `aipex catalog show|validate` lê o catálogo de fábrica somado a `~/.aipex/catalog.json` (preços com
-data, nunca uma ordem guardada); os modelos de fábrica são apelidos que o assistente documenta, senão `null`
+data, nunca uma ordem guardada); `aipex catalog refresh [--review]` lista o que os CLIs instalados informam (modelos novos,
+removidos, com preço novo) sem mexer na política, e `aipex catalog apply <review-id>` grava pelo diário, com token de aprovação
+humana quando há modelo novo (spec 012 §6.3); os modelos de fábrica são apelidos que o assistente documenta, senão `null`
 até você preencher. No Claude Code um hook PreToolUse recusa subagente ou abertura de assistente sem modelo
 explícito; os outros assistentes recebem uma linha no bloco de instruções. A guarda liga sozinha depois do
 onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada passar. `aipex doctor` também relata
