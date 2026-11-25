@@ -304,6 +304,24 @@ test('A17: after inherit the successor owns the cap slot and the pending id, and
   assert.deepEqual(fs.readdirSync(wsPath(s.ws, 'roles')).sort(), rolesBefore, 'open writes no role record');
 });
 
+test('budget gate: a budget above the preset needs the user\'s yes (exit 10 CORTEX_BUDGET_ASK), and more than twice the preset is out of range', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s.setLimits(both(s));
+  const preset = loadEffectiveConfig({ workspace: s.ws, env: s.env }).effective.cortex.budget.tokens;
+  const r = open(s, 'l1', ['--budget-tokens', String(preset + 1)]);
+  assert.deepEqual([r.code, errId(r)], [10, 'CORTEX_BUDGET_ASK']);
+  assert.equal(ledger(s).some((l) => l.t === 'cortex.open'), false, 'not live while it waits');
+  assert.equal(run(s, ['open', '--id', idOf(r), '--json'], { as: 'l1' }).code, 10, 'no yes yet');
+  assert.equal(run(s, ['approve', '--id', idOf(r), '--quote', 'yes, more budget', '--json']).code, 0);
+  assert.equal(run(s, ['open', '--id', idOf(r), '--json'], { as: 'l1' }).code, 0);
+  assert.equal(ledger(s).find((l) => l.t === 'cortex.open').budget, preset + 1);
+  assert.equal(open(s, 'l1', ['--budget-tokens', String(preset)]).json().errors?.[0]?.id, 'CORTEX_OVER_CAP', 'at the preset it does not ask for budget');
+  const s2 = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s2.setLimits(both(s2));
+  const big = open(s2, 'l1', ['--budget-tokens', String(2 * preset + 1)]);
+  assert.deepEqual([big.code, errId(big)], [2, 'CORTEX_BUDGET_RANGE']);
+});
+
 test('property (fixed seed): over a generated space of opens, approvals and closes, live Cortex never exceed the caps', () => {
   let seed = 20261124;
   const rnd = (n) => { // mulberry32: every bit is usable, so the space is real (an LCG's low bits cycle with period 4)
