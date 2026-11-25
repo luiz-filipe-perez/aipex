@@ -15,7 +15,8 @@ export const BILLINGS = ['subscription', 'api-personal', 'api-company', 'free', 
 const CLASSES = ['fast', 'standard', 'reasoning', 'frontier'];
 const EFFORTS = ['low', 'medium', 'high', 'max'];
 const QA_DEPTHS = ['all-non-visual', 'risk', 'silent'];
-const ACTIONS = ['limit', 'stopNew', 'downshift', 'excludeHarness'];
+const ACTIONS = ['limit', 'minimum', 'downshift', 'excludeHarness'];
+const RENAMED_ACTIONS = { stopNew: 'minimum' }; // read forever, never written (owner decision 2026-11-25)
 const ALL = ['user', 'workspace', 'session'];
 const PERSONAL = ['user', 'session'];
 const GATE_RE = /^(?:(?:\*|[A-Za-z0-9][\w.-]*):)?[A-Za-z0-9][\w.-]*$/;
@@ -42,6 +43,7 @@ const KEYS = [
   ['policy.caps.parallel.withBrowser', { t: 'int', min: 0, tighten: 'lower' }],
   ['policy.caps.spend.*.*', { t: 'num', min: 0, tighten: 'lower' }],
   ['policy.brakes', { t: 'brakes' }],
+  ['policy.pause', { t: 'bool', layers: ['user'] }], // the owner's stop switch (010 §5.2, 012 §4.3)
   ['policy.escalation.afterFailures', { t: 'int', min: 1 }],
   ['policy.escalation.maxStepsUp', { t: 'int', min: 0 }],
   ['policy.escalation.preferCrossHarness', { t: 'bool' }],
@@ -101,10 +103,10 @@ function defaults(preset) {
       preset, profile: p.profile,
       permissiveness: { subscription: own, 'api-personal': personal, 'api-company': company, free: own, local: own },
       kinds: {}, harnesses: { prefer: {}, disabled: [] }, gates: { human: [], reason: [], notify: [] }, neverUse: [], mix: {},
-      caps: { parallel: { max: p.max }, spend: {} },
+      caps: { parallel: { max: p.max }, spend: {} }, pause: false,
       brakes: [
         { window: 'binding', reserveUnits: p.brakes[0], action: 'limit', maxFronts: p.brakes[2] },
-        { window: 'binding', reserveUnits: p.brakes[1], action: 'stopNew' },
+        { window: 'binding', reserveUnits: p.brakes[1], action: 'minimum', maxFronts: 1 },
         { window: 'any', pace: 'over', action: 'downshift' },
         { blocked: true, action: 'excludeHarness' },
       ],
@@ -148,8 +150,9 @@ function readLayer(file, display, ctx) {
 function normBrakes(v, key, ctx) {
   if (!Array.isArray(v)) return ctx.err('VAL_TYPE', key);
   const out = [];
-  for (const [i, b] of v.entries()) {
+  for (let [i, b] of v.entries()) {
     const k = `${key}[${i}]`;
+    if (isObj(b) && RENAMED_ACTIONS[b.action]) { ctx.warn('BRAKE_ACTION_RENAMED', `${k}.action`); b = { ...b, action: RENAMED_ACTIONS[b.action] }; }
     if (!isObj(b) || !ACTIONS.includes(b.action)) return ctx.err('VAL_ENUM', `${k}.action`);
     if (b.blocked !== true && typeof b.window !== 'string') return ctx.err('VAL_TYPE', `${k}.window`);
     if ('atPct' in b && 'reserveUnits' in b) return ctx.err('VAL_ONEOF', k);

@@ -207,7 +207,7 @@ Approval (3.7) is computed for each remaining candidate. The total order is, key
 
 Then 016 §3.4 preferences: a `route` preference may move the pick sideways or down only, among remaining candidates with the same or lower approval level and cost; the decision says `followed adj-N` or `ignored adj-N: <code>`.
 
-No candidate left, exits in this priority: 13 when no enabled harness has a rung of the class with a model (`CATALOG_GAP`) → 12 when a candidate was removed only by `BILLING_UNKNOWN` (answering unlocks work) → 11 when removed by a brake or cap (F2) → 13 `NO_CANDIDATE` otherwise, with `skipped[]` explaining each removal.
+No candidate left, exits in this priority: 13 when no enabled harness has a rung of the class with a model (`CATALOG_GAP`) → 12 when a candidate was removed only by `BILLING_UNKNOWN` (answering unlocks work) → 11 wait when a candidate was removed by a reason that clears by itself (F2: a front frees or a window resets) → 14 when removed only by the owner's spend cap → 13 `NO_CANDIDATE` otherwise, with `skipped[]` explaining each removal. `policy.pause` exits 14 `OWNER_PAUSE` before any candidate is built (§5.2).
 
 ### 3.6 Presets: the default layer
 
@@ -218,7 +218,7 @@ No candidate left, exits in this priority: 13 when no enabled harness has a rung
 | `policy.profile` | `frugal` | `balanced` | `max-quality` |
 | `policy.permissiveness` (`subscription`, `local`, `free` / `api-personal` / `api-company`) | 1 / 1 / 0 | 2 / 1 / 1 | 3 / 2 / 1 |
 | `policy.caps.parallel.max` | 2 | 3 | 4 |
-| `policy.brakes` binding window: `reserveUnits` before limit / before stop (capacity in base-plan units; the same as limit at / stop at percent on a base plan) / `maxFronts` (owner decision 2026-11-24) | 0.40 / 0.25 (60 / 75%) / 1 | 0.30 / 0.15 (70 / 85%) / 2 (017 §3.7 defaults) | 0.20 / 0.08 (80 / 92%) / 3 |
+| `policy.brakes` binding window: `reserveUnits` before limit / before minimum (capacity in base-plan units; the same as limit at / minimum at percent on a base plan) / `maxFronts` of `limit` (owner decision 2026-11-24); the `minimum` brake carries `maxFronts: 1` in all three (owner decision 2026-11-25) | 0.40 / 0.25 (60 / 75%) / 1 | 0.30 / 0.15 (70 / 85%) / 2 (017 §3.7 defaults) | 0.20 / 0.08 (80 / 92%) / 3 |
 | `policy.qa.depth` | `silent` | `risk` (`silent`, `design`, `hard-bug`) | `all-non-visual` |
 | `policy.escalation` `afterFailures` / `maxStepsUp` | 2 / 1 | 2 / 2 | 1 / 2 |
 | `policy.learning.apply` | `propose` | `propose` | `propose` (F4 deferred) |
@@ -279,9 +279,11 @@ Exit 10 when the pick needs `ask` or `approver`, or `reasonRequired` without `--
   "preferences": [ "ignored adj-4: COSTLIER" ],
   "effective": { "fingerprint": "sha256:…", "warnings": ["BILLING_UNKNOWN"] },
   "catalog": "sha256:…",
-  "next": null, "quota": null, "brake": null
+  "next": null, "quota": null, "brake": null, "decelerate": null
 }
 ```
+
+`decelerate` (F2, owner decision 2026-11-25) is `null` unless the pick runs at the minimum shape; then it is `{ "maxFronts": 1, "class": "fast", "until": "<resetAt or null>", "message_en": "decelerating: 1 front, class fast, until <resetAt>", "message_pt": "desacelerando: 1 frente, classe fast, até <resetAt>" }` and the coordinator says the line and goes on. `brake` (exit 11 or 14) is `{ code, detail?, parallelLive, maxFronts, until }`: `until` is the earliest `resetAt` among the accounts a quota reason removed (`BLOCKED`, `DECELERATE_FRONTS`, `BRAKE_LIMIT`), or `null`.
 
 `launch.agent` is set when the rung's `agents` maps the effort to a role agent of the harness; otherwise `launch.argv` is built from the catalog template. A harness with `effort.how: none` returns `effort: null` and reason `EFFORT_UNSUPPORTED`. `--why` adds `trace[]`, one entry per step of 3.5 with the candidates before and after. `next`, `quota`, `brake` stay `null` until F2 and F3. The decision never contains billing, account label, approver contact or file path.
 
@@ -292,9 +294,10 @@ Exit 10 when the pick needs `ask` or `approver`, or `reasonRequired` without `--
 | 3 | effective object invalid (016) | error |
 | 8 | effective schema version not accepted, or layout 0 on a write (015 §5) | error |
 | 10 | needs approval or a written reason | decision with `needsApproval` |
-| 11 | blocked by a brake or hard cap (F2; shared with 012) | decision with `brake` |
+| 11 | wait: nothing opens now, and the work is not refused. It resumes by itself when a front frees (`CAP_PARALLEL`, `BRAKE_LIMIT`, `DECELERATE_FRONTS`) or at `brake.until` (a provider block, `BLOCKED`); the coordinator keeps the unit queued and routes it again then (F2; shared with 012; owner decision 2026-11-25) | decision with `brake` |
 | 12 | only accounts without a billing answer could serve | question (4.3) |
 | 13 | catalog gap or no candidate | error with `skipped[]` |
+| 14 | stopped by the owner's explicit order: `policy.pause` (`OWNER_PAUSE`, error) or every remaining candidate past the owner's `caps.spend` (`CAP_SPEND`, decision with `brake`). Only the owner lifts it; the coordinator tells the owner in one line and opens nothing (owner decision 2026-11-25) | error or decision with `brake` |
 
 ### 3.9 Ledger
 
@@ -400,22 +403,28 @@ Slice 7. Changes the inputs and adds steps between 3.5 step 9 and the order; eve
 
 ### 5.2 Rules
 
+AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25). No automatic brake refuses work: each one only shapes it (fewer fronts, a cheaper class, another harness first). Only the owner's explicit orders stop: `policy.pause`, `overrides.freeze`, `policy.harnesses.disabled` and `caps.spend`. A provider-side block cannot be overridden on that account; the router uses another one, or answers wait (exit 11) until the earliest `resetAt`.
+
 | Signal | Effect | Code |
 |---|---|---|
-| band `stop` or `blocked: true` | candidate removed | `BRAKE_STOP`, `BLOCKED` |
-| band `limit` or `unknown` (017: unknown acts as limit) | candidate ordered after any `clear` candidate; when `parallelLive >= maxFronts` of that brake, removed | `BRAKE_LIMIT` |
+| `policy.pause: true` (user layer only, set and lifted by the owner, 012 §4.3) | exit 14 before any candidate is built; it wins over every wait (a blocked account, a front ceiling), because a wait tells the coordinator to requeue and resume at reset, which would undo the owner's stop. The 11-over-14 order below is only between a wait and a spend cap | `OWNER_PAUSE` |
+| band `blocked` (017 §3.7 rule 1: `blocked: true` or a reported window at 100 percent) | candidate removed: the provider has nothing left there; when nothing else is left, exit 11 wait with `brake.until` the earliest `resetAt` | `BLOCKED` |
+| band `minimum` (formerly `stop`) | candidate kept and ordered after every `clear` and `limit` one; among `minimum` candidates the one with the most `remainingUnits` comes first, so with every account tight the least-tight one runs; when `parallelLive >= maxFronts` of the `minimum` brake (default and floor 1) the account is removed and the unit waits for a front; otherwise it runs at the minimum shape: class one step down at step 1 of 3.5 (floor `fast`, never below the `standard` silent floor, never on a ladder pair, and only when the harness has a rung of that class), the decision's `decelerate` filled | `DECELERATE`, `DECELERATE_CLASS`, `DECELERATE_FRONTS` |
+| band `limit` or `unknown` (017: unknown acts as limit) | candidate ordered after any `clear` candidate; when `parallelLive >= maxFronts` of that brake (floor 1), removed: the unit waits for a front | `BRAKE_LIMIT` |
 | an account with a window at pace `over` | for kinds without `silent`/`startsStrong`, that account's candidates take the class one step down (floor `fast`) at step 1 of 3.5; other accounts keep the class | `PACE_DOWNSHIFT` |
 | `stale` record | one band tighter (017 `band` rule 3); `quota` shows age | `STALE` |
 | account where the coordinator runs (`--coordinator`, else `policy.leadership.harness`; with `policy.leadership.mode: multimodel`, every entry of `policy.leadership.harnesses`, §4.4) | used for workers only while its band is `clear`, so workers never starve the coordinator; it never removes the last remaining candidate: that candidate stays and the decision adds warning `LEADER_RESERVE_LAST` | `LEADER_RESERVE`, `LEADER_RESERVE_LAST` |
 | bucket share > target + tolerance (`policy.mix.<harness>`) | candidate ordered last; if it is still the pick, approval at least `ask` (levels 0-2) or `notify` (level 3) | `MIX_OVER` |
 | pool account without `mix` | every bucket but the cheapest needs `ask` | `POOL_NO_MIX` |
-| `parallelLive >= caps.parallel.max` (or `withBrowser`) | exit 11 | `CAP_PARALLEL` |
-| `caps.spend.<harness>` reached | harness removed | `CAP_SPEND` |
+| `parallelLive >= caps.parallel.max` (or `withBrowser`) | exit 11 wait: the live fronts keep working and the unit opens when one ends | `CAP_PARALLEL` |
+| `caps.spend.<harness>` reached | harness removed; exit 14 when it removed every remaining candidate. A spend cap is the owner's order: its default is empty, only the owner writes one, and it guards money that is gone once spent, unlike plan quota, which resets and is wasted when unused | `CAP_SPEND` |
 | subscription top floor | `notify` only with band `clear` and pace not `over` (3.7) | |
 
 With `--consult` ([Spec 023](023-cortex.md) §3.3, §3.4): the caller's first live Cortex is exempt from `LEADER_RESERVE` and from `CAP_PARALLEL`; a `limit` brake's `maxFronts` counts the tree's live Cortex beyond each coordinator's first instead of `parallelLive`; in away mode an effort above `--coordinator-effort` is capped with `CORTEX_EFFORT_CAPPED`.
 
-Band ordering is a new first key of the total order in 3.5 (`clear` before `limit`). The decision fills `quota` (per considered account: origin, freshness, confidence, band, binding window, remaining percent and remaining capacity units) and `brake` (the brake that fired). Billing never changes the band (017).
+With no candidate left after F2, the exit is 11 wait when any removal was `CAP_PARALLEL`, `BLOCKED`, `DECELERATE_FRONTS` or `BRAKE_LIMIT` (`brake.code` the first of those, in that order), else 14 when one was `CAP_SPEND`. A `maxFronts` of 0 at any layer reads as 1: a brake never closes the last front (owner decision 2026-11-25).
+
+Band ordering is a new first key of the total order in 3.5 (`clear` before `limit` before `minimum`). The decision fills `quota` (per considered account: origin, freshness, confidence, band, binding window, remaining percent and remaining capacity units) and `brake` (the brake that fired). Billing never changes the band (017).
 
 ## 6. Contract level: F3 escalation and QA on another model
 
@@ -487,11 +496,18 @@ F1b
 - A21. `--answers` without a valid approval token writes nothing and exits 5.
 
 F2 and F3 (contract level; detailed fixtures in their slices)
-- A22. Band `stop` removes the account; at `limit` with `parallelLive` equal to `maxFronts` the account is removed; all removed exits 11 with `brake`.
+- A22. Band `minimum` keeps the account at the minimum shape (one front, class one step down, `decelerate` filled, reason `DECELERATE`); at `limit` with `parallelLive` equal to `maxFronts` the account is removed; all removed by a front or a provider block exits 11 wait with `brake` (owner decision 2026-11-25).
 - A23. A bucket at 22 percent with target 15 and tolerance 5 moves the pick to another candidate, or asks at level 2 when none exists.
 - A24. The coordinator's account receives workers only while its band is `clear`, unless it is the last remaining candidate: it then stays and the decision carries warning `LEADER_RESERVE_LAST` (a one-account user with band `unknown` still routes instead of exiting 11).
 - A25. `qa-reject` steps up once; `wrong-scope` does not step and says `REWRITE_BRIEF`; the step after `maxStepsUp` exits 10 `ESCALATION_EXHAUSTED`.
 - A26. A `qa` route never returns the author's model or family; with no other model it exits 13 `QA_NO_OTHER_MODEL`.
+
+F2 never-stop (owner decision 2026-11-25)
+- A27. At the band formerly `stop` (now `minimum`) a route with `parallelLive: 0` exits 0 with the class one step down (`DECELERATE_CLASS`), reason `DECELERATE` and `decelerate.maxFronts: 1`; with `parallelLive: 1` it exits 11 wait with `DECELERATE_FRONTS`, never a refusal.
+- A28. With every account in `minimum`, the account with the most `remainingUnits` is picked at the minimum shape; with one `clear` account on another harness, that account is picked.
+- A29. With every account `blocked`, `route` exits 11 with `brake.code: BLOCKED` and `brake.until` the earliest `resetAt`; with one blocked and one `minimum` account, the `minimum` one runs.
+- A30. `policy.pause: true` exits 14 `OWNER_PAUSE`; a freeze or a disabled harness still removes its candidates; a spend cap that removes every candidate exits 14 `CAP_SPEND`. `policy.pause` from the workspace or session layer is refused or ignored (012 §1.1).
+- A31. A brake list written with `stopNew` loads as `minimum` with `BRAKE_ACTION_RENAMED` and routes exactly like `minimum`; a `maxFronts: 0` reads as 1.
 
 ## 10. Test plan
 
@@ -515,7 +531,7 @@ No network, no real harness, no Agentistics in any test (022 §4).
 3. Cost blend `(3 × in + out) / 4`. Decided by author; owner may override; revisit with F3 token data.
 4. Quoted words approve `ask`; `approver` needs the 012 token. Decided by author; owner may override.
 5. Allowances satisfy `ask` but never `approver`. Decided by author; owner may override: the allowance record does not say which approver gave it.
-6. Exit priority 13 > 12 > 11 when no candidate is left. Decided by author; owner may override.
+6. Exit priority 13 > 12 > 11 > 14 when no candidate is left (11 wait before 14 owner stop: work that resumes by itself is never reported as stopped, owner decision 2026-11-25). Decided by author; owner may override.
 7. Onboarding writes the user layer only. Decided by author; owner may override.
 8. Escalation exhausted is exit 10 (owner decides), not 11. Decided by author; owner may override.
 9. A sixth pure input (`ledgerSummary`) from F2 instead of reading the ledger inside `route`. Decided by author; owner may override.

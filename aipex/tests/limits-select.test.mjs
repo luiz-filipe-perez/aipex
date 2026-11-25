@@ -70,8 +70,8 @@ test('A5: an expired window is dropped with EXPIRED; the other windows still cou
   const r = sel([obs('agentistics', 1, [win('5h', 5, '2026-11-24T11:59:59Z'), win('week', 97, '2026-11-27T00:00:00Z')])]);
   assert.deepEqual(r.windows.map((w) => w.id), ['week']);
   assert.ok(r.caveats.includes('EXPIRED'));
-  const brakes = [{ window: 'binding', reserveUnits: 0.30, action: 'limit' }, { window: 'binding', reserveUnits: 0.15, action: 'stopNew' }];
-  assert.equal(band(r, brakes), 'stop'); // 97 on 5 units: the expired 5h never hides the week
+  const brakes = [{ window: 'binding', reserveUnits: 0.30, action: 'limit' }, { window: 'binding', reserveUnits: 0.15, action: 'minimum' }];
+  assert.equal(band(r, brakes), 'minimum'); // 97 on 5 units: the expired 5h never hides the week
   assert.equal(r.binding.window, 'week');
 });
 

@@ -15,7 +15,7 @@
     "preset": { "enum": ["conservative", "moderate", "liberal"] },
     "policy": {
       "type": "object",
-      "required": ["profile", "permissiveness", "kinds", "harnesses", "gates", "neverUse", "mix", "caps", "brakes", "escalation", "qa", "learning", "leadership"],
+      "required": ["profile", "permissiveness", "kinds", "harnesses", "gates", "neverUse", "mix", "caps", "pause", "brakes", "escalation", "qa", "learning", "leadership"],
       "additionalProperties": false,
       "properties": {
         "profile": { "enum": ["frugal", "balanced", "max-quality", "custom"] },
@@ -69,6 +69,7 @@
             "spend": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } } }
           }
         },
+        "pause": { "type": "boolean" },
         "brakes": { "type": "array", "items": { "$ref": "#/$defs/brake" } },
         "escalation": {
           "type": "object", "required": ["afterFailures", "maxStepsUp", "preferCrossHarness"], "additionalProperties": false,
@@ -222,7 +223,7 @@
       "type": "object", "required": ["action"], "additionalProperties": false,
       "properties": {
         "window": { "type": "string" }, "blocked": { "type": "boolean" },
-        "action": { "enum": ["limit", "stopNew", "downshift", "excludeHarness"] },
+        "action": { "enum": ["limit", "minimum", "downshift", "excludeHarness"] },
         "reserveUnits": { "type": "number", "minimum": 0 }, "maxFronts": { "type": "integer", "minimum": 0 },
         "pace": { "type": "string" }
       }

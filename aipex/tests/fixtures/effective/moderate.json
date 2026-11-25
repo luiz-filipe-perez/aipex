@@ -1,7 +1,7 @@
 {
   "schema": "aipex/effective/1",
   "builtAt": "2026-11-24T10:00:00.000Z",
-  "fingerprint": "sha256:bb7d66a51ecc6091e7dd47e51d0f7360a7de7c6b17dc9956ea55c1bc6a854fa5",
+  "fingerprint": "sha256:ece63d21513270a0ea7aad03e0f4be66eeba00f357c29efbbb62a8496ce5f573",
   "workspaceId": null,
   "preset": "moderate",
   "policy": {
@@ -31,6 +31,7 @@
       "notify": []
     },
     "neverUse": [],
+    "pause": false,
     "brakes": [
       {
         "window": "binding",
@@ -41,7 +42,8 @@
       {
         "window": "binding",
         "reserveUnits": 0.15,
-        "action": "stopNew"
+        "action": "minimum",
+        "maxFronts": 1
       },
       {
         "window": "any",

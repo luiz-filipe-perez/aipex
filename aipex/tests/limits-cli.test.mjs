@@ -79,7 +79,7 @@ test('ingest: stale flag from the tool makes the record stale; status hold block
   const rec = run(s, ['--json', '--no-probe', '--account', 'team plan']).json().data.records[0];
   assert.equal(rec.freshness, 'stale');
   assert.equal(rec.blocked, true);
-  assert.equal(rec.band, 'stop');
+  assert.equal(rec.band, 'blocked'); // the provider's hold: wait for the reset, never a brake
 });
 
 test('A8 and security: an unmapped identity is stored as a failure, never routed, no raw identity on disk', () => {

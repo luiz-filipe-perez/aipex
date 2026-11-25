@@ -35,6 +35,7 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 | Profile name, `policy.leadership.harness`, `policy.leadership.mode`, `policy.leadership.harnesses` (user and session only; mode per Spec 010 §4.4, owner decision 2026-11-24), permissiveness, mix targets, caps, brakes, `neverUse`, QA rules | yes | yes | yes, tighten-only (see 1.2) | yes |
 | `cortex.approval` (`ask-first`, `leader-choice`), `cortex.caps.perLeader`, `cortex.caps.perManager`, `cortex.caps.perDayTokens`, `cortex.budget.tokens` ([Spec 023](023-cortex.md) §3.3, §3.7) | yes | yes | yes, tighten-only (`approval` only `ask-first`) | yes |
 | `cortex.budget.cost` ([Spec 023](023-cortex.md) §3.7) | no | yes | no | no |
+| `policy.pause` (boolean, default `false`): the owner's explicit stop switch ([Spec 010](010-router.md) §5.2, owner decision 2026-11-25). A workspace value is ignored as `WORKSPACE_LOOSENS`; a session value (override or environment) is `LAYER_FORBIDDEN`, because neither carries the owner's own order | yes | yes | no | no |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
 | `agentistics.mode` (Spec 019 §3.1; Nay has no key of her own, owner decision 2026-11-24) | yes | yes | `off` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
@@ -136,9 +137,10 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | 7 | layer not writable or not allowed for this key (for example a command in workspace) |
 | 8 | migration required before this command can run |
 | 9 | concurrent change detected (file changed since read), retry |
-| 11 | blocked by a hard cap (same code as the router) |
+| 11 | wait: nothing opens now and the work is not refused; it resumes when a front frees or at the reset named in the payload (same code as the router; owner decision 2026-11-25) |
+| 14 | stopped by the owner's explicit order (`policy.pause`, a spend cap); only the owner lifts it (same code as the router; owner decision 2026-11-25) |
 
-Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); `aipex status` is a second explicit exception and reserves exit 4 for `--strict`, so ordinary status keeps exit 0 even when doctor finds warnings or errors; 4 keeps its doctor meaning for every other `aipex` command. Decided by consolidator; owner may override.
+Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 and 14 are shared. No automatic brake exits 14: AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25). Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); `aipex status` is a second explicit exception and reserves exit 4 for `--strict`, so ordinary status keeps exit 0 even when doctor finds warnings or errors; 4 keeps its doctor meaning for every other `aipex` command. Decided by consolidator; owner may override.
 
 ## 3. Journal, history and undo
 
@@ -189,6 +191,7 @@ Rules:
 | Raises spend: higher caps, looser mix, removing a `neverUse`, cheaper-to-costlier class shift, lifting a freeze | always, all levels |
 | `cortex.approval: leader-choice` or higher Cortex caps (raise permissiveness or spend, [Spec 023](023-cortex.md) §3.3) | always, all levels |
 | Raises permissiveness: higher level, removing `gates.human` or `gates.reason`, loosening brakes | always, all levels |
+| `policy.pause`, either way (setting it stops the work; lifting it resumes spend) | always, all levels, and only from the owner's own words: an agent never pauses or resumes on its own judgment (owner decision 2026-11-25) |
 | Changes `billing`, `plan`, `pool`, `payer`, `approvers` | always, and only when the human supplied the fact in their own words. The AI must not infer them from plan names, env vars, key formats or detected files. If undetectable, set `unknown` and say so |
 | Lowers spend or permissiveness | not required at level >= 1; required at level 0 |
 | Neutral (language, editor) | no |
@@ -274,7 +277,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 |---|---|---|
 | `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` (accounts, and `approvers` with their contacts) | user | `aipex/accounts/1` |
-| `policy.json` (also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 16, `cortex.caps.perDayTokens` >= 10,000, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
+| `policy.json` (`policy.brakes[].action` is `limit`, `minimum`, `downshift` or `excludeHarness`, and `stopNew` is still read as `minimum`; `policy.pause` with `x-layers: [user]`, owner decision 2026-11-25; also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 16, `cortex.caps.perDayTokens` >= 10,000, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
 | `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |
 | `plans.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/plans/1` |
 | `workspace.json` (workspace id, preset reference, schema version; created when absent by install or `aipex migrate`, Spec 015 §5) | workspace | `aipex/workspace/1` |
@@ -310,10 +313,13 @@ Each error has an id, the key, a sentence, and a hint. Selected by `--lang`, `AI
 | `term.cortex` | "Cortex" | "Córtex" |
 | `CORTEX_COORDINATOR_ONLY` | "Only a leader or a manager can call a Cortex. Ask your leader." | "Só um leader ou um manager pode chamar o Córtex. Peça ao seu leader." |
 | `CORTEX_OVER_CAP` | "This would be one Cortex more than allowed. The manager or the person must say yes." | "Seria um Córtex além do limite. O manager ou a pessoa precisa dizer sim." |
-| `CORTEX_OVER_CAP_AWAY` | "The person is away, so no extra Cortex opens. Try again when one finishes." | "A pessoa está ausente, então nenhum Córtex extra abre. Tente de novo quando um terminar." |
+| `CORTEX_OVER_CAP_AWAY` | "The person is away, so no extra Cortex opens now. Wait: open it again when one finishes." | "A pessoa está ausente, então nenhum Córtex extra abre agora. Espere: abra de novo quando um terminar." |
 | `CORTEX_HEAVIER_ASK` | "This Cortex runs on a heavier model than the leader's. Do you agree?" | "Este Córtex roda num modelo mais pesado que o do leader. Você concorda?" |
 | `CORTEX_DAY_CAP_ASK` | "Today's Cortex token limit was reached. Do you want one more consult?" | "O limite de tokens do Córtex de hoje foi atingido. Quer mais uma consulta?" |
-| `CORTEX_DAY_CAP_AWAY` | "Today's Cortex token limit was reached and the person is away. No consult opens." | "O limite de tokens do Córtex de hoje foi atingido e a pessoa está ausente. Nenhuma consulta abre." |
+| `CORTEX_DAY_CAP_AWAY` (warning) | "Today's Cortex token limit was reached and the person is away: this consult opens decelerated (one class down, half the budget, one live)." | "O limite de tokens do Córtex de hoje foi atingido e a pessoa está ausente: esta consulta abre desacelerada (uma classe abaixo, metade do orçamento, uma ativa)." |
+| `DECELERATE_BUDGET` (warning) | "The account is near its limit: this Cortex gets half the usual budget." | "A conta está perto do limite: este Córtex recebe metade do orçamento de sempre." |
+| `BRAKE_ACTION_RENAMED` (warning) | "The brake action `stopNew` is now `minimum`: near the limit AIPEx decelerates instead of stopping. Your value was kept." | "A ação de freio `stopNew` agora é `minimum`: perto do limite o AIPEx desacelera em vez de parar. Seu valor foi mantido." |
+| `OWNER_PAUSE` | "You paused AIPEx (`policy.pause`): nothing new opens until you lift it." | "Você pausou o AIPEx (`policy.pause`): nada novo abre até você liberar." |
 | `CORTEX_REPORT_SHAPE` | "The Cortex report is missing a required heading." | "O relatório do Córtex não tem um título obrigatório." |
 | `CORTEX_WROTE_CODE` | "Files changed outside the Cortex folder. Check each one before keeping it." | "Arquivos mudaram fora da pasta do Córtex. Confira cada um antes de manter." |
 | `CORTEX_NO_REPORT` | "The consult closed without a valid report." | "A consulta fechou sem um relatório válido." |
