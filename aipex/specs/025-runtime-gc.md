@@ -24,7 +24,7 @@ Each install copies `scripts/`, `method/` and `package.json` into `~/.aipex/runt
 2. **Dry run first, by default.** The command lists what it would remove and removes nothing until asked with `--yes`.
 3. **Only what the installer wrote.** A folder is removed only when its runtime `manifest.json` (021 §3.3) is present and valid, and only the files that manifest lists go, as `--uninstall` already does. A folder without a manifest is reported and left.
 4. **One removal primitive.** Every removal goes through `removeTreeGuarded` or the manifest-listed path of `removeRuntime`, with `~/.aipex/runtime/` as the only allowed root. No new deletion code.
-5. **No scanning of the disk for workspaces.** The command knows only the pointers AIPEx itself recorded (3.2). It never walks the home folder, and it never reads `~/.aipe/workspaces.json` (015 §3.1: that file belongs to AIPe).
+5. **No scanning of the disk for workspaces.** The command knows only the pointers AIPEx itself recorded (3.2). It never walks the home folder, and it never reads the workspace list that AIPe keeps for itself (015 §3.1: that file belongs to AIPe).
 
 ## 3. Contract
 
