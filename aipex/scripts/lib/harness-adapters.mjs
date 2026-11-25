@@ -41,7 +41,7 @@ export function validateAdapter(name, a) {
   if (!isObj(a)) return [`${name}: not a record`];
   if (!USAGE_VALUES.includes(a.usage)) e('usage must be reported, counted or none');
   else if (a.usage === 'none') { if (a.reader !== null) e('usage none carries no reader'); }
-  else if (!isObj(a.reader) || typeof a.reader.verifiedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.reader.verifiedAt)) e('a usage reader needs verifiedAt (live verification date)');
+  else if (!isObj(a.reader) || typeof a.reader.verifiedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.reader.verifiedAt) || Number.isNaN(Date.parse(a.reader.verifiedAt))) e('a usage reader needs verifiedAt (live verification date)');
   else if (a.usage === 'reported' && !strings(a.reader.command)) e('reported needs reader.command');
   else if (a.usage === 'counted' && !strings(a.reader.files)) e('counted needs reader.files');
   if (!isObj(a.install) || !['plugin', 'markdown'].includes(a.install.kind)) e('install.kind must be plugin or markdown');

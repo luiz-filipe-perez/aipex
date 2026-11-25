@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
-import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesDisplay } from './lib/paths.mjs';
+import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesShown } from './lib/paths.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
@@ -50,16 +50,22 @@ const REMOVE_LEGACY = 'aipex migrate --remove-legacy --yes';
 /** Spec 015 §4.5 runtime check: legacy folders left after a migration (info), a stray `~/.aipex/roles/` (warn). Read-only. */
 export function pathFindings({ ws, env }) {
   const out = [];
+  const seen = new Set(); // the workspace can be the home itself: one folder, one finding
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
   const legacy = (where, dir, layoutFile) => {
-    if (migrated(layoutFile) && fs.existsSync(dir)) {
+    if (migrated(layoutFile) && fs.existsSync(dir) && !seen.has(real(dir))) {
+      seen.add(real(dir));
       out.push({ id: 'LEGACY_PATH_PRESENT', severity: 'info', where, account: null, path: legacyDisplay[where], command: REMOVE_LEGACY,
         ...limitsMessage('LEGACY_PATH_PRESENT', { path: legacyDisplay[where], command: REMOVE_LEGACY }) });
     }
   };
   if (ws) legacy('workspace', legacyWsDir(ws), wsPath(ws, 'layout'));
   legacy('user', legacyUserDir(env), userPath(env, 'layout'));
-  if (fs.existsSync(strayUserRolesDir(env))) {
-    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: strayUserRolesDisplay, ...limitsMessage('STRAY_USER_ROLES', { path: strayUserRolesDisplay }) });
+  const stray = strayUserRolesDir(env);
+  const shown = strayUserRolesShown(env);
+  // when the workspace is the home, ~/.aipex/roles is the workspace's own live roles folder
+  if (fs.existsSync(stray) && !(ws && real(stray) === real(wsPath(ws, 'roles')))) {
+    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: shown, ...limitsMessage('STRAY_USER_ROLES', { path: shown }) });
   }
   return out;
 }

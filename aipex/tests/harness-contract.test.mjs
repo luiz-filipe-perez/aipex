@@ -94,6 +94,7 @@ test("020 §3.2.1: usage other than none needs a verified reader of the right sh
   assert.ok(validateAdapter("x", { ...base, usage: "counted", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "counted needs files");
   assert.deepEqual(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x", "status"], verifiedAt: "2026-11-24" } }), []);
   assert.deepEqual(validateAdapter("x", { ...base, usage: "counted", reader: { files: ["~/.x/sessions"], verifiedAt: "2026-11-24" } }), []);
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x"], verifiedAt: "2026-99-99" } }).length, "impossible date");
   assert.ok(validateAdapter("x", { ...base, usage: "none", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "none carries no reader");
 });
 
@@ -207,6 +208,10 @@ test("slice 9 golden: files written per harness (and the log) match the output t
     const code = run(argsFor(d, h, ["--lang", "en"]), log);
     got[h] = { code, files: snapshot(d), log: l.map((s) => norm(s, d)) };
   }
+  // the runtime copy: its manifest content is volatile (hashes), but the ordered list of files it ships is pinned, so a runtime missing method/ or a script fails here
+  const rt = path.join(process.env.AIPEX_HOME, "runtime");
+  const ver = fs.readdirSync(rt)[0];
+  got.runtimeFiles = JSON.parse(fs.readFileSync(path.join(rt, ver, "manifest.json"), "utf8")).files.map((f) => f.path).sort();
   if (process.env.AIPEX_UPDATE_GOLDEN === "1") {
     fs.mkdirSync(path.dirname(GOLDEN), { recursive: true });
     fs.writeFileSync(GOLDEN, JSON.stringify(got, null, 2) + "\n");
