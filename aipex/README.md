@@ -47,7 +47,9 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
 `--uninstall --purge` (see below), `--lang en|pt`, `--scope user|project`,
-`--workspace <dir>`, `--harness claude,codex,gemini`.
+`--workspace <dir>`, `--harness claude,codex,gemini` (default `claude`; `--harness auto` picks every harness
+whose CLI is on `PATH` or whose `~/.<name>` or workspace `.<name>` folder exists, prints why, and
+stops with exit code 2 when it finds none).
 An unknown option stops the installer with exit code 2. Codex and Antigravity read
 `AGENTS.md` (`--harness codex`); Gemini CLI reads `GEMINI.md` (`--harness gemini`).
 Re-running is safe: managed blocks (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`) are
@@ -122,7 +124,9 @@ exit 0 dispatch with `launch`; 10 needs a yes (`aipex route approve --id <id> --
 the approver of a company account confirms with a terminal-only token) or a written reason; 12 asks how an
 account is paid; 13 is a catalog gap. Each decision is one line in `.aipex/router/ledger.jsonl` (no billing,
 label or path; `--dry-run` writes nothing). Leadership is not routed. `aipex catalog show|validate` reads the
-shipped catalog merged with `~/.aipex/catalog.json` (dated prices, never a stored order); shipped models are
+shipped catalog merged with `~/.aipex/catalog.json` (dated prices, never a stored order); `aipex catalog refresh [--review]`
+lists what installed CLIs report (new, removed, repriced models) without touching policy, and `aipex catalog apply <review-id>` writes
+it through the journal, with a human approval token when a new model is in it (spec 012 §6.3); shipped models are
 aliases a harness documents, else `null` until you fill them in. In Claude Code a PreToolUse hook refuses a
 subagent or a harness launch with no explicit model; other harnesses get one line in the instruction block.
 The guard turns on by itself after onboarding: until one account has a known billing it lets every call through.

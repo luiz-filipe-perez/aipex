@@ -88,6 +88,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/journal.jsonl` | 012 | User and session layer journal (`Spec 012 §3`). |
 | `state/snapshots/<id>/` | 012 | Pre-write snapshots (`Spec 012 §3`). |
 | `state/overrides.json` | 012 | Temporary overrides per workspace id (`Spec 012 §5`). |
+| `state/reviews/` | 012 | Catalog refresh reviews `<review-id>.json`, `aipex/catalog-review/1` (`Spec 012 §6.3`). Not journaled; a review is a proposal, `catalog apply` is the journaled write. |
 | `state/limits.json` | 017 | Raw usage observations, `aipex/limits-observations/1` (017 §3.9). Path fixed here; shape owned by 017. Not journaled. |
 | `state/hints.json` | 019 | Cadence of the optional Agentistics hint, `aipex/hints/1` (019 §3.6). |
 | `state/approvals.json` | 012 | Issued human-approval tokens, hashed, with change or decision id, expiry and used flag, `aipex/approvals/1` (`Spec 012 §4.3`). |

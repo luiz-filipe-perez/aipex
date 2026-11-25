@@ -85,7 +85,7 @@ test('aipex catalog validate|show: envelope, exits 0, 3 and 2', () => {
   const show = run(catalogCli, ['show'], { ...setup().env, AIPEX_NOW: '2026-11-24T10:00:00Z' });
   assert.equal(show.code, 0);
   assert.match(show.out, /claude-mid\tclaude\tstandard/);
-  assert.equal(run(catalogCli, ['refresh'], setup().env).code, 2);
+  assert.equal(run(catalogCli, ['bogus'], setup().env).code, 2);
   assert.equal(run(catalogCli, ['show', '--path', 'x'], setup().env).code, 2);
 });
 
