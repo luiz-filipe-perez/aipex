@@ -1,6 +1,8 @@
 // The only place AIPEx writes or removes files. Every call checks assertWritable against its allowed roots.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { assertWritable, assertContained } from './paths.mjs';
 
 /**
@@ -40,6 +42,133 @@ export function openTerminal() {
 export function removeGuarded(file, roots) {
   assertWritable(file, { roots });
   fs.rmSync(file, { force: true });
+}
+
+// ---- short-lived lock files (015 §4.3, 018 §4, 023 §3.11): one protocol for every lock AIPEx takes ----
+
+const pidAlive = (pid) => {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
+const sleepMs = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
+/** What a lock file holds right now, read through one descriptor: its identity (dev, ino), bytes and mtime; null when absent. */
+function observeLock(file) {
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  try {
+    const st = fs.fstatSync(fd);
+    return { dev: st.dev, ino: st.ino, mtimeMs: st.mtimeMs, text: fs.readFileSync(fd, 'utf8') };
+  } finally { fs.closeSync(fd); }
+}
+const sameLock = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino && a.text === b.text;
+
+/** Age after which a lock with unreadable content or a holder on another host is stale (015 §4.3.1). */
+export const LOCK_STALE_MS = 30 * 1000;
+/**
+ * Last resort for a lock whose pid is alive on this host but whose holder cannot be told apart from a later process
+ * that reused the pid (no start time recorded, or none readable on this OS): stale after this age. These locks guard
+ * critical sections of milliseconds, so ten minutes is far past any live holder (015 §4.3.1).
+ */
+export const LIVE_LOCK_MAX_AGE_MS = 10 * 60 * 1000;
+
+let bootId;
+/**
+ * When process `pid` started, as `{ start, boot }`: Linux `/proc/<pid>/stat` field 22 (clock ticks since boot) and
+ * `/proc/sys/kernel/random/boot_id`. Null where it cannot be read cheaply (macOS, win32, no /proc, the pid gone).
+ * The same process always gives the same value; a later process that reuses the pid gives another one.
+ */
+export function processStart(pid) {
+  let stat;
+  try { stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); } catch { return null; }
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' '); // after "pid (comm) ": field 3 is fields[0]
+  const start = fields[19];
+  if (!/^\d+$/.test(start || '')) return null;
+  if (bootId === undefined) { try { bootId = fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { bootId = null; } }
+  return bootId ? { start, boot: bootId } : { start };
+}
+
+/**
+ * A lock is stale only when its holder cannot be running. Its holder is the pid (JSON `{ pid, host, start?, boot? }`,
+ * or the older `"<pid> <iso>"`) on this host: a dead pid is stale at once; a live pid whose recorded start (or boot id)
+ * differs from the running process's is a reused pid, stale at once; a live pid with the same start is never stale,
+ * however old the file. When the start cannot be compared (not recorded, or not readable here) a live pid is stale
+ * only after `LIVE_LOCK_MAX_AGE_MS`. Unreadable content (a lock being written) or a holder on another host falls back
+ * to age: stale after `staleMs`. `startOf` reads a pid's start (injected by tests).
+ */
+export function lockIsStale(obs, staleMs, now = Date.now(), startOf = processStart) {
+  let holder = null;
+  try { holder = JSON.parse(obs.text); } catch { const m = /^(\d+)\s/.exec(obs.text); if (m) holder = { pid: Number(m[1]) }; }
+  const pid = holder && holder.pid;
+  if (Number.isInteger(pid) && pid > 0 && (holder.host === undefined || holder.host === os.hostname())) {
+    if (!pidAlive(pid)) return true;
+    const running = typeof holder.start === 'string' ? startOf(pid) : null;
+    if (running) return running.start !== holder.start || (!!holder.boot && !!running.boot && running.boot !== holder.boot);
+    return now - obs.mtimeMs > LIVE_LOCK_MAX_AGE_MS;
+  }
+  return now - obs.mtimeMs > staleMs;
+}
+
+/** The bytes a lock or guard holds: this process's pid, host and, where readable, start time. */
+const holderText = (startOf, extra) => JSON.stringify({ pid: process.pid, host: os.hostname(), ...(startOf(process.pid) || {}), ...extra });
+
+/** The guard of one lock instance: named after its identity (dev, ino, bytes), so another instance never shares it. */
+export const lockGuardPath = (file, obs) =>
+  `${file}.break-${crypto.createHash('sha256').update(`${obs.dev}:${obs.ino}:${obs.text}`).digest('hex').slice(0, 16)}`;
+
+/**
+ * Removes the lock instance `obs` saw at `file`, and only that one. The removal runs under a guard file named after that
+ * instance (`<file>.break-<id>`, exclusive create): every removal of `file`, a stale break or a holder's own release,
+ * goes through the guard of the instance it removes, and `file` is only ever re-created by an exclusive create once it is
+ * gone, so while the guard is held and `file` is still that instance nobody else can unlink or replace it. A guard whose
+ * holder is dead is broken the same way (at most two levels). Returns whether `obs` was removed.
+ */
+function removeObservedLock(file, roots, obs, { staleMs, startOf, hooks = {} }, depth = 0) {
+  const guard = lockGuardPath(file, obs);
+  assertWritable(guard, { roots });
+  try {
+    fs.writeFileSync(guard, holderText(startOf, { at: new Date().toISOString() }), { flag: 'wx' });
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    const g = observeLock(guard);
+    if (g && depth < 2 && lockIsStale(g, staleMs, Date.now(), startOf)) removeObservedLock(guard, roots, g, { staleMs, startOf }, depth + 1);
+    return false;
+  }
+  try {
+    if (!sameLock(observeLock(file), obs)) return false;
+    if (hooks.underGuard) hooks.underGuard(obs); // between the check and the unlink, the window the guard closes
+    assertWritable(file, { roots });
+    fs.unlinkSync(file);
+    return true;
+  } finally { fs.rmSync(guard, { force: true }); }
+}
+
+/**
+ * Takes the lock `file` (inside `roots`) by exclusive create and returns its release function, or null when another
+ * live holder still has it after `tries` attempts `waitMs` apart. A stale lock (`lockIsStale`) is removed only through
+ * `removeObservedLock`, tied to the instance observed, then the exclusive create is retried; a fresh lock or one with
+ * a live holder's is never removed. The release removes this process's own instance the same way, never a later one.
+ * `hooks.onStale(obs)` runs between judging a lock stale and breaking it, and `hooks.underGuard(obs)` while the guard
+ * is held: tests use them to interleave contenders deterministically. `startOf` reads a pid's start (tests inject it).
+ */
+export function acquireLock(file, roots, { tries = 50, waitMs = 40, staleMs = LOCK_STALE_MS, at = Date.now(), hooks = {}, startOf = processStart } = {}) {
+  const text = holderText(startOf, { at: new Date(at).toISOString(), nonce: crypto.randomBytes(8).toString('hex') }) + '\n';
+  for (let i = 0; i < tries; i++) {
+    try {
+      writeGuarded(file, text, roots, { exclusive: true });
+      const own = observeLock(file);
+      if (!own || own.text !== text) throw Object.assign(new Error(`lock lost right after it was taken: ${file}`), { code: 'LOCK_LOST' });
+      return () => { removeObservedLock(file, roots, own, { staleMs, startOf }); };
+    } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    let obs;
+    try { obs = observeLock(file); } catch { sleepMs(waitMs); continue; } // unreadable: never judged stale, so never removed
+    if (!obs) continue; // released meanwhile: try the exclusive create again
+    if (lockIsStale(obs, staleMs, Date.now(), startOf)) {
+      if (hooks.onStale) hooks.onStale(obs);
+      if (removeObservedLock(file, roots, obs, { staleMs, startOf, hooks })) continue;
+    }
+    sleepMs(waitMs);
+  }
+  return null;
 }
 
 /**

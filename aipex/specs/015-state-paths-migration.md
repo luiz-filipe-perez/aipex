@@ -65,7 +65,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `roles/<id>.json` | 004, 018 / `role.mjs` | ignored | Live role records (`role.mjs:71,93`). Session-bound, not for sharing. |
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |
-| `router/ledger.lock` | 023 / `aipex cortex` | ignored | Short-lived lock held while `aipex cortex` re-checks caps and appends (023 §3.11); stale after 30 s. |
+| `router/ledger.lock` | 023 / `aipex cortex` | ignored | Short-lived lock held while `aipex cortex` re-checks caps and appends (023 §3.11); taken and broken with the protocol of §4.3.1 (stale only when its holder is dead). |
 | `cortex/<id>/` | 023 / `aipex cortex` | ignored | Per-consult state: `brief.md`, `report.md`, `drafts/`, `pending.json`, `baseline.json` (023 §3.5, §3.6, §3.11). |
 | `upstream/` | 010 / `aipex sync-upstream` | ignored | Proposed text for AIPe-owned policy files (3.6). |
 | `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only while the Agentistics adapter is active (owner decision 2026-11-24). |
@@ -160,9 +160,15 @@ Phase-1 workspaces have nothing to copy: their `.aipex/config.json` and `.aipex/
 
 No released version ever wrote `.aipe/mod/` or `~/.aipe/mod/`, so the map exists for workspaces created while following the old designs. Most users hit the phase-1 case.
 
+#### 4.2.1 Links in the legacy tree are never followed
+
+The legacy tree is walked with `lstat` at every depth, the legacy folder itself included (`scripts/migrate.mjs:81-103`). A symbolic link (a junction on Windows) at any depth, to a folder or to a file, is never followed and its target is never read or copied: it becomes a `rejected` row with code `SYMLINK` (`scripts/migrate.mjs:119-129`), so the summary prints `SYMLINK <rel>: not copied.`, the run ends with exit 3 and `--remove-legacy` keeps the folder (4.6). Any other entry that is neither a folder nor a regular file (a FIFO, a socket) is rejected as `NOT_A_FILE` and never opened. Each regular file is read through `readLegacy` (`scripts/migrate.mjs:105-116`): opened with `O_NOFOLLOW` where the platform has it, and kept only when the open file is the same `dev`/`ino` the walk saw; otherwise it is rejected as `NOT_A_FILE`. `--remove-legacy` walks and reads the same way and refuses on any link it finds (`scripts/migrate.mjs:442-450`).
+
+Policy: report and skip the link, migrate the regular files. Not following is what makes it safe; refusing the whole migration would add nothing a skipped link does not already give, because the link's target is never opened, the exit is 3 (the same as a conflict, so the user is told), and the legacy folder cannot be removed until the user deletes the link and reruns. Out of scope: a local process swapping folders for links while the migration runs (it already has the user's write access); the `dev`/`ino` check still refuses a file reached through such a swap. Known limit: a hard link inside the legacy tree to a file outside it is a regular file to `lstat` (same inode, no link to see), so it is copied like any other file; only symbolic links and junctions are refused. Making a hard link needs write access to the legacy tree and the same file system, which is the user's own access again. QA gate 6 blocker 1 (2026-11-25); tests in `tests/migrate-layout.test.mjs` ("QA gate 6").
+
 ### 4.3 Algorithm (idempotent)
 
-1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`), exclusive create; a live lock exits 9.
+1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`) with the protocol of 4.3.1 (`scripts/migrate.mjs:280-285`, two attempts, no wait); a live lock exits 9, a lock left by a crashed run is broken so the rerun finishes the job.
 2. Plan: compute every action from the current disk. An action is skipped when the target already holds identical bytes (hash compare). Empty plan means "nothing to do", exit 0, no files written, no journal line.
 3. Back up every file that will be changed in place to `.aipex/.migrate/<id>/before/` (user tree: `~/.aipex/state/migrations/<id>/before/`). Backup of `.aipe/` is not needed: it is never modified.
 4. For each action, append its journal entry (`actor.kind=migration`, hashes in `why`) immediately before its write. Journal failure aborts before the write (`Spec 012 §3`: journal first, then file).
@@ -171,6 +177,31 @@ No released version ever wrote `.aipe/mod/` or `~/.aipe/mod/`, so the map exists
 7. Write `.migrate/<id>/report.json` (actions, skips, conflicts, `UNMAPPED`) and print the plain-language summary in `en` or `pt`.
 
 `--dry-run` stops after step 2 and prints the plan. The command runs in the workspace first, then the user tree; either can be run alone (`--layer`).
+
+#### 4.3.1 Lock protocol (every AIPEx lock file)
+
+One helper, `acquireLock` in `scripts/lib/safe-fs.mjs:153-172`, takes every short-lived lock: this migrate lock, the handoff claim lock (018 §3.9) and the Cortex ledger lock (023 §3.11). Node 18, no dependency, no OS lock call, the same on Linux and win32.
+
+- **Take:** exclusive create (`wx`) of the lock file with `{ pid, host, start, boot, at, nonce }` (`safe-fs.mjs:154-160`). The nonce makes every lock instance's bytes unique. `start` and `boot` identify the holder process itself, not just its pid (`processStart`, `safe-fs.mjs:80-88`): on Linux, field 22 of `/proc/<pid>/stat` (start time in clock ticks since boot) and `/proc/sys/kernel/random/boot_id`. Where they cannot be read cheaply and without a dependency (macOS, win32, no `/proc`) both are left out.
+- **Stale** (`lockIsStale`, `safe-fs.mjs:98-109`): only when its holder cannot be running. For a pid (JSON, or the older `"<pid> <iso>"` line) on this host:
+  1. dead pid: stale at once;
+  2. live pid, `start` recorded and the running process's start readable: stale at once when the start or the boot id differs (the pid was reused by a later process), **never** stale when they match, however old the file;
+  3. live pid whose start cannot be compared (an older lock without `start`, a lock written where it is not readable, or read where it is not readable): stale only after `LIVE_LOCK_MAX_AGE_MS`, 10 minutes (`safe-fs.mjs:64-72`). This is the last resort, not the rule.
+
+  Content that cannot be read yet (a lock being written) or a holder on another host falls back to age: stale after `staleMs` (`LOCK_STALE_MS`, 30 s).
+- **Why the start time, and why a ceiling only as last resort:** the owner's rule of 2026-11-25 is that AIPEx never stops by itself (it decelerates, it does not stop without the owner's order). A crashed holder whose pid was reused by a live process used to block the command forever: exit 9 on every run until someone deleted the file by hand. Comparing the recorded start with the running process tells a reused pid from the real holder exactly, so a live, legitimate holder (a long migration or handoff) is never run over, whatever its age. The age ceiling applies only where that comparison is impossible; these locks guard critical sections of milliseconds, so a lock still held after ten minutes is in practice a crashed or reused-pid holder, and breaking it keeps the command from stopping for good.
+- **Break, tied to the instance observed** (`removeObservedLock`, `safe-fs.mjs:125-143`): the contender reads the lock through one descriptor (`dev`, `ino`, bytes; `safe-fs.mjs:54-63`), then takes a guard file named after that instance (`<lock>.break-<sha of dev:ino:bytes>`, exclusive create; `safe-fs.mjs:115-116`). The guard records the breaker's `{ pid, host, start, boot }` and is judged stale by the same rule. Under the guard it reads the lock again and unlinks it only when it is still the same instance; then it drops the guard and retries the exclusive create. It never removes a pathname on the strength of an earlier read.
+- **Release** goes through the same function with the holder's own instance, so a holder whose lock was broken (another host, after `staleMs`) never removes the next holder's lock.
+- **Why it is race-free:** every removal of a lock instance, a break or a release, happens only under that instance's guard, and a lock pathname is only ever re-bound by an exclusive create once it is gone (nothing renames over it). While a contender holds the guard and sees the same instance, nobody else can unlink it (they would need the same guard) and nobody can create a new one at that path (it still exists), so the unlink removes exactly the instance that was judged stale. Two contenders over one stale lock: one gets the guard and breaks it; the other either fails the guard (waits) or finds a different instance under it (removes nothing) and then meets the winner's live lock. A guard is broken only when its own holder is dead (a crash in the microseconds between taking and dropping it), the same way, at most two levels deep.
+- **Message:** a lock still held after every try exits 9 and its message names the lock file, in `en` and `pt`: `CLAIM_LOCKED` (`scripts/handoff.mjs:101-109`), `CORTEX_LOCKED` (`scripts/cortex.mjs:194-199`, the path also in the error's `file` field) and the migrate `locked` line (`scripts/migrate.mjs:280-285`).
+- **Limits (known, accepted):**
+  - Where the start is not readable (macOS, win32), a reused pid is told apart only by the 10-minute ceiling, and a live holder that keeps a lock past ten minutes there would be broken. No AIPEx lock is held that long; reading a start there would need a child process (`ps`, PowerShell) on every contended check.
+  - On another host only the 30 s age rule applies (no pid can be checked across hosts).
+  - Processes that share the folder and the hostname but run in separate pid namespaces (a container, `bwrap --unshare-pid`) see each other's pid as dead or as another process, so one breaks the other's live lock at once (before this protocol it took 30 s). Give such processes distinct hostnames or separate state folders.
+  - A release fails silently when the guard of its own instance already exists (`removeObservedLock` returns `false` and `release()` ignores it): the lock stays and the next contender exits 9 until it is judged stale. This happens only when another contender is breaking that same live lock, that is, it judged it stale under one of the two limits above.
+  - Leftover guards of instances that are gone are harmless (no instance can match them).
+
+Tests: `tests/lock.test.mjs` interleaves contenders deterministically through the helper's `onStale` hook (between judging stale and breaking) and `underGuard` hook (between the check and the unlink): exactly one wins; a fresh lock is never removed; a live pid with the recorded start is never broken however old, one with a different start or boot id is broken at once, and one without a comparable start only after the ceiling (the start reading is injected, so these run the same on every OS; one more test checks the real `/proc` value on Linux); a release never removes a later lock; a dead breaker's guard is broken. A stress test runs 10 real processes x 60 turns over one lock, 2% of turns exiting with the lock held: never two inside, no lost update, no guard left (under a second). QA gate 6 blocker 2 and notes (2026-11-25).
 
 ### 4.4 Rollback
 
@@ -202,7 +233,7 @@ The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.
 
 ### 4.6 Removing legacy folders (the one exception)
 
-`aipex migrate --remove-legacy` deletes `.aipe/mod/` and `~/.aipe/mod/` only when: the migration report shows zero conflicts and zero `UNMAPPED`, every file in them has a matching target hash, and the user confirmed in the same command (approval rule of 012). It touches those two exact folders and nothing else in `.aipe/`. Without the flag AIPEx leaves them. Decided by author; owner may override.
+`aipex migrate --remove-legacy` deletes `.aipe/mod/` and `~/.aipe/mod/` only when: the migration report shows zero conflicts and zero `UNMAPPED`, every file in them has a matching target hash, no link is found in them (4.2.1), and the user confirmed in the same command (approval rule of 012). It touches those two exact folders and nothing else in `.aipe/`. Without the flag AIPEx leaves them. Decided by author; owner may override.
 
 ## 5. Installer, uninstall and phase-1 workspaces
 

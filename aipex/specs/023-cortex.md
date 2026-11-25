@@ -257,6 +257,8 @@ All commands use the Spec 012 envelope and exit meanings.
 | `aipex cortex status [--leader id \| --manager id] [--json]` | live count, caps, rollups, band, nudge, and the temporary approvals view (§3.3) | 0 |
 | `aipex cortex hire (--repo <r> \| --general) [--name <name>]` | §3.9 | 0; 5 without `--name`: ask the person for the persona's name |
 
+Ledger lock: every command that re-checks and appends (`open`, `open --id`, `approve`, `close`, `adopt`, `prune`) holds `router/ledger.lock` through `withLock` (`scripts/cortex.mjs:192-199`), which uses the shared protocol of Spec 015 §4.3.1 (`acquireLock`, `scripts/lib/safe-fs.mjs:153-172`): exclusive create; the lock is stale only when its holder cannot be running: its pid is dead, or alive but with another start time or boot id than recorded (a reused pid); a live holder with the recorded start is never broken, however old; with no comparable start a live pid is stale after 10 minutes; another host or unreadable content falls back to 30 s; a stale lock is broken only under a guard tied to the exact instance observed, never by pathname, so two writers never both enter; still held after 50 tries 40 ms apart exits 9 `CORTEX_LOCKED`.
+
 ## 4. Limits
 
 - One question per consult; report at most 60 lines; at most 3 alternatives, 5 risks, 3 checks, 3 drafts.

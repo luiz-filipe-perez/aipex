@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { aipeDir, aipeHomeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir } from './lib/paths.mjs';
 import { SH_BEGIN, SH_END, upsertBlock } from './lib/blocks.mjs';
-import { writeGuarded, removeGuarded, removeLegacyTree, checkLegacyTree } from './lib/safe-fs.mjs';
+import { writeGuarded, removeGuarded, removeLegacyTree, checkLegacyTree, acquireLock } from './lib/safe-fs.mjs';
 
 export const LAYOUT = 1;
 /** Rows of 015 §3.1 marked "ignored" (015 §3.4). */
@@ -74,18 +74,58 @@ const jsonBuf = (o) => Buffer.from(JSON.stringify(o, null, 2) + '\n');
 
 const writeAtomic = (T, file, buf) => writeGuarded(file, buf, T.roots);
 
+/**
+ * The legacy tree, never through a link (015 §4.2.1): `lstat` at every depth, the root included. `files` are regular
+ * files with the identity lstat saw; `odd` lists every symlink (or junction) and every other non-folder, never followed.
+ */
 function walk(dir) {
-  const out = [];
+  const files = [];
+  const odd = [];
+  let top;
+  try { top = fs.lstatSync(dir); } catch { return { files, odd }; }
+  if (!top.isDirectory()) { odd.push({ rel: '.', code: top.isSymbolicLink() ? 'SYMLINK' : 'NOT_A_FILE' }); return { files, odd }; }
   const go = (d) => {
     let names;
     try { names = fs.readdirSync(d).sort(); } catch { return; }
     for (const n of names) {
       const p = path.join(d, n);
-      if (fs.statSync(p).isDirectory()) go(p); else out.push(posix(path.relative(dir, p)));
+      const rel = posix(path.relative(dir, p));
+      let st;
+      try { st = fs.lstatSync(p); } catch { continue; }
+      if (st.isSymbolicLink()) odd.push({ rel, code: 'SYMLINK' });
+      else if (st.isDirectory()) go(p);
+      else if (st.isFile()) files.push({ rel, dev: st.dev, ino: st.ino });
+      else odd.push({ rel, code: 'NOT_A_FILE' });
     }
   };
   go(dir);
-  return out;
+  return { files, odd };
+}
+
+/**
+ * Reads one file the walk listed, or null when it is no longer that file: opened without following a final link
+ * (O_NOFOLLOW where the platform has it) and kept only when the open file is the inode the walk saw.
+ */
+function readLegacy(dir, f) {
+  let fd;
+  try { fd = fs.openSync(path.join(dir, f.rel), fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); } catch { return null; }
+  try {
+    const st = fs.fstatSync(fd);
+    return st.isFile() && st.dev === f.dev && st.ino === f.ino ? fs.readFileSync(fd) : null;
+  } finally { fs.closeSync(fd); }
+}
+
+/** Every file of the legacy tree with its bytes; links and anything changed since the walk become `rejected` rows. */
+function sourcesOf(dir, tree, out) {
+  const { files, odd } = walk(dir);
+  for (const o of odd) out.rejected.push({ code: o.code, tree, rel: o.rel });
+  const read = [];
+  for (const f of files) {
+    const buf = readLegacy(dir, f);
+    if (buf === null) out.rejected.push({ code: 'NOT_A_FILE', tree, rel: f.rel });
+    else read.push({ r: f.rel, buf });
+  }
+  return { read, any: files.length + odd.length > 0 };
 }
 
 function treesOf(ws, env) {
@@ -183,9 +223,8 @@ function planWorkspace(T, at) {
   const { out } = P;
   const W = T.workspace;
   const U = T.user;
-  const files = walk(W.legacy);
-  for (const r of files) {
-    const buf = fs.readFileSync(path.join(W.legacy, r));
+  const src = sourcesOf(W.legacy, 'workspace', out);
+  for (const { r, buf } of src.read) {
     out.sources.push({ tree: 'workspace', rel: r, hash: sha(buf) });
     const j = r.endsWith('.json') ? parse(buf) : undefined;
     const reject = (code) => out.rejected.push({ code, tree: 'workspace', rel: r });
@@ -212,7 +251,7 @@ function planWorkspace(T, at) {
     } else out.unmapped.push({ tree: 'workspace', rel: r });
   }
   P.block('workspace', W.p('gitignore'));
-  P.stamp('workspace', W.p('layout'), at, files.length > 0);
+  P.stamp('workspace', W.p('layout'), at, src.any);
   return out;
 }
 
@@ -220,9 +259,8 @@ function planUser(T, at) {
   const P = planner(T);
   const { out } = P;
   const U = T.user;
-  const files = walk(U.legacy);
-  for (const r of files) {
-    const buf = fs.readFileSync(path.join(U.legacy, r));
+  const src = sourcesOf(U.legacy, 'user', out);
+  for (const { r, buf } of src.read) {
     out.sources.push({ tree: 'user', rel: r, hash: sha(buf) });
     if (r === 'config.json') {
       const j = parse(buf);
@@ -232,28 +270,18 @@ function planUser(T, at) {
       P.copy('user', path.join(U.root, r), buf, r);
     } else out.unmapped.push({ tree: 'user', rel: r });
   }
-  P.stamp('user', U.p('layout'), at, files.length > 0);
+  P.stamp('user', U.p('layout'), at, src.any);
   return out;
 }
 
 // ---- execution (015 §4.3) ----
-const alive = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-};
-
+// The migrate lock (§4.3 step 1): the shared protocol of `acquireLock` in safe-fs.mjs. A lock whose process is gone
+// (a crash) is broken, tied to the instance seen, so the rerun finishes the job; a live one exits 9 at once.
 function lock(tree, lang) {
   const f = tree.p('lock');
-  for (let i = 0; i < 2; i++) {
-    try {
-      writeGuarded(f, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), tree.roots, { exclusive: true });
-      return () => removeGuarded(f, tree.roots);
-    } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    const holder = parse(rd(f) || '');
-    if (alive(holder && holder.pid)) break;
-    removeGuarded(f, tree.roots); // stale: its process is gone (crash), so the rerun finishes the job
-  }
-  throw new MigrateError(tr(lang, 'locked', { file: f }), 9);
+  const release = acquireLock(f, tree.roots, { tries: 2, waitMs: 0 });
+  if (!release) throw new MigrateError(tr(lang, 'locked', { file: f }), 9);
+  return release;
 }
 
 function journal(tree, entry) {
@@ -411,9 +439,12 @@ export function removeLegacy({ ws, env = process.env, yes = false, lang = 'en', 
     if (rep.conflicts.length || rep.rejected.length) why = 'MIGRATE_CONFLICT';
     else if (rep.unmapped.length) why = 'UNMAPPED';
     else {
-      for (const r of walk(t.legacy)) {
-        const s = rep.sources.find((x) => x.tree === l && x.rel === r);
-        if (!s || s.hash !== sha(fs.readFileSync(path.join(t.legacy, r)))) { why = `${r} changed since the migration`; break; }
+      const { files, odd } = walk(t.legacy);
+      if (odd.length) why = `${odd[0].rel}: ${odd[0].code}`;
+      for (const f of why ? [] : files) {
+        const s = rep.sources.find((x) => x.tree === l && x.rel === f.rel);
+        const buf = readLegacy(t.legacy, f);
+        if (!s || buf === null || s.hash !== sha(buf)) { why = `${f.rel} changed since the migration`; break; }
       }
     }
     if (why) { log(tr(lang, 'refuse', { dir: t.legacy, why })); return 3; }
