@@ -11,7 +11,7 @@ Records the [022 §3.4](022-verification-release.md) criteria for AIPEx `v0.2.0`
 | 3 | Windows `win32` execution | pending | none | 2026-11-25 | No Windows Node reachable from this WSL (no `node.exe`); path/EOL unit tests run on Linux only. Needs one real `win32` run before the public release |
 | 4 | Plugin manifest | passing | `claude plugin validate .` | 2026-11-25 | "Validation passed", nothing to report (icon `M14` gates nothing) |
 | 5 | Hygiene and privacy | failing | see below | 2026-11-25 | `git diff --check` clean and pair-guard pass; history holds 1 local user path (specs/015, added in `e5982b4`, removed in `86b56d8`) |
-| 6 | Independent QA | pending | none | 2026-11-25 | pending: QA by a different model, then leader merge. Owner approval: the overnight autonomous authorization for a hidden prerelease |
+| 6 | Independent QA | failing | Codex independent QA of `main` at `d27c9ad` (`briefings` report, outside the repo) | 2026-11-25 | BLOCKED on two defects: the phase 1 migration follows a symlink below the legacy tree (`scripts/migrate.mjs:77-85`), and stale-lock recovery removes a pathname checked earlier, a check-then-delete race (`scripts/handoff.mjs:100-111`, `scripts/cortex.mjs:194-203`, `scripts/migrate.mjs:245-255`). Node 24 553/553, Node 18 553/553, E2E 6/6, doctor and `claude plugin validate` passed; the owner-pause 14 > wait 11 order was confirmed by mutation. Fixes go in their own slice, then QA again |
 
 ## Item 5 detail
 
