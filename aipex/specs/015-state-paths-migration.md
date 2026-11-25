@@ -93,6 +93,8 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/hints.json` | 019 | Cadence of the optional Agentistics hint, `aipex/hints/1` (019 §3.6). |
 | `state/approvals.json` | 012 | Issued human-approval tokens, hashed, with change or decision id, expiry and used flag, `aipex/approvals/1` (`Spec 012 §4.3`). |
 | `state/runtime-pins.json` | 025 | Runtime version pins and global-hook guard list, `aipex/runtime-pins/1` (`Spec 025 §3.2`). |
+| `state/value.jsonl` | 028 | Voluntary local net-value ledger, `aipex/value-entry/1` (`Spec 028 §3.2`). |
+| `state/value.lock` | 028 | Short-lived lock held during `aipex value` writes and deletes (`Spec 028 §3.2`). |
 | `state/migrations/<id>/` | 015 | Backup and report of user-tree migrations. |
 
 Nothing else may be created. A top-level `roles/` is not part of the layout; if found, `doctor` reports `STRAY_USER_ROLES` and no script reads it.

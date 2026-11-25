@@ -32,7 +32,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [025](025-runtime-gc.md) | garbage collection of old runtime versions | implemented (2026-11-25) |
 | [026](026-sync-upstream.md) | `aipex sync-upstream`, proposed upstream policy files and diff | implemented (2026-11-25) |
 | [027](027-usage-readers.md) | real usage readers per harness | implemented (D8: contract, `mapPlanLimits` parser, `networkByCli` opt-in; harnesses stay `none` until live check) |
-| [028](028-net-value-ledger.md) | `aipex value`, voluntary local before/after ledger (net value) | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [028](028-net-value-ledger.md) | `aipex value`, voluntary local before/after ledger (net value) | implemented (D9: `kind` grouping, `minSample: 10`, UTC `day`, `value.enabled` opt-in) |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in

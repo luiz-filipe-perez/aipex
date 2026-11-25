@@ -269,4 +269,4 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |
 | `method/` | os documentos do método |
 | `install.mjs` | instalador para qualquer harness |
-| `specs/` | especificações; `aipex status` (spec 024) responde "onde estou" em um comando só de leitura; `aipex runtime gc` (spec 025) simula a coleta de versões antigas do runtime; `aipex spend` e `aipex spend report` (spec 011) resumem gastos do registro, custo de referência, ociosidade e tetos; `aipex sync-upstream` (spec 026) gera propostas YAML de política upstream e `sync.diff` |
+| `specs/` | especificações; `aipex status` (spec 024) responde "onde estou" em um comando só de leitura; `aipex runtime gc` (spec 025) simula a coleta de versões antigas do runtime; `aipex spend` e `aipex spend report` (spec 011) resumem gastos do registro, custo de referência, ociosidade e tetos; `aipex sync-upstream` (spec 026) gera propostas YAML de política upstream e `sync.diff`; `aipex value` (spec 028) registra e compara métricas locais de tarefas antes/depois |

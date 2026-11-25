@@ -192,6 +192,8 @@
     "scripts/lib/usage-readers/index.mjs",
     "scripts/lib/usage-readers/map-plan-limits.mjs",
     "scripts/lib/usage-readers/runner.mjs",
+    "scripts/lib/value-core.mjs",
+    "scripts/lib/value-i18n.mjs",
     "scripts/limits.mjs",
     "scripts/migrate.mjs",
     "scripts/pair-guard.mjs",
@@ -202,6 +204,7 @@
     "scripts/runtime-gc.mjs",
     "scripts/spend.mjs",
     "scripts/status.mjs",
-    "scripts/sync-upstream.mjs"
+    "scripts/sync-upstream.mjs",
+    "scripts/value.mjs"
   ]
 }

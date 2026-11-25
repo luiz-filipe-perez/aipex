@@ -8,7 +8,7 @@ import { userDir, userPath } from './paths.mjs';
 import { writeGuarded, removeGuarded } from './safe-fs.mjs';
 import { loadEffectiveConfig } from './config-core.mjs';
 
-const FILES = { policy: 'aipex/policy/1', accounts: 'aipex/accounts/1', catalog: 'aipex/catalog/1' };
+const FILES = { policy: 'aipex/policy/1', accounts: 'aipex/accounts/1', catalog: 'aipex/catalog/1', config: 'aipex/config/1' };
 const hash = (t) => (t === null ? null : crypto.createHash('sha256').update(t).digest('hex'));
 const readRaw = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
 
@@ -27,8 +27,8 @@ export function readUserFiles(env) {
   return out;
 }
 
-/** Latest journaled `to` per key (user layer), so hand edits can be told from AIPEX's own writes (012 §6.1). */
-export function lastJournaled(env) {
+/** Latest non-reverted journaled `{ to, at }` per key (user layer) (012 §6.1, 028 §3.6). */
+export function lastJournaledMeta(env) {
   const entries = [];
   const reverted = new Set();
   const raw = readRaw(userPath(env, 'journal'));
@@ -41,7 +41,14 @@ export function lastJournaled(env) {
     } catch { /* a torn line is skipped */ }
   }
   const last = new Map();
-  for (const e of entries) if (!reverted.has(e.change)) last.set(e.key, e.to); // a rolled back change never happened
+  for (const e of entries) if (!reverted.has(e.change)) last.set(e.key, { to: e.to, at: e.at }); // a rolled back change never happened
+  return last;
+}
+
+/** Latest journaled `to` per key (user layer), so hand edits can be told from AIPEX's own writes (012 §6.1). */
+export function lastJournaled(env) {
+  const last = new Map();
+  for (const [k, v] of lastJournaledMeta(env)) last.set(k, v.to);
   return last;
 }
 

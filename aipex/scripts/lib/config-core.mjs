@@ -70,6 +70,8 @@ const KEYS = [
   ['cortex.caps.perDayTokens', { t: 'int', min: 10000, tighten: 'lower' }],
   ['cortex.budget.tokens', { t: 'int', min: 1, max: 1200000, tighten: 'lower' }],
   ['cortex.budget.cost', { t: 'num', min: 0, layers: ['user'] }],
+  ['value.enabled', { t: 'bool', layers: ['user'] }],
+  ['value.minSample', { t: 'int', min: 10, layers: ['user'] }],
 ].map(([key, s]) => ({ key, segs: key.split('.'), layers: ALL, ...s }));
 
 const segMatch = (k, s, wild) => s === k || (k === '*' && (!wild || wild.includes(s)));
@@ -214,7 +216,7 @@ const CONFIG_SKIP = ['language', 'lang', 'editor', 'color', 'telemetry', 'pairs'
 function forbidShared(obj, ctx, prefix = '') {
   for (const [k, v] of Object.entries(obj)) {
     const key = prefix ? `${prefix}.${k}` : k;
-    if (['accounts', 'approvers'].includes(k) || key === 'limits.manualCaps') ctx.err('LAYER_FORBIDDEN', key);
+    if (['accounts', 'approvers'].includes(k) || key === 'limits.manualCaps' || key === 'value.enabled' || key === 'value') ctx.err('LAYER_FORBIDDEN', key);
     else if (/command/i.test(k) || key === 'limits.cli') ctx.err('EXEC_FORBIDDEN', key);
     else if (isObj(v)) forbidShared(v, ctx, key);
   }
@@ -523,7 +525,9 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
 
   const effective = {
     schema: SCHEMA, builtAt: new Date(at).toISOString(), fingerprint: '', workspaceId, preset: finalPreset,
-    policy, limits: out.limits, agentistics: out.agentistics, hints: out.hints, cortex: out.cortex, accounts,
+    policy, limits: out.limits, agentistics: out.agentistics, hints: out.hints, cortex: out.cortex,
+    ...(out.value ? { value: out.value } : {}),
+    accounts,
     approvals: { approvers, allowances: allowances.sort((a, b) => (a.id < b.id ? -1 : 1)) },
     overrides: { active: active.sort((a, b) => (a.id < b.id ? -1 : 1)), freeze },
     preferences: [], // 016 §3.4: filled from the 013 parser when it exists

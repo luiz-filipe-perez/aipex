@@ -14,6 +14,7 @@ import { catalogGaps } from './lib/route-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
 import { planRuntimeGc } from './runtime-gc.mjs';
+import { valueDoctorFindings } from './value.mjs';
 import { renderFragment } from '../install.mjs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -161,12 +162,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const cat = loadCatalog({ env });
   const catalog = cat.ok ? cat.catalog : null;
   const userCfg = readUserConfig(env);
+  const now = nowMs(undefined, env);
   const findings = [...limitsFindings({
-    effective: r.effective, now: nowMs(undefined, env),
+    effective: r.effective, now,
     observations: store && Array.isArray(store.observations) ? store.observations : [],
     rungs: catalog && Array.isArray(catalog.rungs) ? catalog.rungs : [],
     manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog, env, ws,
-  }), ...pathFindings({ ws, env })];
+  }), ...pathFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
