@@ -128,7 +128,7 @@ Method documents deliberately have no body-line cap: they are demand-loaded. The
 
 ### 8.1 Measured baseline and proposed combined cap for Q2 (draft amendment, awaiting owner approval)
 
-Measured on 2026-11-25 from the repository root at commit ccd7e1f, with `aipex doctor --budget --json` (`aipex/budget/1`, formula `ceil(chars / 4)`, estimated). Exit 0, every item `ok`. Only the numbers below come from that run; the sums are arithmetic on them.
+Measured on 2026-11-25 from the repository root at commit ccd7e1f, with `node install.mjs doctor --budget --json` (`aipex/budget/1`, formula `ceil(chars / 4)`, estimated). Exit 0, every item `ok`. In the repository the command is `node install.mjs doctor`; `node scripts/doctor.mjs --budget --json` has no entry point, exits 0 and prints nothing. Only the numbers below come from that run; the sums are arithmetic on them.
 
 | Fixed item | Characters | Estimated tokens | Cap |
 |---|---:|---:|---:|
@@ -151,13 +151,13 @@ Derived: skill descriptions 1,371 characters (five items), agent descriptions 95
 
 What this run does not measure: which harness actually loads which item. The tool measures the repository's fixed items; it does not launch a harness. The split below is therefore a statement of what to measure next, not a measurement: a per-harness baseline (Claude, Codex, Gemini, and each Tier 2 harness of Spec 020) needs one recorded session per harness, counting what that harness reports as injected, before the cap is made harness-specific.
 
-**Proposed combined cap.** All skill and agent descriptions together: **3,000 characters** (750 estimated tokens), enforced by `tests/budget.test.mjs` and reported by `doctor --budget` as one extra item `descriptions (combined)`; exit 4 above it, like any other item. It sits in addition to the 300-character per-item cap.
+**Proposed combined cap.** All skill and agent descriptions together: **3,000 characters** (750 estimated tokens), enforced by `tests/budget.test.mjs` and reported by `doctor --budget` as one extra item `descriptions (combined)`; exit 4 above it, like any other item. The item's `group` is `descriptionsCombined`: it must not match `/Description$/`, or the parity test (`tests/budget.test.mjs:175-178`) would read it as a description file. Its tokens are the ceil of the combined characters, `ceil(2,330 / 4) = 583`, not the sum of the per-item estimates (588). It sits in addition to the 300-character per-item cap.
 
 Headroom reasoning:
 1. 3,000 is exactly ten items at the per-item cap, so it equals the ceiling the existing rule already allows for today's ten descriptions; it adds no stricter limit on what exists and does not make any current description fail.
 2. The measured total is 2,330, which leaves 670 characters (22% of the cap): room for two more descriptions at the 300-character cap (2,930) before a third would exceed it.
 3. The cap bites on item count, not on wording. An 11th description at 300 characters passes both caps (2,630), and so does a 12th (2,930); a 13th at full length (3,230) does not. That is the intended pressure: new roles must justify their always-loaded text, or shorten another.
-4. Tighter (for example 2,500) would fail the next two additions at once and would push the owner to raise it immediately; looser (for example 4,000) is a number nothing measured supports (principle 1).
+4. Tighter (for example 2,500) leaves 170 characters over today's 2,330, so the very next description longer than 170 characters fails and the owner would be pushed to raise it at once; looser (for example 4,000) is a number nothing measured supports (principle 1).
 
 **If approved**, the changes are: this section becomes §5 row "All skill and agent descriptions combined, 3,000 characters", Open question 2 is closed with the pointer to it, acceptance criterion A9 is added ("a set of descriptions over 3,000 characters in total fails with the per-item breakdown"), and `scripts/lib/budget-core.mjs` plus `tests/budget.test.mjs` get the extra item and its one-character-over mutation. Per-harness figures stay open until each harness has a recorded baseline.
 
