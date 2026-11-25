@@ -63,6 +63,10 @@ slice 11 is listed in Spec 022 §3.3.
 | router ledger | `parallelLive` counts live Cortex; `ledger` adapter sums `cortex.close` usage | 023 §3.3, §3.7 | 7 |
 | new command `aipex cortex` (`open`, `approve`, `close`, `status`, `hire`) | `open --id` resumes a pending consult (`pending.json`); `account` on `cortex.open`, `caller` on `cortex.approval`; caps, approval modes, brakes, brief and report shape, snapshot check, ledger lines, rollups, nudge, both transports | 023 §3.2-3.11 | 11 (gate after 5, 7 and 8) |
 | new `tests/cortex.test.mjs`, `tests/fixtures/cortex/` | §6 of 023 with invented harnesses, models and repos | 023 §6 | 11 |
+| `tests/harness-contract.test.mjs` | Item 3 also scans the user tree written by install; item 5 simulates no hooks, no skills or subagents, no model field per harness | 020 §3.3 | 12 |
+| `scripts/cortex.mjs` `approve` | Refuse when the approving session is the consult's caller (`CORTEX_SELF_APPROVE`); trust model sentence | 023 §3.3 | 12 |
+| `scripts/cortex.mjs` `close`, new `adopt` | `CORTEX_DRAFTS_LIMIT` (more than 3 drafts); `adopt --id --draft --to` copies one draft, never commits | 023 §3.6 | 12 |
+| `scripts/cortex.mjs` new `prune`, `scripts/lib/safe-fs.mjs` `removeTreeGuarded` | Remove closed consult folders older than N days, nothing live, pending or outside `cortex/` | 023 §3.6 | 12 |
 | `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset once created; finishing work, not a release gate (owner decision 2026-11-24) | 021 §3.4, 022 §3.4 | finishing |
 
 ## 2. Decided by consolidator; owner may override
