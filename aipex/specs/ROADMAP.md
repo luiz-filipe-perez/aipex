@@ -33,7 +33,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | Item | Extends or new | Why it matters | Size |
 |---|---|---|---|
 | F4 learning: learned floors from `outcome` lines | Amend [010](010-router.md) §7 | Deferred until weeks of real data exist; `policy.learning` is ignored today | M |
-| Net-value proof: voluntary local before/after ledger | Amend [014](014-token-budget.md) §8 Q1 | Only way to show value without telemetry; needs ten tasks per class | M |
+| Net-value proof: voluntary local before/after ledger | Draft spec [028](028-net-value-ledger.md), awaiting owner approval (answers [014](014-token-budget.md) §8 Q1) | Only way to show value without telemetry; needs ten tasks per class | M |
 | Tier 2 harness live verification (Cursor, Copilot, Kimi) | Amend [020](020-harness-contract.md) | Out of scope until Tier 1 contract tests passed (they do) | M |
 | Marketplace packaging for Cursor, Copilot, Gemini extensions | New spec | Out of scope in 020; widens reach | M |
 | Worker-level handoff, automatic predecessor shutdown | Amend [018](018-leadership-handoff.md) | Left out on purpose; revisit only if orphaned workers recur | M |
