@@ -138,7 +138,7 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | 9 | concurrent change detected (file changed since read), retry |
 | 11 | blocked by a hard cap (same code as the router) |
 
-Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); 4 keeps its doctor meaning for every `aipex` command. Decided by consolidator; owner may override.
+Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 is shared. Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); `aipex status` is a second explicit exception and reserves exit 4 for `--strict`, so ordinary status keeps exit 0 even when doctor finds warnings or errors; 4 keeps its doctor meaning for every other `aipex` command. Decided by consolidator; owner may override.
 
 ## 3. Journal, history and undo
 
