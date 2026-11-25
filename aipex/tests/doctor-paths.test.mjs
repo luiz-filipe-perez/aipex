@@ -83,3 +83,11 @@ test('workspace is the home itself (~/.aipe exists): live ~/.aipex/roles is not 
   assert.deepEqual(f.map((x) => x.id), ['LEGACY_PATH_PRESENT']);
   assert.equal(code, 0);
 });
+
+test('STRAY_USER_ROLES shows the resolved folder when AIPEX_HOME is set', () => {
+  const s = setup({ 'ws:layout': LAYOUT, 'user:layout': LAYOUT });
+  mk(path.join(userDir(s.env), 'roles'));
+  const f = pathFindings(drun(s));
+  assert.equal(f[0].path, path.join(userDir(s.env), 'roles') + '/');
+  assert.ok(f[0].message_en.includes(f[0].path));
+});

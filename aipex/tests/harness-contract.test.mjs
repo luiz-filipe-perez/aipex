@@ -94,6 +94,7 @@ test("020 §3.2.1: usage other than none needs a verified reader of the right sh
   assert.ok(validateAdapter("x", { ...base, usage: "counted", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "counted needs files");
   assert.deepEqual(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x", "status"], verifiedAt: "2026-11-24" } }), []);
   assert.deepEqual(validateAdapter("x", { ...base, usage: "counted", reader: { files: ["~/.x/sessions"], verifiedAt: "2026-11-24" } }), []);
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x"], verifiedAt: "2026-99-99" } }).length, "impossible date");
   assert.ok(validateAdapter("x", { ...base, usage: "none", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "none carries no reader");
 });
 

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
-import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesDisplay } from './lib/paths.mjs';
+import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesShown } from './lib/paths.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
@@ -61,9 +61,10 @@ export function pathFindings({ ws, env }) {
   if (ws) legacy('workspace', legacyWsDir(ws), wsPath(ws, 'layout'));
   legacy('user', legacyUserDir(env), userPath(env, 'layout'));
   const stray = strayUserRolesDir(env);
+  const shown = strayUserRolesShown(env);
   // when the workspace is the home, ~/.aipex/roles is the workspace's own live roles folder
   if (fs.existsSync(stray) && !(ws && real(stray) === real(wsPath(ws, 'roles')))) {
-    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: strayUserRolesDisplay, ...limitsMessage('STRAY_USER_ROLES', { path: strayUserRolesDisplay }) });
+    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: shown, ...limitsMessage('STRAY_USER_ROLES', { path: shown }) });
   }
   return out;
 }
