@@ -8,7 +8,7 @@ import { userDir, userPath } from './paths.mjs';
 import { writeGuarded, removeGuarded } from './safe-fs.mjs';
 import { loadEffectiveConfig } from './config-core.mjs';
 
-const FILES = { policy: 'aipex/policy/1', accounts: 'aipex/accounts/1' };
+const FILES = { policy: 'aipex/policy/1', accounts: 'aipex/accounts/1', catalog: 'aipex/catalog/1' };
 const hash = (t) => (t === null ? null : crypto.createHash('sha256').update(t).digest('hex'));
 const readRaw = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
 
@@ -56,11 +56,11 @@ export function applyChange({ env, workspace = null, files, before, changes, via
   const at = new Date(now).toISOString();
   const id = `ch-${at.replace(/[-:]/g, '').slice(0, 15)}-${crypto.randomBytes(2).toString('hex')}`;
   const old = {};
-  for (const name of Object.keys(FILES)) {
+  for (const name of Object.keys(FILES).filter((n) => n in before)) { // a caller lists the files it read
     old[name] = readRaw(userPath(env, name));
     if (hash(old[name]) !== before[name]) return { ok: false, id: 'CONFIG_CONCURRENT' };
   }
-  const touched = Object.keys(FILES).filter((n) => changes.some((c) => c.file === n));
+  const touched = Object.keys(old).filter((n) => changes.some((c) => c.file === n));
   if (!touched.length) return { ok: true, id: null };
   // snapshot of what is about to change (the journal says which snapshot)
   for (const n of touched) if (old[n] !== null) writeGuarded(`${userPath(env, 'snapshots')}/${id}/${n}.json`, old[n], roots);

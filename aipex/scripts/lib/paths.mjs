@@ -20,7 +20,7 @@ export const WS_ROWS = Object.freeze({
 export const USER_ROWS = Object.freeze({
   layout: 'layout.json', config: 'config.json', accounts: 'accounts.json', policy: 'policy.json',
   catalog: 'catalog.json', plans: 'plans.json', presets: 'presets', runtime: 'runtime',
-  journal: 'state/journal.jsonl', snapshots: 'state/snapshots', overrides: 'state/overrides.json',
+  journal: 'state/journal.jsonl', snapshots: 'state/snapshots', reviews: 'state/reviews', overrides: 'state/overrides.json',
   limits: 'state/limits.json', hints: 'state/hints.json', approvals: 'state/approvals.json',
   migrations: 'state/migrations', lock: 'state/.migrate.lock',
 });

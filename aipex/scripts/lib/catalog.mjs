@@ -75,6 +75,8 @@ export function validateCatalog(cat) {
       && isObj(L.effort) && HOWS.includes(L.effort.how)
       && (L.effort.how !== 'arg' || Array.isArray(L.effort.arg)) && (L.effort.how !== 'suffix' || typeof L.effort.format === 'string');
     if (!ok) e('CAT_LAUNCH', `harnesses.${h}.launch`);
+    const li = isObj(d) ? d.listing : undefined;
+    if (li !== undefined && !(isObj(li) && Array.isArray(li.command) && li.command.length && ['lines', 'json'].includes(li.format))) e('CAT_LISTING', `harnesses.${h}.listing`);
   }
   const ids = new Set();
   (Array.isArray(cat.rungs) ? cat.rungs : []).forEach((r, i) => {
@@ -84,7 +86,7 @@ export function validateCatalog(cat) {
     ids.add(r.id);
     if (!isObj(hs[r.harness]) || !isObj(hs[r.harness].launch)) e('CAT_HARNESS_UNKNOWN', at);
     const price = Array.isArray(r.price) ? r.price : [];
-    if (!price.length && typeof r.costIndex !== 'number') e('CAT_NO_COST', at);
+    if (!price.length && typeof r.costIndex !== 'number' && r.class) e('CAT_NO_COST', at);
     for (let a = 0; a < price.length; a++) for (let b = a + 1; b < price.length; b++) {
       if (overlap(price[a], price[b])) { e('CAT_PRICE_OVERLAP', at); a = price.length; break; }
     }

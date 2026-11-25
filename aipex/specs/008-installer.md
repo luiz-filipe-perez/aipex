@@ -19,7 +19,7 @@ dry run and removes only the blocks it owns.
 
 ## 2. Contract
 
-CLI flags are `--workspace DIR`, `--harness claude,codex,gemini`, `--lang en|pt`,
+CLI flags are `--workspace DIR`, `--harness claude,codex,gemini` (or `auto`), `--lang en|pt`,
 `--scope user|project`, `--dry-run` and `--uninstall`. Unknown flags and missing
 values throw `UsageError` with exit code 2 (`install.mjs:17-19,215-233`).
 
@@ -48,6 +48,14 @@ the layout step and writes the nested `.aipex/.gitignore` block (Spec 015 §5); 
 writes `.aipex/manifest.json` and a runtime manifest; `--uninstall` also removes
 `~/.aipex/runtime/<this version>/` and keeps `.aipex/config.json`; `--uninstall --purge`
 removes manifest-listed files whose hash still matches (Spec 015 §5, Spec 021 §3.3).
+`--harness auto` (decided in Spec 020 §7 Q1; the default stays `claude`) replaces itself with every
+harness whose marker is found, and may be mixed with names (`auto,codex`). A marker is, per harness
+(`detect` in `scripts/lib/harness-adapters.mjs`): its CLI name as a file on `PATH`, its folder in the user's
+home (`~/.claude`, `~/.codex`, `~/.gemini`) or the same folder inside the workspace. Nothing else is read:
+no subprocess, no network, and `AGENTS.md`/`GEMINI.md` do not count (the installer writes them itself). The
+installer logs each pick and its reason (`auto: codex (PATH codex)`). Zero detected is a `UsageError` (exit 2)
+that asks for an explicit `--harness`; it never falls back to `claude`.
+
 Harnesses beyond `claude`, `codex` and `gemini` follow the Tier 1/Tier 2 adapter
 contract of [Spec 020](020-harness-contract.md).
 

@@ -46,6 +46,8 @@ const T = {
     badFlag: "unknown option", needValue: "option needs a value",
     kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", edited: "edited since install",
     noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
+    noHarness: "--harness auto found no harness (no CLI on PATH, no ~/.claude, ~/.codex or ~/.gemini, no such folder in the workspace). Pass --harness claude,codex,gemini explicitly.",
+    autoPick: "auto:",
     needUninstall: "--purge needs --uninstall",
     guardNote: "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
   },
@@ -62,7 +64,8 @@ const T = {
     badFlag: "opcao desconhecida", needValue: "a opcao precisa de um valor",
     kept: "mantido", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
-    needUninstall: "--purge exige --uninstall",
+    noHarness: "--harness auto nao achou nenhum harness (sem CLI no PATH, sem ~/.claude, ~/.codex ou ~/.gemini, sem essa pasta no workspace). Passe --harness claude,codex,gemini explicitamente.",
+    autoPick: "auto:", needUninstall: "--purge exige --uninstall",
     guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
   },
 };
@@ -340,6 +343,22 @@ const INSTALLERS = {
   markdown: (install, ws, opts, msg) => applyMarkdown(path.join(ws, install.file), opts, msg),
 };
 
+/** Spec 008 §2: harnesses with a local marker (CLI file on PATH, folder in home or workspace). Reads only the filesystem. */
+export function detectHarnesses(ws, env = process.env) {
+  const home = env.HOME || env.USERPROFILE || "";
+  const exts = process.platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
+  const onPath = (bin) => (env.PATH || "").split(path.delimiter).filter(Boolean)
+    .map((d) => exts.map((x) => path.join(d, bin + x)).find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }));
+  const isDir = (d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } };
+  const found = [];
+  for (const [h, { detect: d }] of Object.entries(ADAPTERS)) {
+    const hit = onPath(d.bin).find(Boolean);
+    const why = hit ? `PATH ${d.bin}` : home && isDir(path.join(home, d.dir)) ? `~/${d.dir}` : isDir(path.join(ws, d.dir)) ? `workspace ${d.dir}` : null;
+    if (why) found.push({ harness: h, why });
+  }
+  return found;
+}
+
 export function parseArgs(argv, msg = T.en) {
   const o = { harness: ["claude"], dry: false, uninstall: false, workspace: process.cwd(), lang: undefined, scope: "user" };
   const val = (i, a) => {
@@ -377,6 +396,12 @@ export function run(argv, log = console.log) {
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };
   const ws = o.workspace;
+  if (o.harness.includes("auto")) {
+    const found = detectHarnesses(ws);
+    if (!found.length && o.harness.every((h) => h === "auto")) throw new UsageError(msg.noHarness);
+    for (const f of found) log(`${msg.autoPick} ${f.harness} (${f.why})`);
+    o.harness = opts.harness = [...new Set(o.harness.flatMap((h) => (h === "auto" ? found.map((f) => f.harness) : [h])))];
+  }
   if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
     const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
