@@ -15,7 +15,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [008](008-installer.md) | multi-harness installer | implemented (retroactive) |
 | [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | draft |
-| 011 | economics | planned, reserved |
+| [011](011-economics.md) | economics | draft, awaiting owner approval |
 | [012](012-config-management.md) | configuration management | draft |
 | [013](013-project-adjustments.md) | project adjustments | draft |
 | [014](014-token-budget.md) | token and credit budget | draft |
@@ -37,5 +37,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 Code changes that specs 015-024 require are listed by phase 2 slice in
 [PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md).
 
+The queue of work after phase 2 is in [ROADMAP.md](ROADMAP.md).
+
 Read each retroactive spec with its cited source files and tests. Spec 011
-remains reserved for later work and is intentionally not implemented here.
+is a draft awaiting owner approval and is not implemented.
