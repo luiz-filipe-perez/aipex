@@ -136,7 +136,7 @@ function previousOf(o, ws) {
  * The inputs of one route at `now`: effective object, catalog, 017 records (with the `ledger` origin) and the ledger lines
  * (null without a workspace or a ledger). Shared with `aipex cortex open` so both read the same way.
  */
-export function routeInputs(ws, env, now) {
+export function routeInputs(ws, env, now, { lines: preLines } = {}) {
   const eff = loadEffectiveConfig({ workspace: ws, env, now });
   if (!eff.ok) throw new Exit(eff.errors.some((e) => e.id === 'SCHEMA_NEWER') ? 8 : 3, 'EFFECTIVE_INVALID', { errors: eff.errors });
   const cat = loadCatalog({ env });
@@ -145,7 +145,7 @@ export function routeInputs(ws, env, now) {
   const cfg = readUserConfig(env);
   const manualCaps = (cfg.limits && cfg.limits.manualCaps) || {};
   const nowN = Date.parse(now);
-  const lines = ws ? ledgerOf(ws) : null; // null: no workspace or no ledger yet
+  const lines = preLines !== undefined ? preLines : (ws ? ledgerOf(ws) : null); // null: no workspace or no ledger yet
   let records = [];
   if (e.limits.sources.length) {
     let observations = [];
@@ -157,8 +157,8 @@ export function routeInputs(ws, env, now) {
 }
 
 /** Builds `ledgerSummary` for a workspace, or returns null when there is no workspace or no ledger file. */
-export function buildLedgerSummary(ws, { effective, catalog, manualCaps = {}, now }) {
-  const lines = ws ? ledgerOf(ws) : null;
+export function buildLedgerSummary(ws, { effective, catalog, manualCaps = {}, now, lines: preLines }) {
+  const lines = preLines !== undefined ? preLines : (ws ? ledgerOf(ws) : null);
   if (!lines) return null;
   const nowN = typeof now === 'number' ? now : Date.parse(now);
   return ledgerSummary(lines, { effective, catalog, manualCaps, now: nowN });

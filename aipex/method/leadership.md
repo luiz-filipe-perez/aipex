@@ -69,7 +69,7 @@ With the "yes":
 | Manager to PE | Verdict first | Overall management: limits, models, cross-front order; in gear-up, one prioritized summary of what waits on the PE |
 
 A leader's messages to the PE come in two kinds, and go to the PE directly. An **inform** is a screen ready to look at, with a link and no decision. A **request** is a decision or question, always with options.
-The check-in and status messages include `aipex cortex status` (live Cortex, spend, nudge; [Spec 023](specs/023-cortex.md) §3.7, §3.8).
+The check-in and status messages include `aipex status --json` (or `aipex cortex status` for live Cortex, spend, nudge; [Spec 024](specs/024-status.md), [Spec 023](specs/023-cortex.md) §3.7, §3.8).
 A leader changing state (QA passed or failed, a hash, a block, a stuck worker) sends the manager one line. Leaders agree on file ownership directly, copying the manager.
 
 ## 6. QA queue

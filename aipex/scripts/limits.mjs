@@ -224,7 +224,7 @@ function show(o, ctx, opts) {
 }
 
 /** Read-only stored limits projection for `aipex status` (Spec 024 §3.2, 017 §3.10 `--no-probe`). */
-export function storedLimits({ env = process.env, ws = null, effective, manualCaps = {}, now }) {
+export function storedLimits({ env = process.env, ws = null, effective, manualCaps = {}, now, lines } = {}) {
   if (!effective.accounts || !effective.accounts.length) return { ok: false, reason: 'NO_ACCOUNTS', records: [] };
   const file = userPath(env, 'limits');
   let observations = [];
@@ -239,9 +239,13 @@ export function storedLimits({ env = process.env, ws = null, effective, manualCa
   }
   const nowN = typeof now === 'number' ? now : Date.parse(now);
   if (ws && effective.limits.sources.includes('ledger')) {
-    let text = null;
-    try { text = fs.readFileSync(wsPath(ws, 'ledger'), 'utf8'); } catch {}
-    if (text !== null) observations = [...observations, ...ledgerObservations(parseLedger(text), { accounts: effective.accounts, manualCaps, now: nowN })];
+    let parsed = lines;
+    if (parsed === undefined) {
+      let text = null;
+      try { text = fs.readFileSync(wsPath(ws, 'ledger'), 'utf8'); } catch {}
+      parsed = text !== null ? parseLedger(text) : null;
+    }
+    if (parsed !== null) observations = [...observations, ...ledgerObservations(parsed, { accounts: effective.accounts, manualCaps, now: nowN })];
   }
   const records = selectLimit({ observations, accounts: effective.accounts, limits: { ...effective.limits, manualCaps }, now: nowN })
     .map((r) => ({ ...r, band: band(r, effective.policy.brakes) }));

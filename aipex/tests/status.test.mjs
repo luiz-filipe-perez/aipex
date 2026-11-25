@@ -132,6 +132,8 @@ test('ST2: human output <= 15 lines in fixed order (en and pt), no ST_* id leaks
   assert.ok(pt.out.some((l) => l.startsWith('Papel: ')));
   assert.ok(pt.out.some((l) => l.startsWith('Roteador: ')));
   assert.doesNotMatch(pt.text, /\bST_[A-Z0-9_]+\b/);
+  assert.doesNotMatch(pt.text, / of |, since |, task | on /);
+  assert.match(pt.text, / de |, desde |, tarefa /);
 });
 
 test('ST3: read-only when hints are not printed — tree and mtimes identical before and after', () => {
@@ -353,4 +355,22 @@ test('ST18: 10,000-line ledger completes under 300 ms (no probe)', () => {
   const dt = performance.now() - t0;
   assert.equal(r.code, 0);
   assert.ok(dt < 300, `expected < 300ms, got ${dt.toFixed(1)}ms`);
+});
+
+test('ST19: ledger file is read at most once per status invocation', () => {
+  const s = fullWorld();
+  const ledgerFile = wsPath(s.ws, 'ledger');
+  const origRead = fs.readFileSync;
+  let reads = 0;
+  fs.readFileSync = function (file, ...rest) {
+    if (String(file) === ledgerFile) reads++;
+    return origRead.call(this, file, ...rest);
+  };
+  try {
+    const r = run(['--json', '--no-probe'], s.env);
+    assert.equal(r.code, 0);
+    assert.equal(reads, 1, `expected 1 ledger read, got ${reads}`);
+  } finally {
+    fs.readFileSync = origRead;
+  }
 });

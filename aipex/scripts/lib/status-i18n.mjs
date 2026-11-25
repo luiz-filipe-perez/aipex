@@ -22,6 +22,10 @@ const M = {
 
   ST_ROLE_NONE: ['none (no record for {session})', 'nenhum (sem registro para {session})'],
   ST_ROLE_LINE: ['{role}{where}{since}{task}', '{role}{where}{since}{task}'],
+  ST_ROLE_WHERE_BOTH: [' of {product}/{front}', ' de {product}/{front}'],
+  ST_ROLE_WHERE_FRONT: [' of {front}', ' de {front}'],
+  ST_ROLE_SINCE: [', since {time}', ', desde {time}'],
+  ST_ROLE_TASK: [', task {task}', ', tarefa {task}'],
   ST_CONFIG_LINE: ['{preset} preset, {profile} profile{overrides}', 'perfil {preset}, {profile}{overrides}'],
   ST_CONFIG_OVERRIDES: [', {n} temporary override(s) until {until}', ', {n} sobreposição(ões) temporária(s) até {until}'],
 
@@ -34,6 +38,8 @@ const M = {
   ST_STALE: ['stale {min} min', 'antigo {min} min'],
 
   ST_ROUTER_LINE: ['{fronts} live fronts, parallel {used} of {max}{brake}{mix}', '{fronts} frentes ativas, paralelo {used} de {max}{brake}{mix}'],
+  ST_ROUTER_BRAKE: [', {code}{harness}', ', {code}{harness}'],
+  ST_ROUTER_BRAKE_HARNESS: [' on {harness}', ' em {harness}'],
   ST_ROUTER_MIX_OK: [', mix on target', ', mistura na meta'],
   ST_ROUTER_MIX_OVER: [', mix over target ({list})', ', mistura acima da meta ({list})'],
 

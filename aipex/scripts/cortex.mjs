@@ -564,12 +564,12 @@ function pruneCmd(o, env, now) {
 
 // ---- status
 
-export function statusCmd(o, env, now, lang) {
+export function statusCmd(o, env, now, lang, { lines: preLines } = {}) {
   const ws = findWorkspace(env);
   if (!ws) throw new Exit(2, 'NO_WORKSPACE');
-  const { e, records } = routeInputs(ws, env, now);
+  const { e, records, lines: inputLines } = routeInputs(ws, env, now, { lines: preLines });
   const nowN = Date.parse(now);
-  const lines = readLedger(ws);
+  const lines = preLines !== undefined ? (preLines || []) : (inputLines || readLedger(ws));
   const roles = rolesOf(ws);
   const canon = canonOf(roles);
   const R = rollups({ roles, lines, now: nowN });

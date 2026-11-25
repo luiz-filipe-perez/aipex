@@ -9,6 +9,7 @@ import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { routerStatus as defaultRouterStatus } from './lib/route-core.mjs';
+import { parseLedger } from './lib/ledger-core.mjs';
 import { buildLedgerSummary } from './route.mjs';
 import { storedLimits } from './limits.mjs';
 import { statusCmd as cortexStatus } from './cortex.mjs';
@@ -141,9 +142,11 @@ function formatHuman(data, lang) {
   if (r.state !== 'ok') lines.push(`${label('ST_LABEL_ROLE')}: ${L('ST_ABSENT')}`);
   else if (r.role === 'none') lines.push(`${label('ST_LABEL_ROLE')}: ${L('ST_ROLE_NONE', { session: r.sessionId })}`);
   else {
-    const where = r.product && r.front ? ` of ${r.product}/${r.front}` : r.front ? ` of ${r.front}` : r.product ? ` (${r.product})` : '';
-    const since = r.since ? `, since ${String(r.since).slice(11, 16)}` : '';
-    const task = r.task ? `, task ${r.task}` : '';
+    const where = r.product && r.front ? L('ST_ROLE_WHERE_BOTH', { product: r.product, front: r.front })
+      : r.front ? L('ST_ROLE_WHERE_FRONT', { front: r.front })
+      : r.product ? ` (${r.product})` : '';
+    const since = r.since ? L('ST_ROLE_SINCE', { time: String(r.since).slice(11, 16) }) : '';
+    const task = r.task ? L('ST_ROLE_TASK', { task: r.task }) : '';
     lines.push(`${label('ST_LABEL_ROLE')}: ${L('ST_ROLE_LINE', { role: r.role, where, since, task })}`);
   }
 
@@ -180,7 +183,9 @@ function formatHuman(data, lang) {
   if (rt.state === 'absent') lines.push(`${label('ST_LABEL_ROUTER')}: ${L('ST_ABSENT')}`);
   else if (rt.state === 'unavailable') lines.push(`${label('ST_LABEL_ROUTER')}: ${L('ST_UNAVAILABLE', { reason: rt.reason })}`);
   else {
-    const brake = rt.brakes.length ? `, ${rt.brakes[0].code}${rt.brakes[0].harness ? ` on ${rt.brakes[0].harness}` : ''}` : '';
+    const brake = rt.brakes.length
+      ? L('ST_ROUTER_BRAKE', { code: rt.brakes[0].code, harness: rt.brakes[0].harness ? L('ST_ROUTER_BRAKE_HARNESS', { harness: rt.brakes[0].harness }) : '' })
+      : '';
     const overMix = rt.mix ? Object.entries(rt.mix).filter(([, m]) => m.over && m.over.length).map(([h]) => h) : [];
     const mix = !rt.mix ? '' : overMix.length ? L('ST_ROUTER_MIX_OVER', { list: overMix.join(', ') }) : Object.keys(rt.mix).length ? L('ST_ROUTER_MIX_OK') : '';
     lines.push(`${label('ST_LABEL_ROUTER')}: ${L('ST_ROUTER_LINE', { fronts: rt.liveFronts.count, used: rt.caps.parallel.used, max: rt.caps.parallel.max ?? '-', brake, mix })}`);
@@ -264,12 +269,18 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     // Config
     const config = buildConfigSection(eff, catalog);
 
+    // Read workspace ledger once and share across limits, router and cortex.
+    let ledgerLines = null;
+    if (ws) {
+      try { ledgerLines = parseLedger(fs.readFileSync(wsPath(ws, 'ledger'), 'utf8')); } catch {}
+    }
+
     // Limits (stored observations only, --no-probe behavior)
     let limits;
     if (!eff.ok) limits = { state: 'unavailable', reason: 'CONFIG_INVALID', accounts: [] };
     else {
       const manualCaps = (userCfg.limits && userCfg.limits.manualCaps) || {};
-      const lim = storedLimits({ env, ws, effective: eff.effective, manualCaps, now: nowN });
+      const lim = storedLimits({ env, ws, effective: eff.effective, manualCaps, now: nowN, lines: ledgerLines });
       if (!lim.ok) limits = { state: lim.reason === 'NO_ACCOUNTS' ? 'absent' : 'unavailable', reason: lim.reason, accounts: [] };
       else {
         const acctMap = new Map(eff.effective.accounts.map((a) => [a.id, a]));
@@ -286,7 +297,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (!eff.ok) router = { state: 'unavailable', reason: 'CONFIG_INVALID' };
     else {
       const manualCaps = (userCfg.limits && userCfg.limits.manualCaps) || {};
-      const summary = catalog ? buildLedgerSummary(ws, { effective: eff.effective, catalog, manualCaps, now: nowN }) : null;
+      const summary = catalog ? buildLedgerSummary(ws, { effective: eff.effective, catalog, manualCaps, now: nowN, lines: ledgerLines }) : null;
       const records = ws ? allRoleRecords(ws).filter((r) => (r.role === 'leader' || r.role === 'manager') && !r.replaced_by) : [];
       const liveSet = probedSessions ? liveFromSessions(probedSessions) : null;
       const liveFronts = liveSet
@@ -299,10 +310,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     // Cortex (023 §3.7 field-for-field projection)
     let cortex;
     if (!ws) cortex = { state: 'absent', reason: 'NO_WORKSPACE' };
-    else if (!fs.existsSync(wsPath(ws, 'ledger'))) cortex = { state: 'absent', reason: 'NO_LEDGER' };
+    else if (ledgerLines === null) cortex = { state: 'absent', reason: 'NO_LEDGER' };
     else if (!eff.ok || !cat.ok) cortex = { state: 'unavailable', reason: 'CONFIG_INVALID' };
     else {
-      const cx = cortexStatus({}, env, nowIso, lang);
+      const cx = cortexStatus({}, env, nowIso, lang, { lines: ledgerLines });
       cortex = { state: 'ok', reason: null, ...structuredClone(cx.data) };
     }
 

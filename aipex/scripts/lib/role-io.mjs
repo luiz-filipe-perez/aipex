@@ -1,4 +1,4 @@
-// Shared read-only role registry helpers (Spec 004, 024), imported by `scripts/role.mjs` and `scripts/status.mjs`.
+// Shared read-only role registry helpers (Spec 004, 024), imported by `scripts/status.mjs`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { readUserConfig } from './common-workspace.mjs';
