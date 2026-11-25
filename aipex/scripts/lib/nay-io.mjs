@@ -2,17 +2,18 @@
 // Writes `<ws>/.aipex/nay/roster.json` and `README.md` through safe-fs, and only when their content changed.
 import fs from 'node:fs';
 import path from 'node:path';
-import { wsPath } from './paths.mjs';
+import { wsPath, wsDisplay } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
 import { buildNayRoster } from './agentistics-core.mjs';
 
+const ROSTER = `${wsDisplay('nay')}/roster.json`;
 const README = {
   en: `# Nay: contract for the own-agent
 
 AIPEx writes this folder only while Agentistics is active. Nay is the personal assistant of the owner, parallel to the
 manager. She is never above the manager and never a required step.
 
-Read: \`.aipex/nay/roster.json\`, board rollups, session states, handoff documents, \`aipex limits\`.
+Read: \`${ROSTER}\`, board rollups, session states, handoff documents, \`aipex limits\`.
 Never read: full session transcripts or secret values (\`vault://\` references only).
 
 Rules:
@@ -28,7 +29,7 @@ Rules:
 O AIPEx escreve esta pasta so enquanto o Agentistics esta ativo. A Nay e a assistente pessoal do dono, em paralelo ao
 gerente. Ela nunca fica acima do gerente e nunca e um passo obrigatorio.
 
-Le: \`.aipex/nay/roster.json\`, resumos do quadro, estado das sessoes, documentos de passagem, \`aipex limits\`.
+Le: \`${ROSTER}\`, resumos do quadro, estado das sessoes, documentos de passagem, \`aipex limits\`.
 Nunca le: transcricoes inteiras de sessao nem valores de segredo (so referencias \`vault://\`).
 
 Regras:
