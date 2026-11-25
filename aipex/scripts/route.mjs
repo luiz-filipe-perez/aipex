@@ -46,8 +46,10 @@ const TEXT = {
   APPROVAL_TOKEN_SENT: ['This decision needs its approver. A single-use token was written to the terminal; run again with AIPEX_HUMAN_APPROVAL=<token>.',
     'Esta decisão precisa de quem aprova. Um token de uso único foi escrito no terminal; rode de novo com AIPEX_HUMAN_APPROVAL=<token>.'],
   NO_TERMINAL: ['This decision needs its approver at an interactive terminal; none is attached.', 'Esta decisão precisa de quem aprova num terminal interativo; não há nenhum.'],
-  OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (a brake or cap stopped it), so it has no outcome.', 'Esta decisão não despachou nada (um freio ou teto parou), então não tem resultado.'],
-  BRAKE: ['A brake or cap is on: open nothing new until it clears.', 'Um freio ou teto está ativo: não abra nada novo até ele liberar.'],
+  OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (it waited, or an order of the owner stopped it), so it has no outcome.', 'Esta decisão não despachou nada (esperou, ou uma ordem do dono parou), então não tem resultado.'],
+  BRAKE: ['Wait: nothing opens now, and the work is not refused. Keep the unit queued and route it again when a front frees or at the reset.',
+    'Espere: nada abre agora, e o trabalho não foi recusado. Mantenha a unidade na fila e roteie de novo quando uma frente liberar ou no reinício.'],
+  OWNER_STOP: ['Stopped by your own order (a spend cap): nothing opens until you lift it.', 'Parado por ordem sua (um teto de gasto): nada abre até você liberar.'],
   APPROVAL_INVALID: ['The approval token is not valid for this decision.', 'O token de aprovação não vale para esta decisão.'],
   PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing (a brake, a cap or the top of the ladder), so there is no step to climb from.',
     'A decisão anterior não despachou nada (um freio, um teto ou o topo da escada), então não há degrau de onde subir.'],
@@ -211,7 +213,7 @@ function outcomeCmd(o, env, now) {
   const lines = readLines(wsPath(ws, 'ledger'));
   const d = lines.find((l) => l.t === 'decision' && l.id === o.id);
   if (!d) throw new Exit(2, 'ROUTE_UNKNOWN_ID');
-  if (!d.rung || !d.account) throw new Exit(2, 'OUTCOME_NOT_DISPATCHED'); // exit 11: nothing was dispatched
+  if (!d.rung || !d.account) throw new Exit(2, 'OUTCOME_NOT_DISPATCHED'); // exit 11 or 14: nothing was dispatched
   if (lines.some((l) => l.t === 'outcome' && l.id === o.id)) return { id: o.id, recorded: false, already: true };
   append(ws, { t: 'outcome', id: o.id, at: now, result: o.result, qa: o.qa ?? null, tokens: o.tokens ?? null, minutes: o.minutes ?? null, cost: o.cost ?? null, estimated: !!o.estimated });
   return { id: o.id, recorded: true };
@@ -244,10 +246,11 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       const payload = r.decision || r.question || r.error;
       const needs = r.exit === 10 ? { id: r.decision.id, approval: r.decision.approval, reasonRequired: r.decision.reasonRequired } : null;
       out(r.exit === 0, payload, warn, r.error ? [r.error] : [], needs);
-    } else if (r.exit === 11) {
+    } else if ((r.exit === 11 || r.exit === 14) && r.decision) {
       const b = r.decision.brake;
-      err(`${r.decision.id}: ${b.code}${b.detail ? ` (${b.detail})` : ''}: ${TEXT.BRAKE[lang === 'pt' ? 1 : 0]}`);
-      for (const s of r.decision.skipped.filter((x) => /^(BRAKE_|BLOCKED|CAP_|LEADER_RESERVE)/.test(x.code))) err(`  ${s.harness || s.rung}${s.account ? ` ${s.account.slice(0, 15)}` : ''}: ${s.code}`);
+      const until = b.until ? (lang === 'pt' ? ` até ${b.until}` : ` until ${b.until}`) : '';
+      err(`${r.decision.id}: ${b.code}${b.detail ? ` (${b.detail})` : ''}${until}: ${TEXT[r.exit === 14 ? 'OWNER_STOP' : 'BRAKE'][lang === 'pt' ? 1 : 0]}`);
+      for (const s of r.decision.skipped.filter((x) => /^(BRAKE_|BLOCKED|CAP_|LEADER_RESERVE|DECELERATE_)/.test(x.code))) err(`  ${s.harness || s.rung}${s.account ? ` ${s.account.slice(0, 15)}` : ''}: ${s.code}`);
     } else if (r.decision) {
       const d = r.decision;
       const esc = d.escalation;
@@ -255,6 +258,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       if (!d.rung) return r.exit; // top of the ladder: nothing left to propose
       log(`${d.id}: ${d.kind} -> ${d.harness} ${d.model} ${d.effort ?? '-'} (${d.rung}, ${d.class}), approval ${d.approval}${d.reasonRequired ? ', reason required' : ''}`);
       log(d.launch.agent ? `agent ${d.launch.agent} --model ${d.model}` : d.launch.argv.join(' '));
+      if (d.decelerate) log(d.decelerate[`message_${lang === 'pt' ? 'pt' : 'en'}`]);
       if (r.exit === 10) log(lang === 'pt' ? `Precisa de aprovação: aipex route approve --id ${d.id} --quote "<palavras>"` : `Needs approval: aipex route approve --id ${d.id} --quote "<words>"`);
     } else if (r.question) log(r.question[`question_${lang}`]);
     else {

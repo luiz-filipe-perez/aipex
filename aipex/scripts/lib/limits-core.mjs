@@ -4,8 +4,10 @@ import { limitsMessage } from './limits-i18n.mjs';
 
 const DAY = 86400000;
 const round = (x) => Math.round(x * 1e9) / 1e9;
-const BAND_OF = { limit: 'limit', stopNew: 'stop', excludeHarness: 'stop' };
-const RANK = { clear: 0, limit: 1, stop: 2 };
+// AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25): the tightest brake band is
+// `minimum`; `blocked` is the provider's fact, not a brake. `stopNew` is the old name of `minimum`.
+const BAND_OF = { limit: 'limit', minimum: 'minimum', stopNew: 'minimum', excludeHarness: 'minimum' };
+const RANK = { clear: 0, limit: 1, minimum: 2 };
 
 /** thresholdPct = min(99, 100 - 100 x reserveUnits / scale), scale = max(units, 1) (017 §3.7). */
 export const thresholdPct = (reserveUnits, units) => Math.min(99, round(100 - (100 * reserveUnits) / Math.max(units || 1, 1)));
@@ -20,13 +22,15 @@ export function bindingWindow(windows) {
   return best;
 }
 
-/** `band(record, brakes) -> clear | limit | stop | unknown` (017 §3.7). */
+/** `band(record, brakes) -> clear | limit | minimum | blocked | unknown` (017 §3.7). */
 export function band(record, brakes) {
-  if (record.blocked === true) return 'stop';
+  if (record.blocked === true) return 'blocked';
   const ws = record.windows || [];
   if (ws.length && ws.every((w) => w.kind === 'none')) return 'clear';
   const live = limited({ windows: ws });
   if (record.origin === 'none' || !live.length) return 'unknown';
+  const spent = live.some((w) => w.usedPct >= 100);
+  if (spent && record.origin !== 'ledger') return 'blocked'; // reported: nothing left until a window resets
   const binding = bindingWindow(ws);
   const units = record.capacity ? record.capacity.units : 1;
   let out = 'clear';
@@ -38,8 +42,9 @@ export function band(record, brakes) {
     const limit = thresholdPct(reserve, units);
     if (cand.some((w) => w.usedPct >= limit) && RANK[to] > RANK[out]) out = to;
   }
-  if (record.freshness === 'stale') out = out === 'clear' ? 'limit' : 'stop';
+  if (record.freshness === 'stale') out = out === 'clear' ? 'limit' : 'minimum'; // age alone never blocks
   if (record.origin === 'ledger' && out === 'clear') out = 'limit'; // LEDGER_BLIND_SPOT: a ledger-only reading is never clear (leader decision 2026-11-24)
+  if (spent) out = 'minimum'; // a ledger estimate at 100 percent decelerates, it never blocks
   return out;
 }
 

@@ -29,10 +29,11 @@ test('moderate is the default preset and fills policy from the 010 §3.6 table',
   assert.equal(e.policy.caps.parallel.max, 3);
   assert.deepEqual(e.policy.brakes, [
     { window: 'binding', reserveUnits: 0.3, action: 'limit', maxFronts: 2 },
-    { window: 'binding', reserveUnits: 0.15, action: 'stopNew' },
+    { window: 'binding', reserveUnits: 0.15, action: 'minimum', maxFronts: 1 },
     { window: 'any', pace: 'over', action: 'downshift' },
     { blocked: true, action: 'excludeHarness' },
   ]);
+  assert.equal(e.policy.pause, false); // only the owner pauses (010 §5.2, owner decision 2026-11-25)
   assert.equal(e.policy.qa.depth, 'risk');
   assert.equal(e.policy.qa.differentModel, true);
   assert.deepEqual(e.policy.escalation, { afterFailures: 2, maxStepsUp: 2, preferCrossHarness: true });
@@ -94,14 +95,15 @@ test('brakes merge by (window, action); new entries add, none is removed; worksp
     'user:policy': { brakes: [{ window: '5h', reserveUnits: 0.5, action: 'limit', maxFronts: 1 }] },
     'ws:policy': { brakes: [
       { window: 'binding', atPct: 80, action: 'limit', maxFronts: 1 }, // reserve 0.20 < 0.30: looser, ignored; maxFronts 1 tighter
-      { window: 'binding', reserveUnits: 0.2, action: 'stopNew' }, // 0.20 > 0.15: tighter
+      { window: 'binding', reserveUnits: 0.2, action: 'stopNew' }, // 0.20 > 0.15: tighter; the old name merges into minimum
     ] },
   });
   const r = load(s);
   const b = r.effective.policy.brakes;
   assert.equal(b.length, 5);
   assert.deepEqual(b[0], { window: 'binding', reserveUnits: 0.3, action: 'limit', maxFronts: 1 });
-  assert.deepEqual(b[1], { window: 'binding', reserveUnits: 0.2, action: 'stopNew' });
+  assert.deepEqual(b[1], { window: 'binding', reserveUnits: 0.2, action: 'minimum', maxFronts: 1 });
+  assert.ok(r.warnings.some((w) => w.id === 'BRAKE_ACTION_RENAMED' && w.key === 'policy.brakes[1].action'));
   assert.deepEqual(b[4], { window: '5h', reserveUnits: 0.5, action: 'limit', maxFronts: 1 });
   assert.ok(r.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|limit].reserveUnits'));
 });
@@ -247,6 +249,21 @@ test('A7: an env var for an account key is refused with LAYER_FORBIDDEN', () => 
   assert.deepEqual(ids(r.errors), ['LAYER_FORBIDDEN']);
 });
 
+test('010 A30/A31: policy.pause lives only in the user layer; an old stopNew loads as minimum', () => {
+  const user = load(setup({ 'user:policy': { pause: true, brakes: [{ window: 'binding', reserveUnits: 0.15, action: 'stopNew', maxFronts: 0 }] } }));
+  assert.equal(user.ok, true, JSON.stringify(user.errors));
+  assert.equal(user.effective.policy.pause, true);
+  assert.equal(user.effective.provenance['policy.pause'].layer, 'user');
+  assert.deepEqual(user.effective.policy.brakes[1], { window: 'binding', reserveUnits: 0.15, action: 'minimum', maxFronts: 0 });
+  assert.ok(!JSON.stringify(user.effective.policy.brakes).includes('stopNew'));
+  assert.ok(user.warnings.some((w) => w.id === 'BRAKE_ACTION_RENAMED'));
+  const ws = load(setup({ 'ws:policy': { pause: true } }));
+  assert.equal(ws.effective.policy.pause, false);
+  assert.ok(ws.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.pause'));
+  const env = load(setup(), { env: { AIPEX_POLICY_PAUSE: 'true' } });
+  assert.deepEqual(ids(env.errors), ['LAYER_FORBIDDEN'], 'an environment variable is not an order of the owner');
+});
+
 // ---- step 3: session layer, overrides, checks, fingerprint, freeze
 
 const ov = (o) => ({ workspace: 'ws-1', createdAt: '2026-11-24T09:00:00Z', expiresAt: '2026-11-24T12:00:00Z', createdBy: 'human', approvedBy: 'none-needed', ...o });
@@ -375,5 +392,5 @@ test('A11 of 017: a workspace that raises ttlMinutes, lowers reserveUnits or rai
   assert.ok(lower.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|limit].reserveUnits'));
   const raise = load(setup({ 'ws:policy': { brakes: [{ window: 'binding', atPct: 90, action: 'stopNew' }] } }));
   assert.equal(raise.effective.policy.brakes[1].reserveUnits, 0.15);
-  assert.ok(raise.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|stopNew].reserveUnits'));
+  assert.ok(raise.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|minimum].reserveUnits'));
 });

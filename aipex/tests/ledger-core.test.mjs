@@ -89,7 +89,7 @@ test('017 A7: the ledger origin is estimated with LEDGER_BLIND_SPOT; no usage li
   const [r] = selectLimit({ observations: obs, accounts: e.accounts, limits: { ...e.limits, manualCaps: caps }, now: NOWMS });
   assert.deepEqual([r.origin, r.confidence, r.freshness], ['ledger', 'estimated', 'fresh']);
   assert.ok(r.caveats.includes('LEDGER_BLIND_SPOT'));
-  assert.equal(band(r, e.policy.brakes), 'stop'); // 90% of the 5h cap on one unit: past the 85% stop
+  assert.equal(band(r, e.policy.brakes), 'minimum'); // 90% of the 5h cap on one unit: past the 85% minimum
   const none = ledgerObservations([dec('r-9', e, 'h-a', 'h-a-mid')], { accounts: e.accounts, manualCaps: caps, now: NOWMS });
   assert.deepEqual([none[0].origin, none[0].failure.code], ['ledger', 'NO_READING']);
   const [r2] = selectLimit({ observations: none, accounts: e.accounts, limits: { ...e.limits, manualCaps: caps }, now: NOWMS });
@@ -113,7 +113,7 @@ test('017 ledger origin: no cap for a window gives usedPct null (NO_CAP), never 
 test('the ledger never brakes harder than the reading it is built from: more usage never loosens the band', () => {
   const e = effective({ accounts: [acct('h-a', 'subscription', { windows: ['5h'] })] });
   const caps = { [e.accounts[0].id]: { '5h': 1000 } };
-  const R = { clear: 0, unknown: 1, limit: 1, stop: 2 };
+  const R = { clear: 0, unknown: 1, limit: 1, minimum: 2 };
   let prev = -1;
   for (let tokens = 0; tokens <= 1200; tokens += 50) {
     const obs = ledgerObservations([dec('r-1', e, 'h-a', 'h-a-mid'), out('r-1', { tokens })], { accounts: e.accounts, manualCaps: caps, now: NOWMS });
@@ -146,7 +146,7 @@ test('QA N1: a band read only from the ledger is never clear (LEDGER_BLIND_SPOT)
     const obs = ledgerObservations([dec('r-1', e, 'h-a', 'h-a-mid'), out('r-1', { tokens })], { accounts: e.accounts, manualCaps: caps, now: NOWMS });
     return band(selectLimit({ observations: obs, accounts: e.accounts, limits: { ...e.limits, manualCaps: caps }, now: NOWMS })[0], e.policy.brakes);
   };
-  assert.deepEqual([at(0), at(5000), at(7500), at(9000)], ['limit', 'limit', 'limit', 'stop']);
+  assert.deepEqual([at(0), at(5000), at(7500), at(9000)], ['limit', 'limit', 'limit', 'minimum']);
 });
 
 test('the summary feeds route: a share over the mix moves the pick (A23 through the ledger)', () => {

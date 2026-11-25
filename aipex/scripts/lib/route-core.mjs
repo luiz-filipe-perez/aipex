@@ -44,6 +44,7 @@ const MSG = {
   FAILURE_UNKNOWN: ['Unknown --last-failure.', '--last-failure desconhecido.'],
   ATTEMPT_INVALID: ['--attempt is a whole number from 1.', '--attempt é um número inteiro a partir de 1.'],
   PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing, so there is no step to climb from.', 'A decisão anterior não despachou nada, então não há degrau de onde subir.'],
+  OWNER_PAUSE: ['You paused AIPEx (policy.pause): nothing new opens until you lift it.', 'Você pausou o AIPEx (policy.pause): nada novo abre até você liberar.'],
 };
 // 010 §6.1 and skills/dispatch section 6: what an exhausted ladder hands to the owner.
 const RULE = ['Two attempts, then deliver as is and the owner decides.', 'Duas tentativas, depois entregue como está e o dono decide.'];
@@ -203,14 +204,29 @@ const SOURCE_RANK = (s) => (s === 'local' ? 0 : s === 'team' ? 1 : 2);
 
 // ---- F2 (010 §5): bands, reserve, mix, caps
 
-const BAND_RANK = { clear: 0, limit: 1, unknown: 1, stop: 2 };
-const F2_EXIT_ORDER = ['CAP_PARALLEL', 'BRAKE_STOP', 'BLOCKED', 'CAP_SPEND', 'BRAKE_LIMIT'];
+// AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25): `minimum` keeps the account at
+// the minimum shape, `blocked` (the provider's fact) and a full front ceiling make the unit wait (exit 11); only the
+// owner's orders (`policy.pause`, `caps.spend`) stop it (exit 14).
+const BAND_RANK = { clear: 0, limit: 1, unknown: 1, minimum: 2, blocked: 3 };
+const WAIT_ORDER = ['CAP_PARALLEL', 'BLOCKED', 'DECELERATE_FRONTS', 'BRAKE_LIMIT'];
+const QUOTA_WAIT = new Set(['BLOCKED', 'DECELERATE_FRONTS', 'BRAKE_LIMIT']);
+const MINIMUM = new Set(['minimum', 'stopNew']); // `stopNew` is the old name of `minimum`
 
-/** `maxFronts` of a `limit` band: the tightest of the `limit` brakes that carry one, or null. */
-const maxFrontsOf = (brakes) => {
-  const list = (brakes || []).filter((b) => b.action === 'limit' && typeof b.maxFronts === 'number').map((b) => b.maxFronts);
-  return list.length ? Math.min(...list) : null;
+/** `maxFronts` of a brake action: the tightest of those brakes that carry one (floor 1: a brake never closes the last front). */
+const maxFrontsOf = (brakes, isAction = (a) => a === 'limit', dflt = null) => {
+  const list = (brakes || []).filter((b) => isAction(b.action) && typeof b.maxFronts === 'number').map((b) => Math.max(1, b.maxFronts));
+  return list.length ? Math.min(...list) : dflt;
 };
+
+/** When an account's quota frees: the binding window's `resetAt`, else its earliest window reset, else null. */
+const resetOf = (rec) => {
+  if (!rec) return null;
+  const ws = (rec.windows || []).filter((w) => w.resetAt && Number.isFinite(Date.parse(w.resetAt)));
+  const bw = rec.binding ? ws.find((w) => w.id === rec.binding.window) : null;
+  if (bw) return bw.resetAt;
+  return ws.length ? ws.reduce((a, b) => (Date.parse(b.resetAt) < Date.parse(a.resetAt) ? b : a)).resetAt : null;
+};
+const earliest = (list) => list.filter(Boolean).reduce((a, b) => (a === null || Date.parse(b) < Date.parse(a) ? b : a), null);
 
 /** Does a `downshift` brake match a window at pace `over` in this record? */
 const paceOverOf = (rec, brakes) => {
@@ -249,6 +265,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   if (['qa', 'review'].includes(t.kind) && (!t.authorModel || !t.authorHarness)) return fail(2, 'AUTHOR_REQUIRED');
   if (t.reason !== undefined && t.reason !== null && String(t.reason).trim().length < 15) return fail(2, 'REASON_SHORT');
   const hasReason = typeof t.reason === 'string' && t.reason.trim().length >= 15;
+  if (effective.policy.pause === true) return fail(14, 'OWNER_PAUSE'); // the owner's explicit stop (010 §5.2)
 
   const at = Date.parse(now);
   const priceDate = new Date(at).toISOString().slice(0, 10);
@@ -297,12 +314,17 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   const recOf = new Map(accounts.map((a) => [a.id, (limits || []).find((r) => r.account === a.id) || null]));
   const bandOf = new Map(accounts.map((a) => [a.id, recOf.get(a.id) ? band(recOf.get(a.id), brakes) : 'unknown']));
   const paceOver = new Map(accounts.map((a) => [a.id, paceOverOf(recOf.get(a.id), brakes)]));
-  const down = !pair && !c.silent && !c.startsStrong && CI(cls) > 0 ? CLASSES[CI(cls) - 1] : null; // a ladder pair never shifts down
-  const shifted = (a) => !!down && paceOver.get(a.id);
+  const lower = !pair && CI(cls) > 0 ? CLASSES[CI(cls) - 1] : null; // a ladder pair never shifts down
+  const down = lower && !c.silent && !c.startsStrong ? lower : null; // PACE_DOWNSHIFT
+  const dnMin = lower && !(c.silent && CI(lower) < CI('standard')) ? lower : null; // minimum shape, above the silent floor
+  // The minimum shape (010 §5.2): band `minimum`, or the caller's `decelerate` (023 §3.3 away-mode day ceiling).
+  const minOf = (a) => !!t.decelerate || bandOf.get(a.id) === 'minimum';
+  const minShift = (a) => !!dnMin && minOf(a) && rungs.some((r) => r.harness === a.harness && usable(r) && r.model && r.class === dnMin);
+  const shifted = (a) => minShift(a) || (!!down && paceOver.get(a.id));
 
   // Step 1: class (one step down for accounts ahead of pace, PACE_DOWNSHIFT). Step 2: profiled harness.
   const allH = [...new Set([...Object.keys(harnesses), ...rungs.map((r) => r.harness)])].sort();
-  const r1 = rungs.filter((r) => usable(r) && (r.class === cls || (down && r.class === down && accounts.some((a) => a.harness === r.harness && shifted(a)))));
+  const r1 = rungs.filter((r) => usable(r) && (r.class === cls || (lower && r.class === lower && accounts.some((a) => a.harness === r.harness && shifted(a)))));
   for (const h of allH) if (!r1.some((r) => r.harness === h && r.class === cls)) skip({ harness: h, code: 'NO_RUNG_FOR_CLASS' });
   trace.push({ step: 1, rule: 'class', before: rungs.map((r) => r.id), after: r1.map((r) => r.id) });
   const profiled = new Set(accounts.map((a) => a.harness));
@@ -312,11 +334,11 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
 
   let live = [];
   for (const rung of r2) {
-    for (const account of accounts) if (account.harness === rung.harness && rung.class === (shifted(account) ? down : cls)) live.push({ rung, account });
+    for (const account of accounts) if (account.harness === rung.harness && rung.class === (shifted(account) ? lower : cls)) live.push({ rung, account });
   }
-  for (const a of accounts) if (shifted(a) && r2.some((r) => r.harness === a.harness) && !live.some((p) => p.account === a)) skip({ harness: a.harness, account: a.id, code: 'NO_RUNG_FOR_CLASS', detail: down });
+  for (const a of accounts) if (shifted(a) && r2.some((r) => r.harness === a.harness) && !live.some((p) => p.account === a)) skip({ harness: a.harness, account: a.id, code: 'NO_RUNG_FOR_CLASS', detail: lower });
   const considered = accounts.filter((a) => live.some((p) => p.account === a));
-  if (live.some((p) => p.rung.class !== cls)) reasons.push({ code: 'PACE_DOWNSHIFT', detail: `${cls} -> ${down}` });
+  if (live.some((p) => p.rung.class !== cls && !minShift(p.account))) reasons.push({ code: 'PACE_DOWNSHIFT', detail: `${cls} -> ${lower}` });
   let pending = []; // removed only by BILLING_UNKNOWN: still checked by the later steps (010 §3.5)
   const filter = (step, rule, test, { pendingToo = true } = {}) => {
     const before = live.map(pairKey);
@@ -404,13 +426,8 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   const par = caps.parallel || {};
   const capHit = (!consult || further) && ((typeof par.max === 'number' && fronts >= par.max) || (t.browser && typeof par.withBrowser === 'number' && fronts >= par.withBrowser));
   if (capHit) filter('f2', 'parallel cap', () => ({ code: 'CAP_PARALLEL', detail: `${fronts} live` }), { pendingToo: false });
-  filter('f2', 'brakes', ({ account }) => {
-    const b = bandOf.get(account.id);
-    const rec = recOf.get(account.id);
-    if (rec && rec.blocked === true) return { harness: account.harness, account: account.id, code: 'BLOCKED' };
-    if (b === 'stop') return { harness: account.harness, account: account.id, code: 'BRAKE_STOP' };
-    return null;
-  }, { pendingToo: false });
+  // A provider block cannot be overridden on that account (017 §3.7 rule 1); no automatic brake removes a candidate.
+  filter('f2', 'blocked', ({ account }) => (bandOf.get(account.id) === 'blocked' ? { harness: account.harness, account: account.id, code: 'BLOCKED' } : null), { pendingToo: false });
   const spendHit = (h) => Object.entries((caps.spend || {})[h] || {}).find(([k, cap]) => {
     const w = k.replace(/Pct$/, '');
     const pct = S.spend && S.spend[h] && S.spend[h][w] ? S.spend[h][w].pct : null;
@@ -418,8 +435,11 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   });
   filter('f2', 'spend caps', ({ rung }) => { const hit = spendHit(rung.harness); return hit ? { harness: rung.harness, code: 'CAP_SPEND', detail: hit[0] } : null; }, { pendingToo: false });
   const mf = maxFrontsOf(brakes);
-  filter('f2', 'limit fronts', ({ account }) => (BAND_RANK[bandOf.get(account.id)] === 1 && mf !== null && fronts >= mf
+  filter('f2', 'limit fronts', ({ account }) => (BAND_RANK[bandOf.get(account.id)] === 1 && !minOf(account) && mf !== null && fronts >= mf
     ? { harness: account.harness, account: account.id, code: 'BRAKE_LIMIT', detail: `${fronts} of ${mf}` } : null), { pendingToo: false });
+  const mfMin = maxFrontsOf(brakes, (x) => MINIMUM.has(x), 1);
+  filter('f2', 'minimum fronts', ({ account }) => (minOf(account) && fronts >= mfMin
+    ? { harness: account.harness, account: account.id, code: 'DECELERATE_FRONTS', detail: `${fronts} of ${mfMin}` } : null), { pendingToo: false });
   const reserved = reservedHarnesses(t, policy, rungs);
   if (consult && !further && live.some((p) => reserved.has(p.account.harness))) reasons.push({ code: 'CONSULT_RESERVE' });
   else if (live.length) {
@@ -429,8 +449,11 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   }
   if (!live.length) {
     if (pending.length) return { exit: 12, question: question(pending[0].account) };
-    const code = F2_EXIT_ORDER.find((x) => skipped.some((s) => s.code === x)) || 'NO_CANDIDATE';
+    // 11 wait when the unit can resume by itself (a front frees, a window resets); 14 only for the owner's spend cap.
+    const waitCode = WAIT_ORDER.find((x) => skipped.some((s) => s.code === x));
+    const code = waitCode || (skipped.some((s) => s.code === 'CAP_SPEND') ? 'CAP_SPEND' : 'NO_CANDIDATE');
     const first = skipped.find((s) => s.code === code) || {};
+    const until = earliest(skipped.filter((s) => QUOTA_WAIT.has(s.code) && s.account).map((s) => resetOf(recOf.get(s.account))));
     const decision = {
       schema: 'aipex/route-decision/1', id: null, at: new Date(at).toISOString(), priceDate,
       kind: c.kind, matchedRule: c.matchedRule, group, class: cls, effort: null,
@@ -440,10 +463,11 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
       reasons, skipped, preferences: [],
       effective: { fingerprint: effective.fingerprint, warnings: [...new Set((effective.warnings || []).map((w) => w.id))] },
       catalog: catalog.hash || null,
-      next: null, quota, brake: { code, ...(first.detail ? { detail: first.detail } : {}), parallelLive: fronts, maxFronts: mf },
+      next: null, quota, brake: { code, ...(first.detail ? { detail: first.detail } : {}), parallelLive: fronts, maxFronts: code === 'DECELERATE_FRONTS' ? mfMin : mf, until },
+      decelerate: null,
     };
     if (t.why) decision.trace = trace;
-    return { exit: 11, decision };
+    return { exit: code === 'CAP_SPEND' ? 14 : 11, decision };
   }
   if (live.some((p) => BAND_RANK[bandOf.get(p.account.id)] === 1)) {
     reasons.push({ code: 'BRAKE_LIMIT', detail: [...new Set(live.filter((p) => BAND_RANK[bandOf.get(p.account.id)] === 1).map((p) => p.account.harness))].join(', ') });
@@ -496,13 +520,15 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
       approverLabel: approval === 'approver' && who && typeof who === 'object' ? who.label : null,
       cross: consult ? cross(p.rung) : false, pos: pos < 0 ? prefer.length : pos, bill: BILLING_ORDER.indexOf(bill), cost: cost(p),
       band: BAND_RANK[bandOf.get(p.account.id)], over, noMix, level,
+      room: ((recOf.get(p.account.id) || {}).binding || {}).remainingUnits ?? 0,
       authorLast: qaKind && policy.qa.preferDifferentHarness !== false && p.rung.harness === t.authorHarness ? 1 : 0,
     };
   });
   const rest = (a, b) => a.pos - b.pos || a.bill - b.bill || a.cost - b.cost
     || (b.rung.capability || 0) - (a.rung.capability || 0) || byId(a.rung, b.rung) || byId(a.account, b.account);
-  // Band first (clear before limit), then over-mix last, then 010 §3.5; `qa.preferDifferentHarness` after the gates (§6.2).
-  const f2 = (a, b) => a.band - b.band || a.over - b.over;
+  // Band first (clear, limit, minimum), the least tight `minimum` account first, then over-mix last, then 010 §3.5;
+  // `qa.preferDifferentHarness` after the gates (§6.2).
+  const f2 = (a, b) => a.band - b.band || (a.band === BAND_RANK.minimum ? b.room - a.room : 0) || a.over - b.over;
   const order = (a, b) => f2(a, b) || W[a.approval] - W[b.approval] || a.unmet - b.unmet || a.authorLast - b.authorLast || (consult ? b.cross - a.cross : 0) || rest(a, b);
   cand.sort(order);
   let pick = cand[0];
@@ -562,6 +588,18 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   if (how === 'none') { effort = null; reasons.push({ code: 'EFFORT_UNSUPPORTED' }); }
   if (consult) reasons.push({ code: 'CONSULT_READONLY' });
   if (pick.allowance) reasons.push({ code: 'ALLOWANCE', detail: pick.allowance.id });
+  let decelerate = null;
+  if (minOf(pick.account)) {
+    if (pick.rung.class !== cls && minShift(pick.account)) reasons.push({ code: 'DECELERATE_CLASS', detail: `${cls} -> ${pick.rung.class}` });
+    const until = resetOf(recOf.get(pick.account.id));
+    const n = mfMin;
+    decelerate = {
+      maxFronts: n, class: pick.rung.class, until,
+      message_en: `decelerating: ${n} front${n === 1 ? '' : 's'}, class ${pick.rung.class}, until ${until || 'the next reset'}`,
+      message_pt: `desacelerando: ${n} frente${n === 1 ? '' : 's'}, classe ${pick.rung.class}, até ${until || 'o próximo reinício'}`,
+    };
+    reasons.push({ code: 'DECELERATE', detail: decelerate.message_en.slice('decelerating: '.length) });
+  }
 
   const decision = {
     schema: 'aipex/route-decision/1', id: null, at: new Date(at).toISOString(), priceDate,
@@ -573,7 +611,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
     reasons, skipped, preferences: prefOut,
     effective: { fingerprint: effective.fingerprint, warnings: [...new Set((effective.warnings || []).map((w) => w.id))] },
     catalog: catalog.hash || null,
-    next: null, quota, brake: null,
+    next: null, quota, brake: null, decelerate,
   };
   if (consult) decision.consult = { trigger: consult.trigger || null, heavierThanLeader: heavierThan(pick.rung, effort || 'low'), crossProvider: pick.cross };
   if (t.why) decision.trace = trace;
@@ -621,7 +659,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   const tt = lastFailure === 'tests-red-after-fix' ? { ...plain, signals: [...new Set([...(plain.signals || []), 'silent'])] } : plain;
   const go = (x) => routeBase(x, effective, limits, catalog, now, ledgerSummary);
   const base = go(tt);
-  if ([2, 3, 8].includes(base.exit)) return base;
+  if ([2, 3, 8].includes(base.exit) || (base.exit === 14 && base.error)) return base;
   if (lastFailure !== undefined && lastFailure !== null && !FAILURES.includes(lastFailure)) return fail(2, 'FAILURE_UNKNOWN');
   if (attempt !== undefined && attempt !== null && !(Number.isInteger(attempt) && attempt >= 1)) return fail(2, 'ATTEMPT_INVALID');
   if (previous && (!previous.rung || !previous.harness)) return fail(2, 'PREV_NOT_DISPATCHED');
@@ -727,7 +765,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
     qa: { required: base.decision ? base.decision.qa.required : false, mustDiffer: { models: [], families: [] }, suggested: null },
     reasons: [why], skipped: [], preferences: [],
     effective: { fingerprint: effective.fingerprint, warnings: [...new Set((effective.warnings || []).map((w) => w.id))] },
-    catalog: catalog.hash || null, next: null, quota: [], brake: null, escalation: escOf(s, ev, extra),
+    catalog: catalog.hash || null, next: null, quota: [], brake: null, decelerate: null, escalation: escOf(s, ev, extra),
   };
   if (tt.why) decision.trace = [];
   return { exit: 10, decision };
