@@ -56,6 +56,19 @@ Code (PHASE2-CODE-CHANGES rows tagged 11, plus Cortex rows not shipped yet):
 7. `status` (rollups, nudge, A9-A10) and `hire` (A11), the term grep (A13), budget (A14), transports (A12).
 8. Docs (README en/pt, AGENTS.md, llms.txt); suite on Node 24 and 18.
 
+## Decisions taken while building
+
+- Exit 11 `BRAKE_LIMIT` when the routed account's band is `limit` or `unknown` and the caller already has a live Cortex
+  (no pending consult); without limits readings (band `unknown`) a coordinator therefore stays at one live Cortex.
+- A budget raise is gate `budget` with code `CORTEX_BUDGET_ASK` (exit 10); a rung ask is gate `rung` with code
+  `ROUTE_APPROVAL`, and `aipex cortex approve` forwards the quote to `route approve` for it.
+- `approve --by-manager` with the tree full, off a clear band, or for any gate but `overCap` exits 2 and writes nothing;
+  `approve --quote` for `overCap` in arrangement B exits 2 `CORTEX_MANAGER_DECIDES`.
+- The ledger lock times out with exit 9 `CORTEX_LOCKED`.
+- A mutation pass over the safety rules (perLeader, tree cap, brakes, away, day ceiling and `replaced_by`, manager
+  gate, CX14 in both directions, worker caller, snapshot) fails the suite for each; the band check inside the manager
+  gate is redundant with the brake refusal and kept as defence.
+
 ## Out of scope
 
 Nay roster and hints (slice 10), launching any harness or Agentistics session (the skill does it from the printed

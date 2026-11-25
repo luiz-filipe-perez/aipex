@@ -145,6 +145,16 @@ ladder (next effort, then the next model), never past a gate; `wrong-scope` keep
 and one that needs QA names `qa.suggested`, a QA route on another model; a QA route with no other model exits 13
 `QA_NO_OTHER_MODEL`, never a same-model QA.
 `aipex doctor` also reports `CATALOG_GAP`. It reports `LEGACY_PATH_PRESENT` (info, with the command to remove the old folder) and `STRAY_USER_ROLES` (a `roles/` folder AIPEx never reads). Info alone exits 0.
+Cortex (spec 023): a leader or manager asks one hard question with `aipex cortex open --question "<q>" --trigger T1..T6`
+(`--kind <k>` with T5, `--context <ptr>` up to 10, `--drafts none|spec|plan`, `--budget-tokens n`, `--repo r`, `--away`).
+It routes a read-only consult, another provider first, writes `.aipex/cortex/<id>/brief.md` and prints the launch.
+By default one live Cortex per coordinator and 5 per manager tree; one more needs the live manager (`aipex cortex approve
+--id <id> --by-manager <session>`) or your quoted yes (`--quote`); a model heavier than the leader's asks once per session
+(`cortex.approval: ask-first`); the daily token ceiling asks you once per day budget. A blocked consult keeps its id:
+approve, then `aipex cortex open --id <id>`. In away mode nothing is asked (exit 11). `aipex cortex close --id <id>
+[--result adopted|partial|discarded|aborted] [--tokens n] [--report -]` checks the six report headings and flags files
+changed outside the consult folder (`CORTEX_WROTE_CODE`); `aipex cortex status` prints live consults, spend and the
+nudge; `aipex cortex hire (--repo r | --general) --name <name>` adds a Cortex persona.
 Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 
 ### First run
