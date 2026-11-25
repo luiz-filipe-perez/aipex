@@ -536,3 +536,44 @@ test('rollups follow replaced_by and stay computed, never stored', () => {
   assert.deepEqual(R.coordinators.map((c) => [c.id, c.live]), [['b', 2]]);
   assert.equal(canonOf(roles)('a'), 'b');
 });
+
+// ---- slice 12: QA note 3, a caller cannot approve its own consult (023 §3.3, A19)
+
+test('A19: approve refuses when the approving session is the consult caller or its successor; a manager, a person with no session, or another session still approve', () => {
+  const s = world({ roles: [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }, { id: 'l2', role: 'leader', superior: 'm1' }], live: ['m1', 'l1', 'l2'] });
+  s.setLimits(both(s));
+  assert.equal(open(s, 'l1').code, 0);
+  const id = idOf(open(s, 'l1'));
+  const ledgerBefore = ledger(s).length;
+  const self = run(s, ['approve', '--id', id, '--by-manager', 'm1', '--json'], { as: 'l1' });
+  assert.deepEqual([self.code, errId(self)], [2, 'CORTEX_SELF_APPROVE']);
+  const viaFlag = run(s, ['approve', '--id', id, '--by-manager', 'm1', '--session', 'l1', '--json']);
+  assert.deepEqual([viaFlag.code, errId(viaFlag)], [2, 'CORTEX_SELF_APPROVE']);
+  assert.equal(ledger(s).length, ledgerBefore, 'nothing written');
+  assert.equal(run(s, ['approve', '--id', id, '--by-manager', 'm1', '--json'], { as: 'l2' }).code, 0, 'another session (a sibling) is not the caller');
+  assert.equal(ledger(s).length, ledgerBefore + 1);
+  assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 0);
+
+  // the live manager itself approves: not blocked
+  const t = world({ roles: [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }], live: ['m1', 'l1'] });
+  t.setLimits(both(t));
+  open(t, 'l1');
+  const id2 = idOf(open(t, 'l1'));
+  assert.equal(run(t, ['approve', '--id', id2, '--by-manager', 'm1', '--json'], { as: 'm1' }).code, 0, 'a legitimate manager is not blocked');
+
+  // arrangement A, the user's quote: the caller's own session is refused, a session-less terminal is not
+  const u = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  u.setLimits(both(u));
+  open(u, 'l1');
+  const id3 = idOf(open(u, 'l1'));
+  assert.equal(run(u, ['approve', '--id', id3, '--quote', 'yes', '--json'], { as: 'l1' }).code, 2);
+  assert.equal(run(u, ['approve', '--id', id3, '--quote', 'yes', '--json']).code, 0);
+
+  // a successor of the caller is the caller too (replaced_by)
+  const v = world({ roles: [{ id: 'l1', role: 'leader', replaced_by: 'l1b' }, { id: 'l1b', role: 'leader' }], live: ['l1b'] });
+  v.setLimits(both(v));
+  open(v, 'l1b');
+  const id4 = idOf(open(v, 'l1b'));
+  assert.equal(run(v, ['approve', '--id', id4, '--quote', 'yes', '--json'], { as: 'l1' }).code, 2, 'the predecessor is the same coordinator');
+  assert.equal(run(v, ['approve', '--id', id4, '--quote', 'yes', '--json'], { as: 'l1b' }).code, 2);
+});

@@ -74,6 +74,7 @@ const TEXT = {
   CORTEX_LOCKED: ['Another command holds the ledger lock; try again.', 'Outro comando segura a trava do registro; tente de novo.'],
   QUOTE_REQUIRED: ['Pass the person\'s own words with --quote, or --by-manager.', 'Passe as palavras da própria pessoa com --quote, ou --by-manager.'],
   CORTEX_MANAGER_ONLY_CAP: ['A manager clears only the cap gate, never the day limit or a model approval.', 'O manager libera só o limite de quantidade, nunca o limite do dia nem a aprovação de modelo.'],
+  CORTEX_SELF_APPROVE: ['The session that asked cannot approve its own consult: the manager or the person decides.', 'A sessão que pediu não aprova a própria consulta: decide o manager ou a pessoa.'],
   CORTEX_NOT_MANAGER: ['That session is not the live manager of the caller, the tree is full, or the band is not clear.',
     'Essa sessão não é o manager ativo de quem pediu, a árvore está cheia ou a faixa não está livre.'],
   CORTEX_MANAGER_DECIDES: ['A live manager decides this cap: use --by-manager.', 'Um manager ativo decide este limite: use --by-manager.'],
@@ -405,6 +406,9 @@ function approveCortex(o, env, now, terminal) {
     if (lines.some((l) => l.t === 'cortex.open' && l.id === o.id)) throw new Exit(2, 'CORTEX_USED_ID');
     const pending = readJson(path.join(consultDir(ws, o.id), 'pending.json'));
     if (!pending || pending.id !== o.id) throw new Exit(2, 'CORTEX_UNKNOWN_ID');
+    // 023 §3.3 trust model: a local CLI cannot authenticate; when the approving session is known it is never the caller (or its successor).
+    const me = sessionOf(o, env, e.agentistics.mode);
+    if (me && canonOf(rolesOf(ws))(me) === canonOf(rolesOf(ws))(pending.caller)) throw new Exit(2, 'CORTEX_SELF_APPROVE');
     const kinds = pending.gates.map((g) => g.kind);
     const gate = nextGate(kinds, lines, o.id);
     if (!gate) return { data: { id: o.id, approved: true, already: true } };
