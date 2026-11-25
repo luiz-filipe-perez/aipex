@@ -169,13 +169,13 @@ Document half (this spec's own commit):
 | `README.md` "What's inside" | add a line: `aipex status`, one command that answers where am I (spec 024, draft until coded) |
 | `specs/README.md` | add the row `[024](024-status.md) | aipex status, the where-am-I command | draft` and extend the "specs 015-023" sentence to 015-024 |
 
-Code half (rows to add to `PHASE2-CODE-CHANGES.md`, slice 12, proposed; each slice still passes the 022 §3.3 gate and, being read-only, can ship after slices 1, 4 and 11 that it reads from):
+Code half (rows to add to `PHASE2-CODE-CHANGES.md`, slice 13, proposed; each slice still passes the 022 §3.3 gate and, being read-only, can ship after slices 1, 4 and 11 that it reads from):
 
 | File:line | Change | Owner spec | Slice |
 |---|---|---|---|
-| new `scripts/lib/status.mjs`, command `aipex status` | the eight sections of §3.2, verdict, human and JSON output, `--no-probe`, `--strict`, `--quiet` | 024 §3 | 12 |
-| new `tests/status.test.mjs`, `tests/fixtures/status/` | ST1 to ST18 | 024 §5, §6 | 12 |
-| `scripts/lib/hints.mjs` (or the 019 hint module) | one shared `maybeHint(command, ctx)` used by `status`, `limits`, `doctor` | 019 §3.6, 024 §3.6 | 12 |
-| message catalog (012 §7.2) | `ST_*` ids, en and pt | 024 §3.3 | 12 |
-| `method/leadership.md` §5 | check-in quotes `aipex status --json` (Open question 4) | 024 §7 | 12 |
-| `specs/022-verification-release.md` §3.3 | list slice 12 and add ST1 to ST18 to the matrix | 022 | 12 |
+| new `scripts/lib/status.mjs`, command `aipex status` | the eight sections of §3.2, verdict, human and JSON output, `--no-probe`, `--strict`, `--quiet` | 024 §3 | 13 |
+| new `tests/status.test.mjs`, `tests/fixtures/status/` | ST1 to ST18 | 024 §5, §6 | 13 |
+| `scripts/lib/hints.mjs` (or the 019 hint module) | one shared `maybeHint(command, ctx)` used by `status`, `limits`, `doctor` | 019 §3.6, 024 §3.6 | 13 |
+| message catalog (012 §7.2) | `ST_*` ids, en and pt | 024 §3.3 | 13 |
+| `method/leadership.md` §5 | check-in quotes `aipex status --json` (Open question 4) | 024 §7 | 13 |
+| `specs/022-verification-release.md` §3.3 | list slice 13 and add ST1 to ST18 to the matrix | 022 | 13 |
