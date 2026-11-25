@@ -190,6 +190,7 @@ Document half (this spec's own commit):
 | `specs/README.md` | add the row for 027 (`draft, awaiting owner approval`) |
 | `specs/020-harness-contract.md` §3.2.1 | one line: the reader's shape, run rules and contract test are in [027](027-usage-readers.md) |
 | `specs/017-usage-limits.md` §3.2 | one line in the `cli` rows: readers follow [027](027-usage-readers.md) |
+| `specs/017-usage-limits.md` §3.1 | `READER_PARTIAL` joins the code list as a **caveat**, not a failure code: the reading is used, with the rejected windows absent |
 
 Code half (to add to `PHASE2-CODE-CHANGES.md` as a later slice once approved; not before):
 

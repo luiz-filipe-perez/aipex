@@ -66,7 +66,7 @@ Both live in `<ws>/.aipex/upstream/` (015 §3.1, git-ignored). Both start with t
 # inputs: sha256:<64 hex>
 ```
 
-`inputs` is `sha256(canonical JSON of {effective: effective.fingerprint, catalog: catalog.hash, file: <schema id>})`. `effective.fingerprint` already excludes `builtAt`, `provenance` and `warnings` (016 §3.2).
+`inputs` is `sha256(canonical JSON of {projection: <the policy values actually rendered into this file, after the layer selection of this spec: default and workspace layers, plus the user layer only with `--include-user`>, catalog: catalog.hash, file: <schema id>})`. It never hashes the full `effective.fingerprint`, which also covers user and session values (016 §3.2); so a session value or an override that is not rendered cannot change `inputs` (U9).
 
 **`model-policy.proposed.yaml`**, schema `aipex/upstream-model-policy/1`: which model serves which kind of work.
 
