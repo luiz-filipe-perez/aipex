@@ -105,8 +105,9 @@ comando leitor que você declarou em `~/.aipex/config.json` (`limits.cli.<harnes
 shell, 5 s, pulado por `--no-probe`; ele imprime um item de plan-limits em JSON), uma leitura que
 você digitou, e por último o registro. Leitura velha só aperta a resposta; janela que já reiniciou
 é descartada. Os freios contam capacidade, não só porcentagem: sobrar 0,30 de um plano base reduz o
-ritmo e sobrar 0,15 para de abrir trabalho novo, então um plano de 5 unidades freia em 94% e 97%,
-nunca acima de 99%. `aipex limits ingest --origin agentistics|cli [-|arquivo]` guarda leituras
+ritmo e sobrar 0,15 roda no formato mínimo (uma frente, uma classe abaixo), então um plano de 5 unidades
+freia em 94% e 97%, nunca acima de 99%. O AIPEx desacelera perto do teto e nunca para sozinho (decisão do dono
+em 2026-11-25). `aipex limits ingest --origin agentistics|cli [-|arquivo]` guarda leituras
 (entrada inválida sai com 3 e não guarda nada), `aipex limits set <conta> --window 5h --used 45
 [--reset <hora>]` guarda uma que você leu, `aipex limits clear <conta> [--origin o]` remove. O estado
 fica só em `~/.aipex/state/limits.json`, com ids de conta em hash. Tamanho do plano e forma de
@@ -131,13 +132,15 @@ explícito; os outros assistentes recebem uma linha no bloco de instruções. A 
 onboarding: até uma conta ter a cobrança conhecida, ela deixa toda chamada passar. `aipex doctor` também relata
 `CATALOG_GAP`. Também relata `LEGACY_PATH_PRESENT` (aviso simples, com o comando para apagar a pasta antiga) e `STRAY_USER_ROLES` (uma pasta `roles/` que o AIPEx nunca lê). Só aviso simples sai com 0.
 
-Freios e mix (fatia F2): o `aipex route` lê a faixa de cada conta no `aipex limits`. Conta em `stop` ou
-bloqueada não recebe trabalho. Em `limit` (ou sem leitura, `unknown`) ela fica depois de uma conta livre e deixa
+Freios e mix (fatia F2): o `aipex route` lê a faixa de cada conta no `aipex limits`. Conta em `minimum`
+fica depois das outras e roda uma frente por vez, uma classe abaixo (`decelerate` na decisão); com todas apertadas,
+roda a menos apertada. Conta bloqueada pelo provedor (`blocked`) não recebe trabalho. Em `limit` (ou sem leitura, `unknown`) ela fica depois de uma conta livre e deixa
 de receber quando `--parallel-live <n>` chega ao `maxFronts` do freio. A conta do coordenador (`--coordinator`,
 senão `policy.leadership`) só recebe workers enquanto está livre, a não ser que seja a última que sobrou
 (`LEADER_RESERVE_LAST`). Uma faixa de modelo acima da sua parte em `policy.mix` vai para o fim, um assistente no
-teto de `policy.caps.spend` sai da lista, e quando não sobra nada o `route` sai com 11 e `brake`: não abra nada
-novo. Quando um worker termina, registre o gasto com `aipex route outcome --id <id> --result ok|retry|failed
+teto de `policy.caps.spend` sai da lista. Quando não sobra nada o `route` sai com 11 e `brake`: espere, mantenha a
+unidade na fila e roteie de novo quando uma frente liberar ou em `brake.until`; ele só sai com 14 por ordem sua
+(`policy.pause` na sua política de usuário, ou todas as contas no seu teto de gasto). Quando um worker termina, registre o gasto com `aipex route outcome --id <id> --result ok|retry|failed
 [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`. Essas linhas alimentam o mix, os tetos de gasto e a
 origem `ledger` do `aipex limits` (estimada, e cega ao que foi roteado fora deste workspace).
 Escalada e QA (fatia F3): depois de uma tentativa que falhou, roteie a próxima com `aipex route --prev <id>` e,
@@ -156,7 +159,8 @@ Por padrão vale um Córtex ativo por coordenador e 8 por árvore de manager (pa
 (`aipex cortex approve --id <id> --by-manager <sessão>`) ou do seu sim entre aspas (`--quote`). Um modelo mais pesado
 que o do leader pede o sim uma vez por sessão (`cortex.approval: ask-first`). O teto diário de tokens pergunta uma vez
 a cada orçamento do dia. Uma consulta travada guarda o id: aprove e rode `aipex cortex open --id <id>`. Com você
-ausente nada é perguntado (saída 11). `aipex cortex close --id <id> [--result adopted|partial|discarded|aborted]
+ausente nada é perguntado: passou do limite, espera (saída 11); no teto diário a consulta abre desacelerada (uma
+classe abaixo, metade do orçamento, uma ativa). `aipex cortex close --id <id> [--result adopted|partial|discarded|aborted]
 [--tokens n] [--report -]` confere os seis títulos do relatório e avisa de arquivos mudados fora da pasta da consulta
 (`CORTEX_WROTE_CODE`). `aipex cortex status` mostra consultas ativas, gasto, o aviso de uso e as últimas aprovações (vista temporária).
 `aipex cortex hire (--repo r | --general) --name <nome>` cria uma persona do Córtex. A sessão que pediu não aprova a

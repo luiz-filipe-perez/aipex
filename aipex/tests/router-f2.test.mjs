@@ -13,7 +13,7 @@ const idOf = (e, h) => e.accounts.find((a) => a.harness === h).id;
 function rec(e, h, used, o = {}) {
   const a = e.accounts.find((x) => x.harness === h);
   const none = used === null;
-  const w = none ? [] : [{ id: '5h', kind: 'rolling', span: 'PT5H', unit: 'pct', used, cap: 100, usedPct: used, remainingPct: 100 - used, remaining: 100 - used, resetAt: null, pace: o.pace || 'on' }];
+  const w = none ? [] : [{ id: '5h', kind: 'rolling', span: 'PT5H', unit: 'pct', used, cap: 100, usedPct: used, remainingPct: 100 - used, remaining: 100 - used, resetAt: o.resetAt ?? null, pace: o.pace || 'on' }];
   return {
     schema: 'aipex/usage-limit/1', harness: h, account: a.id, billing: a.billing, origin: none ? 'none' : o.origin || 'manual',
     confidence: none ? 'none' : 'declared', observedAt: none ? null : NOW, ageMinutes: none ? null : 0, freshness: none ? 'none' : o.freshness || 'fresh',
@@ -42,15 +42,104 @@ test('baseline: both clear, the cheaper h-b wins; quota lists every considered a
 
 // ---- A22
 
-test('A22: band stop removes the account (BRAKE_STOP); stop never receives work', () => {
+test('A22/A27: band minimum keeps the account, after a clear one on another harness (never BRAKE_STOP)', () => {
   const e = two();
   const r = run({ kind: 'docs' }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 85)]);
-  assert.equal(r.decision.harness, 'h-a');
-  assert.ok(has(r, 'BRAKE_STOP'));
+  assert.equal(r.decision.harness, 'h-a'); // h-b is cheaper but tight: the harness with room goes first
+  assert.ok(!has(r, 'BRAKE_STOP') && !has(r, 'DECELERATE_FRONTS'));
+  assert.equal(r.decision.quota.find((q) => q.harness === 'h-b').band, 'minimum');
+  assert.equal(r.decision.decelerate, null);
   for (const kind of ['docs', 'hard-bug', 'mechanical', 'sweep', 'design']) {
     const x = run({ kind }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 99)]);
     assert.notEqual(x.decision && x.decision.account, idOf(e, 'h-b'), kind);
   }
+});
+
+test('A27: at the band formerly stop the route proceeds at the minimum shape: one front, class one step down', () => {
+  const e = two(undefined, [acct('h-b', 'subscription')]);
+  const recs = [rec(e, 'h-b', 90, { resetAt: '2026-11-24T18:00:00Z' })];
+  const r = run({ kind: 'docs' }, e, recs);
+  assert.equal(r.exit, 0);
+  assert.deepEqual([r.decision.harness, r.decision.class, r.decision.rung], ['h-b', 'fast', 'h-b-fast']);
+  assert.ok(reason(r, 'DECELERATE_CLASS') && reason(r, 'DECELERATE'));
+  assert.ok(!reason(r, 'PACE_DOWNSHIFT'));
+  assert.deepEqual(r.decision.decelerate, {
+    maxFronts: 1, class: 'fast', until: '2026-11-24T18:00:00Z',
+    message_en: 'decelerating: 1 front, class fast, until 2026-11-24T18:00:00Z',
+    message_pt: 'desacelerando: 1 frente, classe fast, até 2026-11-24T18:00:00Z',
+  });
+  const busy = run({ kind: 'docs', parallelLive: 1 }, e, recs);
+  assert.equal(busy.exit, 11); // a wait for the live front, never a refusal
+  assert.deepEqual([busy.decision.brake.code, busy.decision.brake.maxFronts, busy.decision.brake.until], ['DECELERATE_FRONTS', 1, '2026-11-24T18:00:00Z']);
+  assert.ok(has(busy, 'DECELERATE_FRONTS') && !has(busy, 'BRAKE_STOP'));
+  // the silent floor holds: a silent docs unit stays standard; a startsStrong kind steps down one class
+  const silent = run({ kind: 'docs', signals: ['silent'] }, e, recs);
+  assert.deepEqual([silent.exit, silent.decision.class], [0, 'standard']);
+  assert.ok(!reason(silent, 'DECELERATE_CLASS') && reason(silent, 'DECELERATE'));
+  const strong = run({ kind: 'hard-bug' }, e, recs);
+  assert.deepEqual([strong.exit, strong.decision.class], [0, 'standard']);
+  // a harness with no rung one class down keeps the class instead of losing the account
+  const noFast = catalog();
+  noFast.rungs = noFast.rungs.filter((x) => x.id !== 'h-b-fast');
+  const keep = run({ kind: 'docs' }, e, recs, null, noFast);
+  assert.deepEqual([keep.exit, keep.decision.class], [0, 'standard']);
+});
+
+test('A28: every account tight: the least tight one runs at the minimum shape', () => {
+  const e = two();
+  const r = run({ kind: 'docs' }, e, [rec(e, 'h-a', 88), rec(e, 'h-b', 95)]);
+  assert.equal(r.exit, 0);
+  assert.deepEqual([r.decision.harness, r.decision.class], ['h-a', 'fast']); // 0.12 units left beats 0.05
+  const flip = run({ kind: 'docs' }, e, [rec(e, 'h-a', 95), rec(e, 'h-b', 88)]);
+  assert.equal(flip.decision.harness, 'h-b');
+});
+
+test('A29: a provider block waits for the earliest reset; a blocked and a minimum account: the minimum one runs', () => {
+  const e = two();
+  const blk = (h, at) => rec(e, h, 40, { blocked: true, resetAt: at });
+  const r = run({ kind: 'docs' }, e, [blk('h-a', '2026-11-24T20:00:00Z'), blk('h-b', '2026-11-24T16:00:00Z')]);
+  assert.equal(r.exit, 11);
+  assert.deepEqual([r.decision.brake.code, r.decision.brake.until], ['BLOCKED', '2026-11-24T16:00:00Z']);
+  assert.deepEqual([r.decision.model, r.decision.rung], [null, null]);
+  const spent = run({ kind: 'docs' }, e, [rec(e, 'h-a', 100, { resetAt: '2026-11-24T19:00:00Z' }), rec(e, 'h-b', 100, { resetAt: '2026-11-24T17:00:00Z' })]);
+  assert.deepEqual([spent.exit, spent.decision.brake.code, spent.decision.brake.until], [11, 'BLOCKED', '2026-11-24T17:00:00Z']);
+  const mixed = run({ kind: 'docs' }, e, [blk('h-a', '2026-11-24T20:00:00Z'), rec(e, 'h-b', 90)]);
+  assert.deepEqual([mixed.exit, mixed.decision.harness, mixed.decision.class], [0, 'h-b', 'fast']);
+});
+
+test('A30: only the owner stops: policy.pause and a spend cap exit 14; a freeze or a disabled harness removes its candidates', () => {
+  const paused = two({ pause: true });
+  const p = run({ kind: 'docs' }, paused, [rec(paused, 'h-a', 10), rec(paused, 'h-b', 10)]);
+  assert.deepEqual([p.exit, p.error.id], [14, 'OWNER_PAUSE']);
+  assert.equal(route({ kind: 'docs', signals: [], attempt: 3 }, paused, [], catalog(), NOW, null).exit, 14);
+  const pausedBlocked = run({ kind: 'docs' }, paused, [rec(paused, 'h-a', 40, { blocked: true, resetAt: '2026-11-24T20:00:00Z' }), rec(paused, 'h-b', 40, { blocked: true, resetAt: '2026-11-24T16:00:00Z' })]);
+  assert.deepEqual([pausedBlocked.exit, pausedBlocked.error.id], [14, 'OWNER_PAUSE']); // the owner's stop is never reported as a wait
+  const e = two({ caps: { spend: { 'h-a': { dayPct: 20 }, 'h-b': { dayPct: 20 } } } });
+  const sum = { schema: 'aipex/ledger-summary/1', mix: {}, spend: { 'h-a': { day: { pct: 25 } }, 'h-b': { day: { pct: 30 } } }, cortex: { live: 0, beyondFirst: 0 }, caveats: [] };
+  const capped = run({ kind: 'docs' }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 90)], sum);
+  assert.deepEqual([capped.exit, capped.decision.brake.code, capped.decision.brake.until], [14, 'CAP_SPEND', null]);
+  const waitWins = run({ kind: 'docs' }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 40, { blocked: true })], { ...sum, spend: { 'h-a': { day: { pct: 25 } } } });
+  assert.deepEqual([waitWins.exit, waitWins.decision.brake.code], [11, 'BLOCKED']); // h-b comes back by itself at its reset
+  const off = two({ harnesses: { disabled: ['h-b'] } });
+  const d = run({ kind: 'docs' }, off, [rec(off, 'h-a', 95), rec(off, 'h-b', 10)]);
+  assert.deepEqual([d.exit, d.decision.harness], [0, 'h-a']);
+  assert.ok(has(d, 'DISABLED'));
+  const onlyOff = two({ harnesses: { disabled: ['h-a', 'h-b'] } });
+  assert.equal(run({ kind: 'docs' }, onlyOff, []).exit, 13);
+});
+
+test('A31: an old stopNew brake routes exactly like minimum; a maxFronts of 0 reads as 1', () => {
+  const old = two({ brakes: [{ window: 'binding', reserveUnits: 0.15, action: 'stopNew' }] }, [acct('h-b', 'subscription')]);
+  const now = two(undefined, [acct('h-b', 'subscription')]);
+  for (const used of [10, 75, 90]) for (const parallelLive of [0, 1, 2]) {
+    const a = run({ kind: 'docs', parallelLive }, old, [rec(old, 'h-b', used)]);
+    const b = run({ kind: 'docs', parallelLive }, now, [rec(now, 'h-b', used)]);
+    assert.deepEqual([a.exit, a.decision.rung, a.decision.brake], [b.exit, b.decision.rung, b.decision.brake], `${used} ${parallelLive}`);
+  }
+  const zero = two({ brakes: [{ window: 'binding', reserveUnits: 0.15, action: 'minimum', maxFronts: 0 }, { window: 'binding', reserveUnits: 0.3, action: 'limit', maxFronts: 0 }] }, [acct('h-b', 'subscription')]);
+  assert.equal(run({ kind: 'docs' }, zero, [rec(zero, 'h-b', 90)]).exit, 0);
+  assert.equal(run({ kind: 'docs' }, zero, [rec(zero, 'h-b', 75)]).exit, 0);
+  assert.equal(run({ kind: 'docs', parallelLive: 1 }, zero, [rec(zero, 'h-b', 75)]).decision.brake.code, 'BRAKE_LIMIT');
 });
 
 test('A22: blocked removes the account with BLOCKED', () => {
@@ -73,11 +162,12 @@ test('A22: at limit with parallelLive equal to maxFronts the account is removed 
   assert.equal(both.decision.harness, 'h-b'); // both at limit: the usual order
 });
 
-test('A22: every account removed by a brake exits 11 with a decision carrying brake and no model', () => {
+test('A22: every account removed by a front ceiling exits 11 wait with a decision carrying brake and no model', () => {
   const e = two();
-  const r = run({ kind: 'docs' }, e, [rec(e, 'h-a', 90), rec(e, 'h-b', 95)]);
+  const r = run({ kind: 'docs', parallelLive: 1 }, e, [rec(e, 'h-a', 90), rec(e, 'h-b', 95)]);
   assert.equal(r.exit, 11);
-  assert.equal(r.decision.brake.code, 'BRAKE_STOP');
+  assert.equal(r.decision.brake.code, 'DECELERATE_FRONTS');
+  assert.equal(r.decision.decelerate, null);
   assert.deepEqual([r.decision.model, r.decision.rung, r.decision.launch], [null, null, null]);
   assert.ok(Array.isArray(r.decision.quota) && r.decision.quota.length === 2);
   const lim = run({ kind: 'docs', parallelLive: 2 }, e, [rec(e, 'h-a', 75), rec(e, 'h-b', 80)]);
@@ -86,7 +176,7 @@ test('A22: every account removed by a brake exits 11 with a decision carrying br
 
 test('exit priority: catalog gap (13) and an unanswered billing (12) come before a brake (11)', () => {
   const e = two(undefined, [acct('h-a', 'subscription'), acct('h-b', 'unknown')]);
-  const r = run({ kind: 'docs' }, e, [rec(e, 'h-a', 95), rec(e, 'h-b', 10)]);
+  const r = run({ kind: 'docs', parallelLive: 1 }, e, [rec(e, 'h-a', 95), rec(e, 'h-b', 10)]);
   assert.equal(r.exit, 12);
   const cat = catalog();
   for (const x of cat.rungs) if (x.class === 'standard') x.model = null;
@@ -95,14 +185,18 @@ test('exit priority: catalog gap (13) and an unanswered billing (12) come before
 
 // ---- stale and unknown (017 §3.7 rules 3 and 5)
 
-test('a stale reading is one band tighter: clear acts as limit, limit as stop', () => {
+test('a stale reading is one band tighter: clear acts as limit, limit as minimum (never a stop)', () => {
   const e = two();
   const stale = run({ kind: 'docs' }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 20, { freshness: 'stale' })]);
   assert.equal(stale.decision.harness, 'h-a');
   assert.equal(stale.decision.quota.find((q) => q.harness === 'h-b').band, 'limit');
   assert.ok(reason(stale, 'STALE'));
   const staleLimit = run({ kind: 'docs' }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 75, { freshness: 'stale' })]);
-  assert.ok(has(staleLimit, 'BRAKE_STOP'));
+  assert.equal(staleLimit.decision.quota.find((q) => q.harness === 'h-b').band, 'minimum');
+  assert.equal(staleLimit.decision.harness, 'h-a');
+  const alone = two(undefined, [acct('h-b', 'subscription')]);
+  const s1 = run({ kind: 'docs' }, alone, [rec(alone, 'h-b', 75, { freshness: 'stale' })]);
+  assert.deepEqual([s1.exit, s1.decision.class], [0, 'fast']);
 });
 
 test('unknown band acts as limit: never clear, never stop on absence of signal alone', () => {
@@ -138,8 +232,11 @@ test('A24: the coordinator account stays as the last candidate with warning LEAD
   assert.equal(r.exit, 0);
   assert.equal(r.decision.harness, 'h-a');
   assert.ok(reason(r, 'LEADER_RESERVE_LAST'));
-  const stop = run({ kind: 'docs' }, e, [rec(e, 'h-a', 90)]);
-  assert.equal(stop.exit, 11); // a stop is still a stop
+  const tight = run({ kind: 'docs' }, e, [rec(e, 'h-a', 90)]);
+  assert.equal(tight.exit, 0); // the band formerly stop decelerates (owner decision 2026-11-25)
+  assert.ok(reason(tight, 'LEADER_RESERVE_LAST') && reason(tight, 'DECELERATE'));
+  const blocked = run({ kind: 'docs' }, e, [rec(e, 'h-a', 40, { blocked: true })]);
+  assert.deepEqual([blocked.exit, blocked.decision.brake.code], [11, 'BLOCKED']); // the provider's block: wait
 });
 
 test('A24: multimodel reserves every entry of policy.leadership.harnesses (harness or rung ids)', () => {
@@ -271,9 +368,9 @@ function genCase(R) {
   return { accounts, policy, task, reading, summary, x: pick(hs) };
 }
 const recsOf = (e, reading) => reading.map((r) => rec(e, r.h, r.used, r));
-const BRAKE = /^(BRAKE_STOP|BLOCKED|BRAKE_LIMIT|CAP_SPEND|CAP_PARALLEL)$/;
-/** The account of harness `h` is held back: removed by a brake or cap, by the coordinator reserve (`reserve`), or exit 11. */
-const held = (r, e, h, reserve) => r.exit === 11 || r.exit === 12 || skipped(r).some((s) => (s.account === idOf(e, h) || (!s.account && (s.harness === h || s.code === 'CAP_PARALLEL')))
+const BRAKE = /^(DECELERATE_FRONTS|BLOCKED|BRAKE_LIMIT|CAP_SPEND|CAP_PARALLEL)$/;
+/** The account of harness `h` is held back: removed by a brake or cap, by the coordinator reserve (`reserve`), or exit 11, 12 or 14. */
+const held = (r, e, h, reserve) => [11, 12, 14].includes(r.exit) || skipped(r).some((s) => (s.account === idOf(e, h) || (!s.account && (s.harness === h || s.code === 'CAP_PARALLEL')))
   && (BRAKE.test(s.code) || (reserve && s.code === 'LEADER_RESERVE')));
 const W = { none: 0, notify: 1, ask: 2, approver: 3 };
 const CASES = 400;
@@ -299,7 +396,7 @@ test('property (generated, seed 20261124): adding usage never loosens a decision
     const b = run(c.task, e, recsOf(e, after), c.summary);
     const tag = `case ${n} ${JSON.stringify({ c: { ...c, summary: undefined }, bump })}`;
     assert.ok(!held(a, e, c.x, true) || held(b, e, c.x, true), `${tag}: ${c.x} came back with more usage`);
-    assert.ok(a.exit !== 11 || b.exit === 11, `${tag}: exit 11 lifted`);
+    assert.ok(![11, 14].includes(a.exit) || [11, 14].includes(b.exit), `${tag}: exit 11 or 14 lifted`);
     const xa = a.decision && a.decision.account === idOf(e, c.x);
     const xb = b.decision && b.decision.account === idOf(e, c.x);
     assert.ok(!xb || xa, `${tag}: ${c.x} picked only with more usage`);
@@ -320,11 +417,34 @@ test('property (generated, seed 20261124): a tighter preset never brakes later t
       const [t, l] = [runs[k], runs[k + 1]];
       const tag = `case ${n} ${order[k]} vs ${order[k + 1]} ${JSON.stringify({ ...c, summary: undefined })}`;
       for (const [h] of c.accounts) assert.ok(!held(l.r, l.e, h, false) || held(t.r, t.e, h, false), `${tag}: ${h} braked by the looser preset only`);
-      assert.ok(l.r.exit !== 11 || t.r.exit === 11, `${tag}: exit 11 under the looser preset only`);
+      assert.ok(![11, 14].includes(l.r.exit) || [11, 14].includes(t.r.exit), `${tag}: exit 11 or 14 under the looser preset only`);
       if (c.accounts.some(([h]) => held(t.r, t.e, h, false) && !held(l.r, l.e, h, false))) bites++;
     }
   }
   assert.ok(bites > 10, `the presets differ in only ${bites} cases`); // the space reaches the thresholds
+});
+
+test('property (generated, seed 20261125): no automatic brake stops: with no live front and no provider block, route never waits or stops', () => {
+  const R = rng(20261125);
+  let free = 0;
+  let waits = 0;
+  for (let n = 0; n < CASES; n++) {
+    const c = genCase(R);
+    delete c.policy.caps; // no owner spend cap
+    const e = effOf({ accounts: c.accounts, policy: { ...c.policy, preset: ['conservative', 'moderate', 'liberal'][n % 3] } });
+    const reading = c.reading.map((x) => ({ ...x, blocked: false, used: x.used === 100 ? 99 : x.used }));
+    const r = run(c.task, e, recsOf(e, reading), c.summary);
+    const tag = `case ${n} ${JSON.stringify({ ...c, summary: undefined })}`;
+    assert.notEqual(r.exit, 14, tag);
+    if (r.exit === 11) {
+      waits++;
+      assert.ok(['CAP_PARALLEL', 'DECELERATE_FRONTS', 'BRAKE_LIMIT'].includes(r.decision.brake.code), tag);
+      assert.ok(r.decision.brake.parallelLive >= 1, `${tag}: waited with no live front`);
+    }
+    if ((c.task.parallelLive || 0) + c.summary.cortex.beyondFirst === 0) { free++; assert.notEqual(r.exit, 11, tag); }
+    if (r.decision && r.decision.rung && r.decision.decelerate) assert.equal(r.decision.decelerate.class, r.decision.class, tag);
+  }
+  assert.ok(free > 20 && waits > 10, `free ${free}, waits ${waits}`);
 });
 
 test('determinism: the same inputs give the same F2 decision', () => {

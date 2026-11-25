@@ -107,7 +107,8 @@ a reader command you declared in `~/.aipex/config.json` (`limits.cli.<harness>.c
 without a shell, 5 s, skipped by `--no-probe`; it prints one plan-limits budget as JSON), a
 reading you typed, then the ledger. Old readings only tighten the answer; a window that already
 reset is dropped. Brakes count capacity, not only percent: 0.30 of a base plan left slows work and
-0.15 stops new work, so a 5-unit plan brakes at 94% and 97%, never above 99%.
+0.15 left runs it at the minimum shape (one front, one class down), so a 5-unit plan brakes at 94% and 97%,
+never above 99%. AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25).
 `aipex limits ingest --origin agentistics|cli [-|file]` stores readings (bad input exits 3 and
 stores nothing), `aipex limits set <account> --window 5h --used 45 [--reset <time>]` stores one you
 read yourself, `aipex limits clear <account> [--origin o]` removes them. State is only
@@ -132,11 +133,14 @@ subagent or a harness launch with no explicit model; other harnesses get one lin
 The guard turns on by itself after onboarding: until one account has a known billing it lets every call through.
 
 Brakes and mix (slice F2): `aipex route` reads the band of each account from `aipex limits`. An account at
-`stop` or blocked gets no work; at `limit` (or with no reading, `unknown`) it comes after a clear one and gets no
+`minimum` comes after the others and runs one front at a time, one class down (`decelerate` in the decision);
+when every account is tight the least tight one runs. A provider block (`blocked`) gets no work; at `limit` (or with no reading, `unknown`) it comes after a clear one and gets no
 work once `--parallel-live <n>` reaches the brake's `maxFronts`; the coordinator's account (`--coordinator`, else
 `policy.leadership`) gets workers only while it is clear, unless it is the last one left (`LEADER_RESERVE_LAST`).
-A bucket over its `policy.mix` share goes last, a harness at its `policy.caps.spend` is skipped, and when nothing
-is left `route` exits 11 with `brake`: open nothing new. After a worker ends, record what it spent with
+A bucket over its `policy.mix` share goes last, a harness at its `policy.caps.spend` is skipped. When nothing is
+left `route` exits 11 with `brake`: wait, keep the unit queued and route it again when a front frees or at
+`brake.until`; it exits 14 only on your own order (`policy.pause` in your user policy, or every account past your
+spend cap). After a worker ends, record what it spent with
 `aipex route outcome --id <id> --result ok|retry|failed [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`;
 these lines feed the mix, the spend caps and the `ledger` origin of `aipex limits` (estimated, and blind to work
 routed outside this workspace).
@@ -155,7 +159,7 @@ It routes a read-only consult, another provider first, writes `.aipex/cortex/<id
 By default one live Cortex per coordinator and 8 per manager tree; one more needs the live manager (`aipex cortex approve
 --id <id> --by-manager <session>`) or your quoted yes (`--quote`); past the tree value only your own yes opens one, never in away mode; a model heavier than the leader's asks once per session
 (`cortex.approval: ask-first`); the daily token ceiling asks you once per day budget. A blocked consult keeps its id:
-approve, then `aipex cortex open --id <id>`. In away mode nothing is asked (exit 11). `aipex cortex close --id <id>
+approve, then `aipex cortex open --id <id>`. In away mode nothing is asked: past the cap it waits (exit 11), and at the daily ceiling the consult opens decelerated (one class down, half the budget, one live). `aipex cortex close --id <id>
 [--result adopted|partial|discarded|aborted] [--tokens n] [--report -]` checks the six report headings and flags files
 changed outside the consult folder (`CORTEX_WROTE_CODE`); `aipex cortex status` prints live consults, spend and the
 nudge and the last approvals (a temporary view); `aipex cortex hire (--repo r | --general) --name <name>` adds a Cortex persona. The session that asked cannot approve

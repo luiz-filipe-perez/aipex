@@ -10,7 +10,7 @@ The full method is `${CLAUDE_PLUGIN_ROOT}/method/dispatch.md`. The brief templat
 
 ## 1. Pick the role, not the default
 
-Before any dispatch run `aipex route --kind <k>` and use only its JSON: 0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog, never the harness default.
+Before any dispatch run `aipex route --kind <k>` and use only its JSON: 0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 wait: keep the unit queued and route it again when a front frees or at `brake.until`; 14 the owner stopped it (pause or spend cap): say so, open nothing; with `decelerate`, say its line and go on; 12 ask the billing question; 13 fix the catalog, never the harness default.
 
 A subagent without a role inherits the session's model, which is usually the most
 expensive. Not choosing is choosing the costliest. Pick one:
@@ -56,7 +56,7 @@ cleaned. Point the role to that path.
 - Writes are serialized in the coordinator: roles edit, the coordinator commits,
   publishes and merges.
 - Respect the ceiling in `method/dispatch.md`. Near the plan limit, run fewer fronts
-  and stop opening new work when the headroom is gone.
+  with a cheaper class or another harness: decelerate, never stop, unless the owner says so.
 - Read-only roles may run wide. Writing roles run narrow.
 
 ## 5. QA on a different model

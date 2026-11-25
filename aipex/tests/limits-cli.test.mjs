@@ -79,7 +79,7 @@ test('ingest: stale flag from the tool makes the record stale; status hold block
   const rec = run(s, ['--json', '--no-probe', '--account', 'team plan']).json().data.records[0];
   assert.equal(rec.freshness, 'stale');
   assert.equal(rec.blocked, true);
-  assert.equal(rec.band, 'stop');
+  assert.equal(rec.band, 'blocked'); // the provider's hold: wait for the reset, never a brake
 });
 
 test('A8 and security: an unmapped identity is stored as a failure, never routed, no raw identity on disk', () => {
@@ -240,6 +240,21 @@ test('cli reader: a program that is not installed is SOURCE_ABSENT, and the manu
   assert.equal(rec.origin, 'manual');
   assert.equal(rec.fallbackFrom[0].code, 'SOURCE_ABSENT');
 });
+
+test('cli reader: a program without execute permission is SOURCE_ERROR (not SOURCE_ABSENT), and the manual fallback lists that code',
+  { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+    const s = env0();
+    const file = path.join(s.root, 'not-executable-usage-program');
+    fs.writeFileSync(file, '#!/bin/sh\necho {}\n');
+    fs.chmodSync(file, 0o644);
+    fs.mkdirSync(path.dirname(userPath(s.env, 'config')), { recursive: true });
+    fs.writeFileSync(userPath(s.env, 'config'), JSON.stringify({ limits: { cli: { 'h-a': { command: [file] } } } }));
+    assert.equal(run(s, ['--json']).json().data.records.find((x) => x.account === A).failure.code, 'SOURCE_ERROR');
+    run(s, ['set', 'team plan', '--window', '5h', '--used', '20']);
+    const rec = run(s, ['--json']).json().data.records.find((x) => x.account === A);
+    assert.equal(rec.origin, 'manual');
+    assert.equal(rec.fallbackFrom[0].code, 'SOURCE_ERROR');
+  });
 
 test('security: a probe command in the workspace layer is refused (exit 3), nothing runs', () => {
   const marker = 'ran.txt';

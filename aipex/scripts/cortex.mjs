@@ -18,7 +18,7 @@ import { detect, probeAgentop, liveFromSessions } from './lib/agentistics-core.m
 import { loadBrain, loadPersonas, personaSlug, run as resolveRun } from './lib/resolve-core.mjs';
 import { aipeDir } from './lib/paths.mjs';
 import {
-  GATES, canonOf, superiors, capState, evaluate, nextGate, managerMayApprove, sessionAllows, rollups, nudge, checkReport, snapshotDiff,
+  GATES, canonOf, superiors, capState, dayUse, evaluate, nextGate, managerMayApprove, sessionAllows, rollups, nudge, checkReport, snapshotDiff,
 } from './lib/cortex-core.mjs';
 import { Exit, compact, ledgerWritable, append, decisionLine, approveCmd, routeInputs } from './route.mjs';
 
@@ -63,15 +63,19 @@ const TEXT = {
   CORTEX_USED_ID: ['This consult is already open or closed.', 'Esta consulta já foi aberta ou fechada.'],
   CORTEX_NOT_CALLER: ['Only the session that asked, or its successor, resumes this consult.', 'Só a sessão que pediu, ou a sucessora dela, retoma esta consulta.'],
   CORTEX_OVER_CAP: ['One {term} more than allowed: the manager or the person must say yes.', 'Um {term} além do limite: o manager ou a pessoa precisa dizer sim.'],
-  CORTEX_OVER_CAP_AWAY: ['The person is away, so no extra {term} opens. Try again when one closes.', 'A pessoa está ausente, então nenhum {term} extra abre. Tente de novo quando um fechar.'],
+  CORTEX_OVER_CAP_AWAY: ['The person is away, so no extra {term} opens now. Wait: open it again when one closes.', 'A pessoa está ausente, então nenhum {term} extra abre agora. Espere: abra de novo quando um fechar.'],
   CORTEX_HEAVIER_ASK: ['This {term} runs on a heavier model than the leader\'s. Ask the person in one line.', 'Este {term} roda num modelo mais pesado que o do leader. Pergunte à pessoa em uma linha.'],
   CORTEX_HEAVIER_SKIPPED: ['The person is away and did not approve a heavier model, and no other one is left.', 'A pessoa está ausente e não aprovou um modelo mais pesado, e não sobrou outro.'],
   CORTEX_BUDGET_ASK: ['A bigger budget for this consult needs the person\'s yes.', 'Um orçamento maior para esta consulta precisa do sim da pessoa.'],
   ROUTE_APPROVAL: ['The model needs approval (Spec 010). Ask the person in one line.', 'O modelo precisa de aprovação (Spec 010). Pergunte à pessoa em uma linha.'],
   CORTEX_DAY_CAP_ASK: ['Today\'s {term} token limit was reached. Ask the person for one more consult.', 'O limite de tokens do {term} de hoje acabou. Pergunte à pessoa se abre mais uma consulta.'],
-  CORTEX_DAY_CAP_AWAY: ['Today\'s {term} token limit was reached and the person is away. No consult opens.', 'O limite de tokens do {term} de hoje acabou e a pessoa está ausente. Nenhuma consulta abre.'],
-  BRAKE_LIMIT: ['A usage brake is on: one live {term} per coordinator.', 'Um freio de uso está ativo: um {term} ativo por coordenador.'],
-  BRAKE_STOP: ['A usage brake stops new work: no {term} opens.', 'Um freio de uso para trabalho novo: nenhum {term} abre.'],
+  BRAKE_LIMIT: ['A usage brake is on: one live {term} per coordinator. Wait: open it again when it closes.', 'Um freio de uso está ativo: um {term} ativo por coordenador. Espere: abra de novo quando ele fechar.'],
+  DECELERATE_FRONTS: ['Decelerating near the limit: one live {term} at a time. Wait: open it again when the live one closes.',
+    'Desacelerando perto do limite: um {term} ativo por vez. Espere: abra de novo quando o ativo fechar.'],
+  BLOCKED: ['The provider has nothing left on these accounts. Wait: open it again after the reset.', 'O provedor não tem mais nada nessas contas. Espere: abra de novo depois do reinício.'],
+  CAP_PARALLEL: ['Every front is busy. Wait: open it again when one ends.', 'Todas as frentes estão ocupadas. Espere: abra de novo quando uma terminar.'],
+  CAP_SPEND: ['Your spend cap is reached: nothing opens until you lift it.', 'Seu teto de gasto foi atingido: nada abre até você liberar.'],
+  OWNER_PAUSE: ['You paused AIPEx (policy.pause): nothing new opens until you lift it.', 'Você pausou o AIPEx (policy.pause): nada novo abre até você liberar.'],
   CORTEX_LINK: ['The cortex folder is behind a symlink: prune refuses to read or remove through it.', 'A pasta do cortex está atrás de um symlink: o prune recusa ler ou remover por ele.'],
   ROUTER: ['The router refused this consult; see errors.', 'O roteador recusou esta consulta; veja os erros.'],
   CORTEX_LOCKED: ['Another command holds the ledger lock; try again.', 'Outro comando segura a trava do registro; tente de novo.'],
@@ -94,6 +98,9 @@ const TEXT = {
 };
 const W = {
   MANAGER_OFFLINE: ['The manager is not live, so the person decides.', 'O manager não está ativo, então a pessoa decide.'],
+  CORTEX_DAY_CAP_AWAY: ['Today\'s {term} token limit was reached and the person is away: this consult opens decelerated (one class down, half the budget, one live).',
+    'O limite de tokens do {term} de hoje acabou e a pessoa está ausente: esta consulta abre desacelerada (uma classe abaixo, metade do orçamento, uma ativa).'],
+  DECELERATE_BUDGET: ['The account is near its limit: this {term} gets half the usual budget.', 'A conta está perto do limite: este {term} recebe metade do orçamento de sempre.'],
   CORTEX_WROTE_CODE: ['Files changed outside the {term} folder. Check each one; keep only what a live worker owns.', 'Arquivos mudaram fora da pasta do {term}. Confira cada um; mantenha só o que um worker ativo fez.'],
   CORTEX_DRAFTS_LIMIT: ['More than 3 draft files; the consult closed anyway.', 'Mais de 3 rascunhos; a consulta fechou mesmo assim.'],
   CORTEX_NO_REPORT: ['The consult closed without a valid report.', 'A consulta fechou sem um relatório válido.'],
@@ -247,7 +254,7 @@ function validateOpen(o, cfg) {
   if (o.budgetTokens !== undefined && (o.budgetTokens < 1 || o.budgetTokens > Math.min(2 * cfg.budget.tokens, 1200000))) throw new Exit(2, 'CORTEX_BUDGET_RANGE');
 }
 
-function routeTask(o, req, heavierApproved, further) {
+function routeTask(o, req, heavierApproved, further, decelerate = false) {
   const step = req.trigger === 'T5' && !(req.away && !heavierApproved); // T5: one ladder step, none in away without the yes
   return {
     kind: req.trigger === 'T3' ? undefined : req.trigger === 'T5' ? req.kind : TRIGGER_KIND[req.trigger],
@@ -255,6 +262,7 @@ function routeTask(o, req, heavierApproved, further) {
     consult: { trigger: req.trigger, coordinator: undefined, coordinatorRung: req.coordinatorRung, coordinatorEffort: req.coordinatorEffort,
       away: !!req.away, heavierApproved, further },
     ...(step ? { lastFailure: 'self-report-stuck' } : {}),
+    ...(decelerate ? { decelerate: true } : {}),
   };
 }
 
@@ -329,16 +337,19 @@ function openCmd(o, env, now, lang) {
     const state0 = capState({ roles, live, lines, caller, cfg });
     const summary = ledgerSummary(lines, { effective: e, catalog, manualCaps, now: nowN, callerOf: canon });
     const bandFor = (acct) => { const r = records.find((x) => x.account === acct); return r ? bandOf(r, e.policy.brakes) : 'unknown'; };
+    // Away at the day ceiling: route at the minimum shape instead of refusing (023 §3.3, owner decision 2026-11-25).
+    const day0 = dayUse({ roles, lines, coord: state0.coord, cfg, dayStart: localDayStart(nowN) });
+    const dayDecel = !!req.away && day0.tokens >= day0.ceiling;
 
     // Route (or reuse the pending decision, so a `route approve` yes stays on it).
     let d = pending ? pending.decision : null;
     if (!d) {
       const held = cfg.approval === 'leader-choice' || sessionAllows(lines, caller, ['heavier'], 'fast');
       const further = state0.mine >= 1;
-      let r = route(routeTask(o, req, held, further), e, records, catalog, now, summary);
+      let r = route(routeTask(o, req, held, further, dayDecel), e, records, catalog, now, summary);
       // Away with a session yes below the routed class: route again without it instead of asking (023 §3.3).
       if (req.away && held && cfg.approval === 'ask-first' && r.decision && r.decision.consult && r.decision.consult.heavierThanLeader
-        && !sessionAllows(lines, caller, ['heavier'], r.decision.class)) r = route(routeTask(o, req, false, further), e, records, catalog, now, summary);
+        && !sessionAllows(lines, caller, ['heavier'], r.decision.class)) r = route(routeTask(o, req, false, further, dayDecel), e, records, catalog, now, summary);
       if (r.decision) r.decision.id = `r-${compact(now)}-${crypto.randomBytes(2).toString('hex')}`;
       if (r.exit === 11 || ![0, 10].includes(r.exit) || !r.decision || !r.decision.rung) {
         if (r.decision) append(ws, decisionLine(r.decision, { signals: [] }));
@@ -348,6 +359,12 @@ function openCmd(o, env, now, lang) {
       d = r.decision;
     }
     const band = bandFor(d.account);
+    // Decelerate (owner decision 2026-11-25): band `minimum` or the away-mode day ceiling halves the budget at most.
+    if (band === 'minimum' || dayDecel) {
+      const half = Math.max(1, Math.floor(cfg.budget.tokens / 2));
+      if (req.budgetTokens > half) { req = { ...req, budgetTokens: half }; warnings.push(warn('DECELERATE_BUDGET')); }
+    }
+    if (dayDecel) warnings.push(warn('CORTEX_DAY_CAP_AWAY'));
     const routeApproved = lines.some((l) => l.t === 'approval' && l.id === d.id);
     const ev = evaluate({ id, roles, live, lines, caller, cfg, decision: d, band, away: req.away, budgetTokens: req.budgetTokens,
       dayStart: localDayStart(nowN), routeApproved });

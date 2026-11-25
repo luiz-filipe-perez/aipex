@@ -1,6 +1,7 @@
 # Spec 017: Usage limits and their sources
 
 Status: draft. Scope: one normalized usage-limit record per harness and account, the adapters that feed it, their single precedence, freshness and uncertainty, the account's absolute capacity, dated prices, and the threshold keys the router consumes. Resolves review finding C4. No code in this spec.
+**Owner decision 2026-11-25 (never stop):** AIPEx decelerates near a ceiling and never stops on its own. The tightest automatic band is `minimum` (fewer fronts, a cheaper class), never a stop; only the owner's explicit orders and a provider-side block stop work on an account (§3.7, Spec 010 §5.2).
 **Owner decision 2026-11-24 (D7):** brakes are measured in absolute capacity (the plan's size in declared capacity units, or the spend cap on an API), not only in percent of a window. Percentages stay only as defaults scaled by plan size (§3.7).
 Related: [Spec 012](012-config-management.md) (storage, layers, accounts, catalog, approval), Spec 015 (state paths, in parallel), Spec 016 (effective configuration, in parallel), Spec 019 (Agentistics adapter), Spec 020 (harness contract), router ([010](010-router.md)).
 
@@ -85,7 +86,7 @@ One record per `(harness, account)` pair present in the effective accounts (Spec
 | `fallbackFrom` | list of `{origin, code}` | every higher-precedence source skipped, with the reason |
 | `caveats` | list of codes | e.g. `STALE`, `LEDGER_BLIND_SPOT`, `BILLING_UNKNOWN`, `NO_CAP`; text comes from the en/pt message catalog (Spec 012 §7.2) |
 
-Failure and caveat codes: `NOT_CONFIGURED`, `SOURCE_ABSENT`, `SOURCE_ERROR` (command failed or timed out), `PARSE_ERROR`, `NO_READING` (the source exists but has no meter for this harness), `ACCOUNT_UNMAPPED`, `NO_CAP`, `EXPIRED` (the window reset after the observation), `STALE`, `LEDGER_BLIND_SPOT` (ledger sees only work AIPEx routed), `BILLING_UNKNOWN`, `CAPACITY_UNKNOWN` (a subscription account whose plan or plan size is not declared; brakes use the base plan).
+Failure and caveat codes: `NOT_CONFIGURED`, `SOURCE_ABSENT`, `SOURCE_ERROR` (command failed or timed out; a program that exists but has no execute permission, EACCES, is also `SOURCE_ERROR`, only a missing program is `SOURCE_ABSENT`: `scripts/limits.mjs:186`), `PARSE_ERROR`, `NO_READING` (the source exists but has no meter for this harness), `ACCOUNT_UNMAPPED`, `NO_CAP`, `EXPIRED` (the window reset after the observation), `STALE`, `LEDGER_BLIND_SPOT` (ledger sees only work AIPEx routed), `BILLING_UNKNOWN`, `CAPACITY_UNKNOWN` (a subscription account whose plan or plan size is not declared; brakes use the base plan).
 
 ### 3.2 Adapters
 
@@ -138,9 +139,11 @@ For a window with `span` and `resetAt`: `elapsedPct = 100 * (now - (resetAt - sp
 
 All are keys of the effective configuration object (Spec 016), stored and approved under Spec 012. Workspace may only tighten them (`Spec 012 §1.2`).
 
+AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25). 85 percent is not 100 percent, limits reset, and unused quota is waste of what the owner pays for: no band this section computes removes work, it only shapes it (Spec 010 §5.2).
+
 | Key | Default | Layers | Use |
 |---|---|---|---|
-| `policy.brakes` | `[{"window":"binding","reserveUnits":0.30,"action":"limit","maxFronts":2},{"window":"binding","reserveUnits":0.15,"action":"stopNew"},{"window":"any","pace":"over","action":"downshift"},{"blocked":true,"action":"excludeHarness"}]` (preset `moderate`, Spec 010 §3.6) | default, user, workspace (tighten-only), session | slow down when 0.30 of a base plan is left, open nothing new when 0.15 is left (70 and 85 percent on a base plan, later on a larger one), step down when ahead of pace, skip a blocked account (owner decision 2026-11-24) |
+| `policy.brakes` | `[{"window":"binding","reserveUnits":0.30,"action":"limit","maxFronts":2},{"window":"binding","reserveUnits":0.15,"action":"minimum","maxFronts":1},{"window":"any","pace":"over","action":"downshift"},{"blocked":true,"action":"excludeHarness"}]` (preset `moderate`, Spec 010 §3.6) | default, user, workspace (tighten-only), session | slow down when 0.30 of a base plan is left, run at the minimum shape (one front, one class down) when 0.15 is left (70 and 85 percent on a base plan, later on a larger one), step down when ahead of pace, skip a blocked account (owner decisions 2026-11-24 and 2026-11-25) |
 | `limits.sources` | `["agentistics","cli","manual","ledger"]` | default, user, workspace (remove only) | enable or disable origins; order ignored, precedence is 3.3 |
 | `limits.ttlMinutes` | `{"agentistics":15,"cli":15,"manual":60}` | default, user, workspace (lower only) | freshness |
 | `limits.paceTolerancePct` | `10` | default, user, workspace (lower only) | pace band |
@@ -151,22 +154,24 @@ All are keys of the effective configuration object (Spec 016), stored and approv
 
 **Capacity thresholds (owner decision 2026-11-24).** A brake gives its margin either as `reserveUnits` (capacity to keep, in base-plan units; what the presets ship) or as `atPct` (a percentage, read as the default for a base plan). `atPct: p` means `reserveUnits: (100 - p) / 100`. For a record, `scale = max(capacity.units, 1)` and the brake fires when `usedPct >= thresholdPct`, with `thresholdPct = min(99, 100 - 100 × reserveUnits / scale)`. On plans of one unit or more this is "fires when `remainingUnits <= reserveUnits`": the same absolute margin on every plan. A plan smaller than the base plan keeps the base percentage; the cap at 99 keeps a whole-percent meter able to fire before the window is spent. A `spendCap` or `credit` capacity has `units: 1`: the percentages apply to the cap the person declared, which is already absolute.
 
-| Capacity | `limit` (reserve 0.30) | `stop` (reserve 0.15) |
+| Capacity | `limit` (reserve 0.30) | `minimum` (reserve 0.15) |
 |---|---|---|
 | base plan, 1 unit, or unknown (`CAPACITY_UNKNOWN`) | 70% | 85% |
 | 5 units | 94% | 97% |
 | 8 units | 96.25% | 98.125% |
 | API spend cap of 200 (own currency) | 70% (140) | 85% (170) |
 
-The shared helper `band(record, brakes) → clear | limit | stop | unknown` is used by both `aipex limits` and the router so they never disagree:
+The shared helper `band(record, brakes) → clear | limit | minimum | blocked | unknown` is used by both `aipex limits` and the router so they never disagree:
 
-Brake actions map to bands: `limit` → `limit`; `stopNew` and `excludeHarness` → `stop`; `downshift` sets no band (it is the router's `PACE_DOWNSHIFT`, Spec 010 §5.2).
+Brake actions map to bands: `limit` → `limit`; `minimum` → `minimum`; `excludeHarness` on a window → `minimum`; `downshift` sets no band (it is the router's `PACE_DOWNSHIFT`, Spec 010 §5.2). The old action name `stopNew` is read as `minimum` at every layer (`BRAKE_ACTION_RENAMED`, Spec 012 §7.2), so a configuration written before 2026-11-25 keeps loading; the effective object only ever holds `minimum` (owner decision 2026-11-25).
 
-1. `blocked: true` → `stop` (the `blocked` brake, action `excludeHarness`).
-2. Tightest brake reached by a matching window, at its capacity threshold → its band (`limit` or `stop`).
-3. `freshness: "stale"` → one step tighter (`clear` → `limit`, `limit` → `stop`).
+1. `blocked: true`, or a window at `usedPct >= 100` read from a non-`ledger` origin → `blocked`: the provider has nothing left on that account until a window resets. The `ledger` origin is an estimate (`LEDGER_BLIND_SPOT`), so its 100 percent reads as `minimum`, never as a block.
+2. Tightest brake reached by a matching window, at its capacity threshold → its band (`limit` or `minimum`).
+3. `freshness: "stale"` → one step tighter (`clear` → `limit`, `limit` → `minimum`); `minimum` stays `minimum`: age alone never blocks.
 4. Every window `kind: "none"` (a declared no-limit account, §7 Q3) → `clear`.
-5. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `stop` on absence of signal alone (decided by author; owner may override). A band read only from the `ledger` origin is never `clear`, at most `limit`, because of `LEDGER_BLIND_SPOT` (leader decision 2026-11-24).
+5. `origin: "none"` or every window `usedPct: null` → `unknown`. The router treats `unknown` as `limit` (first `limit` brake), never as `clear` and never as `minimum` on absence of signal alone (decided by author; owner may override). A band read only from the `ledger` origin is never `clear`, at most `limit` by itself, because of `LEDGER_BLIND_SPOT` (leader decision 2026-11-24).
+
+`minimum` is the deceleration band (owner decision 2026-11-25): the router keeps the account as a candidate, after every `clear` and `limit` one, at the minimum shape (Spec 010 §5.2: the brake's `maxFronts`, default and floor 1; the class one step down). `blocked` is the only band that removes an account, and it is the provider's fact, not a brake: the router uses another account, or answers wait until the earliest `resetAt` (Spec 010 §3.8, exit 11).
 
 Billing does not change the band; capacity does, through the thresholds above. Spend gates by billing kind stay in Spec 012 and the router. An account with `billing: unknown` receives no routed work (Spec 016 §3.3); its record still exists and carries `BILLING_UNKNOWN`, so the agent asks the Spec 012 question instead of guessing (D7).
 
@@ -211,17 +216,18 @@ The router receives `UsageLimit[]` as an argument together with the Spec 016 eff
 - A2. A fresh Agentistics observation wins over `cli`, `manual` and `ledger` for the same account; `fallbackFrom` is empty.
 - A3. A 20-minute-old Agentistics observation (TTL 15) loses to a fresh `cli` one; the record lists `{origin: "agentistics", code: "STALE"}` in `fallbackFrom`.
 - A4. With only stale observations, the most recent wins, `freshness: "stale"`, and the band is one step tighter than the value alone.
-- A5. A window whose `resetAt` has passed is dropped with `EXPIRED` and never shown as current; the observation's other windows still count, so an expired `5h` never hides a `week` window at `stop`.
+- A5. A window whose `resetAt` has passed is dropped with `EXPIRED` and never shown as current; the observation's other windows still count, so an expired `5h` never hides a `week` window at `minimum`.
 - A6. `cli` counted without `limits.manualCaps` yields `usedPct: null`, caveat `NO_CAP`, and cannot trigger a brake.
 - A7. The ledger record always carries `LEDGER_BLIND_SPOT` and `confidence: "estimated"`.
 - A8. An unmapped source identity produces `ACCOUNT_UNMAPPED`, is not routed, and is reported by `doctor`.
 - A9. No code path sets `billing` from an observation, plan label, env var or key shape (static test plus fixture); `billing: unknown` adds `BILLING_UNKNOWN`.
-- A10. With defaults, `band` on a 1-unit plan at 69/70/84/85 percent returns `clear`/`limit`/`limit`/`stop`; on a 5-unit plan at 93/94/96/97 percent returns the same; on an API spend cap the thresholds are 70 and 85 percent of the cap; a subscription without a declared plan brakes as 1 unit and carries `CAPACITY_UNKNOWN`. `band` follows changed values of `policy.brakes`, whether given as `reserveUnits` or `atPct` (owner decision 2026-11-24).
+- A10. With defaults, `band` on a 1-unit plan at 69/70/84/85 percent returns `clear`/`limit`/`limit`/`minimum`; on a 5-unit plan at 93/94/96/97 percent returns the same; on an API spend cap the thresholds are 70 and 85 percent of the cap; a subscription without a declared plan brakes as 1 unit and carries `CAPACITY_UNKNOWN`. `band` follows changed values of `policy.brakes`, whether given as `reserveUnits` or `atPct` (owner decision 2026-11-24).
 - A11. A workspace that raises `atPct`, lowers `reserveUnits` or raises a TTL is ignored and reported as `WORKSPACE_LOOSENS`.
 - A12. `costOrder` returns opposite orders on 2026-11-30 and 2026-12-01 for the dated fixture; `doctor` warns `PRICE_INVERSION_AHEAD` from 2026-11-17.
 - A13. Reordering `limits.sources` does not change precedence.
 - A14. Nothing is written under `.aipe/` or the workspace (temp-dir assertion).
 - A15. No code path sets `capacity` from an observation, plan label or env var; it comes only from the account's declared plan and the plan catalog, or the declared spend cap (static test plus fixture) (owner decision 2026-11-24).
+- A16. `band` never returns a stop: a stale `minimum` stays `minimum`; `blocked: true` and a non-`ledger` window at 100 percent return `blocked`; a `ledger` window at 100 percent returns `minimum`. A brake list that still says `stopNew` gives the same bands as `minimum`, and the configuration loader turns it into `minimum` with warning `BRAKE_ACTION_RENAMED` (owner decision 2026-11-25).
 
 ## 6. Test plan
 

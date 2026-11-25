@@ -93,7 +93,7 @@ export function dayUse({ roles, lines, coord, cfg, dayStart, dayEnd = dayStart +
 /**
  * The gates of consult `id` (023 §3.3, §3.11) and whether each holds. `decision` is the route decision (its `class`,
  * `approval`, `consult.heavierThanLeader`); `band` is the band of its account; `budgetTokens` the asked budget.
- * Returns `{ refuse: { exit, code } | null, gates: [kind], open: [{ kind, exit, code }], state, day }`.
+ * Returns `{ refuse: { exit, code } | null, gates: [kind], open: [{ kind, exit, code }], state, day, decelerated }`.
  */
 export function evaluate({ id, roles, live, lines, caller, cfg, decision, band, away = false, budgetTokens, dayStart, routeApproved = false }) {
   const state = capState({ roles, live, lines, caller, cfg });
@@ -107,12 +107,15 @@ export function evaluate({ id, roles, live, lines, caller, cfg, decision, band, 
     rung: ['ask', 'approver'].includes(decision.approval),
     dayCap: day.tokens >= day.ceiling,
   };
-  // Brakes bind before any approval; away sends no ask for the cap, the day ceiling or a heavier model.
+  // Away at the day ceiling: no ask and no refusal; the consult opens decelerated (owner decision 2026-11-25, CX13 amended).
+  const decelerated = away && need.dayCap;
+  if (decelerated) need.dayCap = false;
+  // Brakes bind before any approval and decelerate, never refuse: every exit 11 here is a wait (010 §3.8). Away sends no
+  // ask for the cap, the day ceiling or a heavier model.
   let refuse = null;
-  if (band === 'stop') refuse = { exit: 11, code: 'BRAKE_STOP' };
-  else if (state.mine >= 1 && ['limit', 'unknown'].includes(band)) refuse = { exit: 11, code: 'BRAKE_LIMIT' };
+  if (state.mine >= 1 && ['limit', 'unknown', 'minimum'].includes(band)) refuse = { exit: 11, code: 'BRAKE_LIMIT' };
   else if (away && need.overCap && (state.arrangement === 'A' || state.treeFull)) refuse = { exit: 11, code: 'CORTEX_OVER_CAP_AWAY' };
-  else if (away && need.dayCap) refuse = { exit: 11, code: 'CORTEX_DAY_CAP_AWAY' };
+  else if (decelerated && state.mine >= 1) refuse = { exit: 11, code: 'DECELERATE_FRONTS' };
   else if (away && need.heavier) refuse = { exit: 11, code: 'CORTEX_HEAVIER_SKIPPED' };
   const holds = {
     // past the tree cap only the user's own yes opens (023 §3.3); below it, B asks the manager and A the user
@@ -124,7 +127,7 @@ export function evaluate({ id, roles, live, lines, caller, cfg, decision, band, 
   };
   const gates = GATES.filter((g) => need[g]);
   const open = gates.filter((g) => !holds[g]()).map((kind) => ({ kind, exit: GATE_EXIT[kind][0], code: GATE_EXIT[kind][1] }));
-  return { refuse, gates, open, state, day };
+  return { refuse, gates, open, state, day, decelerated };
 }
 
 /** The first gate of a pending consult with no approval line for `id` yet (approve clears gates in order). */

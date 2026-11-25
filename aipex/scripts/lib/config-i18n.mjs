@@ -19,6 +19,7 @@ const M = {
   BILLING_NOT_HUMAN: ['The billing of `{key}` did not come from a person, so it counts as unknown.', 'A cobrança de `{key}` não veio de uma pessoa, então conta como desconhecida.'],
   CAPACITY_UNKNOWN: ['`{key}` has no declared plan size, so its brakes use one base plan, the strictest reading.', '`{key}` não tem tamanho de plano declarado, então os freios usam um plano base, a leitura mais estrita.'],
   WORKSPACE_LOOSENS: ['The project asks for a looser `{key}` than yours; yours wins.', 'O projeto pede `{key}` mais frouxo que a sua configuração; vale a sua.'],
+  BRAKE_ACTION_RENAMED: ['`{key}` says `stopNew`, now `minimum`: near the limit AIPEx decelerates instead of stopping. Your value was kept.', '`{key}` diz `stopNew`, agora `minimum`: perto do limite o AIPEx desacelera em vez de parar. Seu valor foi mantido.'],
   LEADERSHIP_EMPTY: ['Multimodel leadership has no harness listed, so leadership stays on the strongest model.', 'A liderança multimodelo não lista nenhum harness, então a liderança fica no modelo mais forte.'],
 };
 

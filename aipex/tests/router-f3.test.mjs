@@ -330,12 +330,16 @@ test('preferCrossHarness: a preferred harness whose step is clear is taken first
   assert.equal(same.decision.harness, 'h-a');
 });
 
-test('a step never lands on a stop account: braked same-harness step exits 11, or crosses to a clear preferred harness', () => {
+test('a step on a tight account decelerates (one front) instead of stopping, or crosses to a clear preferred harness', () => {
   const e = two({ escalation: { preferCrossHarness: false } });
   const prev = P('h-b-mid', 'high');
   const r = run({ kind: 'docs', lastFailure: 'qa-reject', previous: prev }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 95)]);
-  assert.equal(r.exit, 11);
-  assert.equal(r.decision.rung, null);
+  assert.equal(r.exit, 0); // owner decision 2026-11-25: the band formerly stop runs at the minimum shape
+  assert.equal(r.decision.harness, 'h-b');
+  assert.ok(reason(r, 'DECELERATE') && reason(r, 'ESCALATED'));
+  assert.ok(!reason(r, 'DECELERATE_CLASS')); // a ladder pair never shifts down
+  const busy = run({ kind: 'docs', lastFailure: 'qa-reject', previous: prev, parallelLive: 1 }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 95)]);
+  assert.deepEqual([busy.exit, busy.decision.rung, busy.decision.brake.code], [11, null, 'DECELERATE_FRONTS']);
   const x = two({ harnesses: { prefer: { bulk: ['h-a'] } } });
   const c = run({ kind: 'docs', lastFailure: 'qa-reject', previous: prev }, x, [rec(x, 'h-a', 10), rec(x, 'h-b', 95)]);
   assert.equal(c.decision.harness, 'h-a');

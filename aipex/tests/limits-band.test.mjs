@@ -5,7 +5,7 @@ import { band, thresholdPct, paceOf, priceAt, costOrder, priceInversions } from 
 
 const MODERATE = [
   { window: 'binding', reserveUnits: 0.30, action: 'limit', maxFronts: 2 },
-  { window: 'binding', reserveUnits: 0.15, action: 'stopNew' },
+  { window: 'binding', reserveUnits: 0.15, action: 'minimum', maxFronts: 1 },
   { window: 'any', pace: 'over', action: 'downshift' },
   { blocked: true, action: 'excludeHarness' },
 ];
@@ -16,10 +16,10 @@ const rec = (usedPct, units = 1, extra = {}) => ({
 const bands = (units, values, brakes = MODERATE) => values.map((v) => band(rec(v, units), brakes));
 
 test('A10: base plan of 1 unit brakes at 70 and 85', () => {
-  assert.deepEqual(bands(1, [69, 70, 84, 85]), ['clear', 'limit', 'limit', 'stop']);
+  assert.deepEqual(bands(1, [69, 70, 84, 85]), ['clear', 'limit', 'limit', 'minimum']);
 });
 test('A10: 5 units brake at 94 and 97, same absolute margin', () => {
-  assert.deepEqual(bands(5, [93, 94, 96, 97]), ['clear', 'limit', 'limit', 'stop']);
+  assert.deepEqual(bands(5, [93, 94, 96, 97]), ['clear', 'limit', 'limit', 'minimum']);
 });
 test('thresholds: 8 units, spend cap, plan smaller than the base, cap at 99', () => {
   assert.equal(thresholdPct(0.30, 8), 96.25);
@@ -31,30 +31,41 @@ test('thresholds: 8 units, spend cap, plan smaller than the base, cap at 99', ()
 });
 test('A10: API spend cap brakes at 70 and 85 percent of the cap', () => {
   const spend = (u) => band({ ...rec(u, 1), capacity: { units: 1, source: 'spendCap' } }, MODERATE);
-  assert.deepEqual([69, 70, 84, 85].map(spend), ['clear', 'limit', 'limit', 'stop']);
+  assert.deepEqual([69, 70, 84, 85].map(spend), ['clear', 'limit', 'limit', 'minimum']);
 });
 test('A10: unknown capacity brakes as 1 unit (strictest)', () => {
   const r = (u) => band({ ...rec(u, 1), capacity: { units: 1, source: 'none' } }, MODERATE);
-  assert.deepEqual([69, 70, 85].map(r), ['clear', 'limit', 'stop']);
+  assert.deepEqual([69, 70, 85].map(r), ['clear', 'limit', 'minimum']);
 });
 test('A10: band follows changed brakes, reserveUnits or atPct', () => {
   const b1 = [{ window: 'binding', reserveUnits: 0.5, action: 'limit' }, { window: 'binding', reserveUnits: 0.25, action: 'stopNew' }];
-  assert.deepEqual(bands(1, [49, 50, 74, 75], b1), ['clear', 'limit', 'limit', 'stop']);
-  const b2 = [{ window: 'binding', atPct: 50, action: 'limit' }, { window: 'binding', atPct: 75, action: 'stopNew' }];
-  assert.deepEqual(bands(1, [49, 50, 74, 75], b2), ['clear', 'limit', 'limit', 'stop']);
-  assert.deepEqual(bands(5, [89, 90, 94, 95], b2), ['clear', 'limit', 'limit', 'stop']); // atPct scales with plan size
+  assert.deepEqual(bands(1, [49, 50, 74, 75], b1), ['clear', 'limit', 'limit', 'minimum']);
+  const b2 = [{ window: 'binding', atPct: 50, action: 'limit' }, { window: 'binding', atPct: 75, action: 'minimum' }];
+  assert.deepEqual(bands(1, [49, 50, 74, 75], b2), ['clear', 'limit', 'limit', 'minimum']);
+  assert.deepEqual(bands(5, [89, 90, 94, 95], b2), ['clear', 'limit', 'limit', 'minimum']); // atPct scales with plan size
 });
-test('band: blocked is stop, any window and named window match, binding window is the lowest remaining', () => {
-  assert.equal(band(rec(10, 1, { blocked: true }), MODERATE), 'stop');
+test('band: blocked is blocked, any window and named window match, binding window is the lowest remaining', () => {
+  assert.equal(band(rec(10, 1, { blocked: true }), MODERATE), 'blocked');
   const two = { ...rec(0), windows: [{ id: '5h', kind: 'rolling', usedPct: 10 }, { id: 'week', kind: 'fixed', usedPct: 90 }] };
-  assert.equal(band(two, MODERATE), 'stop'); // the week window binds
+  assert.equal(band(two, MODERATE), 'minimum'); // the week window binds
   const named = [{ window: 'week', reserveUnits: 0.30, action: 'limit' }];
   assert.equal(band(two, named), 'limit');
   assert.equal(band({ ...two, windows: [two.windows[0]] }, named), 'clear');
 });
-test('band: stale is one step tighter, stop stays stop', () => {
+test('band: stale is one step tighter, minimum stays minimum: age alone never blocks', () => {
   const st = (u) => band(rec(u, 1, { freshness: 'stale' }), MODERATE);
-  assert.deepEqual([10, 70, 85].map(st), ['limit', 'stop', 'stop']);
+  assert.deepEqual([10, 70, 85, 99].map(st), ['limit', 'minimum', 'minimum', 'minimum']);
+});
+test('017 A16: no band is a stop; a reported 100 percent is blocked, a ledger 100 percent decelerates; stopNew reads as minimum', () => {
+  assert.equal(band(rec(100), MODERATE), 'blocked');
+  assert.equal(band(rec(100, 1, { freshness: 'stale' }), MODERATE), 'blocked');
+  assert.equal(band(rec(100, 1, { origin: 'ledger' }), MODERATE), 'minimum');
+  assert.equal(band(rec(100, 1, { origin: 'ledger' }), []), 'minimum');
+  const old = MODERATE.map((b) => (b.action === 'minimum' ? { window: b.window, reserveUnits: b.reserveUnits, action: 'stopNew' } : b));
+  for (const u of [10, 70, 85, 99]) assert.equal(band(rec(u), old), band(rec(u), MODERATE));
+  for (const u of [0, 50, 84, 85, 99]) for (const extra of [{}, { freshness: 'stale' }, { origin: 'ledger' }]) {
+    assert.ok(['clear', 'limit', 'minimum'].includes(band(rec(u, 1, extra), MODERATE)));
+  }
 });
 test('band: no limit is clear, no signal is unknown', () => {
   assert.equal(band(rec(null, 1, { windows: [{ id: 'x', kind: 'none', usedPct: null }], freshness: 'stale' }), MODERATE), 'clear');

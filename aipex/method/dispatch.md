@@ -20,7 +20,7 @@ Do it yourself when the task is one or two commands (read a file, grep, count), 
 
 With the router installed the class comes from `aipex route` (Spec 010); this table is the reasoning behind it.
 A hard decision before a brief is a Cortex consult, not a writer dispatch; the triggers are in Spec 023 §3.2.
-A failed try climbs one step with `aipex route --prev <id> --last-failure <event>`, never past the owner (Spec 010 §6).
+A failed try climbs one step with `aipex route --prev <id> --last-failure <event>`, never past the owner (Spec 010 §6). Near a usage ceiling the router decelerates (one front, a cheaper class, another harness) and never stops on its own; only the owner pauses (Spec 010 §5.2, owner decision 2026-11-25).
 
 Effort follows the same line: high only where the error is costly and silent. Set model and effort per role in a role file (for example `agents/<role>.md`), so a dispatch never falls back to the session default.
 Other harnesses (Codex, Gemini-style CLIs): always pass the model explicitly. Without it they use the default of the moment. Keep the model names in your own configuration, not in this method.

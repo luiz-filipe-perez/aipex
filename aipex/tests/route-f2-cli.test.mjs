@@ -61,7 +61,8 @@ test('--parallel-live at caps.parallel.max exits 11 with brake CAP_PARALLEL; the
   assert.deepEqual([d.brake.code, d.model, d.launch], ['CAP_PARALLEL', null, null]);
   assert.equal(ledger(s).at(-1).id, d.id);
   assert.match(run(s, ['--kind', 'docs', '--parallel-live', '3']).errs, /CAP_PARALLEL/);
-  assert.match(run(s, ['--kind', 'docs', '--parallel-live', '3', '--lang', 'pt']).errs, /nada novo/);
+  assert.match(run(s, ['--kind', 'docs', '--parallel-live', '3']).errs, /Wait: nothing opens now, and the work is not refused/);
+  assert.match(run(s, ['--kind', 'docs', '--parallel-live', '3', '--lang', 'pt']).errs, /Espere: nada abre agora/);
   assert.equal(run(s, ['--kind', 'docs', '--parallel-live', 'two']).code, 2);
   assert.equal(run(s, ['--kind', 'docs', '--parallel-live', '1', '--browser', '--json']).code, 0);
 });
@@ -105,11 +106,13 @@ test('017 A7 end to end: the ledger origin in route quota and in aipex limits is
   const lines = [{ t: 'decision', id: 'r-1', at: ago(2), harness: 'h-a', account: id, rung: 'h-a-mid' }, { t: 'outcome', id: 'r-1', at: ago(1), result: 'ok', tokens: 9000 }];
   const s = env0({ accounts, ledgerLines: lines, config: { limits: { manualCaps: { [id]: { '5h': 10000 } } } } });
   const r = run(s, ['--kind', 'docs', '--dry-run', '--json']);
-  assert.equal(r.code, 11); // 90% of the declared 5h cap: past the stop brake
+  assert.equal(r.code, 0); // 90% of the declared 5h cap: past the minimum brake, so it decelerates (owner decision 2026-11-25)
+  assert.equal(r.json().data.class, 'fast');
+  assert.equal(r.json().data.decelerate.maxFronts, 1);
   const q = r.json().data.quota[0];
-  assert.deepEqual([q.origin, q.confidence, q.band], ['ledger', 'estimated', 'stop']);
+  assert.deepEqual([q.origin, q.confidence, q.band], ['ledger', 'estimated', 'minimum']);
   const l = run(s, ['--json', '--no-probe'], limits).json().data.records[0];
-  assert.deepEqual([l.origin, l.confidence, l.band], ['ledger', 'estimated', 'stop']);
+  assert.deepEqual([l.origin, l.confidence, l.band], ['ledger', 'estimated', 'minimum']);
   assert.ok(l.caveats.includes('LEDGER_BLIND_SPOT'));
   const off = env0({ accounts, ledgerLines: lines, config: { limits: { sources: ['agentistics', 'cli', 'manual'], manualCaps: { [id]: { '5h': 10000 } } } } });
   assert.equal(run(off, ['--json', '--no-probe'], limits).json().data.records[0].origin, 'none'); // origin disabled

@@ -128,11 +128,11 @@ test('A4: ask-first asks once per session and class; leader-choice never asks; a
   }
 });
 
-test('A5: band stop opens nothing; band limit or unknown keeps one live Cortex per coordinator whatever the approvals', () => {
+test('A5: a provider block on every account waits; band limit or unknown keeps one live Cortex per coordinator whatever the approvals', () => {
   const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
   s.setLimits([clearObs(s, 'h-a', { blocked: true }), clearObs(s, 'h-b', { blocked: true })]);
   const r = open(s, 'l1');
-  assert.equal(r.code, 11);
+  assert.deepEqual([r.code, errId(r)], [11, 'BLOCKED']); // a wait for the reset, not a refusal (owner decision 2026-11-25)
   assert.equal(ledger(s).filter((l) => l.t === 'cortex.open').length, 0);
 
   const u = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] }); // no limits: band unknown, no Agentistics
@@ -140,6 +140,27 @@ test('A5: band stop opens nothing; band limit or unknown keeps one live Cortex p
   const second = open(u, 'l1');
   assert.deepEqual([second.code, errId(second)], [11, 'BRAKE_LIMIT']);
   assert.equal(fs.readdirSync(wsPath(u.ws, 'cortex')).length, 1, 'no pending consult under a brake');
+});
+
+const minObs = (s, h) => ({ origin: 'manual', harness: h, accountRef: s.accountId(h), observedAt: NOW, confidence: 'declared', blocked: false,
+  windows: [{ id: '5h', kind: 'rolling', span: 'PT5H', unit: 'pct', used: 90, cap: 100, usedPct: 90, resetAt: null, pace: 'on' }] });
+
+test('A5: band minimum decelerates: the first Cortex opens one class down with half the budget, a second one waits', () => {
+  const c = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  c.setLimits(both(c));
+  const normal = open(c, 'l1').json().data;
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s.setLimits([minObs(s, 'h-a'), minObs(s, 'h-b')]);
+  const r = open(s, 'l1');
+  assert.equal(r.code, 0, 'the band formerly stop opens a consult (owner decision 2026-11-25)');
+  const d = r.json().data;
+  const CL = ['fast', 'standard', 'reasoning', 'frontier'];
+  assert.equal(CL.indexOf(d.class), CL.indexOf(normal.class) - 1);
+  assert.equal(d.budget, normal.budget / 2);
+  assert.ok(r.json().warnings.some((w) => w.id === 'DECELERATE_BUDGET'));
+  const second = open(s, 'l1');
+  assert.deepEqual([second.code, errId(second)], [11, 'BRAKE_LIMIT']);
+  assert.equal(fs.readdirSync(wsPath(s.ws, 'cortex')).length, 1, 'the wait writes no pending consult');
 });
 
 const limitObs = (s, h) => ({ origin: 'manual', harness: h, accountRef: s.accountId(h), observedAt: NOW, confidence: 'declared', blocked: false,
@@ -219,7 +240,7 @@ test('A8: close refuses a report without the six headings, and flags tracked and
   assert.deepEqual(closeOk(t, id2, 'l1').json().warnings.find((x) => x.id === 'CORTEX_WROTE_CODE').files, ['keep.txt']);
 });
 
-test('A18: the day ceiling asks the user once per full day budget; a manager cannot clear it; away refuses; local midnight resets', () => {
+test('A18: the day ceiling asks the user once per full day budget; a manager cannot clear it; away decelerates; local midnight resets', () => {
   const day = [
     { t: 'cortex.open', id: 'old1', at: at(4), caller: 'l0', budget: 300000 },
     { t: 'cortex.close', id: 'old1', at: at(5), result: 'adopted', tokens: 1200000, estimated: false },
@@ -229,9 +250,23 @@ test('A18: the day ceiling asks the user once per full day budget; a manager can
   const roles = [{ id: 'm1', role: 'manager' }, { id: 'l0', role: 'leader', superior: 'm1', replaced_by: 'l1' }, { id: 'l1', role: 'leader', superior: 'm1' }];
   const s = world({ roles, live: ['m1', 'l1'], ledger: day });
   s.setLimits(both(s));
-  const away = open(s, 'l1', ['--away']);
-  assert.deepEqual([away.code, errId(away)], [11, 'CORTEX_DAY_CAP_AWAY']);
-  assert.equal(fs.existsSync(wsPath(s.ws, 'cortex')), false, 'no pending consult in away mode');
+  // away: no ask and no refusal; the consult opens decelerated, and a second one waits (owner decision 2026-11-25)
+  const sa = world({ roles, live: ['m1', 'l1'], ledger: day });
+  sa.setLimits(both(sa));
+  const away = open(sa, 'l1', ['--away']);
+  assert.equal(away.code, 0);
+  const wids = away.json().warnings.map((w) => w.id);
+  assert.ok(wids.includes('CORTEX_DAY_CAP_AWAY') && wids.includes('DECELERATE_BUDGET'), wids.join());
+  assert.equal(away.json().data.budget, 150000, 'half the moderate budget');
+  const plain = world({ roles, live: ['m1', 'l1'] });
+  plain.setLimits(both(plain));
+  const CL = ['fast', 'standard', 'reasoning', 'frontier'];
+  assert.equal(CL.indexOf(away.json().data.class), CL.indexOf(open(plain, 'l1', ['--away']).json().data.class) - 1, 'one class down');
+  const again = open(sa, 'l1', ['--away']);
+  assert.equal(again.code, 11, 'one decelerated consult at a time');
+  assert.ok(['DECELERATE_FRONTS', 'CORTEX_OVER_CAP_AWAY'].includes(errId(again)), errId(again));
+  assert.equal(fs.readdirSync(wsPath(sa.ws, 'cortex')).length, 1, 'the wait writes no pending consult');
+  assert.equal(fs.existsSync(wsPath(s.ws, 'cortex')), false);
   const ask = open(s, 'l1');
   assert.deepEqual([ask.code, errId(ask)], [10, 'CORTEX_DAY_CAP_ASK'], 'the predecessor l0 spent the day budget (replaced_by)');
   const id = idOf(ask);
@@ -344,13 +379,14 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
   };
   let maxLive = 0;
   let overCapOpens = 0;
+  let decelOpens = 0;
   const cfg = { approval: 'ask-first', caps: { perLeader: 1, perManager: 3, perDayTokens: 500000 }, budget: { tokens: 100000, cost: null } };
   for (let world2 = 0; world2 < 40; world2++) {
     const roles = new Map([['m', { id: 'm', role: 'manager' }]]);
     const leaders = ['a', 'b', 'c', 'd'];
     for (const l of leaders) roles.set(l, { id: l, role: 'leader', superior: rnd(4) ? 'm' : '' });
     const live = rnd(3) ? new Set(['m', ...leaders]) : new Set(leaders);
-    const bands = ['clear', 'clear', 'limit', 'unknown', 'stop'];
+    const bands = ['clear', 'clear', 'limit', 'unknown', 'minimum'];
     const lines = [];
     let n = 0;
     for (let step = 0; step < 60; step++) {
@@ -384,8 +420,8 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       maxLive = Math.max(maxLive, mineLive.length);
       if (approved(id)) overCapOpens++;
       assert.ok(mineLive.length <= cfg.caps.perLeader || approved(id), `world ${world2} step ${step}: over perLeader without an overCap yes`);
-      if (['limit', 'unknown'].includes(band)) assert.ok(mineLive.length <= 1, `world ${world2} step ${step}: brake lets a second one through`);
-      assert.notEqual(band, 'stop');
+      if (['limit', 'unknown', 'minimum'].includes(band)) assert.ok(mineLive.length <= 1, `world ${world2} step ${step}: brake lets a second one through`);
+      if (ev.decelerated) { decelOpens++; assert.ok(mineLive.length <= 1, `world ${world2} step ${step}: a second decelerated consult`); }
       if (st.manager && st.treeLive > cfg.caps.perManager) assert.ok(!away && lines.some((l) => l.t === 'cortex.approval' && l.id === id && l.kind === 'overCap' && l.by === 'self'), `world ${world2} step ${step}: tree ${st.treeLive} over perManager without the user's yes`);
       if (away) assert.ok(mineLive.length <= cfg.caps.perLeader || st.arrangement === 'B', 'away in A stays at perLeader');
       const opened = lines.filter((l) => l.t === 'cortex.open' && l.caller === caller).length;
@@ -394,6 +430,7 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
   }
   assert.ok(maxLive > 1, `the run never had a second live Cortex of one coordinator (max ${maxLive})`);
   assert.ok(overCapOpens > 0, 'the run never opened with an overCap approval');
+  assert.ok(decelOpens > 0, 'the run never opened a decelerated consult at the day ceiling in away mode');
 });
 
 // ---- routing, ledger, status, personas, transports
