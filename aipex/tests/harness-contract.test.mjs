@@ -1,0 +1,213 @@
+// Spec 020 §3.3: the shared contract suite, run over every harness in the adapter table (the Tier 1 harnesses that ship),
+// with invented homes and workspaces. A harness added to the table without passing this suite fails here.
+// Also: the table itself (usage: none, compat row 9) and the golden install output taken before the table dispatch
+// existed (slice 9 safety net: the refactor must not silently stop writing a file for one harness).
+// `AIPEX_UPDATE_GOLDEN=1 node --test tests/harness-contract.test.mjs` rewrites the golden file; review the diff.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import crypto from "node:crypto";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { run, MD_BEGIN, SH_BEGIN } from "../install.mjs";
+import { ADAPTERS, USAGE_VALUES, validateAdapter } from "../scripts/lib/harness-adapters.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const GOLDEN = path.join(ROOT, "tests", "fixtures", "harness-golden.json");
+const real = (p) => fs.realpathSync(p);
+
+// Invented home, a PATH with git and no real harness binary, a fixed clock: nothing real is touched.
+const HOME = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-home-")));
+const BIN = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-bin-")));
+const gitBin = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+fs.symlinkSync(gitBin, path.join(BIN, "git"));
+Object.assign(process.env, {
+  HOME, USERPROFILE: HOME, AIPEX_HOME: path.join(HOME, ".aipex"), PATH: BIN,
+  GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(HOME, "gitconfig"), AIPEX_NOW: "2026-11-24T12:00:00Z", AIPEX_LANG: "en",
+});
+fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, "");
+
+const q = () => { const l = []; return { l, log: (s) => l.push(s) }; };
+function fresh({ aipe = true, git = true, seed = true } = {}) {
+  const d = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-ws-")));
+  if (aipe) fs.mkdirSync(path.join(d, ".aipe"));
+  if (git) spawnSync("git", ["init", "-q"], { cwd: d });
+  if (seed && git) {
+    fs.mkdirSync(path.join(d, ".git", "hooks"), { recursive: true });
+    fs.writeFileSync(path.join(d, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho mine-hook\n");
+  }
+  if (seed) { fs.writeFileSync(path.join(d, "AGENTS.md"), "# mine agents\n"); fs.writeFileSync(path.join(d, "GEMINI.md"), "# mine gemini\n"); }
+  return d;
+}
+function wipeHome() { fs.rmSync(process.env.AIPEX_HOME, { recursive: true, force: true }); }
+
+function walk(base, rel = "") {
+  const p = path.join(base, rel);
+  if (!fs.existsSync(p)) return [];
+  if (!fs.statSync(p).isDirectory()) return [rel];
+  return fs.readdirSync(p).sort().flatMap((n) => walk(base, path.join(rel, n)));
+}
+const norm = (text, ws) => text
+  .replace(/m-\d{8}T\d+Z-[0-9a-f]+/g, "m-<id>")
+  .replaceAll(ws, "<ws>").replaceAll(HOME, "<home>")
+  .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "<ts>")
+  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>");
+/** Every file the install left in the workspace and in the user tree (runtime copy and git internals excluded). */
+function snapshot(ws) {
+  const out = {};
+  const add = (base, label, skip) => {
+    for (const rel of walk(base)) {
+      const posix = rel.split(path.sep).join("/");
+      if (skip(posix)) continue;
+      const text = norm(fs.readFileSync(path.join(base, rel), "utf8"), ws);
+      out[norm(`${label}/${posix}`, ws)] = crypto.createHash("sha256").update(text).digest("hex");
+    }
+  };
+  add(ws, "ws", (p) => p.startsWith(".git/") && p !== ".git/hooks/pre-commit");
+  add(process.env.AIPEX_HOME, "home", (p) => p.startsWith("runtime/") && !p.endsWith("/manifest.json"));
+  return out;
+}
+
+const NAMES = Object.keys(ADAPTERS);
+const argsFor = (d, h, extra = []) => ["--workspace", d, "--harness", h, ...extra];
+
+// ---- the table ----------------------------------------------------------------------------------------------------
+
+test("compat row 9: every shipped harness declares usage none and no reader until verified live", () => {
+  assert.deepEqual(USAGE_VALUES, ["reported", "counted", "none"]);
+  for (const [h, a] of Object.entries(ADAPTERS)) {
+    assert.equal(a.usage, "none", h);
+    assert.equal(a.reader, null, h);
+  }
+});
+
+test("020 §3.2.1: usage other than none needs a verified reader of the right shape", () => {
+  const base = { ...ADAPTERS.codex };
+  assert.deepEqual(validateAdapter("codex", base), []);
+  assert.ok(validateAdapter("x", { ...base, usage: "maybe" }).length);
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: null }).length);
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x", "status"] } }).length, "no verifiedAt");
+  assert.ok(validateAdapter("x", { ...base, usage: "counted", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "counted needs files");
+  assert.deepEqual(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x", "status"], verifiedAt: "2026-11-24" } }), []);
+  assert.deepEqual(validateAdapter("x", { ...base, usage: "counted", reader: { files: ["~/.x/sessions"], verifiedAt: "2026-11-24" } }), []);
+  assert.ok(validateAdapter("x", { ...base, usage: "none", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "none carries no reader");
+});
+
+test("020 §3.1/§4: only verified Tier 1 harnesses are in the table; the Phase 2 targets wait for live verification", () => {
+  assert.deepEqual(NAMES.slice().sort(), ["claude", "codex", "gemini"]);
+  for (const [h, a] of Object.entries(ADAPTERS)) {
+    assert.deepEqual(validateAdapter(h, a), [], h);
+    assert.ok(["plugin", "markdown"].includes(a.install.kind), h);
+    assert.equal(typeof a.sessionStart, "boolean", h);
+  }
+  const { l, log } = q();
+  run(argsFor(fresh(), "antigravity,cursor", ["--dry-run"]), log);
+  assert.equal(l.filter((s) => s.startsWith("unknown harness")).length, 2);
+});
+
+// ---- the shared contract (020 §3.3), one run per harness ------------------------------------------------------------
+
+for (const h of NAMES) {
+  test(`${h} 3.3.1: install twice gives identical files and exit code 0`, () => {
+    wipeHome();
+    const d = fresh();
+    assert.equal(run(argsFor(d, h), q().log), 0);
+    const a = snapshot(d);
+    assert.equal(run(argsFor(d, h), q().log), 0);
+    assert.deepEqual(snapshot(d), a);
+  });
+
+  test(`${h} 3.3.2: uninstall removes only AIPEx blocks, keeps user text, deletes only what became empty`, () => {
+    wipeHome();
+    const d = fresh();
+    const before = fs.readFileSync(path.join(d, ".git", "hooks", "pre-commit"), "utf8");
+    run(argsFor(d, h), q().log);
+    run(argsFor(d, h, ["--uninstall"]), q().log);
+    assert.equal(fs.readFileSync(path.join(d, ".git", "hooks", "pre-commit"), "utf8"), before);
+    for (const f of ["AGENTS.md", "GEMINI.md"]) assert.ok(!fs.readFileSync(path.join(d, f), "utf8").includes(MD_BEGIN), f);
+    assert.equal(fs.readFileSync(path.join(d, "AGENTS.md"), "utf8"), "# mine agents\n");
+    assert.equal(fs.readFileSync(path.join(d, "GEMINI.md"), "utf8"), "# mine gemini\n");
+    // no seed: what the install created alone is removed again, nothing else is left behind in the instruction files
+    const e = fresh({ seed: false });
+    run(argsFor(e, h), q().log);
+    run(argsFor(e, h, ["--uninstall"]), q().log);
+    for (const f of ["AGENTS.md", "GEMINI.md"]) assert.ok(!fs.existsSync(path.join(e, f)), f);
+    assert.ok(!fs.existsSync(path.join(e, ".git", "hooks", "pre-commit")));
+  });
+
+  test(`${h} 3.3.3: no generated file carries an absolute path to this clone`, () => {
+    wipeHome();
+    const d = fresh();
+    const { l, log } = q();
+    run(argsFor(d, h), log);
+    for (const rel of walk(d)) {
+      if (rel.startsWith(".git" + path.sep) && rel !== path.join(".git", "hooks", "pre-commit")) continue;
+      assert.ok(!fs.readFileSync(path.join(d, rel), "utf8").includes(ROOT), rel);
+    }
+    assert.ok(!l.join("\n").includes(ROOT));
+  });
+
+  test(`${h} 3.3.4: SessionStart emits valid JSON within 1,200 chars, or the instruction block carries the pointers in 40 lines`, () => {
+    wipeHome();
+    const d = fresh();
+    if (ADAPTERS[h].sessionStart) {
+      const hooks = JSON.parse(fs.readFileSync(path.join(ROOT, "hooks", "hooks.json"), "utf8")).hooks;
+      assert.ok(hooks.SessionStart && hooks.PreToolUse);
+      const env = { ...process.env, AIPEX_SESSION_ID: "contract-1" };
+      delete env.AIPEX_WORKSPACE; delete env.CLAUDE_PROJECT_DIR;
+      const inside = spawnSync(process.execPath, [path.join(ROOT, "scripts", "role.mjs"), "context", "--stdin"], { cwd: d, env, input: "{}", encoding: "utf8" });
+      assert.equal(inside.status, 0, inside.stderr);
+      const ctx = JSON.parse(inside.stdout).hookSpecificOutput.additionalContext;
+      assert.ok(ctx.length > 0 && ctx.length <= 1200, String(ctx.length));
+      const none = fresh({ aipe: false, git: false, seed: false });
+      const outside = spawnSync(process.execPath, [path.join(ROOT, "scripts", "role.mjs"), "context", "--stdin"], { cwd: none, env: { ...env, GIT_CEILING_DIRECTORIES: path.dirname(none) }, input: "{}", encoding: "utf8" });
+      assert.deepEqual(JSON.parse(outside.stdout), {});
+    } else {
+      run(argsFor(d, h), q().log);
+      const file = path.join(d, ADAPTERS[h].install.file);
+      const text = fs.readFileSync(file, "utf8");
+      const block = text.slice(text.indexOf(MD_BEGIN), text.indexOf("<!-- aipex:end -->") + 18);
+      assert.ok(block.split("\n").length <= 40, String(block.split("\n").length));
+      for (const pointer of ["role.mjs get --session", "resolve-specialist.mjs", "aipex route"]) assert.ok(block.includes(pointer), pointer);
+    }
+  });
+
+  test(`${h} 3.3.5: without .aipe, without git, with hooks outside the repo or in a dry run the install degrades without throwing`, () => {
+    wipeHome();
+    for (const opts of [{ aipe: false, git: false, seed: false }, { aipe: true, git: false, seed: false }, { aipe: false, git: true, seed: false }]) {
+      const d = fresh(opts);
+      assert.doesNotThrow(() => assert.equal(run(argsFor(d, h), q().log), 0));
+      assert.ok(!fs.existsSync(path.join(d, ".aipe")) || opts.aipe);
+      if (!opts.aipe) assert.ok(!fs.existsSync(path.join(d, ".aipex")));
+    }
+    const d = fresh();
+    spawnSync("git", ["config", "core.hooksPath", path.join(HOME, "elsewhere")], { cwd: d });
+    const { l, log } = q();
+    assert.equal(run(argsFor(d, h), log), 0);
+    assert.ok(!fs.existsSync(path.join(HOME, "elsewhere")));
+    assert.ok(l.some((s) => s.includes("core.hooksPath points outside")));
+    const e = fresh();
+    assert.equal(run(argsFor(e, h, ["--dry-run"]), q().log), 0);
+    assert.ok(!fs.existsSync(path.join(e, ".aipex")));
+  });
+}
+
+// ---- golden: install output per harness, taken on the code before the table dispatch ---------------------------------------
+
+test("slice 9 golden: files written per harness (and the log) match the output taken before the refactor", () => {
+  const got = {};
+  for (const h of ["claude", "codex", "gemini", "claude,codex,gemini"]) {
+    wipeHome();
+    const d = fresh();
+    const { l, log } = q();
+    const code = run(argsFor(d, h, ["--lang", "en"]), log);
+    got[h] = { code, files: snapshot(d), log: l.map((s) => norm(s, d)) };
+  }
+  if (process.env.AIPEX_UPDATE_GOLDEN === "1") {
+    fs.mkdirSync(path.dirname(GOLDEN), { recursive: true });
+    fs.writeFileSync(GOLDEN, JSON.stringify(got, null, 2) + "\n");
+  }
+  assert.deepEqual(got, JSON.parse(fs.readFileSync(GOLDEN, "utf8")));
+});

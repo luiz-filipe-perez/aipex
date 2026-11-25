@@ -1,0 +1,126 @@
+{
+  "claude": {
+    "code": 0,
+    "files": {
+      "ws/.aipex/.gitignore": "ce014a05bfd366af0eb4bdab401a9acdb86991f4a10068a7faa792a372dd7b57",
+      "ws/.aipex/.migrate/m-<id>/report.json": "25ef72523b0708f8544992e8760f52bfed4873c0fea2f97317ec3dcb976b12a6",
+      "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
+      "ws/.aipex/journal.jsonl": "f0b142ef8cc640b2204c4169c7d724bd8a7e4aaedaca78b22e526cc45616d1f6",
+      "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "ws/.aipex/manifest.json": "14e9465778fb10af6dc823cc78ce3b83c45160f85debf4cdad13465fd6174f8d",
+      "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
+      "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
+      "ws/AGENTS.md": "06ac51651893c2a10291dba22613e8092ce19b0594a4770a8286e0b58cd20ad6",
+      "ws/GEMINI.md": "9590c1d4df9199d9405056765efb0470f55576d067674c9f65ab18f3ff6198d6",
+      "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/state/journal.jsonl": "68757aa8b154e04185dadf0b458df9d103f9715af4f4a1ec2040623f3f3577c7",
+      "home/state/migrations/m-<id>/report.json": "ce92e851c6a2c33534964809d5b5dea6a508a52bf2cbda0a490fc6e2aadd54e9"
+    },
+    "log": [
+      "claude CLI not found. Run these commands yourself:",
+      "  claude plugin marketplace add luiz-filipe-perez/aipex",
+      "  claude plugin install aipex@aipex --scope user",
+      "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
+      "copied runtime to <home>/.aipex/runtime/0.1.0",
+      "wrote <ws>/.git/hooks/pre-commit",
+      "wrote <ws>/.aipex/config.json",
+      "wrote <ws>/.aipex/workspace.json",
+      "Layout migration m-<id> (workspace): 2 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Layout migration m-<id> (user): 1 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Done."
+    ]
+  },
+  "codex": {
+    "code": 0,
+    "files": {
+      "ws/.aipex/.gitignore": "ce014a05bfd366af0eb4bdab401a9acdb86991f4a10068a7faa792a372dd7b57",
+      "ws/.aipex/.migrate/m-<id>/report.json": "7a4ca4d8b962b7cf5266296d91ced8cbdc10ca1a69461f88db6fbfdac196c6c8",
+      "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
+      "ws/.aipex/journal.jsonl": "b8422528d1afcb245170c4e041f7f82de2b95f2399e127248d4b234499424040",
+      "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "ws/.aipex/manifest.json": "94fbfbb42e2218b71a926f9b5c76335d2d367ea2aab33a122c0972fbc7f9a1fa",
+      "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
+      "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
+      "ws/AGENTS.md": "48fc2baad688d43f7045cffd2911a5619f8667a3209b65dacaf5f9d0a8be3cd1",
+      "ws/GEMINI.md": "9590c1d4df9199d9405056765efb0470f55576d067674c9f65ab18f3ff6198d6",
+      "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/state/journal.jsonl": "698000c602e2b2fc0c648d6c57a7ef07e5974ea8e45d9e1d57e5f8fdb42b3dc6",
+      "home/state/migrations/m-<id>/report.json": "91dda972ac85c2fdd2f7173b945eaf4921b716a546c8f4f7620eb256174ec004"
+    },
+    "log": [
+      "wrote <ws>/AGENTS.md",
+      "copied runtime to <home>/.aipex/runtime/0.1.0",
+      "wrote <ws>/.git/hooks/pre-commit",
+      "wrote <ws>/.aipex/config.json",
+      "wrote <ws>/.aipex/workspace.json",
+      "Layout migration m-<id> (workspace): 2 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Layout migration m-<id> (user): 1 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Done."
+    ]
+  },
+  "gemini": {
+    "code": 0,
+    "files": {
+      "ws/.aipex/.gitignore": "ce014a05bfd366af0eb4bdab401a9acdb86991f4a10068a7faa792a372dd7b57",
+      "ws/.aipex/.migrate/m-<id>/report.json": "1e84f9888d4b836995ab597c091871b164736c82b8053038ccedcd4e1e2984b1",
+      "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
+      "ws/.aipex/journal.jsonl": "90f1313fa96c62e9fac295220b9c020ad442d35647fd3c3d7eb44b5e1d95b92c",
+      "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "ws/.aipex/manifest.json": "e927a08c63ea94a0d89aed2a9735bb3f573fb780881e7293898e0ca81fcfbad6",
+      "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
+      "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
+      "ws/AGENTS.md": "06ac51651893c2a10291dba22613e8092ce19b0594a4770a8286e0b58cd20ad6",
+      "ws/GEMINI.md": "f2f3d9d6ee2ffaa3a210b160b7749dd1e8ed7490c7c5013b942a17a25eafac63",
+      "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/state/journal.jsonl": "9ec571c66a7624905298207f9e8c5a9a1dcea793280badb343955495200710fa",
+      "home/state/migrations/m-<id>/report.json": "bc37c5394306f0dda7db3f978571cf5bf6ba404bbbf751b75cde9b5591351973"
+    },
+    "log": [
+      "wrote <ws>/GEMINI.md",
+      "copied runtime to <home>/.aipex/runtime/0.1.0",
+      "wrote <ws>/.git/hooks/pre-commit",
+      "wrote <ws>/.aipex/config.json",
+      "wrote <ws>/.aipex/workspace.json",
+      "Layout migration m-<id> (workspace): 2 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Layout migration m-<id> (user): 1 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Done."
+    ]
+  },
+  "claude,codex,gemini": {
+    "code": 0,
+    "files": {
+      "ws/.aipex/.gitignore": "ce014a05bfd366af0eb4bdab401a9acdb86991f4a10068a7faa792a372dd7b57",
+      "ws/.aipex/.migrate/m-<id>/report.json": "6abe43a6b7b9c4cfb0765b6b2c703d5671143fea403e1e38e81c93e82efad513",
+      "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
+      "ws/.aipex/journal.jsonl": "6cfd74846b3ade8342aeec470083bda90d5bdb86e4fe05a24b909373fa1ac852",
+      "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "ws/.aipex/manifest.json": "d602b0f99908875bf0a6ff2994807dd5d795a2fa0d3e0482d40742ad2db4aecf",
+      "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
+      "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
+      "ws/AGENTS.md": "48fc2baad688d43f7045cffd2911a5619f8667a3209b65dacaf5f9d0a8be3cd1",
+      "ws/GEMINI.md": "f2f3d9d6ee2ffaa3a210b160b7749dd1e8ed7490c7c5013b942a17a25eafac63",
+      "home/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
+      "home/runtime/0.1.0/manifest.json": "698711178437fdfcf98371e5febae09776044de4d40008b06f60903955b00dac",
+      "home/state/journal.jsonl": "e57a5bc9f8a3744b94526cf8834fc5ff7a7d2ee4a018ffbced42e21c1839d5f6",
+      "home/state/migrations/m-<id>/report.json": "5686e2b4092441ed21dbec9bdc7e80726f2f775a2b4aae5718fa71c74e3189d3"
+    },
+    "log": [
+      "claude CLI not found. Run these commands yourself:",
+      "  claude plugin marketplace add luiz-filipe-perez/aipex",
+      "  claude plugin install aipex@aipex --scope user",
+      "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
+      "wrote <ws>/AGENTS.md",
+      "wrote <ws>/GEMINI.md",
+      "copied runtime to <home>/.aipex/runtime/0.1.0",
+      "wrote <ws>/.git/hooks/pre-commit",
+      "wrote <ws>/.aipex/config.json",
+      "wrote <ws>/.aipex/workspace.json",
+      "Layout migration m-<id> (workspace): 2 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Layout migration m-<id> (user): 1 written, 0 unchanged, 0 conflicts, 0 unmapped.",
+      "Done."
+    ]
+  }
+}
