@@ -182,6 +182,7 @@
     "scripts/limits.mjs",
     "scripts/migrate.mjs",
     "scripts/pair-guard.mjs",
+    "scripts/pause.mjs",
     "scripts/resolve-specialist.mjs",
     "scripts/role.mjs",
     "scripts/route.mjs"

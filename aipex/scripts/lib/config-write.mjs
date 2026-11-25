@@ -50,8 +50,10 @@ const body = (name, obj) => `${JSON.stringify({ schema: FILES[name], version: 1,
 /**
  * `applyChange({ env, workspace, files, before, changes, via, why, now })` -> `{ ok, id }` or `{ ok: false, id: <code> }`.
  * `files` is `{ policy, accounts }` (new parsed objects), `before` the hashes read when the plan was made (exit 9 on drift).
+ * `tolerateExisting` (the owner's pause, 012 §2.3): errors the configuration already had before this write, in files this
+ * change does not touch, do not undo it; only an error the write itself adds does.
  */
-export function applyChange({ env, workspace = null, files, before, changes, via = 'init', why = 'onboarding', now }) {
+export function applyChange({ env, workspace = null, files, before, changes, via = 'init', why = 'onboarding', now, tolerateExisting = false }) {
   const roots = [userDir(env)];
   const at = new Date(now).toISOString();
   const id = `ch-${at.replace(/[-:]/g, '').slice(0, 15)}-${crypto.randomBytes(2).toString('hex')}`;
@@ -60,6 +62,7 @@ export function applyChange({ env, workspace = null, files, before, changes, via
     old[name] = readRaw(userPath(env, name));
     if (hash(old[name]) !== before[name]) return { ok: false, id: 'CONFIG_CONCURRENT' };
   }
+  const known = tolerateExisting ? new Set(loadEffectiveConfig({ workspace, env, now }).errors.map((e) => `${e.id}|${e.key}`)) : null;
   const touched = Object.keys(old).filter((n) => changes.some((c) => c.file === n));
   if (!touched.length) return { ok: true, id: null };
   // snapshot of what is about to change (the journal says which snapshot)
@@ -73,7 +76,7 @@ export function applyChange({ env, workspace = null, files, before, changes, via
   writeGuarded(userPath(env, 'journal'), `${lines}\n`, roots, { append: true });
   for (const n of touched) writeGuarded(userPath(env, n), body(n, files[n]), roots);
   const check = loadEffectiveConfig({ workspace, env, now });
-  if (!check.ok) {
+  if (!check.ok && !(known && check.errors.every((e) => known.has(`${e.id}|${e.key}`)))) {
     for (const n of touched) { if (old[n] === null) removeGuarded(userPath(env, n), roots); else writeGuarded(userPath(env, n), old[n], roots); }
     writeGuarded(userPath(env, 'journal'), `${JSON.stringify({ schema: 'aipex/journal/1', id: `${id}-undo`, change: id, at, layer: 'user', key: '*', from: null, to: null, actor: { kind: 'human', label: 'cli' }, why: 'config did not validate', via, approvedBy: 'none-needed', raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: id })}\n`, roots, { append: true });
     return { ok: false, id: 'CONFIG_INVALID', errors: check.errors };

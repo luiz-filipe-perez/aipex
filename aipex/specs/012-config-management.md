@@ -118,6 +118,7 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | `aipex overrides list\|cancel <id>\|extend <id> <duration>` | Manage temporary overrides |
 | `aipex catalog refresh [--review]` | Section 6.3 |
 | `aipex config migrate [--dry-run]` | Section 7.3 |
+| `aipex pause [--reason "<words>"]` / `aipex resume` (`[--dry-run] [--json] [--lang en\|pt]`) | The owner's stop order: sets or clears `policy.pause` in the user layer, section 2.3 |
 
 ### 2.1 JSON output contract
 
@@ -141,6 +142,18 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | 14 | stopped by the owner's explicit order (`policy.pause`, a spend cap); only the owner lifts it (same code as the router; owner decision 2026-11-25) |
 
 Router exits (Spec 010 §3.8): 10 needs approval or a written reason; 12 billing question; 13 catalog gap or no candidate; 11 and 14 are shared. No automatic brake exits 14: AIPEx decelerates near a ceiling and never stops on its own (owner decision 2026-11-25). Exception kept for phase-1 compatibility: `aipex-role inherit` exits 4 when the predecessor record is missing (Spec 004, Spec 018 §3.3); `aipex status` is a second explicit exception and reserves exit 4 for `--strict`, so ordinary status keeps exit 0 even when doctor finds warnings or errors; 4 keeps its doctor meaning for every other `aipex` command. Decided by consolidator; owner may override.
+
+### 2.3 `aipex pause` and `aipex resume` (owner decision 2026-11-25)
+
+The one-line form of the owner's stop order (Spec 010 §5.2 exit 14 `OWNER_PAUSE`; row `policy.pause` in 1.1 and 4.3). `aipex pause [--reason "<words>"] [--dry-run] [--json] [--lang en|pt]` sets `policy.pause: true`; `aipex resume [--dry-run] [--json] [--lang en|pt]` sets it to `false`.
+
+- **Owner only, user layer only.** The write goes through `scripts/lib/config-write.mjs` (journal first, one change id, `via: pause`, `why` is the reason or "owner order"), never the workspace or session layer. The owner's yes is the one `aipex init` and `aipex account add` use (6.1, 6.2): an interactive confirm at a terminal, or a single-use approval token (`--dry-run` at a terminal writes the token to that terminal only; the command is then run again with `AIPEX_HUMAN_APPROVAL=<token>`). The token binds the order and the reason. Without a terminal and without a valid token the command is refused with `OWNER_ORDER_REQUIRED` (exit 5) and nothing is written. The owner's yes is asked for and journaled, so an agent that keeps the contract never pauses or resumes on its own judgment (4.3); the check looks at the terminal and the token, so it does not stop an agent that fakes a terminal, and hardening it is the owner's design call (it also covers `init` and `account add`). A token that is wrong or for another order is `OWNER_ORDER_INVALID` (exit 5).
+- **Idempotent.** Pausing a paused AIPEx, or resuming a running one, exits 0 with a note (`PAUSE_ALREADY`, `RESUME_ALREADY`), writes nothing and asks nothing.
+- **Exit codes** (2.2): 0 done or already so; 2 usage; 3 `policy.json` is not readable (`POLICY_UNREADABLE`, nothing is written, the message says to fix or delete it) or the write itself broke the configuration (the old file is put back). Only the file this order writes is checked: an unrelated broken user file such as `accounts.json`, or an error that was already there, never blocks the owner's order (`route` still refuses to open work until it is fixed); 5 owner order required, not confirmed or no answer; 9 the file changed meanwhile.
+- **`--json`** prints the 2.1 envelope with `command` `pause` or `resume` and `data` `{ paused, changed, changeId }`; every error carries `id`, `message_en` and `message_pt`, usage errors (exit 2, `PAUSE_USAGE`) included; `--reason` takes the next word as its value only if it does not start with `--`. `--dry-run` shows the change (`needsApproval.summary` with `--json`, a plain line otherwise) and writes nothing (it only issues the token, as above).
+- **Visibility.** `aipex config show --effective` already shows `policy.pause` and its source; `aipex status` and `doctor` are not changed here (Spec 024 is pending the owner).
+
+Messages (7.2): `PAUSE_DONE`, `RESUME_DONE`, `PAUSE_ALREADY`, `RESUME_ALREADY`, `OWNER_ORDER_REQUIRED`, `OWNER_ORDER_INVALID`, `PAUSE_USAGE`, in en and pt.
 
 ## 3. Journal, history and undo
 

@@ -139,7 +139,7 @@ work once `--parallel-live <n>` reaches the brake's `maxFronts`; the coordinator
 `policy.leadership`) gets workers only while it is clear, unless it is the last one left (`LEADER_RESERVE_LAST`).
 A bucket over its `policy.mix` share goes last, a harness at its `policy.caps.spend` is skipped. When nothing is
 left `route` exits 11 with `brake`: wait, keep the unit queued and route it again when a front frees or at
-`brake.until`; it exits 14 only on your own order (`policy.pause` in your user policy, or every account past your
+`brake.until`; it exits 14 only on your own order (`aipex pause` sets `policy.pause` in your user policy, `aipex resume` lifts it, or every account past your
 spend cap). After a worker ends, record what it spent with
 `aipex route outcome --id <id> --result ok|retry|failed [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`;
 these lines feed the mix, the spend caps and the `ledger` origin of `aipex limits` (estimated, and blind to work
@@ -182,6 +182,10 @@ of `aipex route` names this command). Everything is written to your user folder 
 the project folder is never written. `aipex init --answers <file> --dry-run` checks an answers file and writes a
 single-use token to your terminal only; `AIPEX_HUMAN_APPROVAL=<token> aipex init --answers <file>` applies it. Without a
 valid token nothing is written (exit 5).
+`aipex pause [--reason "<words>"]` and `aipex resume` are your stop order: they ask your yes at a terminal (or take the same
+token, `--dry-run` first), write `policy.pause` in your user folder as one journaled change (`via: pause`), and are
+refused with exit 5 `OWNER_ORDER_REQUIRED` when no person answers. Your yes is asked for and journaled, so an agent that
+follows the contract neither pauses nor resumes on its own; this is not a lock against an agent that fakes a terminal.
 
 ### Where things live
 
