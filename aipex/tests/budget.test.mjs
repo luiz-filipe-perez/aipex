@@ -7,22 +7,13 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MAX_CTX, fitContext, estTokens } from '../scripts/lib/context-budget.mjs';
+import { CAP, frontMatter, lineCount, shipped as sharedShipped } from '../scripts/lib/budget-core.mjs';
 import { aipeDir, wsPath } from '../scripts/lib/paths.mjs';
 import { isolatedEnv, fakeAgentop } from './fixtures/agentistics/env.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CAP = { description: 300, skillBody: 120, block: 40 };
 const tmp = (p = 'aipex-budget-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
 
-// --- measurement helpers (014 §7 unit layer) ---
-function frontMatter(text) {
-  const m = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-  if (!m) return { description: '', body: text };
-  const d = /^description:\s*(.*)$/m.exec(m[1]);
-  const description = d ? d[1].trim().replace(/^(['"])(.*)\1$/, '$2') : '';
-  return { description, body: text.slice(m[0].length) };
-}
-const lineCount = (s) => (s.replace(/\n+$/, '') === '' ? 0 : s.replace(/\n+$/, '').split('\n').length);
 const over = (file, item, actual, limit) =>
   actual > limit ? [`${file}: ${item} ${actual} > ${limit} (+${actual - limit})`] : [];
 
@@ -36,16 +27,7 @@ function checkFile(file, text, kind) {
 }
 const checkBlock = (file, block) => over(file, 'managed block lines', lineCount(block), CAP.block);
 
-function shipped() {
-  const list = [];
-  for (const d of fs.readdirSync(path.join(ROOT, 'skills'))) {
-    const f = path.join('skills', d, 'SKILL.md');
-    if (fs.existsSync(path.join(ROOT, f))) list.push([f, 'skill']);
-  }
-  for (const n of fs.readdirSync(path.join(ROOT, 'agents'))) if (n.endsWith('.md')) list.push([path.join('agents', n), 'agent']);
-  for (const n of fs.readdirSync(path.join(ROOT, 'method'))) if (n.endsWith('.md')) list.push([path.join('method', n), 'method']);
-  return list;
-}
+const shipped = () => sharedShipped(ROOT);
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 test('A1/A2/A3: every shipped skill, agent and method file is within its cap', () => {
@@ -180,4 +162,26 @@ test('A5: over 1,200 the payload is one explicit line, never a slice', () => {
   assert.deepEqual(r.over, { actual: 1201, limit: 1200, excess: 1 });
   assert.equal(r.text, 'OVER_BUDGET 1201 of 1200 (+1)');
   assert.ok(!r.text.includes('rule one'));
+});
+
+// --- `aipex doctor --budget --json` reports the same counts as this test (014 §6 A7, §7 CLI) ---
+test('A7: doctor --budget --json lists every fixed item with ceil(chars / 4) and matches the measured counts', () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), 'doctor', '--budget', '--json'],
+    { env: { ...installEnv(tmp()), AIPEX_LANG: 'en' }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const b = JSON.parse(r.stdout).data.budget;
+  assert.equal(b.formula, 'ceil(chars / 4)');
+  for (const i of b.items) assert.equal(i.tokens, estTokens(i.chars), i.id);
+  const desc = b.items.filter((i) => /Description$/.test(i.group));
+  const expected = shipped().filter(([, k]) => k !== 'method');
+  assert.deepEqual(desc.map((i) => i.id).sort(), expected.map(([f]) => f.split(path.sep).join('/')).sort());
+  for (const i of desc) assert.equal(i.chars, frontMatter(read(i.id)).description.length, i.id);
+  const frag = b.items.find((i) => i.group === 'installerFragment');
+  assert.ok(frag && frag.lines <= CAP.block);
+  for (const lang of ['en', 'pt']) {
+    const s = b.items.find((i) => i.id === `SessionStart (${lang}, worst case)`);
+    assert.ok(s && s.chars <= MAX_CTX && s.limit === MAX_CTX, lang);
+  }
+  assert.ok(b.items.some((i) => i.group === 'adjustments'));
+  assert.equal(b.over, 0);
 });

@@ -83,7 +83,7 @@ Skills must point to method files instead of reproducing them, request only the 
 
 ### 4.4 Budget visibility
 
-`aipex doctor --budget` is a later command. It reports fixed per-session cost item by item: SessionStart, injected adjustments, every skill/agent description, and the installer fragment, in characters and estimated tokens. It also reports each cap, status, measurement date, and the formula `ceil(chars / 4)`. It reads local files only and transmits no telemetry.
+`aipex doctor --budget [--json]` (implemented; the measurement lives in `scripts/lib/budget-core.mjs`, shared with `tests/budget.test.mjs`). It reports fixed per-session cost item by item: SessionStart, injected adjustments, every skill/agent description, and the installer fragment, in characters and estimated tokens. It also reports each cap, status, measurement date, and the formula `ceil(chars / 4)`. It reads local files only and transmits no telemetry. Exit 4 when an item is over its cap. Injected adjustments (Spec 013) are listed at zero until that code ships.
 
 ## 5. Limits
 
