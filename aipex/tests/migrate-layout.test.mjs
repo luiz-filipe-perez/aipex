@@ -278,6 +278,79 @@ test('QA note 3: --remove-legacy refuses a legacy folder that resolves outside A
   assert.match(out.join('\n'), /kept: .*(symlink|outside)/);
 });
 
+// Gate 6 QA blocker 1 (015 §4.2.1): a link anywhere below the legacy folder is never followed, at either layer.
+const SENTINEL = 'outside-sentinel-7f3a';
+function outsideTree() {
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-outside-'));
+  fs.mkdirSync(path.join(outside, 'dir'));
+  for (const f of ['dir/roster.json', 'dir/fast.json', 'file.json']) fs.writeFileSync(path.join(outside, f), JSON.stringify({ s: SENTINEL }) + '\n');
+  return { outside, before: files(outside) };
+}
+// Every file below `dir`, links listed by name and never followed; true when any holds the sentinel.
+function holdsSentinel(dir) {
+  let hit = false;
+  const go = (d) => {
+    let names = [];
+    try { names = fs.readdirSync(d); } catch { return; }
+    for (const n of names) {
+      const p = path.join(d, n);
+      const st = fs.lstatSync(p);
+      if (st.isSymbolicLink()) hit = true;
+      else if (st.isDirectory()) go(p);
+      else if (fs.readFileSync(p, 'utf8').includes(SENTINEL) && !/^(report\.json|journal\.jsonl)$/.test(n)) hit = true;
+    }
+  };
+  go(dir);
+  return hit;
+}
+
+test('QA gate 6: a descendant link (to a folder and to a file) at the workspace layer is reported and never followed', () => {
+  const s = setup('legacy-design');
+  const { outside, before } = outsideTree();
+  fs.rmSync(path.join(legacyWsDir(s.ws), 'nay'), { recursive: true });
+  fs.symlinkSync(path.join(outside, 'dir'), path.join(legacyWsDir(s.ws), 'nay'), 'dir');
+  fs.rmSync(path.join(legacyWsDir(s.ws), 'router', 'catalog.json'));
+  fs.symlinkSync(path.join(outside, 'file.json'), path.join(legacyWsDir(s.ws), 'router', 'catalog.json'), 'file');
+  assert.equal(migrateLayers({ ws: s.ws, env: s.env, log: s.log }), 3, s.lines.join('\n'));
+  assert.ok(!holdsSentinel(stateDir(s.ws)) && !holdsSentinel(userDir(s.env)), 'nothing from outside reached .aipex/ or ~/.aipex/');
+  assert.ok(!fs.existsSync(wsPath(s.ws, 'nay')) && !fs.existsSync(userPath(s.env, 'catalog')));
+  assert.ok(s.lines.some((l) => /^SYMLINK nay: not copied/.test(l)) && s.lines.some((l) => /^SYMLINK router\/catalog\.json: not copied/.test(l)));
+  assert.deepEqual(json(wsPath(s.ws, 'policy')), { maxParallel: 2 }, 'the real files still migrate');
+  assert.deepEqual(files(outside), before);
+  assert.equal(removeLegacy({ ws: s.ws, env: s.env, yes: true, log: s.log }), 3, 'a rejected link keeps the legacy folder');
+  assert.ok(fs.lstatSync(path.join(legacyWsDir(s.ws), 'nay')).isSymbolicLink());
+});
+
+test('QA gate 6: a descendant link (to a folder and to a file) at the user layer is reported and never followed', () => {
+  const s = setup('legacy-design');
+  const { outside, before } = outsideTree();
+  fs.rmSync(path.join(legacyUserDir(s.env), 'presets'), { recursive: true });
+  fs.symlinkSync(path.join(outside, 'dir'), path.join(legacyUserDir(s.env), 'presets'), 'dir');
+  fs.symlinkSync(path.join(outside, 'file.json'), path.join(legacyUserDir(s.env), 'plans.json'), 'file');
+  assert.equal(migrateLayers({ ws: s.ws, env: s.env, layers: ['user'], log: s.log }), 3, s.lines.join('\n'));
+  assert.ok(!holdsSentinel(userDir(s.env)) && !holdsSentinel(stateDir(s.ws)));
+  assert.ok(!fs.existsSync(path.join(userDir(s.env), 'presets')) && !fs.existsSync(userPath(s.env, 'plans')));
+  assert.ok(s.lines.some((l) => /^SYMLINK presets: not copied/.test(l)) && s.lines.some((l) => /^SYMLINK plans\.json: not copied/.test(l)));
+  assert.deepEqual(json(userPath(s.env, 'accounts')), { accounts: [] });
+  assert.deepEqual(files(outside), before);
+});
+
+test('QA gate 6: a link deeper down and a legacy root link are never followed by migrate either', () => {
+  const s = setup('legacy-design');
+  const { outside } = outsideTree();
+  fs.symlinkSync(path.join(outside, 'file.json'), path.join(legacyWsDir(s.ws), 'nay', 'deep.json'), 'file');
+  assert.equal(migrateLayers({ ws: s.ws, env: s.env, log: s.log }), 3);
+  assert.ok(!holdsSentinel(stateDir(s.ws)) && !fs.existsSync(path.join(wsPath(s.ws, 'nay'), 'deep.json')));
+  assert.deepEqual(json(path.join(wsPath(s.ws, 'nay'), 'roster.json')), { members: [] });
+  const r = setup('phase1-ws');
+  fs.mkdirSync(path.join(outside, 'mod', 'nay'), { recursive: true });
+  fs.writeFileSync(path.join(outside, 'mod', 'nay', 'x.json'), JSON.stringify({ s: SENTINEL }));
+  fs.symlinkSync(path.join(outside, 'mod'), legacyWsDir(r.ws), 'dir');
+  assert.equal(migrateLayers({ ws: r.ws, env: r.env, log: r.log }), 3);
+  assert.ok(!holdsSentinel(stateDir(r.ws)) && !fs.existsSync(wsPath(r.ws, 'nay')));
+  assert.ok(r.lines.some((l) => /^SYMLINK \.: not copied/.test(l)));
+});
+
 test('QA note 3: removeLegacyTree re-checks containment and refuses any other folder', () => {
   const s = setup('legacy-design');
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-outside-'));

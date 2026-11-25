@@ -160,6 +160,12 @@ Phase-1 workspaces have nothing to copy: their `.aipex/config.json` and `.aipex/
 
 No released version ever wrote `.aipe/mod/` or `~/.aipe/mod/`, so the map exists for workspaces created while following the old designs. Most users hit the phase-1 case.
 
+#### 4.2.1 Links in the legacy tree are never followed
+
+The legacy tree is walked with `lstat` at every depth, the legacy folder itself included (`scripts/migrate.mjs:77-103`). A symbolic link (a junction on Windows) at any depth, to a folder or to a file, is never followed and its target is never read or copied: it becomes a `rejected` row with code `SYMLINK` (`scripts/migrate.mjs:118-129`), so the summary prints `SYMLINK <rel>: not copied.`, the run ends with exit 3 and `--remove-legacy` keeps the folder (4.6). Any other entry that is neither a folder nor a regular file (a FIFO, a socket) is rejected as `NOT_A_FILE` and never opened. Each regular file is read through `readLegacy` (`scripts/migrate.mjs:105-116`): opened with `O_NOFOLLOW` where the platform has it, and kept only when the open file is the same `dev`/`ino` the walk saw; otherwise it is rejected as `NOT_A_FILE`. `--remove-legacy` walks and reads the same way and refuses on any link it finds (`scripts/migrate.mjs:452-458`).
+
+Policy: report and skip the link, migrate the regular files. Not following is what makes it safe; refusing the whole migration would add nothing a skipped link does not already give, because the link's target is never opened, the exit is 3 (the same as a conflict, so the user is told), and the legacy folder cannot be removed until the user deletes the link and reruns. Out of scope: a local process swapping folders for links while the migration runs (it already has the user's write access); the `dev`/`ino` check still refuses a file reached through such a swap. QA gate 6 blocker 1 (2026-11-25); tests in `tests/migrate-layout.test.mjs` ("QA gate 6").
+
 ### 4.3 Algorithm (idempotent)
 
 1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`), exclusive create; a live lock exits 9.
@@ -202,7 +208,7 @@ The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.
 
 ### 4.6 Removing legacy folders (the one exception)
 
-`aipex migrate --remove-legacy` deletes `.aipe/mod/` and `~/.aipe/mod/` only when: the migration report shows zero conflicts and zero `UNMAPPED`, every file in them has a matching target hash, and the user confirmed in the same command (approval rule of 012). It touches those two exact folders and nothing else in `.aipe/`. Without the flag AIPEx leaves them. Decided by author; owner may override.
+`aipex migrate --remove-legacy` deletes `.aipe/mod/` and `~/.aipe/mod/` only when: the migration report shows zero conflicts and zero `UNMAPPED`, every file in them has a matching target hash, no link is found in them (4.2.1), and the user confirmed in the same command (approval rule of 012). It touches those two exact folders and nothing else in `.aipe/`. Without the flag AIPEx leaves them. Decided by author; owner may override.
 
 ## 5. Installer, uninstall and phase-1 workspaces
 
