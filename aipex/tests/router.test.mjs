@@ -99,7 +99,7 @@ test('qa.required follows policy.qa.depth, not the kind column alone', () => {
   assert.equal(run({ kind: 'polish' }, all).decision.qa.required, false);
   const d = run({ kind: 'design' }).decision;
   assert.deepEqual(d.qa.mustDiffer, { models: ['model-a-strong'], families: ['fam-a'] });
-  assert.equal(d.qa.suggested, null);
+  assert.deepEqual(d.qa.suggested, { exit: 13, code: 'QA_NO_OTHER_MODEL' }); // F3 (010 §6.2): one account, one family
 });
 
 // ---- A1: never a decision without a model
@@ -346,7 +346,8 @@ test('decision: launch agent or argv, effort adjust and unsupported, no billing 
   for (const banned of ['subscription', 'h-a plan', 'identifier']) assert.ok(!text.includes(banned), banned);
   assert.equal(d.schema, 'aipex/route-decision/1');
   assert.equal(d.id, null); // the shell assigns it
-  assert.deepEqual([d.next, d.brake], [null, null]); // F2 fills quota (010 §5.2)
+  assert.equal(d.brake, null); // F2 fills quota (010 §5.2)
+  assert.deepEqual([d.next.rung, d.next.effort], ['h-a-mid', 'high']); // F3 fills next (010 §6.1)
   assert.ok(Array.isArray(d.quota));
   assert.match(d.effective.fingerprint, /^sha256:/);
 });

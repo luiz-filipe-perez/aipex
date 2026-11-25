@@ -39,7 +39,15 @@ const MSG = {
   CATALOG_GAP: ['No enabled harness has a rung of this class with a model: fix the catalog, never the harness default.',
     'Nenhum assistente habilitado tem um degrau desta classe com modelo: corrija o catálogo, nunca o padrão do assistente.'],
   NO_CANDIDATE: ['No candidate is left; skipped[] says why.', 'Não sobrou candidato; skipped[] diz por quê.'],
+  QA_NO_OTHER_MODEL: ['No candidate runs on another model or family than the author: QA never runs on the same model.',
+    'Nenhum candidato roda em outro modelo ou família que não o do autor: o QA nunca roda no mesmo modelo.'],
+  FAILURE_UNKNOWN: ['Unknown --last-failure.', '--last-failure desconhecido.'],
+  ATTEMPT_INVALID: ['--attempt is a whole number from 1.', '--attempt é um número inteiro a partir de 1.'],
+  PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing, so there is no step to climb from.', 'A decisão anterior não despachou nada, então não há degrau de onde subir.'],
 };
+// 010 §6.1 and skills/dispatch section 6: what an exhausted ladder hands to the owner.
+const RULE = ['Two attempts, then deliver as is and the owner decides.', 'Duas tentativas, depois entregue como está e o dono decide.'];
+export const FAILURES = ['qa-reject', 'self-report-stuck', 'tests-red-after-fix', 'wrong-scope', 'rate-limited'];
 const fail = (exit, id, extra = {}) => ({ exit, error: { id, message_en: MSG[id][0], message_pt: MSG[id][1], ...extra } });
 
 /** 010 §3.3: the kind, the row that matched, and whether the silent variant or startsStrong applies. */
@@ -157,8 +165,9 @@ function sizeTask(c, effective, consult, reasons) {
   return { cls, effort };
 }
 
-function nearestEffort(want, list, up) {
+function nearestEffort(want, list, up, never = false) {
   if (!Array.isArray(list) || !list.length || list.includes(want)) return want;
+  if (never) { const below = list.filter((e) => EI(e) >= 0 && EI(e) <= EI(want)).sort((a, b) => EI(b) - EI(a)); if (below.length) return below[0]; }
   const ranked = list.filter((e) => EI(e) >= 0).sort((a, b) => {
     const d = Math.abs(EI(a) - EI(want)) - Math.abs(EI(b) - EI(want));
     return d || (up ? EI(b) - EI(a) : EI(a) - EI(b));
@@ -226,7 +235,10 @@ function reservedHarnesses(task, policy, rungs) {
  * `limits`: 017 records, read only through `band` and window pace; `now`: ISO timestamp.
  * `ledgerSummary`: `aipex/ledger-summary/1` built by the shell from the ledger (mix shares, spend percent, live Cortex), or null.
  */
-export function route(task, effective, limits, catalog, now, ledgerSummary = null) {
+// Section 3 + F2 for one task. F3 (`route` below) calls it with internal fields: `_pair` `{ rung?, cls, effort }` routes
+// one exact class and effort (and rung), `_exclude` removes one harness (`rate-limited`), `_effortDown` never raises the
+// effort. Every filter, brake and gate still runs on them.
+function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) {
   if (!effective || effective.schema !== 'aipex/effective/1') return fail(8, 'EFFECTIVE_VERSION');
   const t = task || {};
   const signals = t.signals || [];
@@ -244,7 +256,9 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   const c = classify({ kind: t.kind, signals, size: t.size });
   const reasons = [];
   const consult = t.consult || null;
-  const { cls, effort: want } = sizeTask(c, effective, consult, reasons);
+  let { cls, effort: want } = sizeTask(c, effective, consult, reasons);
+  const pair = t._pair || null;
+  if (pair) { cls = pair.cls; want = pair.effort || want; }
   const group = ['qa', 'review'].includes(c.kind) ? 'qa' : CI(cls) >= CI('reasoning') ? 'heavy' : 'bulk';
   const depth = policy.qa.depth;
   const def = KIND[c.kind];
@@ -283,7 +297,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   const recOf = new Map(accounts.map((a) => [a.id, (limits || []).find((r) => r.account === a.id) || null]));
   const bandOf = new Map(accounts.map((a) => [a.id, recOf.get(a.id) ? band(recOf.get(a.id), brakes) : 'unknown']));
   const paceOver = new Map(accounts.map((a) => [a.id, paceOverOf(recOf.get(a.id), brakes)]));
-  const down = !c.silent && !c.startsStrong && CI(cls) > 0 ? CLASSES[CI(cls) - 1] : null;
+  const down = !pair && !c.silent && !c.startsStrong && CI(cls) > 0 ? CLASSES[CI(cls) - 1] : null; // a ladder pair never shifts down
   const shifted = (a) => !!down && paceOver.get(a.id);
 
   // Step 1: class (one step down for accounts ahead of pace, PACE_DOWNSHIFT). Step 2: profiled harness.
@@ -323,10 +337,20 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   for (const p of pending) skip({ harness: p.account.harness, account: p.account.id, code: 'BILLING_UNKNOWN' });
   trace.push({ step: 4, rule: 'billing known', before: before4, after: live.map(pairKey) });
   filter(5, 'billing floor', ({ rung, account }) => (floorRefuses(account.billing, rung.class, c.silent) ? { rung: rung.id, account: account.id, code: 'BILLING_FLOOR' } : null), { pendingToo: false });
+  const qaKind = ['qa', 'review'].includes(c.kind);
   const authorFamilies = new Set(rungs.filter((r) => t.authorModel && r.model === t.authorModel && r.family).map((r) => r.family));
-  filter(6, 'different model', ({ rung }) => (['qa', 'review'].includes(c.kind)
+  const before6 = live.length + pending.length;
+  filter(6, 'different model', ({ rung }) => (qaKind
     && (rung.model === t.authorModel || (rung.family && authorFamilies.has(rung.family))) ? { rung: rung.id, code: 'SAME_MODEL' } : null));
+  const sameModelEmptied = qaKind && before6 > 0 && live.length + pending.length === 0;
   filter(7, 'restricted', ({ rung }) => ((t.harness && rung.harness !== t.harness) || (t.rung && rung.id !== t.rung) ? { rung: rung.id, code: 'RESTRICTED' } : null));
+  if (pair && pair.rung) filter(7, 'ladder pair', ({ rung }) => (rung.id !== pair.rung ? { rung: rung.id, code: 'LADDER' } : null));
+  if (t._exclude) filter(7, 'rate limited', ({ rung }) => (rung.harness === t._exclude ? { harness: rung.harness, code: 'RATE_LIMITED' } : null));
+  if (t._effortDown) {
+    const noEffort = (r) => (((harnesses[r.harness] || {}).launch || {}).effort || {}).how === 'none' || !harnesses[r.harness];
+    filter(7, 'effort never up', ({ rung }) => (!noEffort(rung) && Array.isArray(rung.efforts) && rung.efforts.length && !rung.efforts.some((x) => EI(x) >= 0 && EI(x) <= EI(want))
+      ? { rung: rung.id, code: 'EFFORT_ABOVE' } : null));
+  }
   filter(8, 'model', ({ rung }) => (rung.model ? null : { rung: rung.id, code: 'MODEL_NULL' }));
   if (consult && consult.away && !consult.heavierApproved && coord) {
     filter('8c', 'consult away', ({ rung }) => (heavierByModel(rung) ? { rung: rung.id, code: 'CORTEX_HEAVIER_SKIPPED' } : null));
@@ -355,6 +379,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
     const enabled = new Set(accounts.map((a) => a.harness).filter((h) => !offH.has(h)));
     const gap = enabled.size > 0 && !rungs.some((r) => usable(r) && r.class === cls && r.model && enabled.has(r.harness));
     if (gap) return fail(13, 'CATALOG_GAP', { class: cls, skipped });
+    if (sameModelEmptied) return fail(13, 'QA_NO_OTHER_MODEL', { class: cls, skipped });
     if (pending.length) return { exit: 12, question: question(pending[0].account) };
     return fail(13, 'NO_CANDIDATE', { class: cls, skipped });
   }
@@ -469,16 +494,18 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
       approverLabel: approval === 'approver' && who && typeof who === 'object' ? who.label : null,
       cross: consult ? cross(p.rung) : false, pos: pos < 0 ? prefer.length : pos, bill: BILLING_ORDER.indexOf(bill), cost: cost(p),
       band: BAND_RANK[bandOf.get(p.account.id)], over, noMix, level,
+      authorLast: qaKind && policy.qa.preferDifferentHarness !== false && p.rung.harness === t.authorHarness ? 1 : 0,
     };
   });
   const rest = (a, b) => a.pos - b.pos || a.bill - b.bill || a.cost - b.cost
     || (b.rung.capability || 0) - (a.rung.capability || 0) || byId(a.rung, b.rung) || byId(a.account, b.account);
-  // Band first (clear before limit), then over-mix last, then 010 §3.5.
+  // Band first (clear before limit), then over-mix last, then 010 §3.5; `qa.preferDifferentHarness` after the gates (§6.2).
   const f2 = (a, b) => a.band - b.band || a.over - b.over;
-  const order = (a, b) => f2(a, b) || W[a.approval] - W[b.approval] || a.unmet - b.unmet || (consult ? b.cross - a.cross : 0) || rest(a, b);
+  const order = (a, b) => f2(a, b) || W[a.approval] - W[b.approval] || a.unmet - b.unmet || a.authorLast - b.authorLast || (consult ? b.cross - a.cross : 0) || rest(a, b);
   cand.sort(order);
   let pick = cand[0];
-  const ungated = [...cand].sort((a, b) => f2(a, b) || (consult ? b.cross - a.cross : 0) || rest(a, b))[0];
+  if (cand.some((x) => x.authorLast) && cand.some((x) => !x.authorLast)) reasons.push({ code: 'QA_OTHER_HARNESS', detail: t.authorHarness });
+  const ungated = [...cand].sort((a, b) => f2(a, b) || a.authorLast - b.authorLast || (consult ? b.cross - a.cross : 0) || rest(a, b))[0];
   if (ungated !== pick && (W[ungated.approval] > W[pick.approval] || ungated.unmet)) {
     reasons.push({ code: 'APPROVAL_FIRST', detail: `${ungated.rung.harness} needs ${ungated.unmet ? 'a reason' : ungated.approval}` });
   }
@@ -524,7 +551,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   // Effort for the picked rung, then the launch.
   const h = harnesses[pick.rung.harness] || { launch: { command: [pick.rung.harness], model: [], effort: { how: 'none' } } };
   const how = (h.launch.effort && h.launch.effort.how) || 'none';
-  let effort = nearestEffort(want, pick.rung.efforts, c.silent || c.startsStrong);
+  let effort = nearestEffort(want, pick.rung.efforts, c.silent || c.startsStrong, !!t._effortDown);
   if (effort !== want) reasons.push({ code: 'EFFORT_ADJUSTED', detail: `${want} -> ${effort}` });
   if (consult && consult.away && !consult.heavierApproved && coord && pick.rung.id === coord.id && EI(effort) > EI(coordEffort)) {
     effort = coordEffort;
@@ -549,4 +576,157 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   if (consult) decision.consult = { trigger: consult.trigger || null, heavierThanLeader: heavierThan(pick.rung, effort || 'low'), crossProvider: pick.cross };
   if (t.why) decision.trace = trace;
   return { exit: decision.needsApproval ? 10 : 0, decision };
+}
+
+// ---- F3 (010 §6): escalation ladder and QA on another model
+
+const rungOf = (catalog, id) => (catalog.rungs || []).find((r) => r.id === id) || null;
+/** Ladder key of a (rung, effort) pair: class, then capability, then effort (010 §6.1). */
+const ladderKey = (catalog, p) => {
+  const r = rungOf(catalog, p.rung);
+  return [CI(r ? r.class : p.class), r ? r.capability || 0 : 0, p.effort ? EI(p.effort) : -1];
+};
+const cmpKey = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/** The ladder of a harness: its usable rungs with a model, each with its efforts (one pair for `effort.how: none`), ascending. */
+function ladder(catalog, harness) {
+  const h = (catalog.harnesses || {})[harness];
+  const how = (h && h.launch && h.launch.effort && h.launch.effort.how) || 'none';
+  const out = [];
+  for (const r of catalog.rungs || []) {
+    if (r.harness !== harness || !usable(r) || !r.model) continue;
+    const efforts = how === 'none' ? [null] : (Array.isArray(r.efforts) && r.efforts.length ? r.efforts : EFFORTS).filter((e) => EI(e) >= 0);
+    for (const effort of efforts) out.push({ rung: r.id, harness, class: r.class, effort });
+  }
+  return out.sort((a, b) => cmpKey(ladderKey(catalog, a), ladderKey(catalog, b)) || (a.rung < b.rung ? -1 : a.rung > b.rung ? 1 : 0));
+}
+
+const dispatched = (r) => [0, 10].includes(r.exit) && !!r.decision && !!r.decision.rung;
+const summary = (d) => ({ harness: d.harness, rung: d.rung, model: d.model, class: d.class, effort: d.effort, approval: d.approval });
+const pairOf = (d) => ({ rung: d.rung, harness: d.harness, class: d.class, effort: d.effort });
+
+/**
+ * `route(task, effective, limits, catalog, now, ledgerSummary) -> { exit, decision | question | error }` (010 §3.1, §5.1, §6).
+ * `task`: `{ kind, signals, size, harness, rung, authorModel, authorHarness, reason, why, consult, parallelLive, browser, coordinator,
+ * attempt, lastFailure, previous }`; `previous` is the decision line the shell read for `--prev`
+ * (`{ id, kind, rung, harness, class, effort, step, attempt }`). `consult`: `{ trigger, coordinator, coordinatorRung,
+ * coordinatorEffort, away, heavierApproved }` (023 §3.4). `limits`: 017 records, read only through `band` and window pace;
+ * `now`: ISO timestamp. `ledgerSummary`: `aipex/ledger-summary/1` built by the shell from the ledger, or null.
+ */
+export function route(task, effective, limits, catalog, now, ledgerSummary = null) {
+  const { attempt, lastFailure, previous, ...plain } = task || {};
+  const esc = (attempt !== undefined && attempt !== null) || (lastFailure !== undefined && lastFailure !== null) || !!previous;
+  const tt = lastFailure === 'tests-red-after-fix' ? { ...plain, signals: [...new Set([...(plain.signals || []), 'silent'])] } : plain;
+  const go = (x) => routeBase(x, effective, limits, catalog, now, ledgerSummary);
+  const base = go(tt);
+  if ([2, 3, 8].includes(base.exit)) return base;
+  if (lastFailure !== undefined && lastFailure !== null && !FAILURES.includes(lastFailure)) return fail(2, 'FAILURE_UNKNOWN');
+  if (attempt !== undefined && attempt !== null && !(Number.isInteger(attempt) && attempt >= 1)) return fail(2, 'ATTEMPT_INVALID');
+  if (previous && (!previous.rung || !previous.harness)) return fail(2, 'PREV_NOT_DISPATCHED');
+
+  const policy = effective.policy;
+  const E = policy.escalation || {};
+  const after = E.afterFailures ?? 2;
+  const maxUp = E.maxStepsUp ?? 2;
+  const c = classify({ kind: tt.kind, signals: tt.signals || [], size: tt.size });
+  const qaKind = ['qa', 'review'].includes(c.kind);
+  const floor = sizeTask(c, effective, null, []);
+  const atLeast = (q) => CI(q.class) > CI(floor.cls) || (CI(q.class) === CI(floor.cls) && (!q.effort || EI(q.effort) >= EI(floor.effort)));
+  const groupOf = (cls) => (qaKind ? 'qa' : CI(cls) >= CI('reasoning') ? 'heavy' : 'bulk');
+  const at = (p) => go({ ...tt, _pair: { rung: p.rung, cls: p.class, effort: p.effort } });
+
+  /** One step up from pair `P`: the first pair above it (and at least the floor) that routes; a filtered pair is passed over,
+   *  a gated one is taken (exit 10), a brake or the billing question is returned. A clear preferred harness goes first. */
+  const stepFrom = (P) => {
+    const pk = ladderKey(catalog, P);
+    const on = (h) => {
+      for (const q of ladder(catalog, h)) {
+        if (cmpKey(ladderKey(catalog, q), pk) <= 0 || !atLeast(q)) continue;
+        const x = at(q);
+        if (x.exit !== 13) return x;
+      }
+      return null;
+    };
+    if (E.preferCrossHarness) {
+      for (const h of ((policy.harnesses.prefer || {})[groupOf(P.class)] || [])) {
+        if (h === P.harness) continue;
+        const x = on(h);
+        const d = x && dispatched(x) ? x.decision : null;
+        if (d && ((d.quota || []).find((q) => q.account === d.account) || {}).band === 'clear') return { r: x, cross: true };
+      }
+    }
+    const x = on(P.harness);
+    return x ? { r: x, cross: false } : null;
+  };
+
+  const suggest = (d) => {
+    const s = go({ kind: 'qa', signals: c.silent ? ['silent'] : [], authorModel: d.model, authorHarness: d.harness,
+      parallelLive: tt.parallelLive, browser: tt.browser, coordinator: tt.coordinator });
+    if (dispatched(s)) return { exit: s.exit, ...summary(s.decision) };
+    return { exit: s.exit, code: s.error ? s.error.id : s.decision && s.decision.brake ? s.decision.brake.code : 'BILLING_QUESTION' };
+  };
+  const escOf = (step, ev, extra) => ({
+    attempt: attempt ?? 1, lastFailure: lastFailure ?? null, event: ev, previous: previous ? previous.id ?? null : null,
+    step, maxStepsUp: maxUp, floor: { class: floor.cls, effort: floor.effort }, ...extra,
+  });
+  /** Adds the F3 reasons and fields; `next` is the step an up event would take, `qa.suggested` the QA for this model. */
+  const finish = (r, step, ev, reasons = [], extra = {}) => {
+    if (!r.decision) return r;
+    const d = r.decision;
+    d.reasons.push(...reasons);
+    if (esc) d.escalation = escOf(step, ev, extra);
+    if (!dispatched(r)) return r;
+    if (!extra.exhausted && step < maxUp) { const s = stepFrom(pairOf(d)); d.next = s && dispatched(s.r) ? summary(s.r.decision) : null; }
+    if (d.qa.required && !qaKind) d.qa.suggested = suggest(d);
+    return r;
+  };
+
+  if (!esc) return finish(base, 0, null);
+  let P = null;
+  if (previous) { const r = rungOf(catalog, previous.rung); P = { rung: previous.rung, harness: previous.harness, class: r ? r.class : previous.class, effort: previous.effort ?? null }; }
+  else if (dispatched(base)) P = pairOf(base.decision);
+  else return finish(base, 0, null); // no start to climb from: section 3 answers
+  const s = previous ? previous.step || 0 : 0;
+  const ev = lastFailure ?? ((attempt ?? 1) >= after + 1 ? 'attempts' : null);
+
+  if (ev === null) return finish(at(P), s, null, [{ code: 'SAME_STEP' }]);
+  if (ev === 'wrong-scope') {
+    if (['mechanical', 'sweep'].includes(c.kind)) return finish(base, 0, ev, [{ code: 'REWRITE_BRIEF' }, { code: 'BACK_TO_FLOOR' }]);
+    return finish(at(P), s, ev, [{ code: 'REWRITE_BRIEF' }]);
+  }
+  if (ev === 'rate-limited') {
+    return finish(go({ ...tt, _pair: { cls: P.class, effort: P.effort }, _exclude: P.harness, _effortDown: true }), s, ev, [{ code: 'RATE_LIMITED', detail: P.harness }]);
+  }
+
+  // One step up: qa-reject, self-report-stuck, tests-red-after-fix, or attempts past afterFailures.
+  const st = stepFrom(P);
+  const cross = st && st.cross ? [{ code: 'CROSS_HARNESS_STEP', detail: st.r.decision.harness }] : [];
+  if (s < maxUp && st) return finish(st.r, s + 1, ev, [{ code: 'ESCALATED', detail: ev }, ...cross]);
+
+  // Exhausted (maxStepsUp reached, or nothing above): exit 10, the owner decides; the proposed step needs approval.
+  const extra = { exhausted: true, rule_en: RULE[0], rule_pt: RULE[1] };
+  const why = { code: 'ESCALATION_EXHAUSTED', detail: st ? `${s} of ${maxUp} steps up` : 'top of the ladder' };
+  if (st && dispatched(st.r)) {
+    const d = st.r.decision;
+    const acct = effective.accounts.find((a) => a.id === d.account) || {};
+    const who = acct.approver ? (effective.approvals.approvers || {})[acct.approver] : undefined;
+    let a = heavier(d.approval, 'ask');
+    if (a === 'ask' && who && typeof who === 'object') a = 'approver';
+    Object.assign(d, { approval: a, needsApproval: true, approverLabel: a === 'approver' && who && typeof who === 'object' ? who.label : d.approverLabel, next: summary(d) });
+    return { exit: 10, decision: finish(st.r, s + 1, ev, [why, ...cross], extra).decision };
+  }
+  if (st) return finish(st.r, s + 1, ev, [why], extra); // a brake or the billing question stops the proposal
+  const when = new Date(Date.parse(now)).toISOString();
+  const decision = {
+    schema: 'aipex/route-decision/1', id: null, at: when, priceDate: when.slice(0, 10),
+    kind: c.kind, matchedRule: c.matchedRule, group: groupOf(P.class), class: P.class, effort: null,
+    harness: null, account: null, rung: null, model: null, launch: null,
+    approval: null, needsApproval: true, approverLabel: null, reasonRequired: false,
+    qa: { required: base.decision ? base.decision.qa.required : false, mustDiffer: { models: [], families: [] }, suggested: null },
+    reasons: [why], skipped: [], preferences: [],
+    effective: { fingerprint: effective.fingerprint, warnings: [...new Set((effective.warnings || []).map((w) => w.id))] },
+    catalog: catalog.hash || null, next: null, quota: [], brake: null, escalation: escOf(s, ev, extra),
+  };
+  if (tt.why) decision.trace = [];
+  return { exit: 10, decision };
 }
