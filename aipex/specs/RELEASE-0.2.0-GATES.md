@@ -26,7 +26,7 @@ Records the [022 §3.4](022-verification-release.md) criteria for AIPEx `v0.2.0`
 | `git log -p --all`, e-mails | 0 real; 1 reserved-domain hit (`tests/onboard.test.mjs:620`) |
 | `git log -p --all`, local user paths | **1 real hit**: `specs/015-state-paths-migration.md`, line added by `e5982b4`, removed by `86b56d8`; absent from HEAD, still in history |
 | Commit author/committer e-mails | 0 non-noreply |
-| Company names, client data | **not checked**: no deny-list exists in the repo or briefing, so a grep for them would prove nothing. The leader must supply the list |
+| Company names, client data | checked by the leader on 2026-11-25 with a private list kept outside the repo: tree 0 real hits, `git log -p --all` 0 real hits; 1 invented persona name in tests/cortex.test.mjs matched the list and is renamed in slice 12 |
 
 Item 5 stays `failing` until the history hit is dealt with (rewrite of the three branches that contain it, or an explicit
 owner waiver) and the company-name list is run. Neither was done here: rewriting history is not this session's call.
@@ -37,3 +37,7 @@ owner waiver) and the company-name list is run. Neither was done here: rewriting
   (`tests/paths.test.mjs` P2 forbids `.aipex` literals and raw `fs` writes there; `tests/harness-contract.test.mjs`
   pins the runtime file list). It has no `.test.mjs` suffix, so `node --test` does not run it.
 - The E2E uses the `codex` harness: it writes only an `AGENTS.md` block, so nothing touches `claude plugin` or the real HOME.
+
+## Decision
+
+v0.2.0 is not tagged: 022 §3.4 forbids a tag until every item passes, and items 3 (win32) and 5 (one local path in history) are open. Both go to the owner: a waiver or a history rewrite for item 5, a real win32 run for item 3. Branches stay ready to merge.
