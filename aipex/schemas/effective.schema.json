@@ -126,8 +126,8 @@
           "type": "object", "required": ["perLeader", "perManager", "perDayTokens"], "additionalProperties": false,
           "properties": {
             "perLeader": { "type": "integer", "minimum": 1, "maximum": 3, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
-            "perManager": { "type": "integer", "minimum": 1, "maximum": 10, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
-            "perDayTokens": { "type": "integer", "minimum": 0, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" }
+            "perManager": { "type": "integer", "minimum": 1, "maximum": 16, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "perDayTokens": { "type": "integer", "minimum": 10000, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" }
           }
         },
         "budget": {

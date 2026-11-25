@@ -148,13 +148,16 @@ and one that needs QA names `qa.suggested`, a QA route on another model; a QA ro
 Cortex (spec 023): a leader or manager asks one hard question with `aipex cortex open --question "<q>" --trigger T1..T6`
 (`--kind <k>` with T5, `--context <ptr>` up to 10, `--drafts none|spec|plan`, `--budget-tokens n`, `--repo r`, `--away`).
 It routes a read-only consult, another provider first, writes `.aipex/cortex/<id>/brief.md` and prints the launch.
-By default one live Cortex per coordinator and 5 per manager tree; one more needs the live manager (`aipex cortex approve
---id <id> --by-manager <session>`) or your quoted yes (`--quote`); a model heavier than the leader's asks once per session
+By default one live Cortex per coordinator and 8 per manager tree; one more needs the live manager (`aipex cortex approve
+--id <id> --by-manager <session>`) or your quoted yes (`--quote`); past the tree value only your own yes opens one, never in away mode; a model heavier than the leader's asks once per session
 (`cortex.approval: ask-first`); the daily token ceiling asks you once per day budget. A blocked consult keeps its id:
 approve, then `aipex cortex open --id <id>`. In away mode nothing is asked (exit 11). `aipex cortex close --id <id>
 [--result adopted|partial|discarded|aborted] [--tokens n] [--report -]` checks the six report headings and flags files
 changed outside the consult folder (`CORTEX_WROTE_CODE`); `aipex cortex status` prints live consults, spend and the
-nudge; `aipex cortex hire (--repo r | --general) --name <name>` adds a Cortex persona.
+nudge and the last approvals (a temporary view); `aipex cortex hire (--repo r | --general) --name <name>` adds a Cortex persona. The session that asked cannot approve
+its own consult (`CORTEX_SELF_APPROVE`). `close` refuses more than 3 draft files (`CORTEX_DRAFTS_LIMIT`);
+`aipex cortex adopt --id <id> --draft <name> --to <path>` copies one draft to a new path in the workspace (you commit it);
+`aipex cortex prune --older-than <days> [--dry-run]` removes folders of consults closed that long ago, never a live or pending one.
 Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 
 ### First run

@@ -63,3 +63,18 @@ export function removeEmptyDir(dir, roots) {
   assertWritable(dir, { roots });
   try { fs.rmdirSync(dir); return true; } catch { return false; }
 }
+
+/**
+ * Removes the folder `dir` and everything in it, inside `roots` only and never `dir` equal to a root. Refuses when `dir`
+ * is a symlink or sits behind one (the root included); links inside it are removed as links, never followed.
+ */
+export function removeTreeGuarded(dir, roots) {
+  assertWritable(dir, { roots });
+  if (roots.some((r) => path.resolve(r) === path.resolve(dir))) throw new Error(`refusing to remove a root: ${dir}`);
+  const root = roots.map((r) => path.resolve(r)).find((r) => path.resolve(dir).startsWith(r + path.sep));
+  // the root and every step from it down to `dir` must be a real folder: a link anywhere would send the removal outside
+  for (const p of [root, ...path.relative(root, path.resolve(dir)).split(path.sep).map((_, i, a) => path.join(root, ...a.slice(0, i + 1)))]) {
+    if (fs.lstatSync(p).isSymbolicLink()) throw new Error(`refusing to remove through a symlink: ${p}`);
+  }
+  fs.rmSync(dir, { recursive: true });
+}

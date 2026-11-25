@@ -62,8 +62,8 @@ const KEYS = [
   ['hints.periodDays', { t: 'int', min: 7, max: 365, layers: ['user'] }],
   ['cortex.approval', { t: 'enum', values: ['ask-first', 'leader-choice'], tighten: ['ask-first', 'leader-choice'] }],
   ['cortex.caps.perLeader', { t: 'int', min: 1, max: 3, tighten: 'lower' }],
-  ['cortex.caps.perManager', { t: 'int', min: 1, max: 10, tighten: 'lower' }],
-  ['cortex.caps.perDayTokens', { t: 'int', min: 0, tighten: 'lower' }],
+  ['cortex.caps.perManager', { t: 'int', min: 1, max: 16, tighten: 'lower' }],
+  ['cortex.caps.perDayTokens', { t: 'int', min: 10000, tighten: 'lower' }],
   ['cortex.budget.tokens', { t: 'int', min: 1, max: 1200000, tighten: 'lower' }],
   ['cortex.budget.cost', { t: 'num', min: 0, layers: ['user'] }],
 ].map(([key, s]) => ({ key, segs: key.split('.'), layers: ALL, ...s }));
@@ -117,7 +117,7 @@ function defaults(preset) {
     agentistics: { mode: 'auto' },
     hints: { agentistics: true, periodDays: 7 },
     // Spec 023 §3.3, §3.7: the day ceiling is four times the per-consult budget.
-    cortex: { approval: 'ask-first', caps: { perLeader: 1, perManager: 5, perDayTokens: 4 * p.cortex }, budget: { tokens: p.cortex, cost: null } },
+    cortex: { approval: 'ask-first', caps: { perLeader: 1, perManager: 8, perDayTokens: 4 * p.cortex }, budget: { tokens: p.cortex, cost: null } },
   };
 }
 

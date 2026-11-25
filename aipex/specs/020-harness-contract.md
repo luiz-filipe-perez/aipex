@@ -75,9 +75,9 @@ Every Tier 1 harness adapter MUST pass a shared contract suite (`tests/harness-c
 
 1. **Install & idempotency:** running install twice in a temporary workspace produces identical files and exit code 0.
 2. **Ownership & uninstall:** `--uninstall` removes only AIPEx-marked blocks and `aipex-*` files, preserves all user text, and deletes files only when empty.
-3. **Clone-path isolation:** no generated instruction block, hook config, or role file contains an absolute path to the source repository clone; runtime references use `${AIPEX_HOME:-$HOME/.aipex}` or `${CLAUDE_PLUGIN_ROOT}` (`specs/007-plugin-and-hooks.md:43`).
+3. **Clone-path isolation:** no generated instruction block, hook config, or role file contains an absolute path to the source repository clone, and neither does any file the install writes under the user tree (`AIPEX_HOME`, the `~/.aipex` equivalent); the scan asserts it found files before it asserts they are clean; runtime references use `${AIPEX_HOME:-$HOME/.aipex}` or `${CLAUDE_PLUGIN_ROOT}` (`specs/007-plugin-and-hooks.md:43`).
 4. **Hook / fallback parity:** harnesses with `SessionStart` emit valid JSON within the Spec 014 1,200-character `additionalContext` cap (and `{}` outside `.aipe/`); harnesses without `SessionStart` include the equivalent command pointers in their managed instruction block within 40 lines.
-5. **Degradation verification:** simulating absence of skills, subagents, hooks, and model fields produces valid fallback output without throwing.
+5. **Degradation verification:** simulating absence of skills, subagents, hooks, and model fields produces valid fallback output without throwing. Per harness the suite simulates: no hooks (no git hooks directory and an outside `core.hooksPath`: the install still exits 0 and the managed block carries the pointers); no skills and no subagents (a workspace with no `.claude/`, `.agents/` or persona registry: `aipex-resolve` exits 3 or 4 with a message, never a stack trace, and the instruction block stays within 40 lines); no model field (a catalog whose rungs for that harness carry `model: null`: `aipex route` exits 13 `CATALOG_GAP` with valid JSON, writes no decision line and never invents a model). Each case checks the output is valid and nothing throws.
 
 ## 4. Limits
 

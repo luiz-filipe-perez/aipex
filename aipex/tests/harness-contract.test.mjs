@@ -13,6 +13,9 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run, MD_BEGIN, SH_BEGIN } from "../install.mjs";
 import { ADAPTERS, USAGE_VALUES, validateAdapter } from "../scripts/lib/harness-adapters.mjs";
+import { cli as routeCli } from "../scripts/route.mjs";
+import { run as resolveRun } from "../scripts/lib/resolve-core.mjs";
+import { setup } from "./config-fixture.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GOLDEN = path.join(ROOT, "tests", "fixtures", "harness-golden.json");
@@ -150,6 +153,11 @@ for (const h of NAMES) {
       assert.ok(!fs.readFileSync(path.join(d, rel), "utf8").includes(ROOT), rel);
     }
     assert.ok(!l.join("\n").includes(ROOT));
+    // the user tree: what install wrote under AIPEX_HOME (runtime copy, manifests, config). A scan that finds nothing proves nothing.
+    const written = walk(process.env.AIPEX_HOME);
+    assert.ok(written.length > 10, `install wrote ${written.length} files under AIPEX_HOME`);
+    assert.ok(written.some((r) => r.endsWith("manifest.json")) && written.some((r) => r.includes(`scripts${path.sep}`)), "runtime copy and manifest were scanned");
+    for (const rel of written) assert.ok(!fs.readFileSync(path.join(process.env.AIPEX_HOME, rel), "utf8").includes(ROOT), `home: ${rel}`);
   });
 
   test(`${h} 3.3.4: SessionStart emits valid JSON within 1,200 chars, or the instruction block carries the pointers in 40 lines`, () => {
@@ -194,6 +202,48 @@ for (const h of NAMES) {
     const e = fresh();
     assert.equal(run(argsFor(e, h, ["--dry-run"]), q().log), 0);
     assert.ok(!fs.existsSync(path.join(e, ".aipex")));
+  });
+
+  test(`${h} 3.3.5 degradation: no hooks, no skills or subagents, no model field give valid fallback output and never throw`, () => {
+    wipeHome();
+    // no hooks: no hooks folder at all and an outside core.hooksPath; the instruction block (when the harness has no SessionStart) still carries the pointers
+    const d = fresh({ seed: false });
+    fs.rmSync(path.join(d, ".git", "hooks"), { recursive: true, force: true });
+    spawnSync("git", ["config", "core.hooksPath", path.join(HOME, "elsewhere")], { cwd: d });
+    assert.equal(run(argsFor(d, h), q().log), 0);
+    if (!ADAPTERS[h].sessionStart) {
+      const text = fs.readFileSync(path.join(d, ADAPTERS[h].install.file), "utf8");
+      const block = text.slice(text.indexOf(MD_BEGIN), text.indexOf("<!-- aipex:end -->") + 18);
+      assert.ok(block.length > 0 && block.split("\n").length <= 40);
+      assert.ok(block.includes("aipex route"), "model guard fallback line");
+    }
+    // no skills, no subagents: no .claude, no .agents, no persona registry; the resolver answers with an error code and a message, not a stack
+    for (const dir of [".claude", ".agents", ".codex", ".gemini"]) assert.ok(!fs.existsSync(path.join(d, dir)), `${dir} absent`);
+    let r;
+    assert.doesNotThrow(() => { r = resolveRun(["--repo", "nowhere", "--role", "dev"], { cwd: d, env: { ...process.env, AIPEX_WORKSPACE: d } }); });
+    assert.ok([3, 4].includes(r.code), String(r.code));
+    assert.match(r.stderr, /\S/);
+    assert.ok(!/\n\s+at /.test(r.stderr), "no stack trace");
+    // no model field: every rung of this harness has model null, so a route exits 13 CATALOG_GAP, writes no decision and invents no model
+    const shipped = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "data", "catalog.json"), "utf8"));
+    const mine = shipped.rungs.filter((r) => r.harness === h);
+    assert.ok(mine.length > 0, "the shipped catalog has rungs for this harness");
+    const s = setup({
+      "user:accounts": { accounts: [{ harness: h, identifier: `${h}-id`, label: `${h} plan`, billing: "subscription", answeredBy: "human" }] },
+      "user:catalog": { ...shipped, rungs: shipped.rungs.map((r) => (r.harness === h ? { ...r, model: null } : r)) },
+      "user:policy": { leadership: { harness: h } },
+      "ws:layout": { layout: 1 },
+    });
+    const out = [];
+    let code;
+    assert.doesNotThrow(() => { code = routeCli(["--kind", "docs", "--json"], { log: (x) => out.push(x), err: () => {}, env: { ...s.env, AIPEX_NOW: "2026-11-24T14:05:00Z", AIPEX_WORKSPACE: s.ws, AIPEX_LANG: "en" } }); });
+    assert.equal(code, 13);
+    const env = JSON.parse(out.join("\n"));
+    assert.deepEqual([env.ok, env.data.id], [false, "CATALOG_GAP"]);
+    assert.ok(env.data.skipped.some((x) => x.code === "MODEL_NULL"), "the null model is why");
+    assert.ok(!JSON.stringify(env).includes('"model": "'), "no model invented");
+    const led = path.join(s.ws, ".aipex", "router", "ledger.jsonl");
+    assert.ok(!fs.existsSync(led) || !fs.readFileSync(led, "utf8").includes('"t":"decision"'), "no decision line");
   });
 }
 

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { world, run, open, ledger, clearObs, REPORT, NOW } from './fixtures/cortex/fixture.mjs';
 import { cli as routeCli } from '../scripts/route.mjs';
 import { wsPath, aipeDir } from '../scripts/lib/paths.mjs';
@@ -39,9 +40,9 @@ test('A1: a worker or a session with no role exits 2 CORTEX_COORDINATOR_ONLY and
   assert.match(open(s, 'w1').json().errors[0].message_pt, /Córtex/);
 });
 
-test('A2: arrangement B, the manager alone approves one more while the tree is under perManager; a sixth is refused even with its yes', () => {
+test('A2: arrangement B, the manager alone approves one more while the tree is below perManager; at perManager only the user yes opens one more', () => {
   const leaders = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'];
-  const s = world({ roles: [{ id: 'm1', role: 'manager' }, ...leaders.map((id) => ({ id, role: 'leader', superior: 'm1' }))], live: ['m1', ...leaders] });
+  const s = world({ roles: [{ id: 'm1', role: 'manager' }, ...leaders.map((id) => ({ id, role: 'leader', superior: 'm1' }))], live: ['m1', ...leaders], config: { cortex: { caps: { perManager: 5 } } } });
   s.setLimits(both(s));
   assert.equal(open(s, 'l1').code, 0);
   const second = open(s, 'l1');
@@ -55,11 +56,21 @@ test('A2: arrangement B, the manager alone approves one more while the tree is u
   assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 0);
   assert.equal(fs.existsSync(pendingFile(s, id)), false);
   for (const l of ['l2', 'l3', 'l4']) assert.equal(open(s, l).code, 0, l);
-  // tree: l1 x2, l2, l3, l4 = 5 live; l5's first is refused, and the manager cannot approve it
+  // tree: l1 x2, l2, l3, l4 = 5 live = perManager; l5's first is over the tree cap: the manager cannot approve it, the user's own yes can
   const sixth = open(s, 'l5');
   assert.deepEqual([sixth.code, errId(sixth)], [5, 'CORTEX_OVER_CAP']);
-  assert.deepEqual([run(s, ['approve', '--id', idOf(sixth), '--by-manager', 'm1', '--json']).code], [2]);
-  assert.equal(ledger(s).filter((l) => l.t === 'cortex.open').length, 5);
+  const sid = idOf(sixth);
+  assert.equal(run(s, ['approve', '--id', sid, '--by-manager', 'm1', '--json']).code, 2, 'the manager cannot pass the tree cap');
+  assert.equal(run(s, ['open', '--id', sid, '--json'], { as: 'l5' }).code, 5, 'still pending');
+  assert.equal(run(s, ['approve', '--id', sid, '--quote', 'yes, one more', '--json']).code, 0, 'the user, in arrangement B, may');
+  assert.equal(run(s, ['open', '--id', sid, '--away', '--json'], { as: 'l5' }).code, 11, 'away: the configured value is the ceiling');
+  assert.equal(run(s, ['open', '--id', sid, '--json'], { as: 'l5' }).code, 0);
+  assert.equal(ledger(s).filter((l) => l.t === 'cortex.open').length, 6);
+  // away from the start: no ask, nothing pending
+  const before = fs.readdirSync(wsPath(s.ws, 'cortex')).length;
+  const away = open(s, 'l6', ['--away']);
+  assert.deepEqual([away.code, errId(away)], [11, 'CORTEX_OVER_CAP_AWAY']);
+  assert.equal(fs.readdirSync(wsPath(s.ws, 'cortex')).length, before);
   const appr = ledger(s).find((l) => l.t === 'cortex.approval');
   assert.deepEqual([appr.caller, appr.kind, appr.by, appr.quote], ['l1', 'overCap', 'manager:m1', null]);
 });
@@ -256,7 +267,7 @@ test('A15: overCap and heavier keep one id until both approvals exist; two manag
   assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 2, 'a used id');
 
   const L = ['l1', 'l2', 'l3', 'l4', 'l5'];
-  const t = world({ roles: [{ id: 'm1', role: 'manager' }, ...L.map((id2) => ({ id: id2, role: 'leader', superior: 'm1' }))], live: ['m1', ...L] });
+  const t = world({ roles: [{ id: 'm1', role: 'manager' }, ...L.map((id2) => ({ id: id2, role: 'leader', superior: 'm1' }))], live: ['m1', ...L], config: { cortex: { caps: { perManager: 5 } } } });
   t.setLimits(both(t));
   for (const l of ['l1', 'l2', 'l3', 'l4']) assert.equal(open(t, l).code, 0);
   const p1 = idOf(open(t, 'l1'));
@@ -359,7 +370,7 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       let ev = evaluate(args);
       // approve every open gate the rules allow, the way approve does, then re-check
       for (const g of ev.open) {
-        if (g.kind === 'overCap' && ev.state.arrangement === 'B') {
+        if (g.kind === 'overCap' && ev.state.arrangement === 'B' && !ev.state.treeFull) {
           if (managerMayApprove(ev.state, ev.state.superiorManager, band)) lines.push({ t: 'cortex.approval', id, caller, kind: 'overCap', by: `manager:${ev.state.superiorManager}`, at: NOW });
         } else if (!away || g.kind === 'overCap') lines.push({ t: 'cortex.approval', id, caller, kind: g.kind, class: 'reasoning', by: 'self', at: NOW });
       }
@@ -375,7 +386,7 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       assert.ok(mineLive.length <= cfg.caps.perLeader || approved(id), `world ${world2} step ${step}: over perLeader without an overCap yes`);
       if (['limit', 'unknown'].includes(band)) assert.ok(mineLive.length <= 1, `world ${world2} step ${step}: brake lets a second one through`);
       assert.notEqual(band, 'stop');
-      if (st.manager) assert.ok(st.treeLive <= cfg.caps.perManager, `world ${world2} step ${step}: tree ${st.treeLive} over perManager`);
+      if (st.manager && st.treeLive > cfg.caps.perManager) assert.ok(!away && lines.some((l) => l.t === 'cortex.approval' && l.id === id && l.kind === 'overCap' && l.by === 'self'), `world ${world2} step ${step}: tree ${st.treeLive} over perManager without the user's yes`);
       if (away) assert.ok(mineLive.length <= cfg.caps.perLeader || st.arrangement === 'B', 'away in A stays at perLeader');
       const opened = lines.filter((l) => l.t === 'cortex.open' && l.caller === caller).length;
       assert.ok(opened >= 1);
@@ -418,7 +429,7 @@ test('A9: every consult writes open and close; status rolls up per coordinator a
   const st = run(s, ['status', '--json']).json().data;
   assert.deepEqual(st.rows.map((r) => [r.id, r.live, r.consults, r.tokens]), [['l1', 0, 1, 1000], ['l2', 1, 1, 0]]);
   const m = run(s, ['status', '--manager', 'm1', '--json']).json().data.rows[0];
-  assert.deepEqual([m.id, m.live, m.consults, m.cap], ['m1', 1, 2, 5]);
+  assert.deepEqual([m.id, m.live, m.consults, m.cap], ['m1', 1, 2, 8]);
   assert.match(run(s, ['status', '--leader', 'l1']).out, /^Cortex l1: 0 live of 1 · 1 consults in 14 days · 1k tokens \(0.40 usd\) · band clear · nudge none$/);
   assert.match(run(s, ['status', '--leader', 'l1', '--lang', 'pt']).out, /^Córtex l1: 0 ativo/);
   const use = usageOf(ledger(s));
@@ -450,7 +461,7 @@ test('A11 and hire: the repo persona, the general fallback, byte-equal reference
   const ask = run(s, ['hire', '--repo', 'repo-a', '--json']);
   assert.deepEqual([ask.code, errId(ask)], [5, 'CORTEX_NAME']);
   assert.equal(run(s, ['hire', '--repo', 'nope', '--name', 'Atlas', '--json']).code, 2);
-  const g = run(s, ['hire', '--general', '--name', 'Polaris', '--json']);
+  const g = run(s, ['hire', '--general', '--name', 'Tycho', '--json']);
   assert.equal(g.code, 0);
   const a = run(s, ['hire', '--repo', 'repo-a', '--name', 'Atlas', '--json']);
   assert.equal(a.code, 0);
@@ -458,12 +469,12 @@ test('A11 and hire: the repo persona, the general fallback, byte-equal reference
   const d = a.json().data;
   assert.equal(fs.readFileSync(path.join(s.ws, d.skill), 'utf8'), fs.readFileSync(path.join(s.ws, d.reference), 'utf8'));
   assert.equal(d.reference, '.aipex/personas/repo-a/atlas/SKILL.md');
-  assert.equal(g.json().data.reference, '.aipex/personas/_general/polaris/SKILL.md');
+  assert.equal(g.json().data.reference, '.aipex/personas/_general/tycho/SKILL.md');
   const res = (args) => JSON.parse(resolveRun(args, { cwd: s.ws, env: { ...s.env } }).stdout);
   assert.equal(res(['--repo', 'repo-a', '--role', 'cortex']).persona, 'Atlas');
   const fb = res(['--repo', 'repo-b', '--role', 'cortex']);
-  assert.deepEqual([fb.persona, fb.warnings[0].id], ['Polaris', 'CORTEX_GENERAL_FALLBACK']);
-  assert.equal(res(['--role', 'cortex']).persona, 'Polaris');
+  assert.deepEqual([fb.persona, fb.warnings[0].id], ['Tycho', 'CORTEX_GENERAL_FALLBACK']);
+  assert.equal(res(['--role', 'cortex']).persona, 'Tycho');
   assert.equal(JSON.stringify(fs.readdirSync(aipeDir(s.ws), { recursive: true }).sort()), before, 'nothing written under .aipe/');
   // A14 persona sample within Spec 014 §5 caps; --repo puts the persona first in the brief
   const body = fs.readFileSync(path.join(s.ws, d.skill), 'utf8');
@@ -473,7 +484,7 @@ test('A11 and hire: the repo persona, the general fallback, byte-equal reference
   const o = open(s, 'l1', ['--repo', 'repo-b']);
   assert.equal(o.code, 0);
   assert.ok(o.json().warnings.some((w) => w.id === 'CORTEX_GENERAL_FALLBACK'));
-  assert.match(fs.readFileSync(path.join(s.ws, o.json().data.brief), 'utf8'), /context:\n {2}- \.claude\/skills\/polaris\/SKILL\.md \(persona: read first\)/);
+  assert.match(fs.readFileSync(path.join(s.ws, o.json().data.brief), 'utf8'), /context:\n {2}- \.claude\/skills\/tycho\/SKILL\.md \(persona: read first\)/);
 });
 
 test('A12: without Agentistics the flow is native; with the adapter active the session goes on a subtask, never the task root', () => {
@@ -516,7 +527,7 @@ test('config: cortex keys tighten only from the workspace, keep hard bounds, and
   assert.equal(e.ok, true);
   assert.deepEqual([e.effective.cortex.approval, e.effective.cortex.caps.perLeader, e.effective.cortex.caps.perManager], ['ask-first', 1, 3]);
   assert.ok(e.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS'));
-  for (const bad of [{ caps: { perLeader: 4 } }, { caps: { perManager: 11 } }, { budget: { tokens: 1200001 } }]) {
+  for (const bad of [{ caps: { perLeader: 4 } }, { caps: { perManager: 17 } }, { caps: { perDayTokens: 0 } }, { caps: { perDayTokens: 9999 } }, { budget: { tokens: 1200001 } }]) {
     const t = world({ roles: [], config: { cortex: bad } });
     assert.equal(loadEffectiveConfig({ workspace: t.ws, env: t.env }).ok, false, JSON.stringify(bad));
   }
@@ -535,4 +546,234 @@ test('rollups follow replaced_by and stay computed, never stored', () => {
   const R = rollups({ roles, lines, now: Date.parse(NOW) });
   assert.deepEqual(R.coordinators.map((c) => [c.id, c.live]), [['b', 2]]);
   assert.equal(canonOf(roles)('a'), 'b');
+});
+
+// ---- slice 12: QA note 3, a caller cannot approve its own consult (023 §3.3, A19)
+
+test('A19: approve refuses when the approving session is the consult caller or its successor; a manager, a person with no session, or another session still approve', () => {
+  const s = world({ roles: [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }, { id: 'l2', role: 'leader', superior: 'm1' }], live: ['m1', 'l1', 'l2'] });
+  s.setLimits(both(s));
+  assert.equal(open(s, 'l1').code, 0);
+  const id = idOf(open(s, 'l1'));
+  const ledgerBefore = ledger(s).length;
+  const self = run(s, ['approve', '--id', id, '--by-manager', 'm1', '--json'], { as: 'l1' });
+  assert.deepEqual([self.code, errId(self)], [2, 'CORTEX_SELF_APPROVE']);
+  const viaFlag = run(s, ['approve', '--id', id, '--by-manager', 'm1', '--session', 'l1', '--json']);
+  assert.deepEqual([viaFlag.code, errId(viaFlag)], [2, 'CORTEX_SELF_APPROVE']);
+  assert.equal(ledger(s).length, ledgerBefore, 'nothing written');
+  assert.equal(run(s, ['approve', '--id', id, '--by-manager', 'm1', '--json'], { as: 'l2' }).code, 0, 'another session (a sibling) is not the caller');
+  assert.equal(ledger(s).length, ledgerBefore + 1);
+  assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 0);
+
+  // the live manager itself approves: not blocked
+  const t = world({ roles: [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }], live: ['m1', 'l1'] });
+  t.setLimits(both(t));
+  open(t, 'l1');
+  const id2 = idOf(open(t, 'l1'));
+  assert.equal(run(t, ['approve', '--id', id2, '--by-manager', 'm1', '--json'], { as: 'm1' }).code, 0, 'a legitimate manager is not blocked');
+
+  // arrangement A, the user's quote: the caller's own session is refused, a session-less terminal is not
+  const u = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  u.setLimits(both(u));
+  open(u, 'l1');
+  const id3 = idOf(open(u, 'l1'));
+  assert.equal(run(u, ['approve', '--id', id3, '--quote', 'yes', '--json'], { as: 'l1' }).code, 2);
+  assert.equal(run(u, ['approve', '--id', id3, '--quote', 'yes', '--json']).code, 0);
+
+  // a successor of the caller is the caller too (replaced_by)
+  const v = world({ roles: [{ id: 'l1', role: 'leader', replaced_by: 'l1b' }, { id: 'l1b', role: 'leader' }], live: ['l1b'] });
+  v.setLimits(both(v));
+  open(v, 'l1b');
+  const id4 = idOf(open(v, 'l1b'));
+  assert.equal(run(v, ['approve', '--id', id4, '--quote', 'yes', '--json'], { as: 'l1' }).code, 2, 'the predecessor is the same coordinator');
+  assert.equal(run(v, ['approve', '--id', id4, '--quote', 'yes', '--json'], { as: 'l1b' }).code, 2);
+});
+
+// ---- slice 12: drafts limit and adoption (023 §3.6, A20)
+
+const draftsDir = (s, id) => path.join(wsPath(s.ws, 'cortex'), id, 'drafts');
+function withDrafts(s, id, names) {
+  fs.mkdirSync(draftsDir(s, id), { recursive: true });
+  for (const n of names) fs.writeFileSync(path.join(draftsDir(s, id), n), `draft ${n}\n`);
+}
+
+test('A20: close refuses more than 3 drafts (nested count) on adopted/partial and warns on discarded/aborted; 3 pass', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s.setLimits(both(s));
+  const id = open(s, 'l1').json().data.id;
+  withDrafts(s, id, ['a.md', 'b.md', 'c.md']);
+  fs.mkdirSync(path.join(draftsDir(s, id), 'sub'));
+  fs.writeFileSync(path.join(draftsDir(s, id), 'sub', 'd.md'), 'nested\n');
+  const bad = closeOk(s, id, 'l1');
+  assert.deepEqual([bad.code, errId(bad)], [3, 'CORTEX_DRAFTS_LIMIT']);
+  assert.equal(ledger(s).filter((l) => l.t === 'cortex.close').length, 0, 'nothing closed: the consult stays live until the extras go');
+  const part = closeOk(s, id, 'l1', ['--result', 'partial']);
+  assert.equal(part.code, 3);
+  fs.rmSync(path.join(draftsDir(s, id), 'sub'), { recursive: true });
+  const ok = closeOk(s, id, 'l1');
+  assert.equal(ok.code, 0, 'exactly 3 files are allowed');
+
+  const t = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  t.setLimits(both(t));
+  const id2 = open(t, 'l1').json().data.id;
+  withDrafts(t, id2, ['a.md', 'b.md', 'c.md', 'd.md']);
+  const dead = run(t, ['close', '--id', id2, '--result', 'aborted', '--json'], { as: 'l1' });
+  assert.equal(dead.code, 0, 'a dead consult still closes');
+  assert.ok(dead.json().warnings.some((w) => w.id === 'CORTEX_DRAFTS_LIMIT'));
+  assert.equal(ledger(t).filter((l) => l.t === 'cortex.close').length, 1);
+});
+
+test('A20: adopt copies one draft of a closed adopted/partial consult to a new path inside the workspace, and refuses everything else', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'], git: true });
+  s.setLimits(both(s));
+  const id = open(s, 'l1').json().data.id;
+  withDrafts(s, id, ['plan.md']);
+  const adopt = (draft, to, extra = []) => run(s, ['adopt', '--id', id, '--draft', draft, '--to', to, '--json', ...extra], { as: 'l1' });
+  assert.deepEqual([adopt('plan.md', 'docs/plan.md').code, errId(adopt('plan.md', 'docs/plan.md'))], [2, 'CORTEX_ADOPT_REFUSED'], 'a live consult is not adopted from');
+  assert.equal(closeOk(s, id, 'l1').code, 0);
+  const wsBefore = fs.readdirSync(s.ws).sort().join('|');
+  for (const [draft, to] of [
+    ['plan.md', 'app.txt'], // exists
+    ['plan.md', '../outside.md'], ['plan.md', '/tmp/abs.md'], ['plan.md', 'a/../../x.md'],
+    ['plan.md', '.aipe/x.md'], ['plan.md', '.aipex/x.md'], ['plan.md', 'docs/.aipex/x.md'],
+    ['../brief.md', 'docs/b.md'], ['sub/plan.md', 'docs/b.md'], ['nope.md', 'docs/n.md'], ['plan.md', ''],
+  ]) {
+    const r = adopt(draft, to);
+    assert.deepEqual([r.code, errId(r)], [2, 'CORTEX_ADOPT_REFUSED'], `${draft} -> ${to}`);
+  }
+  assert.equal(fs.readdirSync(s.ws).sort().join('|'), wsBefore, 'nothing written by the refusals');
+  assert.equal(fs.readFileSync(path.join(s.ws, 'app.txt'), 'utf8'), 'one\n', 'an existing file is never overwritten');
+  const ok = adopt('plan.md', 'docs/new/plan.md');
+  assert.equal(ok.code, 0, ok.out);
+  assert.equal(fs.readFileSync(path.join(s.ws, 'docs', 'new', 'plan.md'), 'utf8'), 'draft plan.md\n');
+  assert.equal(adopt('plan.md', 'docs/new/plan.md').code, 2, 'a second adopt to the same place is refused');
+  assert.ok(fs.existsSync(path.join(draftsDir(s, id), 'plan.md')), 'the draft stays');
+  // never commits
+  assert.match(spawnSync('git', ['-C', s.ws, 'log', '--oneline'], { encoding: 'utf8' }).stdout, /^[0-9a-f]+ init\n$/);
+
+  // a discarded consult has nothing to adopt
+  const t = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  t.setLimits(both(t));
+  const id2 = open(t, 'l1').json().data.id;
+  withDrafts(t, id2, ['plan.md']);
+  run(t, ['close', '--id', id2, '--result', 'discarded', '--json'], { as: 'l1' });
+  assert.equal(run(t, ['adopt', '--id', id2, '--draft', 'plan.md', '--to', 'x.md', '--json'], { as: 'l1' }).code, 2);
+  assert.ok(!fs.existsSync(path.join(t.ws, 'x.md')));
+});
+
+// ---- slice 12: prune (023 §3.6, A21). The silent-failure risk is deleting a live or pending consult, or anything outside cortex/.
+
+test('A21: prune removes only folders of consults closed more than N days ago; live, pending, unknown, recent, ledger and outside stay', () => {
+  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  s.setLimits(both(s));
+  const cortexDir = wsPath(s.ws, 'cortex');
+  const mk = (id, files = ['report.md']) => { fs.mkdirSync(path.join(cortexDir, id, 'drafts'), { recursive: true }); for (const f of files) fs.writeFileSync(path.join(cortexDir, id, f), 'x\n'); };
+  const line = (o) => JSON.stringify({ caller: 'l1', budget: 1000, ...o });
+  const days = (n) => new Date(Date.parse(NOW) - n * 86400000).toISOString();
+  const lines = [
+    line({ t: 'cortex.open', id: 'old-closed', at: days(40) }), line({ t: 'cortex.close', id: 'old-closed', at: days(31), result: 'adopted', tokens: 1 }),
+    line({ t: 'cortex.open', id: 'recent-closed', at: days(5) }), line({ t: 'cortex.close', id: 'recent-closed', at: days(2), result: 'adopted', tokens: 1 }),
+    line({ t: 'cortex.open', id: 'old-live', at: days(90) }), // opened long ago, never closed: live
+    line({ t: 'cortex.close', id: 'close-without-open', at: days(60), result: 'aborted', tokens: 1 }), // a close the ledger cannot tie to an open
+  ];
+  fs.mkdirSync(path.dirname(wsPath(s.ws, 'ledger')), { recursive: true });
+  fs.writeFileSync(wsPath(s.ws, 'ledger'), lines.join('\n') + '\n');
+  for (const id of ['old-closed', 'recent-closed', 'old-live', 'pending-old', 'unknown-dir', 'close-without-open']) mk(id);
+  fs.writeFileSync(path.join(cortexDir, 'stray-file.txt'), 'keep\n');
+  fs.writeFileSync(path.join(cortexDir, 'old-closed', 'pending.json'), '{}'); // even a leftover file inside goes with its closed consult
+  fs.mkdirSync(path.join(s.ws, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(s.ws, 'src', 'keep.js'), 'a\n');
+  const outside = path.join(s.root, 'outside');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'precious.txt'), 'p\n');
+  fs.symlinkSync(outside, path.join(cortexDir, 'old-closed', 'link-out')); // a link inside a removed folder: removed as a link, never followed
+  const ledgerText = fs.readFileSync(wsPath(s.ws, 'ledger'), 'utf8');
+  const tree = () => fs.readdirSync(cortexDir).sort().join('|');
+
+  const before = tree();
+  const dry = run(s, ['prune', '--older-than', '30', '--dry-run', '--json']);
+  assert.equal(dry.code, 0);
+  assert.deepEqual(dry.json().data.removed, ['old-closed']);
+  assert.equal(tree(), before, 'dry run removes nothing');
+
+  const r = run(s, ['prune', '--older-than', '30', '--json']);
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.json().data.removed, ['old-closed']);
+  assert.equal(tree(), 'close-without-open|old-live|pending-old|recent-closed|stray-file.txt|unknown-dir');
+  assert.equal(fs.readFileSync(wsPath(s.ws, 'ledger'), 'utf8'), ledgerText, 'the ledger is never edited');
+  assert.equal(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8'), 'p\n', 'a symlink out of the folder is not followed');
+  assert.equal(fs.readFileSync(path.join(s.ws, 'src', 'keep.js'), 'utf8'), 'a\n');
+  assert.equal(run(s, ['prune', '--older-than', '1', '--json']).json().data.removed.join(), 'recent-closed', 'a smaller N takes the recent one, still never the live or pending');
+  assert.equal(fs.existsSync(path.join(cortexDir, 'old-live')), true);
+  assert.equal(fs.existsSync(path.join(cortexDir, 'pending-old')), true);
+
+  for (const bad of [[], ['--older-than', '0'], ['--older-than', '-3'], ['--older-than', 'x'], ['--older-than', '1.5']]) {
+    const e = run(s, ['prune', ...bad, '--json']);
+    assert.equal(e.code, 2, bad.join(' '));
+  }
+  // a cortex/ that is itself a link out, or an id that is a link: nothing outside is touched
+  const t = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  const out2 = path.join(t.root, 'out2');
+  fs.mkdirSync(out2);
+  fs.writeFileSync(path.join(out2, 'keep.txt'), 'k\n');
+  fs.mkdirSync(wsPath(t.ws, 'cortex'), { recursive: true });
+  fs.symlinkSync(out2, path.join(wsPath(t.ws, 'cortex'), 'linked'));
+  fs.mkdirSync(path.dirname(wsPath(t.ws, 'ledger')), { recursive: true });
+  fs.writeFileSync(wsPath(t.ws, 'ledger'), [line({ t: 'cortex.open', id: 'linked', at: days(50) }), line({ t: 'cortex.close', id: 'linked', at: days(49), result: 'adopted', tokens: 1 })].join('\n') + '\n');
+  assert.equal(run(t, ['prune', '--older-than', '30', '--json']).code, 0);
+  assert.equal(fs.readFileSync(path.join(out2, 'keep.txt'), 'utf8'), 'k\n');
+  assert.equal(fs.existsSync(path.join(wsPath(t.ws, 'cortex'), 'linked')), true, 'a link is not a consult folder');
+  // the cortex/ base itself a link to a folder outside the workspace holding a closed consult: the sentinel survives, clear error
+  {
+    const u = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+    const ext = path.join(u.root, 'ext-cortex');
+    const sentinel = path.join(ext, 'old-closed', 'sentinel.txt');
+    fs.mkdirSync(path.dirname(sentinel), { recursive: true });
+    fs.writeFileSync(sentinel, 's\n');
+    const base = wsPath(u.ws, 'cortex');
+    fs.mkdirSync(path.dirname(base), { recursive: true });
+    fs.symlinkSync(ext, base);
+    const led = wsPath(u.ws, 'ledger');
+    fs.mkdirSync(path.dirname(led), { recursive: true });
+    fs.writeFileSync(led, [line({ t: 'cortex.open', id: 'old-closed', at: days(50) }), line({ t: 'cortex.close', id: 'old-closed', at: days(49), result: 'adopted', tokens: 1 })].join('\n') + '\n');
+    const r = run(u, ['prune', '--older-than', '30', '--json']);
+    assert.notEqual(r.code, 0, 'prune through a linked cortex/ fails');
+    assert.match(JSON.stringify(r.json()), /symlink/);
+    assert.equal(fs.readFileSync(sentinel, 'utf8'), 's\n', 'the folder outside the workspace is untouched');
+  }
+});
+
+test('A22: perDayTokens below 10,000 (0 included) is refused at every layer; 10,000 and the default 8 for perManager hold', () => {
+  for (const bad of [0, 1, 9999]) {
+    const t = world({ roles: [], config: { cortex: { caps: { perDayTokens: bad } } } });
+    assert.equal(loadEffectiveConfig({ workspace: t.ws, env: t.env }).ok, false, String(bad));
+  }
+  const ok = world({ roles: [], config: { cortex: { caps: { perDayTokens: 10000 } } } });
+  const e = loadEffectiveConfig({ workspace: ok.ws, env: ok.env });
+  assert.equal(e.ok, true);
+  assert.deepEqual([e.effective.cortex.caps.perDayTokens, e.effective.cortex.caps.perManager], [10000, 8]);
+  const w = world({ roles: [] });
+  fs.writeFileSync(wsPath(w.ws, 'config'), JSON.stringify({ cortex: { caps: { perDayTokens: 5 } } }));
+  assert.equal(loadEffectiveConfig({ workspace: w.ws, env: w.env }).ok, false, 'the workspace layer cannot go below the bound either');
+  const d = world({ roles: [] });
+  assert.equal(loadEffectiveConfig({ workspace: d.ws, env: d.env }).effective.cortex.caps.perManager, 8);
+});
+
+test('A23: status lists the last approvals (temporary view) for the coordinator or the tree asked; --json carries them; the ledger stays the record', () => {
+  const s = world({ roles: [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }, { id: 'l2', role: 'leader', superior: 'm1' }, { id: 'x1', role: 'leader' }], live: ['m1', 'l1', 'l2', 'x1'] });
+  s.setLimits(both(s));
+  for (const l of ['l1', 'x1']) open(s, l);
+  const a = idOf(open(s, 'l1'));
+  run(s, ['approve', '--id', a, '--by-manager', 'm1', '--json']);
+  const b = idOf(open(s, 'x1'));
+  run(s, ['approve', '--id', b, '--quote', 'ok for x1', '--json']);
+  const all = run(s, ['status', '--json']).json().data.approvals;
+  assert.deepEqual(all.map((x) => [x.caller, x.kind, x.by]), [['l1', 'overCap', 'manager:m1'], ['x1', 'overCap', 'self']]);
+  assert.equal(all[1].quote, 'ok for x1');
+  assert.deepEqual(run(s, ['status', '--leader', 'l1', '--json']).json().data.approvals.map((x) => x.caller), ['l1']);
+  assert.deepEqual(run(s, ['status', '--manager', 'm1', '--json']).json().data.approvals.map((x) => x.caller), ['l1'], 'the tree of m1 only');
+  const text = run(s, ['status']);
+  assert.match(text.out, /manager:m1/);
+  assert.match(text.out, /ok for x1/);
+  assert.equal(run(world({ roles: [] }), ['status', '--json']).json().data.approvals.length, 0);
 });
