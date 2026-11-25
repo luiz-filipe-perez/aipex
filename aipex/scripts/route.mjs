@@ -21,6 +21,7 @@ const USAGE = [
   '                   [--author-model <m>] [--author-harness <h>] [--reason "<text>"] [--unit <id>] [--journey <id>] [--task <id>]',
   '                   [--consult --trigger T<n> [--coordinator <h>] [--coordinator-rung <id>] [--coordinator-effort <e>] [--away] [--heavier-approved]]',
   '                   [--parallel-live <n>] [--browser] [--coordinator <h>] [--why] [--dry-run] [--json] [--lang en|pt]',
+  '                   [--prev <decision>] [--attempt <n>] [--last-failure qa-reject|self-report-stuck|tests-red-after-fix|wrong-scope|rate-limited]',
   '       aipex route approve --id <decision> --quote "<the person\'s words>" [--json] [--lang en|pt]',
   '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--minutes <n>] [--cost <x>] [--estimated] [--json]',
 ].join('\n');
@@ -29,7 +30,7 @@ const VALUE = {
   '--author-harness': 'authorHarness', '--reason': 'reason', '--unit': 'unit', '--journey': 'journey', '--task': 'task', '--lang': 'lang',
   '--trigger': 'trigger', '--coordinator': 'coordinator', '--coordinator-rung': 'coordinatorRung', '--coordinator-effort': 'coordinatorEffort',
   '--id': 'id', '--quote': 'quote', '--parallel-live': 'parallelLive', '--result': 'result', '--qa': 'qa', '--tokens': 'tokens',
-  '--minutes': 'minutes', '--cost': 'cost',
+  '--minutes': 'minutes', '--cost': 'cost', '--prev': 'prev', '--attempt': 'attempt', '--last-failure': 'lastFailure',
 };
 const FLAG = { '--why': 'why', '--dry-run': 'dryRun', '--json': 'json', '--consult': 'consult', '--away': 'away', '--heavier-approved': 'heavierApproved', '--browser': 'browser', '--estimated': 'estimated' };
 const TEXT = {
@@ -48,6 +49,8 @@ const TEXT = {
   OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (a brake or cap stopped it), so it has no outcome.', 'Esta decisão não despachou nada (um freio ou teto parou), então não tem resultado.'],
   BRAKE: ['A brake or cap is on: open nothing new until it clears.', 'Um freio ou teto está ativo: não abra nada novo até ele liberar.'],
   APPROVAL_INVALID: ['The approval token is not valid for this decision.', 'O token de aprovação não vale para esta decisão.'],
+  PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing (a brake, a cap or the top of the ladder), so there is no step to climb from.',
+    'A decisão anterior não despachou nada (um freio, um teto ou o topo da escada), então não há degrau de onde subir.'],
 };
 const text = (id) => ({ message_en: (TEXT[id] || [id])[0], message_pt: (TEXT[id] || [id, id])[1] });
 
@@ -66,6 +69,10 @@ function parse(argv) {
   if (o.parallelLive !== undefined) {
     if (!/^\d+$/.test(o.parallelLive)) throw new Exit(2, 'USAGE');
     o.parallelLive = Number(o.parallelLive);
+  }
+  if (o.attempt !== undefined) {
+    if (!/^\d+$/.test(o.attempt) || Number(o.attempt) < 1) throw new Exit(2, 'USAGE');
+    o.attempt = Number(o.attempt);
   }
   for (const k of ['tokens', 'minutes', 'cost']) {
     if (o[k] === undefined) continue;
@@ -98,15 +105,35 @@ function decisionLine(d, o) {
     harness: d.harness, account: d.account, rung: d.rung, model: d.model, approval: d.approval, reasonRequired: d.reasonRequired,
     reason: o.reason ? String(o.reason).slice(0, 500) : null, unit: o.unit ?? null, journey: o.journey ?? null, task: o.task ?? null,
     effective: d.effective, catalog: d.catalog, priceDate: d.priceDate,
+    signals: [...new Set([...(o.signals || []), ...(o.lastFailure === 'tests-red-after-fix' ? ['silent'] : [])])], // 010 §6.1: the unit stays silent
     ...(d.consult ? { consult: d.consult.trigger } : {}),
+    ...(d.escalation ? { attempt: d.escalation.attempt, lastFailure: d.escalation.lastFailure, prev: d.escalation.previous, step: d.escalation.step } : {}),
   };
   if (JSON.stringify(line).length > LEDGER_MAX) line.reason = line.reason.slice(0, 120);
   return line;
 }
 
+/**
+ * `--prev <id>` (010 §6): the previous decision line and its outcome, read here so `route` stays pure. Fills kind and signals
+ * when neither flag is given, `attempt` as the previous one plus one, and `lastFailure: qa-reject` from an outcome `--qa reject`.
+ */
+function previousOf(o, ws) {
+  if (!ws) throw new Exit(2, 'NO_WORKSPACE');
+  const lines = readLines(wsPath(ws, 'ledger'));
+  const p = lines.find((l) => l.t === 'decision' && l.id === o.prev);
+  if (!p) throw new Exit(2, 'ROUTE_UNKNOWN_ID');
+  if (!p.rung || !p.harness) throw new Exit(2, 'PREV_NOT_DISPATCHED');
+  const out = lines.find((l) => l.t === 'outcome' && l.id === o.prev);
+  if (!o.kind && !o.signals.length) { o.kind = p.kind; o.signals = Array.isArray(p.signals) ? p.signals : []; }
+  if (o.attempt === undefined) o.attempt = (p.attempt || 1) + 1;
+  if (o.lastFailure === undefined && out && out.qa === 'reject') o.lastFailure = 'qa-reject';
+  return { id: p.id, kind: p.kind, rung: p.rung, harness: p.harness, class: p.class, effort: p.effort ?? null, step: p.step || 0, attempt: p.attempt || 1 };
+}
+
 function routeCmd(o, env, now) {
   const ws = findWorkspace(env);
   if (!o.dryRun) ledgerWritable(ws);
+  const previous = o.prev ? previousOf(o, ws) : null;
   const eff = loadEffectiveConfig({ workspace: ws, env, now });
   if (!eff.ok) throw new Exit(eff.errors.some((e) => e.id === 'SCHEMA_NEWER') ? 8 : 3, 'EFFECTIVE_INVALID', { errors: eff.errors });
   const cat = loadCatalog({ env });
@@ -130,6 +157,7 @@ function routeCmd(o, env, now) {
     parallelLive: o.parallelLive || 0, browser: !!o.browser, coordinator: o.consult ? undefined : o.coordinator,
     consult: o.consult ? { trigger: o.trigger || null, coordinator: o.coordinator, coordinatorRung: o.coordinatorRung,
       coordinatorEffort: o.coordinatorEffort, away: !!o.away, heavierApproved: !!o.heavierApproved } : null,
+    attempt: o.attempt, lastFailure: o.lastFailure, previous,
   };
   const r = route(task, e, records, cat.catalog, now, summary);
   if (r.decision) {
@@ -212,6 +240,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       for (const s of r.decision.skipped.filter((x) => /^(BRAKE_|BLOCKED|CAP_|LEADER_RESERVE)/.test(x.code))) err(`  ${s.harness || s.rung}${s.account ? ` ${s.account.slice(0, 15)}` : ''}: ${s.code}`);
     } else if (r.decision) {
       const d = r.decision;
+      const esc = d.escalation;
+      if (esc && esc.exhausted) log(`${d.id}: ESCALATION_EXHAUSTED (${lang === 'pt' ? 'degrau' : 'step'} ${esc.step} / ${esc.maxStepsUp}): ${esc[`rule_${lang === 'pt' ? 'pt' : 'en'}`]}`);
+      if (!d.rung) return r.exit; // top of the ladder: nothing left to propose
       log(`${d.id}: ${d.kind} -> ${d.harness} ${d.model} ${d.effort ?? '-'} (${d.rung}, ${d.class}), approval ${d.approval}${d.reasonRequired ? ', reason required' : ''}`);
       log(d.launch.agent ? `agent ${d.launch.agent} --model ${d.model}` : d.launch.argv.join(' '));
       if (r.exit === 10) log(lang === 'pt' ? `Precisa de aprovação: aipex route approve --id ${d.id} --quote "<palavras>"` : `Needs approval: aipex route approve --id ${d.id} --quote "<words>"`);

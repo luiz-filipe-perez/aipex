@@ -37,7 +37,7 @@ could not be changed is told to address its handbacks to `<new>` explicitly. The
 only after every live subordinate was adopted or notified.
 
 `aipex-role inherit` changes local records only (role copy, `replaced_by`, `superior` of
-subordinates), with or without Agentistics. From phase 2 it also prints what it changed and the
+subordinates), with or without Agentistics. It also prints what it changed and the
 subordinates to notify; the plan that records each step exists only in the Agentistics adapter
 (`specs/018-leadership-handoff.md` §3.5).
 
