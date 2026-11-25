@@ -12,8 +12,12 @@ import { limitsMessage } from './lib/limits-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGaps } from './lib/route-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
+import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
+import { renderFragment } from '../install.mjs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
-const USAGE = 'usage: aipex doctor [--json] [--quiet] [--lang en|pt]';
+const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--lang en|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
@@ -70,16 +74,38 @@ export function pathFindings({ ws, env }) {
   return out;
 }
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Spec 014 §4.4: fixed per-session cost, item by item. Read-only; exit 4 when an item is over its cap (012 §2). */
+function budgetReport({ o, lang, env, log, err }) {
+  let report;
+  try {
+    const sessionStart = { en: worstSessionStart(ROOT, 'en', env), pt: worstSessionStart(ROOT, 'pt', env) };
+    report = measureBudget({ root: ROOT, fragment: renderFragment(), sessionStart });
+  } catch (e) { err(`budget: ${e.message}`); return 1; }
+  if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { budget: report }, warnings: [], errors: [], needsApproval: null }, null, 2));
+  else {
+    log(`${lang === 'pt' ? 'Orçamento fixo por sessão' : 'Fixed per-session budget'} (${report.measuredAt}; tokens = ${report.formula}, estimate)`);
+    for (const i of report.items) {
+      const cap = i.limit === null ? `lines ${i.lines}/${i.lineLimit}` : `cap ${i.limit}`;
+      log(`${i.status.padEnd(4)} ${i.id}: ${i.chars} chars, ~${i.tokens} tokens, ${cap}`);
+    }
+  }
+  return report.over ? 4 : 0;
+}
+
 export function cli(argv, { log = console.log, err = console.error, env = process.env, tty = process.stdout.isTTY === true } = {}) {
-  const o = { json: false, quiet: false, lang: null };
+  const o = { json: false, quiet: false, lang: null, budget: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') o.json = true;
     else if (argv[i] === '--quiet') o.quiet = true;
+    else if (argv[i] === '--budget') o.budget = true;
     else if (argv[i] === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else { err(USAGE); return 2; }
   }
   if (o.lang && !['en', 'pt'].includes(o.lang)) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
+  if (o.budget) return budgetReport({ o, lang, env, log, err });
   const r = loadEffectiveConfig({ workspace: findWorkspace(env), env });
   if (!r.ok) {
     const errors = r.errors.map((e) => ({ id: e.id, key: e.key, ...messages(e.id, e.key) }));

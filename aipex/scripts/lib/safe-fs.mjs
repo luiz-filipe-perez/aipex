@@ -78,3 +78,10 @@ export function removeTreeGuarded(dir, roots) {
   }
   fs.rmSync(dir, { recursive: true });
 }
+
+/** Creates an empty directory, inside `roots` only. Unlike `writeGuarded` it may create AIPe's `.aipe/` marker, for throwaway fixtures. */
+export function makeDirGuarded(dir, roots) {
+  const inside = roots.some((r) => { const rel = path.relative(path.resolve(r), path.resolve(dir)); return rel && !rel.startsWith('..') && !path.isAbsolute(rel); });
+  if (!inside) throw Object.assign(new Error(`refusing to create outside the allowed roots: ${dir}`), { code: 'OUTSIDE_ROOTS' });
+  fs.mkdirSync(dir, { recursive: true });
+}

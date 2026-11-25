@@ -12,5 +12,5 @@
     "aipex-role": "bin/aipex-role",
     "aipex-resolve": "bin/aipex-resolve"
   },
-  "scripts": { "test": "node --test" }
+  "scripts": { "test": "node --test", "e2e": "node tests/e2e-disposable.mjs" }
 }
