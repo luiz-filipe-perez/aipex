@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { acquireLock, lockIsStale, lockGuardPath } from '../scripts/lib/safe-fs.mjs';
+import { spawn, spawnSync } from 'node:child_process';
+import { acquireLock, lockIsStale, lockGuardPath, processStart, LIVE_LOCK_MAX_AGE_MS } from '../scripts/lib/safe-fs.mjs';
 import { wsPath } from '../scripts/lib/paths.mjs';
 import { isolatedEnv } from './fixtures/agentistics/env.mjs';
 import { world, run as runCortex } from './fixtures/cortex/fixture.mjs';
@@ -76,13 +76,66 @@ test('lock: a fresh lock is never removed, whatever it holds', () => {
   }
 });
 
-test('lock: an old lock whose pid is alive is not broken (JSON and the older "<pid> <iso>" form)', () => {
-  for (const text of [JSON.stringify({ pid: process.pid, host: os.hostname(), at: '2020-01-01T00:00:00Z' }), `${process.pid} 2020-01-01T00:00:00.000Z\n`]) {
-    const s = setup();
-    const before = plant(s.file, text, 24 * 3600e3);
-    assert.equal(acquireLock(s.file, s.roots, quick), null);
-    assert.equal(fs.readFileSync(s.file, 'utf8'), before);
+// The start of a pid, as `processStart` gives it, injected so the reused-pid rule is the same on every OS.
+const startIs = (start, boot = 'boot-1') => () => ({ start, boot });
+const noStart = () => null;
+
+test('lock: a live pid with the recorded start is never broken, however old', () => {
+  const s = setup();
+  const before = plant(s.file, JSON.stringify({ pid: process.pid, host: os.hostname(), start: '777', boot: 'boot-1' }), 30 * 24 * 3600e3);
+  assert.equal(acquireLock(s.file, s.roots, { ...quick, startOf: startIs('777') }), null);
+  assert.equal(fs.readFileSync(s.file, 'utf8'), before);
+  assert.deepEqual(leftovers(s), []);
+});
+
+test('lock: a live pid whose start or boot id differs is a reused pid: broken at once', () => {
+  const now = Date.now();
+  const text = JSON.stringify({ pid: process.pid, host: os.hostname(), start: '777', boot: 'boot-1' });
+  assert.equal(lockIsStale({ text, mtimeMs: now }, 30000, now, startIs('778')), true, 'another start');
+  assert.equal(lockIsStale({ text, mtimeMs: now }, 30000, now, startIs('777', 'boot-2')), true, 'another boot');
+  assert.equal(lockIsStale({ text, mtimeMs: now }, 30000, now, startIs('777')), false, 'the same process');
+  const s = setup();
+  plant(s.file, text);
+  const release = acquireLock(s.file, s.roots, { ...quick, startOf: startIs('778') });
+  assert.equal(typeof release, 'function', 'the reused pid\'s lock is broken and taken');
+  assert.equal(JSON.parse(fs.readFileSync(s.file, 'utf8')).start, '778', 'the new lock records this process\'s start');
+  release();
+  assert.deepEqual(leftovers(s), []);
+});
+
+test('lock: a live pid without a comparable start is stale only after LIVE_LOCK_MAX_AGE_MS', () => {
+  const now = Date.now();
+  const young = now - LIVE_LOCK_MAX_AGE_MS + 60e3;
+  const old = now - LIVE_LOCK_MAX_AGE_MS - 1000;
+  const cases = [
+    [JSON.stringify({ pid: process.pid, host: os.hostname() }), startIs('777')], // an older lock without the field
+    [`${process.pid} 2020-01-01T00:00:00.000Z\n`, startIs('777')], // the older "<pid> <iso>" form
+    [JSON.stringify({ pid: process.pid, start: '777' }), noStart], // recorded, but not readable here (another OS)
+  ];
+  for (const [text, startOf] of cases) {
+    assert.equal(lockIsStale({ text, mtimeMs: young }, 30000, now, startOf), false, text);
+    assert.equal(lockIsStale({ text, mtimeMs: old }, 30000, now, startOf), true, text);
   }
+  const s = setup();
+  const before = plant(s.file, `${process.pid} 2020-01-01T00:00:00.000Z\n`, LIVE_LOCK_MAX_AGE_MS - 60e3);
+  assert.equal(acquireLock(s.file, s.roots, { ...quick, startOf: noStart }), null, 'younger than the ceiling: kept');
+  assert.equal(fs.readFileSync(s.file, 'utf8'), before);
+  fs.unlinkSync(s.file);
+  plant(s.file, `${process.pid} 2020-01-01T00:00:00.000Z\n`, LIVE_LOCK_MAX_AGE_MS + 60e3);
+  const release = acquireLock(s.file, s.roots, { ...quick, startOf: noStart });
+  assert.equal(typeof release, 'function', 'past the ceiling: broken, so the command never stops by itself');
+  release();
+});
+
+test('lock: on Linux a lock records this process\'s real start from /proc, and it matches', { skip: !processStart(process.pid) && 'no /proc here' }, () => {
+  const s = setup();
+  const release = acquireLock(s.file, s.roots, quick);
+  const held = JSON.parse(fs.readFileSync(s.file, 'utf8'));
+  assert.deepEqual({ start: held.start, boot: held.boot }, processStart(process.pid));
+  assert.match(held.start, /^\d+$/);
+  const st = fs.statSync(s.file);
+  assert.equal(lockIsStale({ text: fs.readFileSync(s.file, 'utf8'), mtimeMs: st.mtimeMs - 365 * 24 * 3600e3 }, 30000), false, 'the real holder, a year old');
+  release();
 });
 
 test('lock: a dead pid is broken at once; unreadable content or another host only after staleMs', () => {
@@ -90,7 +143,7 @@ test('lock: a dead pid is broken at once; unreadable content or another host onl
   const obs = (text, ageMs) => ({ text, mtimeMs: now - ageMs });
   assert.equal(lockIsStale(obs(JSON.stringify({ pid: deadPid() }), 0), 30000, now), true);
   assert.equal(lockIsStale(obs(`${deadPid()} 2026-11-25T00:00:00Z\n`, 0), 30000, now), true);
-  assert.equal(lockIsStale(obs(JSON.stringify({ pid: process.pid }), 1e9), 30000, now), false);
+  assert.equal(lockIsStale(obs(JSON.stringify({ pid: process.pid }), LIVE_LOCK_MAX_AGE_MS - 1000), 30000, now), false);
   assert.equal(lockIsStale(obs('', 1000), 30000, now), false);
   assert.equal(lockIsStale(obs('', 31000), 30000, now), true);
   const other = JSON.stringify({ pid: process.pid, host: `${os.hostname()}-elsewhere` });
@@ -114,6 +167,10 @@ test('lock: a release removes only its own lock, never one taken after it', () =
   assert.deepEqual(leftovers(s), []);
 });
 
+// A lock of this live test process as acquireLock would write it, and an age past 30 s that it survives.
+const liveHolder = () => JSON.stringify({ pid: process.pid, host: os.hostname(), ...(processStart(process.pid) || {}) }) + '\n';
+const liveAge = processStart(process.pid) ? 24 * 3600e3 : LIVE_LOCK_MAX_AGE_MS / 2;
+
 test('lock: handoff and cortex use the protocol: a live old lock exits 9 and is kept, a crashed one is broken', () => {
   const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-lock-ws-'));
@@ -123,12 +180,16 @@ test('lock: handoff and cortex use the protocol: a live old lock exits 9 and is 
   const run = (args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'handoff.mjs'), ...args, '--json'], { cwd: ws, env, encoding: 'utf8' });
   assert.equal(run(['save', '--id', 'p1', '--kind', 'leader', '--reason', 'limit', '--from-session', 'lead-old', '--summary', 's']).status, 0);
   const lock = path.join(wsPath(ws, 'handoffs'), 'p1.lock');
-  // A day-old lock of a live process (this test) is not broken: CLAIM_LOCKED, packet untouched.
+  // An old lock of a live process (this test) is not broken: CLAIM_LOCKED naming the lock file, packet untouched.
+  // Where the start is readable (Linux) the lock records it and may be a day old; elsewhere it stays under the ceiling.
   const packet = fs.readFileSync(path.join(wsPath(ws, 'handoffs'), 'p1.json'), 'utf8');
-  plant(lock, `${process.pid} 2026-11-24T12:00:00.000Z\n`, 24 * 3600e3);
+  plant(lock, liveHolder(), liveAge);
   const held = run(['claim', '--id', 'p1', '--session', 'lead-new']);
   assert.equal(held.status, 9, held.stdout + held.stderr);
-  assert.equal(JSON.parse(held.stdout).errors[0].id, 'CLAIM_LOCKED');
+  const heldErr = JSON.parse(held.stdout).errors[0];
+  assert.equal(heldErr.id, 'CLAIM_LOCKED');
+  assert.ok(heldErr.message_en.includes(lock) && heldErr.message_pt.includes(lock), 'the message names the lock file, en and pt');
+  assert.notEqual(heldErr.message_en, heldErr.message_pt);
   assert.equal(fs.readFileSync(path.join(wsPath(ws, 'handoffs'), 'p1.json'), 'utf8'), packet);
   // The same lock left by a crashed process is broken and the claim goes through; no lock or guard is left.
   fs.unlinkSync(lock);
@@ -142,10 +203,12 @@ test('lock: handoff and cortex use the protocol: a live old lock exits 9 and is 
   // the same lock of a crashed process is broken and the command runs.
   const s = world({ roles: [{ id: 'lead-1', role: 'leader' }], live: ['lead-1'] });
   const ledgerLock = wsPath(s.ws, 'ledgerLock');
-  const live = plant(ledgerLock, JSON.stringify({ pid: process.pid, host: os.hostname() }), 3600e3);
+  const live = plant(ledgerLock, liveHolder(), liveAge);
   const cx = runCortex(s, ['prune', '--older-than', '1', '--json'], { as: 'lead-1' });
   assert.equal(cx.code, 9, cx.out + cx.errs);
-  assert.match(cx.out, /CORTEX_LOCKED/);
+  const cxErr = JSON.parse(cx.out).errors[0];
+  assert.equal(cxErr.id, 'CORTEX_LOCKED');
+  assert.ok(cxErr.message_en.includes(ledgerLock) && cxErr.message_pt.includes(ledgerLock), 'the message names the lock file, en and pt');
   assert.equal(fs.readFileSync(ledgerLock, 'utf8'), live, 'the live holder\'s lock is never removed');
   fs.unlinkSync(ledgerLock);
   plant(ledgerLock, `${deadPid()} 2026-11-25T11:00:00.000Z\n`);
@@ -173,3 +236,23 @@ test('lock: a live breaker\'s guard is waited on; a guard left by a crashed brea
   assert.deepEqual(leftovers(s), []);
 });
 
+// Real processes, not hooks (gate 6 QA note 4): 10 contenders x 60 turns over one lock, 2% of turns exiting with the
+// lock held. Safety is the assertion: never two inside, no lost update, no guard left; the crashed holders' locks
+// (dead pids) are broken so everyone finishes.
+test('lock: 10 processes contending, some crashing with the lock held: never two inside, every turn counted', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-lock-stress-'));
+  fs.writeFileSync(path.join(dir, 'count'), '0');
+  const worker = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', 'lock', 'stress-worker.mjs');
+  const W = 10;
+  const codes = await Promise.all(Array.from({ length: W }, () => new Promise((resolve) => {
+    spawn(process.execPath, [worker, dir, '60', '2'], { stdio: 'inherit' }).on('exit', resolve);
+  })));
+  assert.deepEqual(codes, Array(W).fill(0));
+  const res = fs.readFileSync(path.join(dir, 'res'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const sum = (k) => res.reduce((a, r) => a + r[k], 0);
+  assert.equal(res.length, W);
+  assert.equal(sum('violations'), 0, 'two processes were inside the lock at once');
+  assert.equal(Number(fs.readFileSync(path.join(dir, 'count'), 'utf8')), sum('done'), 'an update was lost');
+  assert.equal(sum('failed'), 0, 'a crashed holder\'s lock was never broken');
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => n.includes('.break-') || n === 'marker'), []);
+});

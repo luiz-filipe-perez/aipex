@@ -8,10 +8,11 @@ export const REASONS = Object.freeze(['limit', 'context', 'account', 'harness', 
 const SECRET_RE = /(?:sk-[A-Za-z0-9]{10,}|gh[pousr]_[A-Za-z0-9]{10,}|xox[baprs]-[A-Za-z0-9-]+|AIza[A-Za-z0-9_-]{20,}|Bearer\s+\S+|(?:secret|password|api[_-]?key|token)\s*[:=]\s*\S+)/i;
 
 export class PacketError extends Error {
-  constructor(id, message, exit = 2) {
+  constructor(id, message, exit = 2, messagePt = message) {
     super(message);
     this.id = id;
     this.exit = exit;
+    this.messagePt = messagePt;
   }
 }
 

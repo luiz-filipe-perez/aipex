@@ -78,7 +78,7 @@ const TEXT = {
   OWNER_PAUSE: ['You paused AIPEx (policy.pause): nothing new opens until you lift it.', 'Você pausou o AIPEx (policy.pause): nada novo abre até você liberar.'],
   CORTEX_LINK: ['The cortex folder is behind a symlink: prune refuses to read or remove through it.', 'A pasta do cortex está atrás de um symlink: o prune recusa ler ou remover por ele.'],
   ROUTER: ['The router refused this consult; see errors.', 'O roteador recusou esta consulta; veja os erros.'],
-  CORTEX_LOCKED: ['Another command holds the ledger lock; try again.', 'Outro comando segura a trava do registro; tente de novo.'],
+  CORTEX_LOCKED: ['Another command holds the ledger lock {file}; try again.', 'Outro comando segura a trava do registro {file}; tente de novo.'],
   QUOTE_REQUIRED: ['Pass the person\'s own words with --quote, or --by-manager.', 'Passe as palavras da própria pessoa com --quote, ou --by-manager.'],
   CORTEX_MANAGER_ONLY_CAP: ['A manager clears only the cap gate, never the day limit or a model approval.', 'O manager libera só o limite de quantidade, nunca o limite do dia nem a aprovação de modelo.'],
   CORTEX_SELF_APPROVE: ['The session that asked cannot approve its own consult: the manager or the person decides.', 'A sessão que pediu não aprova a própria consulta: decide o manager ou a pessoa.'],
@@ -192,8 +192,9 @@ const localDayStart = (now) => { const d = new Date(now); return new Date(d.getF
 // ---- ledger lock (023 §3.11): the shared protocol of `acquireLock` in safe-fs.mjs; a stale lock is broken only when tied to it
 
 function withLock(ws, now, fn) {
-  const release = acquireLock(wsPath(ws, 'ledgerLock'), roots(ws), { at: now });
-  if (!release) throw new Exit(9, 'CORTEX_LOCKED');
+  const file = wsPath(ws, 'ledgerLock');
+  const release = acquireLock(file, roots(ws), { at: now });
+  if (!release) throw new Exit(9, 'CORTEX_LOCKED', { file });
   try { return fn(); } finally { release(); }
 }
 
@@ -685,7 +686,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (!(e instanceof Exit)) throw e;
     const lang = o.lang || envLang(env);
     const { warnings = [], needsApproval = null, ...extra } = e.extra || {};
-    const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE } : msg(TEXT, e.id)), ...extra };
+    const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE } : msg(TEXT, e.id, e.id === 'CORTEX_LOCKED' ? { file: extra.file } : {})), ...extra };
     if (o.json) out(false, null, warnings, [error], needsApproval);
     else {
       for (const w of warnings) err(`${w.id}: ${w[`message_${lang}`]}`);

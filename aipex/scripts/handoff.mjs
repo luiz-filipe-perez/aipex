@@ -19,7 +19,7 @@ const ROLE_SCRIPT = path.join(HERE, 'role.mjs');
 const AGENTISTICS_SCRIPT = path.join(HERE, 'agentistics.mjs');
 const USAGE = 'usage: aipex handoff <save|show|check|claim|resume> [options] [--json]';
 
-const errItem = (id, message, hint = '') => ({ id, key: null, message_en: message, message_pt: message, hint });
+const errItem = (id, message, hint = '', messagePt = message) => ({ id, key: null, message_en: message, message_pt: messagePt, hint });
 
 const FLAGS = new Set(['json', 'render-md', 'autonomous', 'limit-blocked', 'no-inherit']);
 const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads']);
@@ -99,8 +99,12 @@ function hasRoleRecord(ws, session) {
 
 // Claim lock (018 §3.9): the shared protocol of `acquireLock` in safe-fs.mjs; a stale lock is broken only when tied to it.
 function withClaimLock(ws, id, nowMs, fn) {
-  const release = acquireLock(lockPath(ws, id), [ws], { at: nowMs });
-  if (!release) throw new PacketError('CLAIM_LOCKED', `another process holds the lock for packet "${id}"`, 9);
+  const file = lockPath(ws, id);
+  const release = acquireLock(file, [ws], { at: nowMs });
+  if (!release) {
+    throw new PacketError('CLAIM_LOCKED', `another process holds the lock for packet "${id}": ${file}; retry when it ends`, 9,
+      `outro processo segura a trava do pacote "${id}": ${file}; tente de novo quando ele terminar`);
+  }
   try { return fn(); } finally { release(); }
 }
 
@@ -350,7 +354,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const pe = e instanceof PacketError ? e : new PacketError('ERROR', e.message, 1);
     err(`handoff: ${pe.message}`);
     const needsApproval = pe.exit === 5 ? { id: pe.id, summary: pe.message, raisesSpend: false, raisesPermissiveness: false } : null;
-    print(sub, { errors: [errItem(pe.id, pe.message, pe.id === 'USAGE' ? USAGE : '')], needsApproval });
+    print(sub, { errors: [errItem(pe.id, pe.message, pe.id === 'USAGE' ? USAGE : '', pe.messagePt)], needsApproval });
     return pe.exit;
   }
   return 0;
