@@ -59,6 +59,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const o = { json: false, lang: null, review: false, dryRun: false, only: null, id: null };
   const refreshing = sub === 'refresh';
   const applying = sub === 'apply';
+  const command = `catalog ${sub || ''}`.trim();
+  const envelope = (ok, data, warnings, errors, needsApproval = null) => log(JSON.stringify({ ok, command, schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
+  const usageFail = () => {
+    if (o.json || rest.includes('--json')) envelope(false, null, [], [{ id: 'USAGE', message_en: USAGE, message_pt: USAGE }]);
+    else err(USAGE);
+    return 2;
+  };
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--json') o.json = true;
     else if (rest[i] === '--lang' && ['en', 'pt'].includes(rest[i + 1])) o.lang = rest[++i];
@@ -66,12 +73,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else if (applying && rest[i] === '--dry-run') o.dryRun = true;
     else if (applying && rest[i] === '--only' && rest[i + 1] !== undefined) o.only = rest[++i].split(',').map(Number);
     else if (applying && o.id === null && !rest[i].startsWith('--')) o.id = rest[i];
-    else { err(USAGE); return 2; }
+    else return usageFail();
   }
-  if (!['show', 'validate', 'refresh', 'apply'].includes(sub) || (applying && o.id === null) || (o.only && o.only.some((n) => !Number.isInteger(n)))) { err(USAGE); return 2; }
+  if (!['show', 'validate', 'refresh', 'apply'].includes(sub) || (applying && o.id === null) || (o.only && o.only.some((n) => !Number.isInteger(n)))) return usageFail();
   const lang = o.lang || envLang(env);
-  const command = `catalog ${sub}`;
-  const envelope = (ok, data, warnings, errors, needsApproval = null) => log(JSON.stringify({ ok, command, schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
   const L = (en, pt) => (lang === 'pt' ? pt : en);
   const fail = (code, id) => { const e = msg({ id, at: command }); if (o.json) envelope(false, null, [], [e]); else err(`${id}: ${e[`message_${lang}`]}`); return code; };
   const today = () => new Date(nowMs(undefined, env)).toISOString().slice(0, 10);
@@ -109,7 +114,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const needs = gated.length > 0;
     const key = `${review.id}:${[...new Set(picked.map((c) => c.n))].sort((a, b) => a - b).join(',')}`; // the token covers this exact set
     const now = nowMs(undefined, env);
-    const bind = `catalog:${readUserFiles(env).catalog.hash}`;
+    const files = readUserFiles(env);
+    const bind = `catalog:${files.catalog.hash}`;
     const approval = needs ? { id: review.id, changes: key.slice(review.id.length + 1), summary: gated.map((c) => c.rung).join(', '), raisesSpend: true, raisesPermissiveness: false } : null;
     const data = { reviewId: review.id, applied: picked.map((c) => ({ n: c.n, kind: c.kind, rung: c.rung })), written: false };
     if (o.dryRun) {
@@ -125,7 +131,6 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       const bad = !env.AIPEX_HUMAN_APPROVAL ? 'APPROVAL_REQUIRED' : !checkApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now, bind }) ? 'APPROVAL_INVALID' : null;
       if (bad) { const e = msg({ id: bad, at: command }); if (o.json) envelope(false, null, [], [e], approval); else err(`${bad}: ${e[`message_${lang}`]}`); return 5; }
     }
-    const files = readUserFiles(env);
     if (files.catalog.bad) return fail(3, 'CAT_JSON');
     const next = applyToUserCatalog(files.catalog.obj, picked);
     const v = validateCatalog(mergeCatalog(shippedCatalog(), { schema: 'aipex/catalog/1', ...next }));

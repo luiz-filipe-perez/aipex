@@ -254,3 +254,31 @@ test('F3: a new rung never overwrites an existing id, and two models with one sl
   assert.deepEqual(ids({ claude: { status: 'ok', models: [{ model: 'sonnet' }, { model: 'opus' }, { model: 'haiku' }, { model: 'mid' }] } }), ['claude-mid-2']);
   assert.deepEqual(ids({ claude: { status: 'ok', models: [{ model: 'sonnet' }, { model: 'opus' }, { model: 'haiku' }, { model: 'Nova 9' }, { model: 'nova-9' }] } }), ['claude-nova-9', 'claude-nova-9-2']);
 });
+
+test('apply reads user catalog once between bind and write, and usage errors with --json return a 012 envelope', () => {
+  const { env } = world();
+  const id = run(['refresh', '--review', '--json'], env, { read: reader(onlyNew) }).json().data.reviewId;
+  const token = tokenFor(env, ['apply', id, '--only', '1', '--dry-run', '--json']);
+  const catFile = userPath(env, 'catalog');
+  let reads = 0;
+  const orig = fs.readFileSync;
+  fs.readFileSync = function (p, ...rest) {
+    if (p === catFile) reads += 1;
+    return orig.call(this, p, ...rest);
+  };
+  try {
+    const r = run(['apply', id, '--only', '1', '--json'], { ...env, AIPEX_HUMAN_APPROVAL: token });
+    assert.equal(r.code, 0, r.errs);
+  } finally {
+    fs.readFileSync = orig;
+  }
+  assert.equal(reads, 3, 'loadCatalog (1) + apply bind/base (1) + applyChange lock check (1)');
+
+  const bad = run(['bogus', '--json'], env);
+  assert.equal(bad.code, 2);
+  assert.equal(bad.errs, '');
+  const j = bad.json();
+  assert.equal(j.ok, false);
+  assert.equal(j.schemaVersion, 1);
+  assert.equal(j.errors[0].id, 'USAGE');
+});

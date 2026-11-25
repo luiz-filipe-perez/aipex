@@ -687,7 +687,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const lang = o.lang || envLang(env);
     const { warnings = [], needsApproval = null, ...extra } = e.extra || {};
     const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE } : msg(TEXT, e.id, e.id === 'CORTEX_LOCKED' ? { file: extra.file } : {})), ...extra };
-    if (o.json) out(false, null, warnings, [error], needsApproval);
+    if (o.json || argv.includes('--json')) out(false, null, warnings, [error], needsApproval);
     else {
       for (const w of warnings) err(`${w.id}: ${w[`message_${lang}`]}`);
       err(e.id === 'USAGE' ? USAGE : `${e.id}: ${error[`message_${lang}`]}${extra.consult ? ` (${extra.consult})` : ''}`);

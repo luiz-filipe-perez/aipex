@@ -231,16 +231,17 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
 
 export function cli(argv, { log = console.log, err = console.error, env = process.env, input, terminal } = {}) {
   const o = parse(argv);
+  const json = (o && o.json) || argv.includes('--json');
   const lang = (o && o.lang) || envLang(env);
   const command = 'init';
   const emit = (ok, data, errors, needsApproval = null) => log(JSON.stringify({ ok, command, schemaVersion: 1, data, warnings: [], errors, needsApproval }, null, 2));
   const fail = (code, id, vars) => {
     const e = { id, ...onboardMessages(id, vars), ...(vars && vars.key ? { key: vars.key } : {}) };
-    if (o && o.json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
+    if (json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
     return code;
   };
   try {
-    if (!o) { err(onboardText('USAGE', lang)); return 2; }
+    if (!o) { if (json) return fail(2, 'USAGE'); err(onboardText('USAGE', lang)); return 2; }
     if (o.sectionBad) return fail(2, 'SECTION_UNKNOWN', { key: o.sectionBad });
     const now = nowMs(undefined, env);
     const cat = loadCatalog({ env });

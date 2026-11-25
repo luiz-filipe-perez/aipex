@@ -27,14 +27,15 @@ function parse(argv) {
 
 export function cli(argv, { log = console.log, err = console.error, env = process.env, input, terminal } = {}) {
   const o = parse(argv);
+  const json = (o && o.json) || argv.includes('--json');
   const lang = (o && o.lang) || envLang(env);
   const emit = (ok, data, errors, needsApproval = null) => log(JSON.stringify({ ok, command: 'account add', schemaVersion: 1, data, warnings: [], errors, needsApproval }, null, 2));
   const fail = (code, id, vars) => {
     const e = { id, ...onboardMessages(id, vars) };
-    if (o && o.json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
+    if (json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
     return code;
   };
-  if (!o) { err(onboardText('ACCOUNT_USAGE', lang)); return 2; }
+  if (!o) { if (json) return fail(2, 'ACCOUNT_USAGE'); err(onboardText('ACCOUNT_USAGE', lang)); return 2; }
   const cat = loadCatalog({ env });
   if (!cat.ok) return fail(3, cat.errors[0].id);
   const known = Object.keys(cat.catalog.harnesses || {});

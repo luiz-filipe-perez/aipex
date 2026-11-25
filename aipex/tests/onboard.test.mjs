@@ -711,3 +711,24 @@ test('minors: "nobody" on an account with no approver is stored and Enter keeps 
   assert.doesNotMatch(r.out, /jo-o|joao-silva/);
   assert.equal(accountsOf(t)[0].approver, 'joao-silva');
 });
+
+test('usage errors with --json return a 012 envelope in init and account add', () => {
+  const s = world();
+  const rInit = runInit(s, ['--bogus', '--json']);
+  assert.equal(rInit.code, 2);
+  assert.equal(rInit.errs, '');
+  const jInit = JSON.parse(rInit.out);
+  assert.equal(jInit.ok, false);
+  assert.equal(jInit.command, 'init');
+  assert.equal(jInit.schemaVersion, 1);
+  assert.equal(jInit.errors[0].id, 'USAGE');
+
+  const rAcc = runAccount(s, ['--bogus', '--json']);
+  assert.equal(rAcc.code, 2);
+  assert.equal(rAcc.errs, '');
+  const jAcc = JSON.parse(rAcc.out);
+  assert.equal(jAcc.ok, false);
+  assert.equal(jAcc.command, 'account add');
+  assert.equal(jAcc.schemaVersion, 1);
+  assert.equal(jAcc.errors[0].id, 'ACCOUNT_USAGE');
+});

@@ -844,3 +844,16 @@ test('A24: install.mjs dispatches cortex as a subprocess', () => {
   assert.equal(body.ok, true);
   assert.equal(body.command, 'cortex status');
 });
+
+test('usage errors with --json return a 012 envelope', () => {
+  const s = world({ roles: [] });
+  for (const argv of [['bogus', '--json'], ['status', '--bogus', '--json']]) {
+    const r = run(s, argv);
+    assert.equal(r.code, 2);
+    assert.equal(r.errs, '');
+    const j = r.json();
+    assert.equal(j.ok, false);
+    assert.equal(j.schemaVersion, 1);
+    assert.equal(j.errors[0].id, 'USAGE');
+  }
+});

@@ -27,22 +27,22 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | [018](018-leadership-handoff.md) §8, [019](019-agentistics-adapter.md) §7 Q1 | Native `session.adopt` reparent; today `unsupported` + `WORKER_PARENT_STALE` | Agentistics lacks the API (`L1`); not AIPEx's to build | S (AIPEx side) |
 | [022](022-verification-release.md) §3.4 items 3, 5, 6 | Release gates: `win32` run, hygiene/history resolution, independent QA | Items 1, 2, 4 and 6 pass; item 3 is deferred to a later release and item 5 fails ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1) | M |
 | [023](023-cortex.md) §7 Q3 | Revise Cortex frequency bands and event minimums from the ledger | Needs a few weeks of real use | S |
+| [028](028-net-value-ledger.md) | Net-value proof: voluntary local before/after ledger (answers [014](014-token-budget.md) §8 Q1) | Approved by the lead under the owner's delegation (2026-11-25), not yet implemented; needs ten tasks per class | M |
 
 ## 2. No spec yet
 
 | Item | Extends or new | Why it matters | Size |
 |---|---|---|---|
 | F4 learning: learned floors from `outcome` lines | Amend [010](010-router.md) §7 | Deferred until weeks of real data exist; `policy.learning` is ignored today | M |
-| Net-value proof: voluntary local before/after ledger | Spec [028](028-net-value-ledger.md), approved by the lead under the owner's delegation (2026-11-25), not yet implemented (answers [014](014-token-budget.md) §8 Q1) | Only way to show value without telemetry; needs ten tasks per class | M |
 | Tier 2 harness live verification (Cursor, Copilot, Kimi) | Amend [020](020-harness-contract.md) | Out of scope until Tier 1 contract tests passed (they do) | M |
 | Marketplace packaging for Cursor, Copilot, Gemini extensions | New spec | Out of scope in 020; widens reach | M |
 | Worker-level handoff, automatic predecessor shutdown | Amend [018](018-leadership-handoff.md) | Left out on purpose; revisit only if orphaned workers recur | M |
 
 ## 3. Proposed order
 
-1. Release gates of 022 §3.4: recorded; left: one real `win32` run (item 3), the owner's call on the history hit (item 5), and independent QA by another model (item 6) ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
+1. Release gates of 022 §3.4: recorded; gate 3 (`win32`) deferred to a later release, gate 6 passing; left: the owner's call on the history hit (item 5) ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
 2. `aipex doctor --budget`: done.
-3. Spec 011 economics, after the owner approves it: the router already records `outcome` cost, so the view is mostly read-only.
+3. Spec 011 economics (approved, not yet implemented): the router already records `outcome` cost, so the view is mostly read-only.
 4. `aipex catalog refresh`: done.
 5. Real `usage` readers per harness: they make every limit `measured` instead of `declared`, which 011 pacing needs.
 6. `sync-upstream` (`--harness auto` is done): convenience; 015 §3.6 is one paragraph, so it needs a fuller spec first.
