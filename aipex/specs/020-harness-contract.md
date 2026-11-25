@@ -105,7 +105,7 @@ Every Tier 1 harness adapter MUST pass a shared contract suite (`tests/harness-c
 ## 7. Open questions
 
 1. Should `install.mjs --harness` accept `all` or auto-detect installed harnesses by default?
-   *Proposed answer (decided by author; owner may override):* Keep explicit `--harness` (default `claude`) for backward compatibility, and allow `--harness auto` to detect existing harness markers/CLIs in Phase 2 without breaking Phase 1 scripts.
+   *Proposed answer (decided by author; owner may override):* Keep explicit `--harness` (default `claude`) for backward compatibility, and allow `--harness auto` to detect existing harness markers/CLIs in Phase 2 without breaking Phase 1 scripts. *Implemented:* markers are listed in Spec 008 §2; zero detected is exit 2, never a silent `claude`.
 2. Should `.agents/skills/` be the primary generated skills target for non-Claude harnesses?
    *Proposed answer (decided by author; owner may override):* Yes; `.agents/skills/` is shared by Codex, Gemini, Antigravity, Cursor, Copilot, OpenCode, and Kimi, minimizing duplicate copies.
 

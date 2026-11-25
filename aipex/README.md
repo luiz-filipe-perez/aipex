@@ -47,7 +47,9 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
 `--uninstall --purge` (see below), `--lang en|pt`, `--scope user|project`,
-`--workspace <dir>`, `--harness claude,codex,gemini`.
+`--workspace <dir>`, `--harness claude,codex,gemini` (default `claude`; `--harness auto` picks every harness
+whose CLI is on `PATH` or whose `~/.<name>` or workspace `.<name>` folder exists, prints why, and
+stops with exit code 2 when it finds none).
 An unknown option stops the installer with exit code 2. Codex and Antigravity read
 `AGENTS.md` (`--harness codex`); Gemini CLI reads `GEMINI.md` (`--harness gemini`).
 Re-running is safe: managed blocks (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`) are

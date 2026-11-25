@@ -6,13 +6,13 @@
 // without it the managed instruction block carries the one-line fallback (020 §3.2). No model names here.
 // Also here, and not in the catalog: `install` (what `install.mjs` does for the harness: `plugin`, or `markdown` with the
 // instruction `file`), `sessionStart` (a SessionStart hook ships; otherwise the managed block carries the pointers, 020 §3.2)
-// and `usage` (020 §3.2.1: `reported` | `counted` | `none`) with its `reader`. Every harness ships `usage: none` and
+// `detect` (Spec 008 §2, `--harness auto`: CLI name on PATH, folder in home or workspace) and `usage` (020 §3.2.1: `reported` | `counted` | `none`) with its `reader`. Every harness ships `usage: none` and
 // `reader: null` until verified live (compat row 9); `validateAdapter` refuses anything else without a dated reader.
 export const ADAPTERS = Object.freeze({
   claude: {
     launch: { command: ['claude', '-p'], model: ['--model', '{model}'], effort: { how: 'frontmatter' } },
     preToolHook: true,
-    install: { kind: 'plugin' }, sessionStart: true, usage: 'none', reader: null,
+    install: { kind: 'plugin' }, detect: { bin: 'claude', dir: '.claude' }, sessionStart: true, usage: 'none', reader: null,
   },
   codex: {
     launch: {
@@ -21,12 +21,12 @@ export const ADAPTERS = Object.freeze({
       readOnly: ['-s', 'read-only'],
     },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'AGENTS.md' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'codex', dir: '.codex' }, sessionStart: false, usage: 'none', reader: null,
   },
   gemini: {
     launch: { command: ['gemini'], model: ['-m', '{model}'], effort: { how: 'none' } },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'GEMINI.md' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'GEMINI.md' }, detect: { bin: 'gemini', dir: '.gemini' }, sessionStart: false, usage: 'none', reader: null,
   },
 });
 
