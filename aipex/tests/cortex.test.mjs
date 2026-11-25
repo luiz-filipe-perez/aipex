@@ -461,7 +461,7 @@ test('A11 and hire: the repo persona, the general fallback, byte-equal reference
   const ask = run(s, ['hire', '--repo', 'repo-a', '--json']);
   assert.deepEqual([ask.code, errId(ask)], [5, 'CORTEX_NAME']);
   assert.equal(run(s, ['hire', '--repo', 'nope', '--name', 'Atlas', '--json']).code, 2);
-  const g = run(s, ['hire', '--general', '--name', 'Polaris', '--json']);
+  const g = run(s, ['hire', '--general', '--name', 'Tycho', '--json']);
   assert.equal(g.code, 0);
   const a = run(s, ['hire', '--repo', 'repo-a', '--name', 'Atlas', '--json']);
   assert.equal(a.code, 0);
@@ -469,12 +469,12 @@ test('A11 and hire: the repo persona, the general fallback, byte-equal reference
   const d = a.json().data;
   assert.equal(fs.readFileSync(path.join(s.ws, d.skill), 'utf8'), fs.readFileSync(path.join(s.ws, d.reference), 'utf8'));
   assert.equal(d.reference, '.aipex/personas/repo-a/atlas/SKILL.md');
-  assert.equal(g.json().data.reference, '.aipex/personas/_general/polaris/SKILL.md');
+  assert.equal(g.json().data.reference, '.aipex/personas/_general/tycho/SKILL.md');
   const res = (args) => JSON.parse(resolveRun(args, { cwd: s.ws, env: { ...s.env } }).stdout);
   assert.equal(res(['--repo', 'repo-a', '--role', 'cortex']).persona, 'Atlas');
   const fb = res(['--repo', 'repo-b', '--role', 'cortex']);
-  assert.deepEqual([fb.persona, fb.warnings[0].id], ['Polaris', 'CORTEX_GENERAL_FALLBACK']);
-  assert.equal(res(['--role', 'cortex']).persona, 'Polaris');
+  assert.deepEqual([fb.persona, fb.warnings[0].id], ['Tycho', 'CORTEX_GENERAL_FALLBACK']);
+  assert.equal(res(['--role', 'cortex']).persona, 'Tycho');
   assert.equal(JSON.stringify(fs.readdirSync(aipeDir(s.ws), { recursive: true }).sort()), before, 'nothing written under .aipe/');
   // A14 persona sample within Spec 014 §5 caps; --repo puts the persona first in the brief
   const body = fs.readFileSync(path.join(s.ws, d.skill), 'utf8');
@@ -484,7 +484,7 @@ test('A11 and hire: the repo persona, the general fallback, byte-equal reference
   const o = open(s, 'l1', ['--repo', 'repo-b']);
   assert.equal(o.code, 0);
   assert.ok(o.json().warnings.some((w) => w.id === 'CORTEX_GENERAL_FALLBACK'));
-  assert.match(fs.readFileSync(path.join(s.ws, o.json().data.brief), 'utf8'), /context:\n {2}- \.claude\/skills\/polaris\/SKILL\.md \(persona: read first\)/);
+  assert.match(fs.readFileSync(path.join(s.ws, o.json().data.brief), 'utf8'), /context:\n {2}- \.claude\/skills\/tycho\/SKILL\.md \(persona: read first\)/);
 });
 
 test('A12: without Agentistics the flow is native; with the adapter active the session goes on a subtask, never the task root', () => {
@@ -723,6 +723,24 @@ test('A21: prune removes only folders of consults closed more than N days ago; l
   assert.equal(run(t, ['prune', '--older-than', '30', '--json']).code, 0);
   assert.equal(fs.readFileSync(path.join(out2, 'keep.txt'), 'utf8'), 'k\n');
   assert.equal(fs.existsSync(path.join(wsPath(t.ws, 'cortex'), 'linked')), true, 'a link is not a consult folder');
+  // the cortex/ base itself a link to a folder outside the workspace holding a closed consult: the sentinel survives, clear error
+  {
+    const u = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+    const ext = path.join(u.root, 'ext-cortex');
+    const sentinel = path.join(ext, 'old-closed', 'sentinel.txt');
+    fs.mkdirSync(path.dirname(sentinel), { recursive: true });
+    fs.writeFileSync(sentinel, 's\n');
+    const base = wsPath(u.ws, 'cortex');
+    fs.mkdirSync(path.dirname(base), { recursive: true });
+    fs.symlinkSync(ext, base);
+    const led = wsPath(u.ws, 'ledger');
+    fs.mkdirSync(path.dirname(led), { recursive: true });
+    fs.writeFileSync(led, [line({ t: 'cortex.open', id: 'old-closed', at: days(50) }), line({ t: 'cortex.close', id: 'old-closed', at: days(49), result: 'adopted', tokens: 1 })].join('\n') + '\n');
+    const r = run(u, ['prune', '--older-than', '30', '--json']);
+    assert.notEqual(r.code, 0, 'prune through a linked cortex/ fails');
+    assert.match(JSON.stringify(r.json()), /symlink/);
+    assert.equal(fs.readFileSync(sentinel, 'utf8'), 's\n', 'the folder outside the workspace is untouched');
+  }
 });
 
 test('A22: perDayTokens below 10,000 (0 included) is refused at every layer; 10,000 and the default 8 for perManager hold', () => {

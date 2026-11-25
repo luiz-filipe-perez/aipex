@@ -72,6 +72,7 @@ const TEXT = {
   CORTEX_DAY_CAP_AWAY: ['Today\'s {term} token limit was reached and the person is away. No consult opens.', 'O limite de tokens do {term} de hoje acabou e a pessoa está ausente. Nenhuma consulta abre.'],
   BRAKE_LIMIT: ['A usage brake is on: one live {term} per coordinator.', 'Um freio de uso está ativo: um {term} ativo por coordenador.'],
   BRAKE_STOP: ['A usage brake stops new work: no {term} opens.', 'Um freio de uso para trabalho novo: nenhum {term} abre.'],
+  CORTEX_LINK: ['The cortex folder is behind a symlink: prune refuses to read or remove through it.', 'A pasta do cortex está atrás de um symlink: o prune recusa ler ou remover por ele.'],
   ROUTER: ['The router refused this consult; see errors.', 'O roteador recusou esta consulta; veja os erros.'],
   CORTEX_LOCKED: ['Another command holds the ledger lock; try again.', 'Outro comando segura a trava do registro; tente de novo.'],
   QUOTE_REQUIRED: ['Pass the person\'s own words with --quote, or --by-manager.', 'Passe as palavras da própria pessoa com --quote, ou --by-manager.'],
@@ -533,6 +534,8 @@ function pruneCmd(o, env, now) {
     for (const l of lines) if (l.t === 'cortex.close' && !closedAt.has(l.id)) closedAt.set(l.id, Date.parse(l.at));
     const base = wsPath(ws, 'cortex');
     let names = [];
+    // never read or remove through a link: cortex/ (or .aipex above it) pointing elsewhere is refused before enumerating
+    try { if (fs.realpathSync(base) !== path.join(fs.realpathSync(ws), path.relative(ws, base))) throw new Exit(2, 'CORTEX_LINK'); } catch (e) { if (e instanceof Exit) throw e; }
     try { names = fs.readdirSync(base); } catch {}
     const removed = [];
     const kept = [];
