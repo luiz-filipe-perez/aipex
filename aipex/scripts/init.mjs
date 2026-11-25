@@ -68,6 +68,8 @@ const parse = (argv) => {
  * From validated answers to the file: plan, show the diff, get the human yes (an interactive confirm, or the
  * approval token for an answers file), write one journaled change. Shared by `aipex init` and `aipex account add`.
  */
+const bindOf = (files) => `policy:${files.policy.hash}|accounts:${files.accounts.hash}`; // spec 012 §4.3: the files this change alters
+
 export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx, offers, answers, keepKeys = [], asked = 0, changeId = null, running = null, fail, emit, derivedOff = false }) {
   const workspace = null;
   const v = validateAnswers(answers, ctx);
@@ -103,14 +105,14 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
 
   if (o.answers) {
     if (o.dryRun) {
-      const issued = issueApproval(changeId, { env, now, ...(terminal ? { terminal } : {}) });
+      const issued = issueApproval(changeId, { env, now, bind: bindOf(files), ...(terminal ? { terminal } : {}) });
       if (!issued.ok) return fail(5, 'NO_TERMINAL');
       data.tokenIssued = true;
       if (o.json) emit(true, data, [], { id: changeId }); else log(onboardText('TOKEN_SENT', lang));
       return 0;
     }
     if (!env.AIPEX_HUMAN_APPROVAL) return fail(5, 'APPROVAL_REQUIRED');
-    if (!checkApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now })) return fail(5, 'APPROVAL_INVALID');
+    if (!checkApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now, bind: bindOf(files) })) return fail(5, 'APPROVAL_INVALID');
   } else if (o.dryRun) {
     if (o.json) emit(true, data, []); else log(onboardText('DRY', lang));
     return 0;
@@ -121,7 +123,7 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (!plan.changes.length) { if (o.json) emit(true, data, []); return 0; }
   const w = applyChange({ env, workspace, files: { policy: plan.policy, accounts: plan.accounts }, before: { policy: files.policy.hash, accounts: files.accounts.hash }, changes: plan.changes, via: 'init', why: 'onboarding', now });
   if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
-  if (o.answers) consumeApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now }); // spent only once the write held
+  if (o.answers) consumeApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now, bind: bindOf(files) }); // spent only once the write held
   data.written = true; data.changeId = w.id;
   if (o.json) emit(true, data, []); else log(onboardText('SAVED', lang, { id: w.id }));
   return 0;

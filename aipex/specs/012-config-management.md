@@ -213,6 +213,11 @@ Rules:
 
 The approval is enforced by the CLI, not by the skill alone: a `set` that raises spend or permissiveness without `--yes` and an interactive TTY confirm exits 5. `--yes` is accepted from a non-interactive caller only when the environment carries `AIPEX_HUMAN_APPROVAL=<token>` issued for that change id by a prior `--dry-run`. The token is written only to the interactive terminal (`/dev/tty`, the Windows console), never to stdout, stderr or `--json`; with no terminal, the dry run says the human must run it in one. Issued tokens are stored hashed with change id, expiry (15 minutes) and a used flag in the user state file `state/approvals.json` (Spec 015 §3.2), verified and single-use. The AI therefore cannot approve its own proposal through the output it reads.
 
+Two more rules close ways to revive a token (`scripts/lib/approvals.mjs`):
+
+- **Real clock.** Issuing, checking and consuming a token read the real clock (`Date.now()`). The `now` option and `AIPEX_NOW` count only when the environment of the process carries `NODE_TEST_CONTEXT` (Node's test runner sets it in every test child). Without it both are ignored, so moving the clock back cannot revive an expired token. Setting `NODE_TEST_CONTEXT` by hand is a visible act in the command line, not something a tool does on its own.
+- **File binding.** A token is also bound to a `bind` string the caller passes at issue time: the sha256 of each user file the change will alter, read at that moment (`init` and `account add`: `policy` and `accounts`; `pause` and `resume`: `policy`; `catalog apply`: `catalog`, besides the review id in the change id). Checking and consuming pass the hash read again; if the file changed in between (for example a pause then a resume), the token does not hold: exit 5, `needsApproval`, nothing written. The stored entry keeps only the sha256 of `bind`.
+
 ### 4.4 Undo by conversation
 
 "Undo that" maps to `aipex undo`. The skill shows what will revert and applies it; undo of a change that raised spend is itself a lowering and needs no yes, undo of a change that lowered spend (which would raise it) needs a yes.

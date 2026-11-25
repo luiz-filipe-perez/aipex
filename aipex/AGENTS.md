@@ -17,7 +17,7 @@ the package requires Node 18 or newer, so run the suite on Node 18 and on curren
 `tests/budget.test.mjs` enforces the caps of `specs/014-token-budget.md`. A test that
 installs, migrates or purges sets `HOME`, `AIPEX_HOME` and the workspace to temp folders
 it creates; configuration tests do the same through `tests/config-fixture.mjs` and pin the
-clock with `AIPEX_NOW`. Golden objects in `tests/fixtures/effective/` are rewritten with
+clock with `AIPEX_NOW`. Approval tokens (`scripts/lib/approvals.mjs`) honor `AIPEX_NOW` and `now` only when the env carries `NODE_TEST_CONTEXT` (set by `node --test`); a test that spawns without it must add it, otherwise the real clock is used (spec 012 §4.3). Golden objects in `tests/fixtures/effective/` are rewritten with
 `AIPEX_UPDATE_GOLDEN=1 node --test tests/config-cli.test.mjs`; review the diff before committing.
 Run `git diff --check` before committing.
 

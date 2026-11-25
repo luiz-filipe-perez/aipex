@@ -467,7 +467,11 @@ test('M2: a token is spent only after a successful write', () => {
   assert.equal(runInit(s, ['--answers', f], { env }).code, 3);
   assert.equal(runInit(s, ['--answers', f], { env }).code, 3, 'still 3, not 5: the token was not spent');
   fs.rmSync(userPath(s.env, 'policy'));
-  // the failure fixed, the same token writes once, and is then spent
+  // the file changed, so the old token no longer holds (spec 012 §4.3); a new one writes once, and is then spent
+  assert.equal(runInit(s, ['--answers', f], { env }).code, 5, 'bound to the file it was issued for');
+  s.terminal.length = 0;
+  assert.equal(runInit(s, ['--answers', f, '--dry-run']).code, 0);
+  env.AIPEX_HUMAN_APPROVAL = tokenOf(s);
   assert.equal(runInit(s, ['--answers', f], { env }).code, 0);
   fs.rmSync(userPath(s.env, 'accounts'));
   assert.equal(runInit(s, ['--answers', f], { env }).code, 5);

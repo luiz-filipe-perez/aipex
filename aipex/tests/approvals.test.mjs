@@ -7,12 +7,13 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setup } from './config-fixture.mjs';
-import { issueApproval, consumeApproval } from '../scripts/lib/approvals.mjs';
+import { issueApproval, consumeApproval, checkApproval } from '../scripts/lib/approvals.mjs';
 import { openTerminal } from '../scripts/lib/safe-fs.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = Date.parse('2026-11-24T10:00:00Z');
+const T = { NODE_TEST_CONTEXT: 'child-v8' }; // the test signal (spec 012 §4.3): without it the fixed clock is ignored
 
 /** A fake terminal that keeps what was written to it. */
 function tty() {
@@ -30,7 +31,7 @@ function captureStd(fn) {
 }
 
 test('the token goes only to the terminal; the store keeps its hash, change id, 15-minute expiry and used flag', () => {
-  const s = setup();
+  const s = setup(); s.env = { ...s.env, ...T };
   const t = tty();
   const { result, out } = captureStd(() => issueApproval('ch-0042', { env: s.env, now: NOW, terminal: t.terminal }));
   const token = t.token();
@@ -40,12 +41,12 @@ test('the token goes only to the terminal; the store keeps its hash, change id, 
   const raw = fs.readFileSync(userPath(s.env, 'approvals'), 'utf8');
   assert.doesNotMatch(raw, new RegExp(token));
   const stored = JSON.parse(raw).tokens;
-  assert.deepEqual(stored, [{ hash: crypto.createHash('sha256').update(token).digest('hex'), changeId: 'ch-0042', expiresAt: '2026-11-24T10:15:00.000Z', used: false }]);
+  assert.deepEqual(stored, [{ hash: crypto.createHash('sha256').update(token).digest('hex'), changeId: 'ch-0042', bind: crypto.createHash('sha256').update('').digest('hex'), expiresAt: '2026-11-24T10:15:00.000Z', used: false }]);
   if (process.platform !== 'win32') assert.equal(fs.statSync(userPath(s.env, 'approvals')).mode & 0o777, 0o600);
 });
 
 test('a token is single use, bound to its change id, and refused after expiry', () => {
-  const s = setup();
+  const s = setup(); s.env = { ...s.env, ...T };
   const opts = { env: s.env, now: NOW };
   const a = tty();
   issueApproval('ch-1', { ...opts, terminal: a.terminal });
@@ -77,4 +78,27 @@ test('no token or token hash ever appears in config show --json output', () => {
     { env: { PATH: process.env.PATH, ...s.env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   for (const secret of [t.token(), hash, 'ch-9']) assert.ok(!(r.stdout + r.stderr).includes(secret));
+});
+
+test('without the test signal AIPEX_NOW and now do not revive an expired token (real clock)', () => {
+  const s = setup();
+  const env = { ...s.env, ...T };
+  const t = tty();
+  const past = Date.now() - 3 * 3600 * 1000;
+  issueApproval('ch-5', { env, now: past, terminal: t.terminal });
+  const real = { ...s.env }; delete real.NODE_TEST_CONTEXT; // a process outside the test runner
+  assert.equal(consumeApproval('ch-5', t.token(), { env: { ...real, AIPEX_NOW: new Date(past).toISOString() }, now: past }), false, 'expired in real time, clock set back');
+  assert.equal(checkApproval('ch-5', t.token(), { env: real, now: past }), false);
+  assert.equal(consumeApproval('ch-5', t.token(), { env, now: past }), true, 'with the test signal the fixed clock holds');
+});
+
+test('a token holds only for the file hash it was issued with', () => {
+  const s = setup();
+  const env = { ...s.env, ...T };
+  const t = tty();
+  issueApproval('ch-6', { env, now: NOW, terminal: t.terminal, bind: 'policy:aaa' });
+  assert.equal(checkApproval('ch-6', t.token(), { env, now: NOW, bind: 'policy:bbb' }), false);
+  assert.equal(consumeApproval('ch-6', t.token(), { env, now: NOW, bind: 'policy:bbb' }), false);
+  assert.equal(consumeApproval('ch-6', t.token(), { env, now: NOW }), false, 'unbound caller');
+  assert.equal(consumeApproval('ch-6', t.token(), { env, now: NOW, bind: 'policy:aaa' }), true);
 });

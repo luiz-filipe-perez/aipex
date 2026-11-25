@@ -226,3 +226,14 @@ test('plain --dry-run says what would change, writes nothing but the token', () 
   const u = run(mk({ 'user:policy': { pause: true } }), ['resume', '--dry-run', '--lang', 'pt']);
   assert.match(u.out, /policy\.pause em false/);
 });
+
+test('a token issued for pause does not survive a pause/resume cycle (bound to the policy file, spec 012 §4.3)', () => {
+  const s = mk();
+  assert.equal(run(s, ['pause', '--dry-run']).code, 0);
+  const first = tokenOf(s);
+  assert.equal(run(s, ['pause'], { input: ['y'] }).code, 0);
+  assert.equal(run(s, ['resume'], { input: ['y'] }).code, 0);
+  const r = run(s, ['pause', '--json'], { env: { AIPEX_HUMAN_APPROVAL: first } });
+  assert.equal(r.code, 5);
+  assert.equal(policyOf(s).pause, false, 'nothing written');
+});
