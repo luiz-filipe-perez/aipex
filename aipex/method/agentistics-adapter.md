@@ -40,6 +40,7 @@ The engine prints the plan; the model executes `next` with the tool below and re
 | `link` | `agentistics_task_session(ref=task, sessionId=NEW)`, no `subtaskId`; `{ ledBy: OLD }` = the task OLD is filed on; manager also `agentistics_session_leads` | linked -> `ok`; same task -> `already`; 422 `leader_only` (resets `role`); 422 `no_such_task`; `denied`; `unavailable` |
 | `group` | `agentistics_session_groups`, then `agentistics_session_group_edit(addSessions=[NEW])` on OLD's group | `ok`; `already`; OLD had no group -> `no_group` |
 | `adopt:<id>` | native reparent when one exists; never edit Agentistics files | `ok`; `already`; dead child -> `not_live`; no reparent API -> `unsupported` (warning `WORKER_PARENT_STALE`) |
+| `session.switchAccount` | `agentistics_session_switch_account` / `agentop session switch-account` on limit swaps | `ok`; `already`; `not_live`; `no_account`; `denied`; `unsupported`; `unavailable` |
 | `notify:<id>` | `agentistics_session_message` to the worker: "the leader is now NEW; hand back to me" | ack `ok` |
 | `retire` | `agentistics_session_role(ref=NEW, role="leader", retirePredecessor=OLD)`; OLD ends after its turn, within 10 minutes | `ok` (also when held); `already`; `no_task` (resets `link`); OLD not live -> `not_live` (then `close` is tolerated) |
 | list children (F7) | `agentop session ls --json` or `agentistics_sessions` (limit 65 or more), `startedBy.id == OLD` | register each missing live child with `aipex-role set --role worker --superior OLD`, then rerun |

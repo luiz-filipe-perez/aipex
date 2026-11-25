@@ -46,6 +46,7 @@ const OP_CODES = {
   'task.linkSession': ['leader_only', 'no_such_task', 'denied'],
   'group.join': ['no_group'],
   'session.adopt': ['not_live', 'unsupported'],
+  'session.switchAccount': ['not_live', 'no_account', 'denied', 'unsupported'],
 };
 export const OPERATIONS = Object.freeze(Object.keys(OP_CODES));
 const UNAVAILABLE = new Set(['unavailable', 'tool_missing', 'timeout', 'ETIMEDOUT', 'ECONNREFUSED']);
