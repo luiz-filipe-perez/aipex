@@ -63,7 +63,7 @@ When a harness lacks a native capability, the adapter MUST apply the correspondi
 
 ### 3.2.1 Usage reader (for Spec 017)
 
-Each adapter declares `usage: reported | counted | none` and, when not `none`, the reader: a status command whose output gives percent or remaining (`reported`), or the local session files it counts tokens from (`counted`). Every harness starts at `none`; a value changes only after live verification (section 4). The `cli` origin of Spec 017 §3.2 runs only a declared reader or the user's own `limits.cli.<harness>.command`. Decided by consolidator; owner may override.
+Each adapter declares `usage: reported | counted | none` and, when not `none`, the reader: a status command whose output gives percent or remaining (`reported`), or the local session files it counts tokens from (`counted`). Every harness starts at `none`; a value changes only after live verification (section 4). The `cli` origin of Spec 017 §3.2 runs only a declared reader or the user's own `limits.cli.<harness>.command`. The reader's declaration shape, run rules and contract test are in [Spec 027](027-usage-readers.md). Decided by consolidator; owner may override.
 
 ### 3.2.2 Launch template (for Spec 010)
 

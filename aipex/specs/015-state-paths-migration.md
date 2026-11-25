@@ -121,7 +121,7 @@ The installer writes `.aipex/.gitignore` (a nested file, so the repository's roo
 
 ### 3.6 `sync-upstream` never writes `.aipe/`
 
-`aipex sync-upstream` writes `.aipex/upstream/model-policy.proposed.yaml` and `execution-policy.proposed.yaml` plus a unified diff against the files in `.aipe/`. A human (or AIPe) applies them. This keeps D1 true for the router without losing the feature. Decided by author; owner may override.
+`aipex sync-upstream` writes `.aipex/upstream/model-policy.proposed.yaml` and `execution-policy.proposed.yaml` plus a unified diff against the files in `.aipe/`. A human (or AIPe) applies them. This keeps D1 true for the router without losing the feature. The contract of the command (inputs, file shapes, diff, exits) is [Spec 026](026-sync-upstream.md). Decided by author; owner may override.
 
 ### 3.7 Path module
 
