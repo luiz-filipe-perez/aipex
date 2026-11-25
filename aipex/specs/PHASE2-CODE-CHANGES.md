@@ -64,6 +64,8 @@ slice 11 is listed in Spec 022 §3.3.
 | new command `aipex cortex` (`open`, `approve`, `close`, `status`, `hire`) | `open --id` resumes a pending consult (`pending.json`); `account` on `cortex.open`, `caller` on `cortex.approval`; caps, approval modes, brakes, brief and report shape, snapshot check, ledger lines, rollups, nudge, both transports | 023 §3.2-3.11 | 11 (gate after 5, 7 and 8) |
 | new `tests/cortex.test.mjs`, `tests/fixtures/cortex/` | §6 of 023 with invented harnesses, models and repos | 023 §6 | 11 |
 | `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset once created; finishing work, not a release gate (owner decision 2026-11-24) | 021 §3.4, 022 §3.4 | finishing |
+| new command `aipex status` (`scripts/lib/status.mjs`) | Read-only where-am-I: role, effective config, limits bands, router state, Cortex, layout, doctor counts, Agentistics signals; human (~15 lines) and `--json`, `--no-probe`, `--strict`, `--quiet`; shared `maybeHint` for `status`, `limits`, `doctor`; `ST_*` messages en and pt; check-in text in `method/leadership.md` §5 (proposed, awaits owner approval of 024) | 024 §3, §8 | 12 |
+| new `tests/status.test.mjs`, `tests/fixtures/status/` | ST1-ST18 with invented accounts and a fake clock | 024 §5, §6 | 12 |
 
 ## 2. Decided by consolidator; owner may override
 

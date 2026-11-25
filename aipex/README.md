@@ -253,3 +253,4 @@ tip ship now:
 | `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |
 | `method/` | the method documents |
 | `install.mjs` | installer for any harness |
+| `specs/` | specifications; `aipex status` (spec 024, draft) will answer "where am I" in one read-only command |
