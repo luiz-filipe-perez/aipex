@@ -35,11 +35,12 @@ What exists today: the path is reserved (`scripts/lib/paths.mjs:15`, `upstreamDi
 
 ### 3.1 Command
 
-`aipex sync-upstream [--workspace <dir>] [--dry-run] [--json] [--lang en|pt]`
+`aipex sync-upstream [--workspace <dir>] [--include-user] [--dry-run] [--json] [--lang en|pt]`
 
 | Flag | Effect |
 |---|---|
 | `--workspace <dir>` | the folder whose `.aipex/` receives the output; without it the workspace is found as everywhere else (`scripts/lib/common-workspace.mjs:22-35`) |
+| `--include-user` | explicitly include user-layer policy values; without it only default and workspace policy layers are rendered (3.2) |
 | `--dry-run` | nothing is written; the diff goes to stdout |
 | `--json` | the 012 §2.1 envelope, `command: "sync-upstream"` |
 
@@ -49,11 +50,11 @@ The target folder must already hold `.aipex/` (installed and at layout 1). The c
 
 | Input | Source | Note |
 |---|---|---|
-| effective configuration | `loadEffectiveConfig({ workspace, env, now })` (`scripts/lib/config-core.mjs:546`), with the session layer left out (section 8) | the validated `aipex/effective/1` object, so presets, tighten-only rules and gate refs are already resolved |
+| proposal configuration | default plus workspace policy layers; add the user policy layer only with `--include-user` | the validated `aipex/effective/1` policy projection: presets, tighten-only rules and gate refs are resolved, but user and session values are absent by default |
 | catalog | `loadCatalog({ env })` (`scripts/lib/catalog.mjs:47`) | the frozen merged catalog; its `hash` (`catalog.mjs:44-51`) is an input fingerprint |
 | the two upstream files | the files `model-policy.yaml` and `execution-policy.yaml` in the workspace's `.aipe/` folder, read as bytes | only for the diff (3.5); their content is never parsed |
 
-`now`, the clock and the environment do not reach the rendering: only the two objects above do (principle 2). The paths are built from `aipeDir(ws)` and a file name, so no source file spells the upstream policy path (`tests/paths.test.mjs:163`).
+The default is privacy-preserving: only default and workspace policy layers enter the proposal. A person must pass `--include-user` to include user-layer policy values; even then account profiles and every field excluded by principle 4 remain absent. Session values and active overrides never enter. `now`, the clock and the environment do not reach rendering: only the two objects above do (principle 2). The paths are built from `aipeDir(ws)` and a file name, so no source file spells the upstream policy path (`tests/paths.test.mjs:163`).
 
 ### 3.3 Proposed files
 
@@ -120,7 +121,7 @@ AIPEx works alone, so absence is not an error.
 
 1. No `.aipe/` folder at all: both upstream files are "absent"; the proposals are written; the diff is two all-added files; exit 0; `data.upstream` is `"absent"` for each file and a warning `UPSTREAM_ABSENT` (info) is listed.
 2. `.aipe/` exists but one policy file does not: that file alone is "absent".
-3. A policy file exists but cannot be read (permissions, a directory, a link leaving the workspace): that file is treated as unreadable, the command exits 3 with `UPSTREAM_UNREADABLE`, and writes nothing.
+3. Before any upstream read, the command resolves the real workspace root, `.aipe/`, and every existing ancestor of each named policy file (the folder and that file). Every resolved path must stay inside the real workspace root; a missing named policy file is still absent, but a link or ancestor whose real path leaves the workspace is unreadable. Permissions, a directory in place of a file, or any such escape exits 3 with `UPSTREAM_UNREADABLE`, and writes nothing. It never trusts lexical containment alone.
 4. Without `--workspace` and with no `.aipe/` found by the usual search, there is no folder to write into: exit 2 with a message that names `--workspace`. With `--workspace` pointing at a folder that has no `.aipex/`: exit 2, `NO_STATE_DIR`, the message naming `aipex install` or `aipex migrate`.
 
 ### 3.7 Output and envelope
@@ -177,7 +178,7 @@ Exits 4, 5, 6, 9, 10, 11, 12 and 13 are not used: the command asks no approval, 
 - U8. A rung with `model: null` is written with `null`; a `retired` rung is not written; no price appears.
 - U9. A session-layer value or an active override of a proposed key does not change the output.
 - U10. An invalid effective configuration exits 3 with the errors in the envelope and writes nothing.
-- U11. An unreadable upstream file exits 3 `UPSTREAM_UNREADABLE` and writes nothing.
+- U11. An unreadable upstream file, `.aipe/` itself, or any existing ancestor of a named upstream file whose real path leaves the real workspace exits 3 `UPSTREAM_UNREADABLE` and writes nothing.
 - U12. `.aipex/` as a link into `.aipe/` exits 7 and `.aipe/` is untouched.
 - U13. A folder with no `.aipex/` exits 2 `NO_STATE_DIR`; a layout 0 workspace exits 8.
 - U14. The JSON envelope has the 012 §2.1 keys and the `data` shape of 3.7 in every outcome above, and the human output is in the chosen language.
@@ -186,12 +187,12 @@ Exits 4, 5, 6, 9, 10, 11, 12 and 13 are not used: the command asks no approval, 
 
 ## 6. Test plan
 
-New `tests/sync-upstream.test.mjs`, in a temporary `AIPEX_HOME` and temporary workspaces; invented harness and model names only (`h-a`, `model-a`). One case per U1 to U16. The renderer is a pure function `(effective, catalog) → { model, execution }` tested without files (U2, U3, U7 to U9, U15); the CLI cases cover files, diff and exits. U5 hashes the whole `.aipe/` tree before and after. U7 uses a fixture whose accounts, plan, contact and override values are unique strings, and asserts the output contains none of them and that it found files first. Mutation checks, in a scratch copy: writing the clock into the header fails U1 and U2; letting `accounts` through fails U7; reading the session layer fails U9; opening `.aipe/` for writing fails U5. The suite runs under `node --test` on Node 24 and 18 with the rest of `tests/`.
+New `tests/sync-upstream.test.mjs`, in a temporary `AIPEX_HOME` and temporary workspaces; invented harness and model names only (`h-a`, `model-a`). One case per U1 to U16. The renderer is a pure function `(proposalConfig, catalog) → { model, execution }` tested without files (U2, U3, U7 to U9, U15); the CLI cases cover files, diff and exits. U5 hashes the whole `.aipe/` tree before and after. U7 uses a fixture whose accounts, plan, contact and override values are unique strings, and asserts the output contains none of them and that it found files first. A fixture changes only a user policy value: output is unchanged by default and changes only with `--include-user`. A symlink test makes `.aipe/` itself, then a parent of a named policy file, resolve outside the temporary workspace; both exit 3 `UPSTREAM_UNREADABLE`, write nothing, and leave the external target unchanged. Mutation checks, in a scratch copy: writing the clock into the header fails U1 and U2; letting `accounts` through fails U7; reading the session layer fails U9; accepting the escaped symlink fails U11; opening `.aipe/` for writing fails U5. The suite runs under `node --test` on Node 24 and 18 with the rest of `tests/`.
 
 ## 7. Open questions
 
 1. **Match the upstream's own format?** Proposed: not in v1 (principle 3). The repository holds no sample of those files. When the upstream owner publishes a field list, a later version of this spec adds a mapping table and the diff becomes meaningful field by field; until then the diff is a line diff and is labelled as such. Owner may prefer to wait for the format before building anything.
-2. **Whole effective object, or only what the workspace and shared layers set?** Proposed: the effective object without the session layer, so the proposal describes how this person's AIPEx actually behaves here. The alternative (workspace and default layers only) is safer for a shared repository because a personal preference cannot leak, and costs a second builder option. Owner may override.
+2. **Whole effective object, or only what the workspace and shared layers set?** Proposed: default and workspace policy layers only, because a proposal is likely to be shared and a personal preference must not leak. `--include-user` is the explicit opt-in for user policy values; session and active override values remain excluded. Owner may override.
 3. **One diff file or one per policy file?** Proposed: one `sync.diff`, model first. Cheap to change.
 4. **Should `doctor` nudge when the proposal is older than the inputs?** Proposed: no. It would need a read of the effective object plus a hash on every doctor run for a file nobody may use.
 5. **Should the command accept `--out <dir>`?** Proposed: no; one fixed location is what the write guard and 015 §3.1 name.
@@ -210,7 +211,7 @@ Code half (to add to `PHASE2-CODE-CHANGES.md` as a later slice once approved; no
 
 | File | Change |
 |---|---|
-| `scripts/lib/config-core.mjs` | `loadEffectiveConfig` takes `skipSession: true` (016 §3.1 step 1 reads the session layer today); the result differs only in the session and override steps |
+| `scripts/lib/config-core.mjs` | add a proposal-config builder: default + workspace policy by default, user policy only with explicit `--include-user`; always exclude session and active overrides |
 | new `scripts/lib/upstream-render.mjs` | the pure renderer, the YAML subset writer and the line diff |
 | new `scripts/sync-upstream.mjs` | the command, flags, envelope and exits of section 3 |
 | `install.mjs` | dispatch `sync-upstream` like the other `aipex` subcommands |
