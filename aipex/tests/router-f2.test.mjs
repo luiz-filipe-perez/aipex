@@ -112,6 +112,8 @@ test('A30: only the owner stops: policy.pause and a spend cap exit 14; a freeze 
   const p = run({ kind: 'docs' }, paused, [rec(paused, 'h-a', 10), rec(paused, 'h-b', 10)]);
   assert.deepEqual([p.exit, p.error.id], [14, 'OWNER_PAUSE']);
   assert.equal(route({ kind: 'docs', signals: [], attempt: 3 }, paused, [], catalog(), NOW, null).exit, 14);
+  const pausedBlocked = run({ kind: 'docs' }, paused, [rec(paused, 'h-a', 40, { blocked: true, resetAt: '2026-11-24T20:00:00Z' }), rec(paused, 'h-b', 40, { blocked: true, resetAt: '2026-11-24T16:00:00Z' })]);
+  assert.deepEqual([pausedBlocked.exit, pausedBlocked.error.id], [14, 'OWNER_PAUSE']); // the owner's stop is never reported as a wait
   const e = two({ caps: { spend: { 'h-a': { dayPct: 20 }, 'h-b': { dayPct: 20 } } } });
   const sum = { schema: 'aipex/ledger-summary/1', mix: {}, spend: { 'h-a': { day: { pct: 25 } }, 'h-b': { day: { pct: 30 } } }, cortex: { live: 0, beyondFirst: 0 }, caveats: [] };
   const capped = run({ kind: 'docs' }, e, [rec(e, 'h-a', 10), rec(e, 'h-b', 90)], sum);
