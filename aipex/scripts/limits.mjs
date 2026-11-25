@@ -183,7 +183,7 @@ function probe(ctx, harnesses, timeoutMs) {
       const out = execFileSync(argv[0], argv.slice(1), { env: ctx.env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 1 << 20,
         stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: false });
       try { json = JSON.parse(out); } catch { fail('PARSE_ERROR'); continue; }
-    } catch { fail('SOURCE_ERROR'); continue; }
+    } catch (err) { fail(err && err.code === 'ENOENT' ? 'SOURCE_ABSENT' : 'SOURCE_ERROR'); continue; }
     let entries;
     try { entries = budgetsOf(json && !Array.isArray(json) && !json.budgets ? [json] : json, false).map((b) => ({ ...b, harness: h })); } catch { fail('PARSE_ERROR'); continue; }
     const mapped = relabel(mapPlanLimits(entries, { accounts: mine, ttlMinutes: ctx.limits.ttlMinutes.cli, now: ctx.now }), 'cli');
