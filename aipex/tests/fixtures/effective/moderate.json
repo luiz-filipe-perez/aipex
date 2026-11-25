@@ -1,7 +1,7 @@
 {
   "schema": "aipex/effective/1",
   "builtAt": "2026-11-24T10:00:00.000Z",
-  "fingerprint": "sha256:f2951d125d2458fefb30de9a52bb9ccef00ca66ba720eccde4a4ae53a6bb1cc4",
+  "fingerprint": "sha256:5dcf5b7e3e87f977ccf4f22579b48f871ce871cee0c3c30fc09cbe79090a2865",
   "workspaceId": null,
   "preset": "moderate",
   "policy": {
@@ -94,6 +94,18 @@
   "hints": {
     "agentistics": true,
     "periodDays": 7
+  },
+  "cortex": {
+    "approval": "ask-first",
+    "caps": {
+      "perLeader": 1,
+      "perManager": 5,
+      "perDayTokens": 1200000
+    },
+    "budget": {
+      "tokens": 300000,
+      "cost": null
+    }
   },
   "accounts": [],
   "approvals": {

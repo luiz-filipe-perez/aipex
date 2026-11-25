@@ -386,9 +386,11 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
 
   // F2 (010 §5.2), after step 9 and before the order. A consult route is the caller's first live Cortex: exempt from
   // CAP_PARALLEL and LEADER_RESERVE, and its maxFronts counts only live Cortex beyond each coordinator's first (023 §3.3).
+  // A further Cortex of the same coordinator (`consult.further`) counts like a worker (CX14).
   const S = ledgerSummary || {};
   const cortexExtra = (S.cortex && S.cortex.beyondFirst) || 0;
-  const fronts = consult ? cortexExtra : (t.parallelLive || 0) + cortexExtra;
+  const further = !!(consult && consult.further);
+  const fronts = consult && !further ? cortexExtra : (t.parallelLive || 0) + cortexExtra;
   const quota = considered.map((a) => {
     const r = recOf.get(a.id);
     return {
@@ -400,7 +402,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   for (const a of considered) if (recOf.get(a.id) && recOf.get(a.id).freshness === 'stale') reasons.push({ code: 'STALE', detail: `${a.harness} ${recOf.get(a.id).ageMinutes} min` });
   const caps = policy.caps || {};
   const par = caps.parallel || {};
-  const capHit = !consult && ((typeof par.max === 'number' && fronts >= par.max) || (t.browser && typeof par.withBrowser === 'number' && fronts >= par.withBrowser));
+  const capHit = (!consult || further) && ((typeof par.max === 'number' && fronts >= par.max) || (t.browser && typeof par.withBrowser === 'number' && fronts >= par.withBrowser));
   if (capHit) filter('f2', 'parallel cap', () => ({ code: 'CAP_PARALLEL', detail: `${fronts} live` }), { pendingToo: false });
   filter('f2', 'brakes', ({ account }) => {
     const b = bandOf.get(account.id);
@@ -419,7 +421,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   filter('f2', 'limit fronts', ({ account }) => (BAND_RANK[bandOf.get(account.id)] === 1 && mf !== null && fronts >= mf
     ? { harness: account.harness, account: account.id, code: 'BRAKE_LIMIT', detail: `${fronts} of ${mf}` } : null), { pendingToo: false });
   const reserved = reservedHarnesses(t, policy, rungs);
-  if (consult && live.some((p) => reserved.has(p.account.harness))) reasons.push({ code: 'CONSULT_RESERVE' });
+  if (consult && !further && live.some((p) => reserved.has(p.account.harness))) reasons.push({ code: 'CONSULT_RESERVE' });
   else if (live.length) {
     const kept = live.filter((p) => !(reserved.has(p.account.harness) && bandOf.get(p.account.id) !== 'clear'));
     if (!kept.length) reasons.push({ code: 'LEADER_RESERVE_LAST' });
