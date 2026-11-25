@@ -71,6 +71,15 @@ const M = {
   ACCOUNT_USAGE: ['usage: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]', 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]'],
   ACCOUNT_AMBIGUOUS: ['Two accounts have this id. Nothing was changed; fix accounts.json by hand.', 'Duas contas têm este id. Nada foi mudado; corrija o accounts.json à mão.'],
   ACCOUNT_UNKNOWN: ['No account matches this id. Use --harness to add one.', 'Nenhuma conta tem esse id. Use --harness para adicionar uma.'],
+  PAUSE_USAGE: ['usage: aipex pause [--reason "<words>"] [--dry-run] [--json] [--lang en|pt] | aipex resume [--dry-run] [--json] [--lang en|pt]', 'uso: aipex pause [--reason "<palavras>"] [--dry-run] [--json] [--lang en|pt] | aipex resume [--dry-run] [--json] [--lang en|pt]'],
+  Q_PAUSE: ['Pause AIPEx? Nothing new will open until you resume. (y/N)', 'Pausar o AIPEx? Nada novo abre até você retomar. (s/N)'],
+  Q_RESUME: ['Resume AIPEx? New work may open again. (y/N)', 'Retomar o AIPEx? Trabalho novo pode abrir de novo. (s/N)'],
+  PAUSE_DONE: ['AIPEx is paused (change {id}). Lift it with: aipex resume', 'O AIPEx está pausado (mudança {id}). Para liberar: aipex resume'],
+  RESUME_DONE: ['AIPEx is running again (change {id}).', 'O AIPEx voltou a trabalhar (mudança {id}).'],
+  PAUSE_ALREADY: ['AIPEx is already paused. Nothing was changed.', 'O AIPEx já está pausado. Nada foi mudado.'],
+  RESUME_ALREADY: ['AIPEx is not paused. Nothing was changed.', 'O AIPEx não está pausado. Nada foi mudado.'],
+  OWNER_ORDER_REQUIRED: ['Only the owner pauses or resumes AIPEx. Run this at a terminal and answer yes, or use --dry-run for a token.', 'Só o dono pausa ou retoma o AIPEx. Rode isto num terminal e responda sim, ou use --dry-run para receber um token.'],
+  OWNER_ORDER_INVALID: ['The approval token is not valid for this order.', 'O token de aprovação não vale para esta ordem.'],
 };
 
 /** `{ message_en, message_pt }` for an id; `{key}` and other `{vars}` are filled in. Unknown ids fall back to the id. */

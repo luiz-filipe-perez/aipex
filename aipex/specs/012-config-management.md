@@ -118,6 +118,19 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | `aipex overrides list\|cancel <id>\|extend <id> <duration>` | Manage temporary overrides |
 | `aipex catalog refresh [--review]` | Section 6.3 |
 | `aipex config migrate [--dry-run]` | Section 7.3 |
+| `aipex pause [--reason "<words>"]` / `aipex resume` (`[--dry-run] [--json] [--lang en\|pt]`) | The owner's stop order: sets or clears `policy.pause` in the user layer, section 2.3 |
+
+### 2.3 `aipex pause` and `aipex resume` (owner decision 2026-11-25)
+
+The one-line form of the owner's stop order (Spec 010 §5.2 exit 14 `OWNER_PAUSE`; row `policy.pause` in 1.1 and 4.3). `aipex pause [--reason "<words>"] [--dry-run] [--json] [--lang en|pt]` sets `policy.pause: true`; `aipex resume [--dry-run] [--json] [--lang en|pt]` sets it to `false`.
+
+- **Owner only, user layer only.** The write goes through `scripts/lib/config-write.mjs` (journal first, one change id, `via: pause`, `why` is the reason or "owner order"), never the workspace or session layer. The owner's yes is the one `aipex init` and `aipex account add` use (6.1, 6.2): an interactive confirm at a terminal, or a single-use approval token (`--dry-run` at a terminal writes the token to that terminal only; the command is then run again with `AIPEX_HUMAN_APPROVAL=<token>`). The token binds the order and the reason. Without a terminal and without a valid token the command is refused with `OWNER_ORDER_REQUIRED` (exit 5) and nothing is written: an agent never pauses or resumes on its own judgment (4.3). A token that is wrong or for another order is `OWNER_ORDER_INVALID` (exit 5).
+- **Idempotent.** Pausing a paused AIPEx, or resuming a running one, exits 0 with a note (`PAUSE_ALREADY`, `RESUME_ALREADY`), writes nothing and asks nothing.
+- **Exit codes** (2.2): 0 done or already so; 2 usage; 3 the user policy is not readable or does not validate (the old file is put back); 5 owner order required, not confirmed or no answer; 9 the file changed meanwhile.
+- **`--json`** prints the 2.1 envelope with `command` `pause` or `resume` and `data` `{ paused, changed, changeId }`; every error carries `id`, `message_en` and `message_pt`. `--dry-run` shows the change and writes nothing (it only issues the token, as above).
+- **Visibility.** `aipex config show --effective` already shows `policy.pause` and its source; `aipex status` and `doctor` are not changed here (Spec 024 is pending the owner).
+
+Messages (7.2): `PAUSE_DONE`, `RESUME_DONE`, `PAUSE_ALREADY`, `RESUME_ALREADY`, `OWNER_ORDER_REQUIRED`, `OWNER_ORDER_INVALID`, `PAUSE_USAGE`, in en and pt.
 
 ### 2.1 JSON output contract
 

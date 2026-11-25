@@ -140,7 +140,7 @@ senão `policy.leadership`) só recebe workers enquanto está livre, a não ser 
 (`LEADER_RESERVE_LAST`). Uma faixa de modelo acima da sua parte em `policy.mix` vai para o fim, um assistente no
 teto de `policy.caps.spend` sai da lista. Quando não sobra nada o `route` sai com 11 e `brake`: espere, mantenha a
 unidade na fila e roteie de novo quando uma frente liberar ou em `brake.until`; ele só sai com 14 por ordem sua
-(`policy.pause` na sua política de usuário, ou todas as contas no seu teto de gasto). Quando um worker termina, registre o gasto com `aipex route outcome --id <id> --result ok|retry|failed
+(`aipex pause` liga `policy.pause` na sua política de usuário e `aipex resume` desliga, ou todas as contas no seu teto de gasto). Quando um worker termina, registre o gasto com `aipex route outcome --id <id> --result ok|retry|failed
 [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`. Essas linhas alimentam o mix, os tetos de gasto e a
 origem `ledger` do `aipex limits` (estimada, e cega ao que foi roteado fora deste workspace).
 Escalada e QA (fatia F3): depois de uma tentativa que falhou, roteie a próxima com `aipex route --prev <id>` e,
@@ -183,6 +183,9 @@ pergunta de saída 12 do `aipex route` cita este comando). Tudo vai para a sua p
 diário (`via: init`); a pasta do projeto nunca é escrita. `aipex init --answers <arquivo> --dry-run` confere um arquivo
 de respostas e escreve um token de uso único só no seu terminal; `AIPEX_HUMAN_APPROVAL=<token> aipex init --answers
 <arquivo>` aplica. Sem token válido nada é gravado (saída 5).
+`aipex pause [--reason "<palavras>"]` e `aipex resume` são a sua ordem de parar: pedem o seu sim num terminal (ou aceitam o
+mesmo token, com `--dry-run` antes), gravam `policy.pause` na sua pasta de usuário como uma mudança com diário (`via: pause`)
+e são recusados com saída 5 `OWNER_ORDER_REQUIRED` quando nenhuma pessoa responde; um agente não pode rodá-los por você.
 
 ### Onde ficam os arquivos
 
