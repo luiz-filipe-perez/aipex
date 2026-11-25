@@ -834,3 +834,13 @@ test('A23: status lists the last approvals (temporary view) for the coordinator 
   assert.match(text.out, /ok for x1/);
   assert.equal(run(world({ roles: [] }), ['status', '--json']).json().data.approvals.length, 0);
 });
+
+test('A24: install.mjs dispatches cortex as a subprocess', () => {
+  const s = world({ roles: [] });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), 'cortex', 'status', '--json'], { env: s.env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stderr, /unknown option/);
+  const body = JSON.parse(r.stdout);
+  assert.equal(body.ok, true);
+  assert.equal(body.command, 'cortex status');
+});

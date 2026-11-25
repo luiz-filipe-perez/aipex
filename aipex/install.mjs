@@ -396,6 +396,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "init") return initCli(argv.slice(1), { log });
   if (argv[0] === "account") return accountCli(argv.slice(1), { log });
   if (argv[0] === "pause" || argv[0] === "resume") return pauseCli(argv, { log });
+  if (argv[0] === "cortex") return cortexCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };
