@@ -92,18 +92,32 @@ export function leverageOf(refByCurrency, feeByCurrency) {
 export function spendEntries(lines) {
   const decisions = new Map();
   const opens = new Map();
-  for (const l of lines || []) {
+  for (let i = 0; i < (lines ? lines.length : 0); i++) {
+    const l = lines[i];
     if (l.t === 'decision' && l.id && !decisions.has(l.id)) decisions.set(l.id, l);
-    if (l.t === 'cortex.open' && l.id && !opens.has(l.id)) opens.set(l.id, l);
+    else if (l.t === 'cortex.open' && l.id && !opens.has(l.id)) opens.set(l.id, l);
   }
-  const seen = new Set();
+  const seenOut = new Set();
+  const seenClose = new Set();
+  const atCache = new Map();
   const out = [];
-  for (const l of lines || []) {
-    const src = l.t === 'outcome' ? decisions.get(l.id) : l.t === 'cortex.close' ? opens.get(l.id) : null;
-    const key = `${l.t}|${l.id}`;
-    if (!src || seen.has(key)) continue;
-    seen.add(key);
-    const at = Date.parse(l.at);
+  for (let i = 0; i < (lines ? lines.length : 0); i++) {
+    const l = lines[i];
+    let src = null;
+    if (l.t === 'outcome') {
+      src = decisions.get(l.id);
+      if (!src || seenOut.has(l.id)) continue;
+      seenOut.add(l.id);
+    } else if (l.t === 'cortex.close') {
+      src = opens.get(l.id);
+      if (!src || seenClose.has(l.id)) continue;
+      seenClose.add(l.id);
+    } else continue;
+    let at = atCache.get(l.at);
+    if (at === undefined) {
+      at = Date.parse(l.at);
+      atCache.set(l.at, at);
+    }
     if (!Number.isFinite(at)) continue;
     out.push({
       id: l.id,
@@ -169,15 +183,16 @@ export function spendView(lines, { effective, catalog, by = 'front', front = 'un
     const rung = rungMap.get(e.rung);
     let ref = null;
     if (e.inputTokens !== null && e.outputTokens !== null && rung) {
-      const pk = `${rung.id}|${uDay}`;
-      let pr = priceCache.get(pk);
+      let byDay = priceCache.get(rung.id);
+      if (!byDay) { byDay = new Map(); priceCache.set(rung.id, byDay); }
+      let pr = byDay.get(uDay);
       if (pr === undefined) {
-        pr = referenceCostOf({ inputTokens: 1e6, outputTokens: 0 }, rung, uDay);
+        const prIn = referenceCostOf({ inputTokens: 1e6, outputTokens: 0 }, rung, uDay);
         const prOut = referenceCostOf({ inputTokens: 0, outputTokens: 1e6 }, rung, uDay);
-        pr = pr && prOut ? { inRate: pr.amount, outRate: prOut.amount, currency: pr.currency } : null;
-        priceCache.set(pk, pr);
+        pr = prIn && prOut ? { inRate: prIn.amount, outRate: prOut.amount, currency: prIn.currency } : null;
+        byDay.set(uDay, pr);
       }
-      if (pr) ref = { amount: round6((e.inputTokens * pr.inRate + e.outputTokens * pr.outRate) / 1e6), currency: pr.currency };
+      if (pr) ref = { amount: (e.inputTokens * pr.inRate + e.outputTokens * pr.outRate) / 1e6, currency: pr.currency };
     }
     const acct = acctMap.get(e.account);
     const tag = acct && (acct.billing === 'free' || acct.billing === 'local') ? acct.billing : null;
@@ -191,8 +206,8 @@ export function spendView(lines, { effective, catalog, by = 'front', front = 'un
     row.tasks += 1;
     if (e.retry) { row.retries += 1; totalRetries += 1; }
     if (ref) {
-      row.referenceCostByCurrency[ref.currency] = round6((row.referenceCostByCurrency[ref.currency] || 0) + ref.amount);
-      totalRef[ref.currency] = round6((totalRef[ref.currency] || 0) + ref.amount);
+      row.referenceCostByCurrency[ref.currency] = (row.referenceCostByCurrency[ref.currency] || 0) + ref.amount;
+      totalRef[ref.currency] = (totalRef[ref.currency] || 0) + ref.amount;
       row.estimated = true;
       totalEstimated = true;
     } else {
@@ -204,6 +219,11 @@ export function spendView(lines, { effective, catalog, by = 'front', front = 'un
     totalMinutes += e.minutes;
     totalTasks += 1;
   }
+
+  for (const row of rows.values()) {
+    for (const c of Object.keys(row.referenceCostByCurrency)) row.referenceCostByCurrency[c] = round6(row.referenceCostByCurrency[c]);
+  }
+  for (const c of Object.keys(totalRef)) totalRef[c] = round6(totalRef[c]);
 
   const list = [...rows.values()].sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const caveats = ['LEDGER_BLIND_SPOT'];

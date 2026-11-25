@@ -30,7 +30,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [023](023-cortex.md) | Cortex, on-demand heavy-reasoning worker for coordinators | draft |
 | [024](024-status.md) | `aipex status`, the read-only where-am-I command | implemented (slice 13, 2026-11-25) |
 | [025](025-runtime-gc.md) | garbage collection of old runtime versions | implemented (2026-11-25) |
-| [026](026-sync-upstream.md) | `aipex sync-upstream`, proposed upstream policy files and diff | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [026](026-sync-upstream.md) | `aipex sync-upstream`, proposed upstream policy files and diff | implemented (2026-11-25) |
 | [027](027-usage-readers.md) | real usage readers per harness | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
 | [028](028-net-value-ledger.md) | `aipex value`, voluntary local before/after ledger (net value) | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |

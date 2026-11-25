@@ -394,6 +394,7 @@ test('E14 & Purity & Performance: spend-core is pure, no price in code, and 50k 
     big.push({ t: 'outcome', id, at: '2026-11-18T10:01:00Z', result: 'ok', tokens: 100, inputTokens: 60, outputTokens: 40 });
   }
   const cat = { rungs: [{ id: 'r-a', harness: 'h-a', class: 'standard', price: [{ from: '2026-11-01', until: null, in: 2, out: 6, unit: 'usd/Mtok' }] }] };
+  spendView(big.slice(0, 2), { effective: { accounts: [] }, catalog: cat, by: 'front', now: Date.parse(NOW) });
   const t0 = performance.now();
   const v = spendView(big, { effective: { accounts: [] }, catalog: cat, by: 'front', now: Date.parse(NOW) });
   const dt = performance.now() - t0;

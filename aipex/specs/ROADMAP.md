@@ -16,6 +16,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | Cortex report pruning | merged with slice 12 (`aipex cortex prune --older-than`; [023](023-cortex.md) §3.6) |
 | Old runtime version garbage collection | implemented (`scripts/runtime-gc.mjs`, `scripts/lib/runtime-pins.mjs`, `tests/runtime-gc.test.mjs`; [025](025-runtime-gc.md)) |
 | Spec 011 economics (`aipex spend`, `spend report`, `use-it`, `hardLimit` alerts) | implemented (`scripts/spend.mjs`, `scripts/lib/spend-core.mjs`, `tests/spend.test.mjs`; [011](011-economics.md)) |
+| Spec 026 `aipex sync-upstream` | implemented (`scripts/sync-upstream.mjs`, `scripts/lib/upstream-render.mjs`, `tests/sync-upstream.test.mjs`; [026](026-sync-upstream.md)) |
 | Combined cap on injected descriptions | [014](014-token-budget.md) §8.1 approved by the lead under the owner's delegation (2026-11-25) and enforced (`CAP.descriptionsCombined = 3000`) |
 | `skills/dispatch/SKILL.md` and `method/dispatch.md` point at `aipex route` | already true on `main` (`skills/dispatch/SKILL.md:13-20`; `method/dispatch.md:21-23`) |
 
@@ -23,7 +24,6 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 
 | Spec:section | Item | Why it is not done | Size |
 |---|---|---|---|
-| [015](015-state-paths-migration.md) §3.6 | `sync-upstream` writing `.aipex/upstream/*.proposed.yaml` | Left out of slice 0; depends on how AIPe publishes its personas | M |
 | [020](020-harness-contract.md) §3.2.1 | Real `usage: reported \| counted` readers; every harness is `none` until verified live | Needs a live meter per harness; [017](017-usage-limits.md) §3.2 `cli` origin waits on it | L |
 | [018](018-leadership-handoff.md) §8, [019](019-agentistics-adapter.md) §7 Q1 | Native `session.adopt` reparent; today `unsupported` + `WORKER_PARENT_STALE` | Agentistics lacks the API (`L1`); not AIPEx's to build | S (AIPEx side) |
 | [022](022-verification-release.md) §3.4 items 3, 5, 6 | Release gates: `win32` run, hygiene/history resolution, independent QA | Items 1, 2, 4 and 6 pass; item 3 is deferred to a later release and item 5 fails ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1) | M |
