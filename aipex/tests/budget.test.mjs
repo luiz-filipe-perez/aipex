@@ -27,6 +27,14 @@ function checkFile(file, text, kind) {
 }
 const checkBlock = (file, block) => over(file, 'managed block lines', lineCount(block), CAP.block);
 
+function checkCombinedDescriptions(entries) {
+  const counts = entries.map(([file, text]) => [file, frontMatter(text).description.length]);
+  const total = counts.reduce((sum, [, n]) => sum + n, 0);
+  if (total <= CAP.descriptionsCombined) return [];
+  const breakdown = counts.map(([file, n]) => `${file}=${n}`).join(', ');
+  return [`descriptions (combined): ${total} > ${CAP.descriptionsCombined} (+${total - CAP.descriptionsCombined}) [${breakdown}]`];
+}
+
 const shipped = () => sharedShipped(ROOT);
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
@@ -36,6 +44,20 @@ test('A1/A2/A3: every shipped skill, agent and method file is within its cap', (
   const diags = list.flatMap(([f, k]) => checkFile(f, read(f), k));
   assert.deepEqual(diags, []);
   for (const [f, k] of list) if (k !== 'method') assert.ok(frontMatter(read(f)).description.length > 0, `${f} has a description`);
+});
+
+test('A9: combined skill and agent descriptions are within 3,000 characters and fail with per-item breakdown when over', () => {
+  const entries = shipped().filter(([, k]) => k !== 'method').map(([f]) => [f.split(path.sep).join('/'), read(f)]);
+  assert.deepEqual(checkCombinedDescriptions(entries), []);
+  const rest = entries.slice(1).reduce((sum, [, text]) => sum + frontMatter(text).description.length, 0);
+  const atCap = CAP.descriptionsCombined - rest;
+  const [firstFile, firstText] = entries[0];
+  const withLen = (n) => firstText.replace(/^description:.*$/m, `description: ${'d'.repeat(n)}`);
+  assert.deepEqual(checkCombinedDescriptions([[firstFile, withLen(atCap)], ...entries.slice(1)]), []);
+  const overDiag = checkCombinedDescriptions([[firstFile, withLen(atCap + 1)], ...entries.slice(1)]);
+  assert.equal(overDiag.length, 1);
+  assert.match(overDiag[0], /^descriptions \(combined\): 3001 > 3000 \(\+1\) \[/);
+  assert.ok(overDiag[0].includes(`${firstFile}=${atCap + 1}`), overDiag[0]);
 });
 
 test('A2: a description one character over fails with path, actual, limit and excess', () => {
@@ -176,6 +198,10 @@ test('A7: doctor --budget --json lists every fixed item with ceil(chars / 4) and
   const expected = shipped().filter(([, k]) => k !== 'method');
   assert.deepEqual(desc.map((i) => i.id).sort(), expected.map(([f]) => f.split(path.sep).join('/')).sort());
   for (const i of desc) assert.equal(i.chars, frontMatter(read(i.id)).description.length, i.id);
+  const combined = b.items.find((i) => i.group === 'descriptionsCombined');
+  assert.ok(combined && combined.id === 'descriptions (combined)' && combined.limit === CAP.descriptionsCombined);
+  assert.equal(combined.chars, desc.reduce((sum, i) => sum + i.chars, 0));
+  assert.equal(combined.status, 'ok');
   const frag = b.items.find((i) => i.group === 'installerFragment');
   assert.ok(frag && frag.lines <= CAP.block);
   for (const lang of ['en', 'pt']) {

@@ -1,6 +1,6 @@
 # Spec 011: Economics, comparable plans, spend view and pacing
 
-Status: draft, awaiting owner approval. Scope: what is missing after specs 010, 016, 017 and 023 so a person sees what AI use costs and spends the plans already paid for: a common unit across plans, a spend view from the ledger, pacing before a reset, a dollar ceiling for pay-per-use accounts, and reports. Read-only over existing data; it adds no routing rule except where §3.5 says so.
+Status: approved by the lead under the owner's delegation (2026-11-25), not yet implemented. Lead decision (D6): approved `referenceCost`, `useItOrLoseIt: false` in v1, `hardLimit` extension, and 50/80/100 alerts. Scope: what is missing after specs 010, 016, 017 and 023 so a person sees what AI use costs and spends the plans already paid for: a common unit across plans, a spend view from the ledger, pacing before a reset, a dollar ceiling for pay-per-use accounts, and reports. Read-only over existing data; it adds no routing rule except where §3.5 says so.
 
 ## Index
 

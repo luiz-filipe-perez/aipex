@@ -15,10 +15,10 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [008](008-installer.md) | multi-harness installer | implemented (retroactive) |
 | [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | draft |
-| [011](011-economics.md) | economics | draft, awaiting owner approval |
+| [011](011-economics.md) | economics | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
 | [012](012-config-management.md) | configuration management | draft |
 | [013](013-project-adjustments.md) | project adjustments | draft |
-| [014](014-token-budget.md) | token and credit budget | draft |
+| [014](014-token-budget.md) | token and credit budget | draft (§8.1 approved by the lead under the owner's delegation, 2026-11-25) |
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | draft |
 | [016](016-effective-config.md) | effective configuration contract | draft |
 | [017](017-usage-limits.md) | usage limits and sources | draft |
@@ -28,11 +28,11 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [021](021-phase1-compat-budget.md) | phase 1 compatibility and budget | draft |
 | [022](022-verification-release.md) | verification matrix and release criteria | draft |
 | [023](023-cortex.md) | Cortex, on-demand heavy-reasoning worker for coordinators | draft |
-| [024](024-status.md) | `aipex status`, the read-only where-am-I command | draft |
-| [025](025-runtime-gc.md) | garbage collection of old runtime versions | draft, awaiting owner approval |
-| [026](026-sync-upstream.md) | `aipex sync-upstream`, proposed upstream policy files and diff | draft, awaiting owner approval |
-| [027](027-usage-readers.md) | real usage readers per harness | draft, awaiting owner approval |
-| [028](028-net-value-ledger.md) | `aipex value`, voluntary local before/after ledger (net value) | draft, awaiting owner approval |
+| [024](024-status.md) | `aipex status`, the read-only where-am-I command | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [025](025-runtime-gc.md) | garbage collection of old runtime versions | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [026](026-sync-upstream.md) | `aipex sync-upstream`, proposed upstream policy files and diff | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [027](027-usage-readers.md) | real usage readers per harness | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
+| [028](028-net-value-ledger.md) | `aipex value`, voluntary local before/after ledger (net value) | approved by the lead under the owner's delegation (2026-11-25), not yet implemented |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in
@@ -41,4 +41,4 @@ Code changes that specs 015-024 require are listed by phase 2 slice in
 The queue of work after phase 2 is in [ROADMAP.md](ROADMAP.md).
 
 Read each retroactive spec with its cited source files and tests. Spec 011
-is a draft awaiting owner approval and is not implemented.
+is approved by the lead under the owner's delegation (2026-11-25) and is not yet implemented.

@@ -91,6 +91,7 @@ Skills must point to method files instead of reproducing them, request only the 
 |---|---:|---|
 | SessionStart `additionalContext`, including adjustments | 1,200 characters | budget test and hook guard |
 | One skill or agent `description` | 300 characters | budget test |
+| All skill and agent descriptions combined (`descriptionsCombined`) | 3,000 characters | budget test and `doctor --budget` |
 | One skill body | 120 lines | budget test; overflow moves to `method/` |
 | Managed `AGENTS.md` or `GEMINI.md` block | 40 lines | budget test |
 | Active adjustment rule | 160 characters | Spec 013 validation |
@@ -110,6 +111,7 @@ Method documents deliberately have no body-line cap: they are demand-loaded. The
 - A6. A plain folder has no workspace-specific injected context.
 - A7. `doctor --budget` reports every fixed item and its estimated tokens using `ceil(chars / 4)`.
 - A8. Documentation review confirms that proportional ceremony is linked, not copied, and that handoffs do not repeat source files wholesale.
+- A9. A set of descriptions over 3,000 characters in total fails with the per-item breakdown.
 
 ## 7. Test plan
 
@@ -124,9 +126,9 @@ Method documents deliberately have no body-line cap: they are demand-loaded. The
 ## 8. Open questions
 
 1. How do we prove net value without external telemetry? Proposed answer: a voluntary local before/after ledger per completed task with task class, elapsed active time, rerun count, QA-found defects, and number of handoff rounds. Compare medians by task class over at least ten tasks; show `insufficient sample` before then and never upload the ledger.
-2. Should descriptions have a combined session cap in addition to the per-item 300-character cap? Proposed answer: measure the harness-specific injected set first; add a combined cap only after that baseline is known, to avoid imposing a fictional threshold.
+2. Should descriptions have a combined session cap in addition to the per-item 300-character cap? Closed (approved by the lead under the owner's delegation, 2026-11-25): 3,000 characters (`descriptionsCombined`) across all shipped skill and agent descriptions, excluding Portuguese variants and the installer block; see §5 and §8.1.
 
-### 8.1 Measured baseline and proposed combined cap for Q2 (draft amendment, awaiting owner approval)
+### 8.1 Measured baseline and combined cap for Q2 (approved by the lead under the owner's delegation, 2026-11-25)
 
 Measured on 2026-11-25 from the repository root at commit ccd7e1f, with `node install.mjs doctor --budget --json` (`aipex/budget/1`, formula `ceil(chars / 4)`, estimated). Exit 0, every item `ok`. In the repository the command is `node install.mjs doctor`; `node scripts/doctor.mjs --budget --json` has no entry point, exits 0 and prints nothing. Only the numbers below come from that run; the sums are arithmetic on them.
 
@@ -159,9 +161,9 @@ Headroom reasoning:
 3. The cap bites on item count, not on wording. An 11th description at 300 characters passes both caps (2,630), and so does a 12th (2,930); a 13th at full length (3,230) does not. That is the intended pressure: new roles must justify their always-loaded text, or shorten another.
 4. Tighter (for example 2,500) leaves 170 characters over today's 2,330, so the very next description longer than 170 characters fails and the owner would be pushed to raise it at once; looser (for example 4,000) is a number nothing measured supports (principle 1).
 
-**If approved**, the changes are: this section becomes §5 row "All skill and agent descriptions combined, 3,000 characters", Open question 2 is closed with the pointer to it, acceptance criterion A9 is added ("a set of descriptions over 3,000 characters in total fails with the per-item breakdown"), and `scripts/lib/budget-core.mjs` plus `tests/budget.test.mjs` get the extra item and its one-character-over mutation. Per-harness figures stay open until each harness has a recorded baseline.
+**Approved decision (2026-11-25, lead under owner delegation):** the 3,000-character combined cap (`descriptionsCombined`, without counting Portuguese variants or the installer block) is approved and enforced in `scripts/lib/budget-core.mjs` (`CAP.descriptionsCombined = 3000`) and `tests/budget.test.mjs` (A9). Per-harness figures stay open until each harness has a recorded baseline.
 
-Open questions for this amendment, with proposed answers:
+Questions resolved by this decision:
 1. **Count Portuguese variants?** Proposed: no; descriptions are English in the repository, and SessionStart is already measured in both languages (worst case).
 2. **Count the installer block in the combined cap?** Proposed: no; it is read once from `AGENTS.md`/`GEMINI.md`, not copied per task (section 3), and has its own 40-line cap.
 3. **Should the cap move when a harness loads only part of the set?** Proposed: no. One number for the repository; per-harness effective cost is reported by the baseline above, not capped separately, until a harness measurement shows a harness loads more than this set.

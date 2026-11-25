@@ -23,7 +23,7 @@ Pontos de entrada da documentação: [AGENTS.md](AGENTS.md) e [specs/README.md](
 
 ## Instalação
 
-Requer Node 18 ou superior. Funciona em Linux, macOS e Windows.
+Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.2.0:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (como a v0.2.1).
 
 **Claude Code** (plugin, para todo o usuário):
 

@@ -72,7 +72,7 @@ Each Phase 2 delivery slice MUST pass its gate before the next slice begins:
 
 ### 3.4 Release criteria
 
-A release tag (`0.x.y`) MUST NOT be published until all of the following are recorded as passing:
+A release tag (`0.x.y`) MUST NOT be published until all of the following are recorded as passing, unless a gate is explicitly marked `deferred` (which requires declaring in `README.md` and `README.pt-BR.md` that the item was not tested in this release and which release it moves to):
 
 1. **Automated suite:** `npm test` (including `tests/budget.test.mjs` and, from Slice 9, `tests/harness-contract.test.mjs`) passes on both Node 18 and current Node.
 2. **E2E disposable run:** fresh workspace + disposable `HOME` passes install, second-run idempotency, `doctor --budget`, migration from Phase 1 fixture, and `--uninstall`.

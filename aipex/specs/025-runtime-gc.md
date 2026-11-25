@@ -1,6 +1,6 @@
 # Spec 025: garbage collection of old runtime versions
 
-Status: draft, awaiting owner approval. Scope: how superseded `~/.aipex/runtime/<version>/` folders are found and removed, what must never be removed, and how the person asks for it. No code in this spec.
+Status: approved by the lead under the owner's delegation (2026-11-25), not yet implemented. Lead decision (D5): approved with `--keep 2`, `state/runtime-pins.json`, no auto-gc on install, and review fixes n1–n8. Scope: how superseded `~/.aipex/runtime/<version>/` folders are found and removed, what must never be removed, and how the person asks for it. No code in this spec.
 Related: [008](008-installer.md) §2, §5 (runtime copy, the gap this closes), [012](012-config-management.md) §2.1, §2.2, §7.3 (envelope, exit codes, doctor is read-only), [015](015-state-paths-migration.md) §3.2, §5 (user tree, uninstall), §1 and Q6 (AIPe's `workspaces.json`), [021](021-phase1-compat-budget.md) §3.3 (manifests).
 
 ## Index

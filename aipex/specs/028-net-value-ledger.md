@@ -1,6 +1,6 @@
 # Spec 028: net-value ledger, a voluntary local before/after record
 
-Status: draft, awaiting owner approval. Scope: `aipex value`, an opt-in record of finished tasks (task kind, active minutes, reruns, QA rejections, handoff rounds, and whether AIPEx was used), and a comparison of medians per kind. It answers the question left open in [014](014-token-budget.md) §8 Q1 and does not edit 014. Nothing leaves the machine. No code in this spec.
+Status: approved by the lead under the owner's delegation (2026-11-25), not yet implemented. Lead decision (D9): approved `kind` grouping, `minSample: 10`, UTC `day`, and `value.enabled` opt-in; all 6 open questions in §7 are answered by these reversible defaults. Scope: `aipex value`, an opt-in record of finished tasks (task kind, active minutes, reruns, QA rejections, handoff rounds, and whether AIPEx was used), and a comparison of medians per kind. It answers the question left open in [014](014-token-budget.md) §8 Q1 and does not edit 014. Nothing leaves the machine. No code in this spec.
 Related: [010](010-router.md) §3.3, §3.9 (kinds, ledger lines `decision` and `outcome`), [011](011-economics.md) (cost view; this spec holds no money), [012](012-config-management.md) §1.1, §2.1, §2.2, §7.2 (layers, envelope, exits, messages), [014](014-token-budget.md) §8 Q1, [015](015-state-paths-migration.md) §3.2 (state paths), [018](018-leadership-handoff.md) (handoff packets), [023](023-cortex.md) (no new class).
 
 ## Index

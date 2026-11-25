@@ -8,7 +8,7 @@ import { MAX_CTX, estTokens } from './context-budget.mjs';
 import { aipeDir } from './paths.mjs';
 import { writeGuarded, removeTreeGuarded, makeDirGuarded } from './safe-fs.mjs';
 
-export const CAP = { description: 300, skillBody: 120, block: 40, adjustments: 1000 };
+export const CAP = { description: 300, descriptionsCombined: 3000, skillBody: 120, block: 40, adjustments: 1000 };
 
 export function frontMatter(text) {
   const m = /^---\n([\s\S]*?)\n---\n?/.exec(text);
@@ -73,11 +73,14 @@ export function measureBudget({ root, fragment, sessionStart, now = new Date() }
   }
   // Spec 013 adjustments are not shipped yet: the item is listed at zero so the report names every fixed item.
   items.push(item('adjustments', 'injected adjustments', 0, CAP.adjustments));
+  let combinedDescriptions = 0;
   for (const [f, k] of shipped(root)) {
     if (k === 'method') continue;
     const { description } = frontMatter(fs.readFileSync(path.join(root, f), 'utf8'));
+    combinedDescriptions += description.length;
     items.push(item(k === 'skill' ? 'skillDescription' : 'agentDescription', f.split(path.sep).join('/'), description.length, CAP.description));
   }
+  items.push(item('descriptionsCombined', 'descriptions (combined)', combinedDescriptions, CAP.descriptionsCombined));
   const lines = lineCount(fragment);
   items.push({ ...item('installerFragment', 'installer block', fragment.length, null), lines, lineLimit: CAP.block,
     status: lines > CAP.block ? 'over' : 'ok' });
