@@ -32,6 +32,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [025](025-runtime-gc.md) | garbage collection of old runtime versions | draft, awaiting owner approval |
 | [026](026-sync-upstream.md) | `aipex sync-upstream`, proposed upstream policy files and diff | draft, awaiting owner approval |
 | [027](027-usage-readers.md) | real usage readers per harness | draft, awaiting owner approval |
+| [028](028-net-value-ledger.md) | `aipex value`, voluntary local before/after ledger (net value) | draft, awaiting owner approval |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in
