@@ -144,7 +144,7 @@ ladder (next effort, then the next model), never past a gate; `wrong-scope` keep
 `ESCALATION_EXHAUSTED`: two attempts, then deliver as is and the owner decides. Each decision names its `next` step,
 and one that needs QA names `qa.suggested`, a QA route on another model; a QA route with no other model exits 13
 `QA_NO_OTHER_MODEL`, never a same-model QA.
-`aipex doctor` also reports `CATALOG_GAP`.
+`aipex doctor` also reports `CATALOG_GAP`. It reports `LEGACY_PATH_PRESENT` (info, with the command to remove the old folder) and `STRAY_USER_ROLES` (a `roles/` folder AIPEx never reads). Info alone exits 0.
 Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 
 ### First run
