@@ -17,6 +17,7 @@ import { cli as catalogCli } from "./scripts/catalog.mjs";
 import { cli as initCli } from "./scripts/init.mjs";
 import { cli as accountCli } from "./scripts/account.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
+import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 import crypto from "node:crypto";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock };
@@ -331,6 +332,12 @@ export function applyClaude(opts, msg) {
   opts.log(msg.guardNote);
 }
 
+// 020 §8: one installer per `install.kind` of the adapter table (scripts/lib/harness-adapters.mjs).
+const INSTALLERS = {
+  plugin: (_install, _ws, opts, msg) => applyClaude(opts, msg),
+  markdown: (install, ws, opts, msg) => applyMarkdown(path.join(ws, install.file), opts, msg),
+};
+
 export function parseArgs(argv, msg = T.en) {
   const o = { harness: ["claude"], dry: false, uninstall: false, workspace: process.cwd(), lang: undefined, scope: "user" };
   const val = (i, a) => {
@@ -369,9 +376,8 @@ export function run(argv, log = console.log) {
   const ws = o.workspace;
   if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
-    if (h === "claude") applyClaude(opts, msg);
-    else if (h === "codex") applyMarkdown(path.join(ws, "AGENTS.md"), opts, msg);
-    else if (h === "gemini") applyMarkdown(path.join(ws, "GEMINI.md"), opts, msg);
+    const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
+    if (a) INSTALLERS[a.install.kind](a.install, ws, opts, msg);
     else log(`${msg.unknownHarness}: ${h}`);
   }
   if (fs.existsSync(ws)) {
