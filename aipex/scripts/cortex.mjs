@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { wsPath, stateDir, wsDisplay, inside } from './lib/paths.mjs';
-import { writeGuarded, removeGuarded, removeTreeGuarded } from './lib/safe-fs.mjs';
+import { writeGuarded, removeGuarded, removeTreeGuarded, acquireLock } from './lib/safe-fs.mjs';
 import { nowMs, CORTEX_ROLE } from './lib/config-core.mjs';
 import { term } from './lib/config-i18n.mjs';
 import { band as bandOf } from './lib/limits-core.mjs';
@@ -189,21 +189,12 @@ const write = (ws, f, text) => writeGuarded(f, text, roots(ws));
 /** Local midnight of `now` (ms): the day of the daily ceiling (023 §3.3). */
 const localDayStart = (now) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 
-// ---- ledger lock (023 §3.11): exclusive create, stale after 30 s
+// ---- ledger lock (023 §3.11): the shared protocol of `acquireLock` in safe-fs.mjs; a stale lock is broken only when tied to it
 
 function withLock(ws, now, fn) {
-  const f = wsPath(ws, 'ledgerLock');
-  for (let i = 0; i < 50; i++) {
-    try {
-      writeGuarded(f, `${process.pid} ${new Date(now).toISOString()}\n`, roots(ws), { exclusive: true });
-      try { return fn(); } finally { removeGuarded(f, roots(ws)); }
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      try { if (Date.now() - fs.statSync(f).mtimeMs > 30000) { removeGuarded(f, roots(ws)); continue; } } catch { continue; }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
-    }
-  }
-  throw new Exit(9, 'CORTEX_LOCKED');
+  const release = acquireLock(wsPath(ws, 'ledgerLock'), roots(ws), { at: now });
+  if (!release) throw new Exit(9, 'CORTEX_LOCKED');
+  try { return fn(); } finally { release(); }
 }
 
 // ---- snapshot (023 §3.6): tracked and untracked changes, or a file-tree walk outside git

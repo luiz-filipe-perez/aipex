@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findWorkspace, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath } from './lib/paths.mjs';
-import { writeGuarded, removeGuarded } from './lib/safe-fs.mjs';
+import { writeGuarded, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { detect, probeAgentop } from './lib/agentistics-core.mjs';
 import {
@@ -97,24 +97,11 @@ function hasRoleRecord(ws, session) {
   return fs.existsSync(path.join(wsPath(ws, 'roles'), `${session}.json`));
 }
 
+// Claim lock (018 §3.9): the shared protocol of `acquireLock` in safe-fs.mjs; a stale lock is broken only when tied to it.
 function withClaimLock(ws, id, nowMs, fn) {
-  const f = lockPath(ws, id);
-  for (let i = 0; i < 50; i++) {
-    try {
-      writeGuarded(f, `${process.pid} ${new Date(nowMs).toISOString()}\n`, [ws], { exclusive: true });
-      try { return fn(); } finally { removeGuarded(f, [ws]); }
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      try {
-        if (Date.now() - fs.statSync(f).mtimeMs > 30000) {
-          removeGuarded(f, [ws]);
-          continue;
-        }
-      } catch { continue; }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40);
-    }
-  }
-  throw new PacketError('CLAIM_LOCKED', `another process holds the lock for packet "${id}"`, 9);
+  const release = acquireLock(lockPath(ws, id), [ws], { at: nowMs });
+  if (!release) throw new PacketError('CLAIM_LOCKED', `another process holds the lock for packet "${id}"`, 9);
+  try { return fn(); } finally { release(); }
 }
 
 function runSubscript(script, args, ws, env) {

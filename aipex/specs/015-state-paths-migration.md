@@ -65,7 +65,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `roles/<id>.json` | 004, 018 / `role.mjs` | ignored | Live role records (`role.mjs:71,93`). Session-bound, not for sharing. |
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |
-| `router/ledger.lock` | 023 / `aipex cortex` | ignored | Short-lived lock held while `aipex cortex` re-checks caps and appends (023 §3.11); stale after 30 s. |
+| `router/ledger.lock` | 023 / `aipex cortex` | ignored | Short-lived lock held while `aipex cortex` re-checks caps and appends (023 §3.11); taken and broken with the protocol of §4.3.1 (stale only when its holder is dead). |
 | `cortex/<id>/` | 023 / `aipex cortex` | ignored | Per-consult state: `brief.md`, `report.md`, `drafts/`, `pending.json`, `baseline.json` (023 §3.5, §3.6, §3.11). |
 | `upstream/` | 010 / `aipex sync-upstream` | ignored | Proposed text for AIPe-owned policy files (3.6). |
 | `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only while the Agentistics adapter is active (owner decision 2026-11-24). |
@@ -168,7 +168,7 @@ Policy: report and skip the link, migrate the regular files. Not following is wh
 
 ### 4.3 Algorithm (idempotent)
 
-1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`), exclusive create; a live lock exits 9.
+1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`) with the protocol of 4.3.1 (`scripts/migrate.mjs:278-285`, two attempts, no wait); a live lock exits 9, a lock left by a crashed run is broken so the rerun finishes the job.
 2. Plan: compute every action from the current disk. An action is skipped when the target already holds identical bytes (hash compare). Empty plan means "nothing to do", exit 0, no files written, no journal line.
 3. Back up every file that will be changed in place to `.aipex/.migrate/<id>/before/` (user tree: `~/.aipex/state/migrations/<id>/before/`). Backup of `.aipe/` is not needed: it is never modified.
 4. For each action, append its journal entry (`actor.kind=migration`, hashes in `why`) immediately before its write. Journal failure aborts before the write (`Spec 012 §3`: journal first, then file).
@@ -177,6 +177,19 @@ Policy: report and skip the link, migrate the regular files. Not following is wh
 7. Write `.migrate/<id>/report.json` (actions, skips, conflicts, `UNMAPPED`) and print the plain-language summary in `en` or `pt`.
 
 `--dry-run` stops after step 2 and prints the plan. The command runs in the workspace first, then the user tree; either can be run alone (`--layer`).
+
+#### 4.3.1 Lock protocol (every AIPEx lock file)
+
+One helper, `acquireLock` in `scripts/lib/safe-fs.mjs:117-136`, takes every short-lived lock: this migrate lock, the handoff claim lock (018 §3.9) and the Cortex ledger lock (023 §3.11). Node 18, no dependency, no OS lock call, the same on Linux and win32.
+
+- **Take:** exclusive create (`wx`) of the lock file with `{ pid, host, at, nonce }` (`safe-fs.mjs:118-124`). The nonce makes every lock instance's bytes unique.
+- **Stale** (`lockIsStale`, `safe-fs.mjs:65-76`): only when its holder cannot be running, that is its pid (JSON, or the older `"<pid> <iso>"` line) is dead on this host. A live pid is never stale, however old the file. Content that cannot be read yet (a lock being written) or a holder on another host falls back to age: stale after `staleMs` (30 s).
+- **Break, tied to the instance observed** (`removeObservedLock`, `safe-fs.mjs:82-107`): the contender reads the lock through one descriptor (`dev`, `ino`, bytes; `safe-fs.mjs:54-63`), then takes a guard file named after that instance (`<lock>.break-<sha of dev:ino:bytes>`, exclusive create; `safe-fs.mjs:78-80`). Under the guard it reads the lock again and unlinks it only when it is still the same instance; then it drops the guard and retries the exclusive create. It never removes a pathname on the strength of an earlier read.
+- **Release** goes through the same function with the holder's own instance, so a holder whose lock was broken (another host, after `staleMs`) never removes the next holder's lock.
+- **Why it is race-free:** every removal of a lock instance, a break or a release, happens only under that instance's guard, and a lock pathname is only ever re-bound by an exclusive create once it is gone (nothing renames over it). While a contender holds the guard and sees the same instance, nobody else can unlink it (they would need the same guard) and nobody can create a new one at that path (it still exists), so the unlink removes exactly the instance that was judged stale. Two contenders over one stale lock: one gets the guard and breaks it; the other either fails the guard (waits) or finds a different instance under it (removes nothing) and then meets the winner's live lock. A guard is broken only when its own holder is dead (a crash in the microseconds between taking and dropping it), the same way, at most two levels deep.
+- **Limits:** a lock whose dead holder's pid was reused by a live process is not broken; the command keeps exiting 9 and the lock file is removed by hand (the message names it). On another host only the age rule applies. Leftover guards of instances that are gone are harmless (no instance can match them).
+
+Tests: `tests/lock.test.mjs` interleaves contenders deterministically through the helper's `onStale` hook (between judging stale and breaking) and `underGuard` hook (between the check and the unlink): exactly one wins; a fresh lock and an old lock with a live pid are never removed; a release never removes a later lock; a dead breaker's guard is broken. QA gate 6 blocker 2 (2026-11-25).
 
 ### 4.4 Rollback
 

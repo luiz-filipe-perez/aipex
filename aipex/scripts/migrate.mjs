@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { aipeDir, aipeHomeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir } from './lib/paths.mjs';
 import { SH_BEGIN, SH_END, upsertBlock } from './lib/blocks.mjs';
-import { writeGuarded, removeGuarded, removeLegacyTree, checkLegacyTree } from './lib/safe-fs.mjs';
+import { writeGuarded, removeGuarded, removeLegacyTree, checkLegacyTree, acquireLock } from './lib/safe-fs.mjs';
 
 export const LAYOUT = 1;
 /** Rows of 015 §3.1 marked "ignored" (015 §3.4). */
@@ -275,23 +275,13 @@ function planUser(T, at) {
 }
 
 // ---- execution (015 §4.3) ----
-const alive = (pid) => {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-};
-
+// The migrate lock (§4.3 step 1): the shared protocol of `acquireLock` in safe-fs.mjs. A lock whose process is gone
+// (a crash) is broken, tied to the instance seen, so the rerun finishes the job; a live one exits 9 at once.
 function lock(tree, lang) {
   const f = tree.p('lock');
-  for (let i = 0; i < 2; i++) {
-    try {
-      writeGuarded(f, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }), tree.roots, { exclusive: true });
-      return () => removeGuarded(f, tree.roots);
-    } catch (e) { if (e.code !== 'EEXIST') throw e; }
-    const holder = parse(rd(f) || '');
-    if (alive(holder && holder.pid)) break;
-    removeGuarded(f, tree.roots); // stale: its process is gone (crash), so the rerun finishes the job
-  }
-  throw new MigrateError(tr(lang, 'locked', { file: f }), 9);
+  const release = acquireLock(f, tree.roots, { tries: 2, waitMs: 0 });
+  if (!release) throw new MigrateError(tr(lang, 'locked', { file: f }), 9);
+  return release;
 }
 
 function journal(tree, entry) {
