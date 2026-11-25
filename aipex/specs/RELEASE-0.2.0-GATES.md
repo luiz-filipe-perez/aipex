@@ -6,7 +6,7 @@ Records the [022 §3.4](022-verification-release.md) criteria for AIPEx `v0.2.0`
 
 | # | Item | Status | Command | Date | Note |
 |---:|---|---|---|---|---|
-| 1 | Automated suite, Node 18 and current | passing | `agentop run --rm -- node --test` and `agentop run --rm -- <node 18.20.8>/bin/node --test` | 2026-11-25 | 505 tests, 505 pass, 0 fail on Node 24.16.0 and on Node 18.20.8 |
+| 1 | Automated suite, Node 18 and current | passing | `agentop run --rm -- node --test` and `agentop run --rm -- <node 18.20.8>/bin/node --test` | 2026-11-25 | 505 tests, 505 pass, 0 fail on Node 24.16.0 and on Node 18.20.8; after merging slice 12 (leader, same day): 514 tests, 514 pass, 0 fail on both, E2E 6/6 again |
 | 2 | E2E disposable run | passing | `agentop run --rm -- node tests/e2e-disposable.mjs` (`npm run e2e`) | 2026-11-25 | install, second run byte-identical, `doctor --budget --json`, phase 1 fixture migration (twice), `--uninstall` keeping user text: 6/6; temp root only |
 | 3 | Windows `win32` execution | pending | none | 2026-11-25 | No Windows Node reachable from this WSL (no `node.exe`); path/EOL unit tests run on Linux only. Needs one real `win32` run before the public release |
 | 4 | Plugin manifest | passing | `claude plugin validate .` | 2026-11-25 | "Validation passed", nothing to report (icon `M14` gates nothing) |
