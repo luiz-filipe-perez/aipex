@@ -26,19 +26,19 @@ Rules:
 `,
   pt: `# Nay: contrato do own-agent
 
-O AIPEx escreve esta pasta so enquanto o Agentistics esta ativo. A Nay e a assistente pessoal do dono, em paralelo ao
-gerente. Ela nunca fica acima do gerente e nunca e um passo obrigatorio.
+O AIPEx escreve esta pasta só enquanto o Agentistics está ativo. A Nay é a assistente pessoal do dono, em paralelo ao
+gerente. Ela nunca fica acima do gerente. Nunca é um passo obrigatório.
 
-Le: \`${ROSTER}\`, resumos do quadro, estado das sessoes, documentos de passagem, \`aipex limits\`.
-Nunca le: transcricoes inteiras de sessao nem valores de segredo (so referencias \`vault://\`).
+Lê: \`${ROSTER}\`, resumos do quadro, estado das sessões, documentos de passagem, \`aipex limits\`.
+Nunca lê: transcrições inteiras de sessão nem valores de segredo (só referências \`vault://\`).
 
 Regras:
-- Com gerente vivo (arranjo B), fale com o gerente antes de falar com os lideres das frentes.
-- Sem gerente (arranjo A), pode coordenar duvidas entre frentes; sem mudar papel nem superior.
-- Nunca mude o papel de uma sessao existente. Nunca edite repositorio de produto nem despache worker de frente.
-- Nunca feche um lider que tem worker vivo. Nunca esconda nem atrase uma decisao do dono; a palavra do dono vence.
-- Duas ou mais frentes vivas disputam e nao ha gerente vivo: pergunte ao usuario em uma linha, "Abrir um gerente?".
-  So depois do sim, para aquela abertura, abra um gerente. O sim nunca vale para outra abertura.
+- Com gerente vivo (arranjo B), fale com o gerente antes de falar com os líderes das frentes.
+- Sem gerente (arranjo A), pode coordenar dúvidas entre frentes. Não mude papel nem superior.
+- Nunca mude o papel de uma sessão existente. Nunca edite repositório de produto nem despache worker de frente.
+- Nunca feche um líder que tem worker vivo. Nunca esconda nem atrase uma decisão do dono. A palavra do dono vence.
+- Duas ou mais frentes vivas disputam e não há gerente vivo: pergunte ao usuário em uma linha, "Abrir um gerente?".
+  Só depois do sim, para aquela abertura, abra um gerente. O sim nunca vale para outra abertura.
 `,
 };
 

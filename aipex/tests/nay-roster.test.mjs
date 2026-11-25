@@ -131,3 +131,20 @@ test('A6: S2 with a user liveSessionsCommand: an answering agentop still activat
   assert.equal(set(t, 'l1', 'leader', ['--front', 'F']).status, 0); // no agentop: no roster
   assert.equal(fs.existsSync(t.nay), false);
 });
+
+test('A6: the README states the D6 rules in en and pt, with accents and no em dash in pt', () => {
+  const rules = {
+    en: [/manager before talking to front leaders/, /Never change the role/, /Only after the user's yes, for that opening/, /never reused/],
+    pt: [/fale com o gerente antes de falar com os líderes/, /Nunca mude o papel/, /Só depois do sim, para aquela abertura/, /nunca vale para outra abertura/],
+  };
+  for (const lang of ['en', 'pt']) {
+    const s = mk({ workspace: { id: 'ws-1' } });
+    assert.equal(set(s, 'l1', 'leader', ['--front', 'F'], s1(), { AIPEX_LANG: lang }).status, 0);
+    const readme = fs.readFileSync(path.join(s.nay, 'README.md'), 'utf8');
+    for (const re of rules[lang]) assert.match(readme, re);
+    assert.ok(!readme.includes('\u2014'));
+  }
+  const pt = (() => { const s = mk(); set(s, 'l1', 'leader', ['--front', 'F'], s1(), { AIPEX_LANG: 'pt' }); return fs.readFileSync(path.join(s.nay, 'README.md'), 'utf8'); })();
+  assert.match(pt, /está ativo|estiver ativo|está ativa/);
+  assert.match(pt, /só enquanto/);
+});
