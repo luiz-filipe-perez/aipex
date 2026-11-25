@@ -134,6 +134,14 @@ is left `route` exits 11 with `brake`: open nothing new. After a worker ends, re
 `aipex route outcome --id <id> --result ok|retry|failed [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`;
 these lines feed the mix, the spend caps and the `ledger` origin of `aipex limits` (estimated, and blind to work
 routed outside this workspace).
+Escalation and QA (slice F3): after a failed try, route the retry with `aipex route --prev <id>` and, when you know
+it, `--last-failure qa-reject|self-report-stuck|tests-red-after-fix|wrong-scope|rate-limited` (`--attempt <n>`
+otherwise counts tries; an outcome with `--qa reject` counts as `qa-reject`). A failure climbs one step of the
+ladder (next effort, then the next model), never past a gate; `wrong-scope` keeps the step and asks for a new brief;
+`rate-limited` moves sideways to another harness. After `policy.escalation.maxStepsUp` steps `route` exits 10
+`ESCALATION_EXHAUSTED`: two attempts, then deliver as is and the owner decides. Each decision names its `next` step,
+and one that needs QA names `qa.suggested`, a QA route on another model; a QA route with no other model exits 13
+`QA_NO_OTHER_MODEL`, never a same-model QA.
 `aipex doctor` also reports `CATALOG_GAP`.
 Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 

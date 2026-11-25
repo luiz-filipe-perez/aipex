@@ -63,7 +63,9 @@ cleaned. Point the role to that path.
 
 - QA is never the same model as the dev. It runs the suites itself and never copies the
   dev's numbers.
-- Use `resolve-specialist.mjs --role qa` to name the QA persona.
+- Use `resolve-specialist.mjs --repo <r> --role qa` to name the QA persona. Route it with the
+  decision's `qa.suggested`, or `aipex route --kind qa --author-model <m> --author-harness <h>`;
+  13 `QA_NO_OTHER_MODEL` means no other model is set up, never a QA on the same one.
 - Whoever opens QA is the one who decides if it is mandatory. Silent-failure risk means
   yes. Visual-only means the PE's look, and the unit stops at `delivered`
   (see `operate-laws`).
@@ -72,3 +74,5 @@ cleaned. Point the role to that path.
 
 A role gets two tries per problem. After that it reports what is left and who must
 decide. It does not loop.
+After a failed try, route the retry with `aipex route --prev <id> --last-failure <event>`: it climbs
+one step at most; 10 `ESCALATION_EXHAUSTED` is the stop, and the owner decides.

@@ -19,6 +19,7 @@ Do it yourself when the task is one or two commands (read a file, grep, count), 
 | **Light** | Simple sweeps | Find which file contains a term; count how often a class repeats; check a text exists |
 
 With the router installed the class comes from `aipex route` (Spec 010); this table is the reasoning behind it.
+A failed try climbs one step with `aipex route --prev <id> --last-failure <event>`, never past the owner (Spec 010 §6).
 
 Effort follows the same line: high only where the error is costly and silent. Set model and effort per role in a role file (for example `agents/<role>.md`), so a dispatch never falls back to the session default.
 Other harnesses (Codex, Gemini-style CLIs): always pass the model explicitly. Without it they use the default of the moment. Keep the model names in your own configuration, not in this method.

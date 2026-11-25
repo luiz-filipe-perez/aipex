@@ -134,6 +134,15 @@ teto de `policy.caps.spend` sai da lista, e quando não sobra nada o `route` sai
 novo. Quando um worker termina, registre o gasto com `aipex route outcome --id <id> --result ok|retry|failed
 [--qa pass|reject] [--tokens n] [--minutes n] [--cost x]`. Essas linhas alimentam o mix, os tetos de gasto e a
 origem `ledger` do `aipex limits` (estimada, e cega ao que foi roteado fora deste workspace).
+Escalada e QA (fatia F3): depois de uma tentativa que falhou, roteie a próxima com `aipex route --prev <id>` e,
+se souber o motivo, `--last-failure qa-reject|self-report-stuck|tests-red-after-fix|wrong-scope|rate-limited`.
+Sem motivo, `--attempt <n>` conta as tentativas; um resultado com `--qa reject` vale como `qa-reject`. Uma falha
+sobe um degrau (o próximo esforço, depois o próximo modelo) e nunca pula uma aprovação. `wrong-scope` fica no mesmo
+degrau e pede um novo brief; `rate-limited` vai para outro assistente no mesmo nível. Depois de
+`policy.escalation.maxStepsUp` degraus o `route` sai com 10 `ESCALATION_EXHAUSTED`: duas tentativas, depois
+entregue como está e o dono decide. Cada decisão diz o próximo degrau em `next`, e a que precisa de QA traz
+`qa.suggested`, uma rota de QA em outro modelo. Sem outro modelo, a rota de QA sai com 13 `QA_NO_OTHER_MODEL`,
+nunca um QA no mesmo modelo.
 Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
 ### Primeira execução
