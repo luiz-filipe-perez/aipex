@@ -229,6 +229,28 @@ Agentistics arriving after a core-only handoff: running `aipex agentistics hando
 
 Only with Agentistics: when the session's own record has `inherited.steps` written by the adapter engine and not complete, `role.mjs context` adds one factual line: `Handoff from <old> is incomplete: <n> steps open, next "<step>".` Without Agentistics there are no steps and no line (owner decision 2026-11-24). The line counts inside the 1,200-character total of Spec 014 (never measured apart from it); together with every other notice it stays within that ceiling (worst case tested per Spec 021 §3.2) and adds nothing when the handoff is complete or absent.
 
+### 3.9 Durable handoff packet and limit-driven swaps
+
+When a session swaps due to a usage limit, context cap, account switch, harness/model change, or manual handover, `aipex handoff` persists a structured packet (`aipex/handoff-packet/1`) at `<ws>/.aipex/handoffs/<id>.json` (built via `wsPath(ws, 'handoffs')`, Spec 015 §3.1) and optionally renders `<id>.md` (<= 80 lines, matching `method/leadership-handoff.md`).
+
+- **Packet schema (`aipex/handoff-packet/1`):**
+  - `id` (`^[A-Za-z0-9._-]{1,80}$`), `kind` (`manager|leader|worker|solo`), `reason` (`limit|context|account|harness|model|manual`), `status` (`open|claimed|resumed`), `createdAt`, `updatedAt`.
+  - `from` and `to` runtime snapshots: `{ session, harness, model, accountRef }` (plus `claimedAt` / `resumedAt` on `to`). `accountRef` MUST be opaque or hashed; email addresses (`@`) and secret-like tokens are rejected with exit 2 (`INVALID_ACCOUNT_REF`).
+  - `limit`: `{ window, usedPct, resetAt, blocked, returnTo, note }`.
+  - `git`: `{ branch, head, worktree, dirty }` (captured via `git`, or `null` outside a git repo).
+  - `work`: `{ product, front, task, subtask, summary, done[], inProgress[], next, blockers[], traps[], decisions[], verification[] }`.
+  - `governance`: `{ autonomous, until, authorizations[], deferred[] }`.
+  - `subordinates[]` (auto-read from `wsPath(ws, 'roles')` for `leader`/`manager`) and `agentistics` (`{ group, leads[], switchMode }`).
+- **CLI (`aipex handoff save|show|check|claim|resume`, Spec 012 JSON envelope with `--json`):**
+  - `save`: creates or updates a packet from flags or `--input <file|->`, captures git state and subordinates, and optionally writes `<id>.md` (`--render-md`).
+  - `show`: reads `<id>.json` (`--id <slug> [--json]`).
+  - `check`: inspects open/claimed packets (`[--id <slug>] [--product <p>] [--front <f>] [--role <r>] [--json]`) to report `claimable` and any active holder/claim for that scope (preventing duplicate failover).
+  - `claim` / `resume`: acquires an atomic lockfile (`<id>.lock`, stale after 30 s) around packet updates. Claiming an unclaimed packet sets `to` and `status: 'claimed'`. Re-claiming by the same `target.session` is idempotent (exit 0). A distinct rival session exits 5 with `ALREADY_CLAIMED` and `needsApproval` set, leaving files untouched.
+- **Resumption (`resume`):**
+  - Claims atomically, checks git drift (`GIT_BRANCH_CHANGED`, `GIT_HEAD_MOVED`, `GIT_DIRTY`), and sets `status: 'resumed'`.
+  - For `leader`/`manager` (unless `--no-inherit` or the predecessor is not in `roles/`): without Agentistics, runs core `role.mjs inherit --session <new> --from <from.session>`; with Agentistics, delegates to `aipex agentistics handoff --session <new> --from <from.session>` so the native step engine runs without duplication, preserves `task`/`subtask`/`group`/`leads`, and recommends `session.switchAccount` on limit swaps.
+  - Emits a compact structured resume brief (`buildResumeBrief`) avoiding rework.
+
 ## 4. Limits
 
 - `role.mjs` runs no state-changing adapter command and opens no network connection. The only processes it may start are the user-level `liveSessionsCommand` (`role.mjs:107-116`) or, when that is unset and `agentistics.mode` is not `off`, the read-only probe `agentop session ls --json` (Spec 019 §3.2; no shell, 5 s).

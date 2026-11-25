@@ -69,6 +69,8 @@ Handing over applies to manager, leader and worker alike.
    beside it. No worker is left without a leader.
 4. The outgoing holder closes only after every live worker was adopted or notified. A dead
    predecessor is fine.
+5. For limit, account, harness, or model swaps, save and resume a durable packet with
+   `aipex handoff save|check|claim|resume` (`method/leadership-handoff.md`) to preserve governance and avoid rework.
 
 A subagent cannot be transferred. The new leader closes the old one's subagents when
 they finish and does not pass work on before then.

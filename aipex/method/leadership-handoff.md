@@ -41,6 +41,16 @@ subordinates), with or without Agentistics. It also prints what it changed and t
 subordinates to notify; the plan that records each step exists only in the Agentistics adapter
 (`specs/018-leadership-handoff.md` §3.5).
 
+## Durable packets and limit swaps (`aipex handoff`)
+
+For limit, context, account, harness, or model swaps (all roles), save a durable packet at
+`.aipex/handoffs/<id>.json` (`specs/018-leadership-handoff.md` §3.9) preserving `work`, `git`,
+`limit`, and `governance` (`autonomous`, `authorizations`, `deferred`):
+
+- `aipex handoff save --id <slug> --reason limit --render-md ...` — saves packet + optional `<=80`-line `.md`.
+- `aipex handoff check [--product <p> --front <f>] --json` — single-election check before claiming.
+- `aipex handoff claim|resume --id <slug> --session <new> [--harness <h> --model <m> --account <ref>]` — atomic lock; rival session exits 5 (`ALREADY_CLAIMED`); `resume` checks git drift and delegates `leader`/`manager` inheritance to `role.mjs inherit` (or `aipex agentistics handoff` when Agentistics is present), recommending `session.switchAccount` on limit swaps.
+
 ## Skeleton
 
 ```md

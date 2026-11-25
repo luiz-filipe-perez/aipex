@@ -48,6 +48,7 @@ The successor runs the engine; never run a second sequence by hand beside it.
 `WORKER_PARENT_STALE` means a worker kept its old parent: its notify must tell it to hand
 back to NEW explicitly (`to=NEW`). Without Agentistics the command prints `AGENTISTICS_ABSENT`,
 applies only the core `inherit` and lists no steps: follow the method.
+For limit/account swaps, use `aipex handoff save|check|resume` and `session.switchAccount` (`agentistics_session_switch_account`).
 
 ## Limits
 
