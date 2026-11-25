@@ -306,7 +306,15 @@ test('A17: after inherit the successor owns the cap slot and the pending id, and
 
 test('property (fixed seed): over a generated space of opens, approvals and closes, live Cortex never exceed the caps', () => {
   let seed = 20261124;
-  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const rnd = (n) => { // mulberry32: every bit is usable, so the space is real (an LCG's low bits cycle with period 4)
+    seed = (seed + 0x6D2B79F5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return (((t ^ (t >>> 14)) >>> 0) % n);
+  };
+  let maxLive = 0;
+  let overCapOpens = 0;
   const cfg = { approval: 'ask-first', caps: { perLeader: 1, perManager: 3, perDayTokens: 500000 }, budget: { tokens: 100000, cost: null } };
   for (let world2 = 0; world2 < 40; world2++) {
     const roles = new Map([['m', { id: 'm', role: 'manager' }]]);
@@ -335,7 +343,7 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       for (const g of ev.open) {
         if (g.kind === 'overCap' && ev.state.arrangement === 'B') {
           if (managerMayApprove(ev.state, ev.state.superiorManager, band)) lines.push({ t: 'cortex.approval', id, caller, kind: 'overCap', by: `manager:${ev.state.superiorManager}`, at: NOW });
-        } else if (!away) lines.push({ t: 'cortex.approval', id, caller, kind: g.kind, class: 'reasoning', by: 'self', at: NOW });
+        } else if (!away || g.kind === 'overCap') lines.push({ t: 'cortex.approval', id, caller, kind: g.kind, class: 'reasoning', by: 'self', at: NOW });
       }
       ev = evaluate(args);
       if (ev.refuse || ev.open.length) continue;
@@ -344,6 +352,8 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       const st = capState({ roles, live, lines, caller, cfg });
       const approved = (cid) => lines.some((l) => l.t === 'cortex.approval' && l.id === cid && l.kind === 'overCap');
       const mineLive = lines.filter((l) => l.t === 'cortex.open' && l.caller === caller && !lines.some((c) => c.t === 'cortex.close' && c.id === l.id));
+      maxLive = Math.max(maxLive, mineLive.length);
+      if (approved(id)) overCapOpens++;
       assert.ok(mineLive.length <= cfg.caps.perLeader || approved(id), `world ${world2} step ${step}: over perLeader without an overCap yes`);
       if (['limit', 'unknown'].includes(band)) assert.ok(mineLive.length <= 1, `world ${world2} step ${step}: brake lets a second one through`);
       assert.notEqual(band, 'stop');
@@ -353,6 +363,8 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       assert.ok(opened >= 1);
     }
   }
+  assert.ok(maxLive > 1, `the run never had a second live Cortex of one coordinator (max ${maxLive})`);
+  assert.ok(overCapOpens > 0, 'the run never opened with an overCap approval');
 });
 
 // ---- routing, ledger, status, personas, transports
