@@ -63,14 +63,14 @@ A user-layer `limits.cli.<harness>.command` still overrides the shipped `command
 
 ### 3.3 Parsers
 
-A parser is a pure function `(text, { now }) → { windows[], blocked, updatedAt } | { failure: { code } }`. It reads no file, no environment and no clock other than `now`. Rules:
+A parser is a pure function `(text, { now, account, manualCaps }) → { windows[], blocked, updatedAt, caveats[] } | { failure: { code } }`. `account` is the selected `{ id, harness }` only (never its label, identity or billing); `manualCaps` is only that account's `{ [windowId]: positiveTokenCap }` map. The runner passes them explicitly for both reader kinds; a `reported` parser may return the source identity for the later mapping step, but does not choose an account itself. It reads no file, no environment and no clock other than `now`. Rules:
 
-1. It accepts only the formats its fixtures contain. Unknown keys are ignored; a missing required key, a wrong type or a value outside its range (a percent outside 0 to 100, a negative count, a reset time that is not a time) is a failure `PARSE_ERROR`.
+1. It accepts only the formats its fixtures contain. Unknown keys are ignored. A malformed outer document, no recognizable meter container, an invalid source identity, or no valid candidate window is whole-read `PARSE_ERROR`. Once a recognized meter container has candidate windows, a missing field, wrong type or value outside range (a percent outside 0 to 100, a negative count, a reset time that is not a time) rejects that candidate window only.
 2. It emits a window only when it has everything 017 §3.1 needs for that window: `id`, `kind`, `span`, `unit`, `used`, `cap` or `usedPct`, and `resetAt` when the source states one. It does not fill a missing field from a default, a previous reading or the ledger.
-3. If at least one window parses and another does not, the parsed window is emitted and the other is absent, with caveat `READER_PARTIAL`. The absent window is never estimated. If no window parses, the result is `PARSE_ERROR`.
+3. For a `reported` reader, if at least one candidate window parses and another candidate is rejected, emit the parsed windows with caveat `READER_PARTIAL`; the rejected window is absent and never estimated. If no candidate parses, return whole-read `PARSE_ERROR`. For a `counted` reader, an invalid non-final record makes the whole read `PARSE_ERROR` under rule 6; it never yields a partial total.
 4. A source that says nothing about this harness's meter (the command ran, the output is well formed, there is no usage block) is `NO_READING`, not `PARSE_ERROR`.
 5. `blocked` is `true` only when the source states a refusal state; otherwise `null` (017 §3.1), never `false` by default.
-6. For `counted`, a line or record that cannot be parsed makes the whole read `PARSE_ERROR`, with one exception: the last line of a file may be incomplete (the harness may be writing it) and is skipped. Counting stops at the declared windows; the sum is tokens, and `usedPct` is `counted / limits.manualCaps[account][window]` or `null` with caveat `NO_CAP` (017 §3.2).
+6. For `counted`, a line or record that cannot be parsed makes the whole read `PARSE_ERROR`, with one exception: the last line of a file may be incomplete (the harness may be writing it) and is skipped. Counting stops at the declared windows; the sum is tokens, and `usedPct` is `counted / manualCaps[window]` or `null` with caveat `NO_CAP` (017 §3.2). A missing manual cap is a known unscored window, not malformed input and not `READER_PARTIAL`.
 
 Parsers never contain a model name, a price or a plan label; a plan label found in the output is discarded (017 §3.2, row `agentistics`).
 
@@ -135,14 +135,14 @@ Marking `usage` back to `none` is always allowed and needs none of this: a reade
 
 - X1. For each harness with `usage` other than `none`, the `ok` fixture produces an observation that validates against the 017 shape, with `origin: "cli"`, `confidence` `measured` (`reported`) or `derived` (`counted`), no `billing` and no `capacity` field.
 - X2. A missing program gives `SOURCE_ABSENT`; the record for that account falls back to the `manual` observation when there is one, and `fallbackFrom` lists `{origin: "cli", code: "SOURCE_ABSENT"}`.
-- X3. The `changed` fixture gives `PARSE_ERROR`, no windows, and the previous good `cli` observation in the store is kept.
+- X3. The `changed` fixture whose outer document or only candidate window is invalid gives `PARSE_ERROR`, no windows, and the previous good `cli` observation in the store is kept.
 - X4. The `no-meter` fixture gives `NO_READING`; `truncated` and `empty` give `PARSE_ERROR`.
 - X5. A command that exits non-zero, or runs past 5 s, gives `SOURCE_ERROR` within 5 s plus a bounded delay, and the process is killed.
 - X6. The spawned process gets only the allowlisted environment; a test sets variables named like a token and a key and asserts neither reaches the program (a stub that prints its environment).
 - X7. The declared `files` and `command` match none of the credential patterns (names containing `auth`, `token`, `credential`, `secret`, `cookie`, `keychain`, `password`), and every `files` pattern is under the harness's own folder in the home; a static check over the adapter table.
 - X8. A source timestamp older than the TTL makes the reading stale although the command ran now; a timestamp in the future is clamped to `now`.
 - X9. A `counted` reader skips an incomplete last line, fails on a bad middle line, and never opens a file older than the longest window or beyond the 64 MiB total.
-- X10. A parsed window plus an unparsed one gives one window and the caveat `READER_PARTIAL`; the missing window does not appear in any form.
+- X10. A reported fixture with a recognized meter container, one valid candidate window and one invalid candidate gives the valid window and `READER_PARTIAL`; the missing window does not appear in any form. A malformed outer document, no valid candidate, or an invalid non-final counted record gives whole-read `PARSE_ERROR`.
 - X11. With two declared accounts for the harness and a source that names none, the reading is `ACCOUNT_UNMAPPED` and is not used; with one account it maps.
 - X12. A reader with `networkByCli: true` does not run until `limits.readers.<harness>.enabled` is set at the user layer; a workspace value is ignored with `WORKSPACE_LOOSENS`.
 - X13. With every harness at `none` the whole suite and `aipex limits` behave exactly as today (compat row 9 keeps holding), and `aipex limits --no-probe` runs no reader.
@@ -153,7 +153,7 @@ Marking `usage` back to `none` is always allowed and needs none of this: a reade
 
 | Layer | Proof |
 |---|---|
-| Parser units | each parser against its fixtures, pure, fake clock (X1, X3, X4, X8, X10); invented identities and values only |
+| Parser units | each parser receives explicit `{ now, account, manualCaps }`, is pure and uses a fake clock; fixtures prove reported partial versus whole-read failures and counted whole-read failures (X1, X3, X4, X8, X10), with invented identities and values only |
 | Runner | stub programs in a temporary `PATH` for success, failure, timeout, oversize, and an environment dump (X2, X5, X6, X12, X14); stub files for `counted` (X9) |
 | Selection | `selectLimit` with a failed `cli` plus `manual` and `ledger` observations (X2, X3, X11); the fallback chain is 017's, not re-implemented |
 | Static | adapter table scan for credential names, home-folder patterns, and the absence of harness commands in specs (X7); `validateAdapter` table (X15) |
@@ -175,7 +175,7 @@ The harness table. Every value is filled only from a live check on a real instal
 Questions:
 
 1. **Which parser format first?** Proposed: the plan-limits JSON that `mapPlanLimits` already reads (`agentistics-core.mjs:93`) is the one shape in this repository, so a reader whose program can print it needs no new parser, only the `reported` declaration. Every other format needs its own parser and fixtures. Owner may prefer to ship no reader until one harness has been live-checked end to end.
-2. **Is a reader that uses the network by itself acceptable at all?** Proposed: yes, off by default and enabled per harness by the person (3.6). The alternative is to forbid it, which probably leaves `reported` empty for most harnesses and leaves `counted` and `manual`.
+2. **Is a reader that uses the network by itself acceptable at all?** Proposed: yes, but only after explicit per-reader consent at the user layer: `limits.readers.<harness>.enabled: true` for that reader (3.6). Workspace, session and a broad global switch cannot enable it. The alternative is to forbid it, which probably leaves `reported` empty for most harnesses and leaves `counted` and `manual`.
 3. **Count from session files, or only run a status command?** Proposed: allow both, but `counted` last: it needs a manual cap (017 §3.2) and its file format changes with the harness, so its parser needs the strictest fixtures. Cheap to drop.
 4. **Several accounts and a source with no identity?** Proposed: unmapped (3.4), so the person is asked (`aipex limits set`) rather than the reader picking. Alternative: map to the account the person marked as default; costs one more declared field.
 5. **Should `doctor` warn on `LIMITS_READER_FORMAT`?** Proposed: yes, as a warning that names the harness and `cliVersionSeen`, because a silent fallback to `manual` is exactly the stale-signal state 017 tightens on. It also tells the maintainer a fixture is out of date.
