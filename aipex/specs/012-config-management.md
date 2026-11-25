@@ -268,7 +268,7 @@ Review is interactive (accept all, accept one by one, skip) or `--json` plus `ai
 |---|---|---|
 | `config.json` (language, editor, telemetry off flag, limits probes and caps of Spec 017; `agentistics.mode`, `hints.agentistics`, `hints.periodDays` of Spec 019; workspace: `pairs` and the tightening values of Spec 015 §3.5) | user, workspace | `aipex/config/1` |
 | `accounts.json` (accounts, and `approvers` with their contacts) | user | `aipex/accounts/1` |
-| `policy.json` (also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 10, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
+| `policy.json` (also the `cortex.*` keys, each with `x-layers` and `x-risk`; hard bounds `cortex.caps.perLeader` <= 3, `cortex.caps.perManager` <= 16, `cortex.caps.perDayTokens` >= 10,000, `cortex.budget.tokens` <= 1,200,000; `cortex.caps.perDayTokens` lowered only by the workspace; [Spec 023](023-cortex.md) §4) | user and workspace | `aipex/policy/1` |
 | `catalog.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/catalog/1` |
 | `plans.json` (schema owned by Spec 010 §3.4 / §4.1) | user (default shipped) | `aipex/plans/1` |
 | `workspace.json` (workspace id, preset reference, schema version; created when absent by install or `aipex migrate`, Spec 015 §5) | workspace | `aipex/workspace/1` |

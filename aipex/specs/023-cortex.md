@@ -45,7 +45,7 @@ Coordinators run on the strongest model of their harness (Spec 010 §2 principle
 | CX1 | Name Cortex, pt-BR label Córtex, role id `cortex`; easy to rename | 3.1 |
 | CX2 | On-demand worker, heavier model and effort, sometimes heavier than the leader; big guns, but used now and then | 3.2, 3.4 |
 | CX3 | Only leaders and managers call; a worker asks its leader | 3.2 |
-| CX4 | 1 live Cortex per leader; more asks the manager, who decides alone (also when the user is away); 5 per manager tree, configurable; without a manager, more than 1 asks the user and away stays at 1 | 3.3 |
+| CX4 | 1 live Cortex per leader; more asks the manager, who decides alone (also when the user is away); 8 per manager tree by default, configurable, and beyond that only with the user's own yes (never the manager's), and never while the user is away; without a manager, more than 1 asks the user and away stays at 1 | 3.3 |
 | CX5 | Approval of a model heavier than the leader's: `ask-first` (default) or `leader-choice` | 3.3 |
 | CX6 | Router picks harness, model, effort per task; prefer another provider; leadership stays `strongest`; pairs with `multimodel` | 3.4 |
 | CX7 | Read-only on code; writes its report and optional drafts; never commits, edits code or opens sessions | 3.6, 4 |
@@ -94,7 +94,7 @@ A live Cortex is a consult with an `open` ledger line and no `close` line (§3.7
 | Key (Spec 016) | Default | Meaning |
 |---|---|---|
 | `cortex.caps.perLeader` | `1` | live Cortex per coordinator session (a manager's own consults count in its own slot; after `inherit`, the predecessor's live consults count for its successor through `replaced_by`, Spec 018 §3.3) |
-| `cortex.caps.perManager` | `5` | live Cortex across a manager's whole tree, its own included |
+| `cortex.caps.perManager` | `8` | live Cortex across a manager's whole tree, its own included. Not a hard wall (owner decision 2026-11-25): with the tree at this value, one more needs the user's own quoted yes (`aipex cortex approve --id <id> --quote "<words>"`), in arrangements A and B alike; a manager's approval never clears it. In away mode no ask is sent: the configured value is the ceiling, `open` exits 11 `CORTEX_OVER_CAP_AWAY` and writes no pending consult |
 | `cortex.caps.perDayTokens` | by preset (§3.7) | tokens a coordinator may spend on Cortex over the local calendar day (CX13) |
 | `cortex.approval` | `ask-first` | how a model heavier than the leader's is approved (below) |
 
@@ -104,10 +104,10 @@ Opening one more than `perLeader`:
 
 | Arrangement | Who decides | Rule |
 |---|---|---|
-| B, the leader has a live manager | the manager, alone, without asking the user, also in away mode | approves only while the tree stays at or under `perManager` and the band of the Cortex account is `clear`; records it with `aipex cortex approve --id <id> --by-manager <session>`. A superior manager that is not live counts as absent: row A applies, with warning `MANAGER_OFFLINE` |
+| B, the leader has a live manager | the manager, alone, without asking the user, also in away mode | approves only while the tree is below `perManager` and the band of the Cortex account is `clear`; records it with `aipex cortex approve --id <id> --by-manager <session>`. A superior manager that is not live counts as absent: row A applies, with warning `MANAGER_OFFLINE` |
 | A, no live manager (also a manager over its own cap) | the user, in one line | in away mode the cap stays at `perLeader`: no ask is sent, `open` exits 11 `CORTEX_OVER_CAP_AWAY` and writes no pending consult; the coordinator retries when a slot frees |
 
-Daily ceiling (CX13): the tokens of the caller's `cortex.close` lines of the local calendar day (estimated ones included, followed along `replaced_by`) are summed from the ledger; live consults count once closed, so one consult may end past the ceiling by at most its budget. When the sum is at or over `cortex.caps.perDayTokens`, the next `open` asks the user in one line: exit 10 `CORTEX_DAY_CAP_ASK` with a pending `<id>` (gate `dayCap`). The yes (`aipex cortex approve --id <id> --quote "<words>"`) opens that consult and raises that coordinator's ceiling for the rest of the day by one more `perDayTokens` (a `cortex.approval` line with gate `dayCap`), so the next ask comes only after another full day budget, never at every consult. In away mode no ask is sent: `open` exits 11 `CORTEX_DAY_CAP_AWAY` and writes no pending consult. A manager cannot approve this gate. Trust model for every approval: a local CLI cannot authenticate who runs it, so Agentistics (its session identity) or the human is the source of trust, never the command. The one check AIPEx can make: when `approve` knows the approving session (`--session` or the session environment), it refuses (exit 2 `CORTEX_SELF_APPROVE`, nothing written) if that session is the consult's own caller or its successor along `replaced_by`; a caller cannot approve its own consult. With no session known (a person at a terminal) the approval is accepted as before. Brakes (Spec 017 §3.7) bind before any approval: band `limit` or `unknown` keeps every coordinator at 1 live Cortex and the tree at `maxFronts` of that brake (beyond each coordinator's first live Cortex, CX14); band `stop` opens no new Cortex (exit 11 `BRAKE_STOP`). The caller's first live Cortex is exempt from `LEADER_RESERVE` (Spec 010 §5.2): it takes the coordinator's own place, bounded by `perLeader` and its budget, so a band `unknown` without Agentistics never blocks every consult.
+Daily ceiling (CX13): the tokens of the caller's `cortex.close` lines of the local calendar day (estimated ones included, followed along `replaced_by`) are summed from the ledger; live consults count once closed, so one consult may end past the ceiling by at most its budget. When the sum is at or over `cortex.caps.perDayTokens`, the next `open` asks the user in one line: exit 10 `CORTEX_DAY_CAP_ASK` with a pending `<id>` (gate `dayCap`). The yes (`aipex cortex approve --id <id> --quote "<words>"`) opens that consult and raises that coordinator's ceiling for the rest of the day by one more `perDayTokens` (a `cortex.approval` line with gate `dayCap`), so the next ask comes only after another full day budget, never at every consult. In away mode no ask is sent: `open` exits 11 `CORTEX_DAY_CAP_AWAY` and writes no pending consult. A manager cannot approve this gate. Temporary approvals view (owner decision 2026-11-25; remove it when an authenticating transport identifies the approver, so `by` can be trusted without a human reading it): every `cortex.approval` ledger line is already the record; `aipex cortex status` lists the recent ones so a manager and its leaders can read who approved what and why. No separate log file. Trust model for every approval: a local CLI cannot authenticate who runs it, so Agentistics (its session identity) or the human is the source of trust, never the command. The one check AIPEx can make: when `approve` knows the approving session (`--session` or the session environment), it refuses (exit 2 `CORTEX_SELF_APPROVE`, nothing written) if that session is the consult's own caller or its successor along `replaced_by`; a caller cannot approve its own consult. With no session known (a person at a terminal) the approval is accepted as before. Brakes (Spec 017 §3.7) bind before any approval: band `limit` or `unknown` keeps every coordinator at 1 live Cortex and the tree at `maxFronts` of that brake (beyond each coordinator's first live Cortex, CX14); band `stop` opens no new Cortex (exit 11 `BRAKE_STOP`). The caller's first live Cortex is exempt from `LEADER_RESERVE` (Spec 010 §5.2): it takes the coordinator's own place, bounded by `perLeader` and its budget, so a band `unknown` without Agentistics never blocks every consult.
 
 Heavier than the leader (CX5): the Cortex rung is heavier when its class is higher, or its class is equal and its `capability` higher, or it is the leader's own rung at a higher effort (catalog of Spec 010 §3.4). The leader's rung is the one it was opened on (`policy.leadership`, Spec 010 §4.4), given to `open` as `--coordinator-rung` and `--coordinator-effort` (default §3.4).
 
@@ -177,7 +177,7 @@ Pruning: `aipex cortex prune --older-than <days> [--dry-run]` removes `cortex/<i
 | Key (Spec 016) | `conservative` | `moderate` | `liberal` | Layers |
 |---|---|---|---|---|
 | `cortex.budget.tokens` | 150,000 | 300,000 | 600,000 | default (preset), user, workspace (lower only), session |
-| `cortex.caps.perDayTokens` | 600,000 | 1,200,000 | 2,400,000 | default (preset), user, workspace (lower only), session; four times the preset's per-consult budget (CX13, §3.3); the bound is `min 0`: at 0 the ceiling is already reached, so every consult asks (the user's yes opens it, and the raise adds 0) |
+| `cortex.caps.perDayTokens` | 600,000 | 1,200,000 | 2,400,000 | default (preset), user, workspace (lower only), session; four times the preset's per-consult budget (CX13, §3.3); the bound is `min 10,000` (owner decision 2026-11-25, replacing `min 0`: at 0 every consult asked and the raise added 0); reason in §4 |
 | `cortex.budget.cost` | `null` | `null` | `null` | user only; a cap in the account's currency for pay-per-use accounts |
 
 The budget is passed to the launch when the harness declares a way to cap a run (`budget.how`, to be declared by Spec 020 §3.2.2 (see §8)); otherwise it is stated in the brief and checked at `close`. Without `budget.how` the budget is advisory. An overrun is warning `CORTEX_OVER_BUDGET` and counts for the nudge's upper side (§3.8). A coordinator may raise one consult's budget once, to at most twice the preset value, only with the user's yes (`cortex.approval` of kind `budget`), in both approval modes: a raise is outside "within the budget" of CX5.
@@ -253,15 +253,16 @@ All commands use the Spec 012 envelope and exit meanings.
 | `aipex cortex adopt --id <id> --draft <name> --to <path>` | §3.6 | 0; 2 `CORTEX_ADOPT_REFUSED` |
 | `aipex cortex prune --older-than <days> [--dry-run]` | §3.6 | 0; 2 bad `<days>` |
 | `aipex cortex close --id <id> [--result adopted\|partial\|discarded\|aborted] [--tokens n --cost x --minutes m] [--report -]` | validates the report for `adopted` and `partial`, records usage and warnings (§3.6, §3.7); `--report -` writes `report.md` from stdin | 0; 3 report missing, `CORTEX_REPORT_SHAPE` or `CORTEX_DRAFTS_LIMIT` on `adopted` or `partial` |
-| `aipex cortex status [--leader id \| --manager id] [--json]` | live count, caps, rollups, band, nudge | 0 |
+| `aipex cortex status [--leader id \| --manager id] [--json]` | live count, caps, rollups, band, nudge, and the temporary approvals view (§3.3) | 0 |
 | `aipex cortex hire (--repo <r> \| --general) [--name <name>]` | §3.9 | 0; 5 without `--name`: ask the person for the persona's name |
 
 ## 4. Limits
 
 - One question per consult; report at most 60 lines; at most 3 alternatives, 5 risks, 3 checks, 3 drafts.
 - A Cortex never edits code, commits, pushes, opens sessions or dispatches subagents; it writes only inside `cortex/<id>/`.
-- `cortex.caps.perLeader` at most 3 and `cortex.caps.perManager` at most 10, whatever the layer; workspace may only lower them.
-- `cortex.caps.perDayTokens` is lowered, never raised, by the workspace layer.
+- `cortex.caps.perLeader` at most 3 and `cortex.caps.perManager` at most 16, whatever the layer; workspace may only lower them. The user's yes can take one consult past `perManager` (§3.3); the 16 bounds only what the configuration may set.
+- `cortex.caps.perDayTokens` at least 10,000 at any layer (the value 0 is refused): below one small consult the ceiling would only mean "ask every time", which is `ask-first` stated through a number; 10,000 is under a fifteenth of the smallest preset budget (150,000), so no honest use is blocked.
+- `cortex.caps.perDayTokens` is lowered, never raised, by the workspace layer, and never below 10,000.
 - `cortex.budget.tokens` at most 1,200,000 at any layer; one raise per consult, to at most twice the preset value, with the user's yes (§3.7).
 - No SessionStart line for sessions that are not a Cortex; the Cortex line counts inside the 1,200 characters of Spec 014 §4.2.
 - `agents/cortex.md` and any Cortex persona body stay within Spec 014 §5 (300-character description, 120-line body).
@@ -271,7 +272,7 @@ All commands use the Spec 012 envelope and exit meanings.
 ## 5. Acceptance criteria
 
 - A1. `aipex cortex open` from a `worker` or a session with no role exits 2 `CORTEX_COORDINATOR_ONLY` and writes nothing.
-- A2. A second live Cortex for one leader exits 5 `CORTEX_OVER_CAP`; in arrangement B `approve --by-manager <its manager>` opens it while the tree is at or under 5; a sixth in the tree is refused even with the manager's approval.
+- A2. A second live Cortex for one leader exits 5 `CORTEX_OVER_CAP`; in arrangement B `approve --by-manager <its manager>` opens it while the tree is below `perManager` (default 8); once the tree is at `perManager`, the manager's approval is refused (`CORTEX_NOT_MANAGER`) and only the user's own quoted yes (`approve --quote`, arrangement A or B) opens one more, never in away mode (exit 11 `CORTEX_OVER_CAP_AWAY`, nothing pending).
 - A3. In arrangement A, a live Cortex above `cortex.caps.perLeader` needs the user's quoted yes; in away mode no question is emitted, `open` exits 11 `CORTEX_OVER_CAP_AWAY` without a pending consult, and the cap stays at `cortex.caps.perLeader` (1 by default). A leader whose manager is not live follows arrangement A with `MANAGER_OFFLINE`.
 - A4. With `ask-first`, the first heavier-than-leader consult in a session exits 10 `CORTEX_HEAVIER_ASK`; after the yes, a second heavier consult in the same session opens without asking; with `leader-choice` none asks. In both modes a Spec 010 §3.7 `ask` or `approver` still exits 10.
 - A5. With band `stop` no Cortex opens (exit 11); with band `limit` or `unknown` the per-leader cap is 1 whatever the approvals, and a coordinator with no live Cortex still opens one on its own account (exempt from `LEADER_RESERVE`; `maxFronts` counts the tree's live Cortex beyond each coordinator's first, not workers).
@@ -291,7 +292,8 @@ All commands use the Spec 012 envelope and exit meanings.
 - A19. `approve` refuses (exit 2 `CORTEX_SELF_APPROVE`, nothing written) when the approving session is the pending consult's caller or its successor; with no session known, or another session, it is accepted as before.
 - A20. `close` of an `adopted` or `partial` consult with more than 3 files under `drafts/` exits 3 `CORTEX_DRAFTS_LIMIT` and closes nothing; `discarded` and `aborted` close with that warning. `adopt` copies one draft of a closed consult to a new path inside the workspace and refuses anything else (existing file, `.aipe/`, `.aipex/`, outside the workspace, `..`, a draft name with a separator, a live or discarded consult).
 - A21. `prune --older-than <days>` removes only `cortex/<id>/` of consults closed more than `<days>` ago; a live, a pending, an unknown or a recently closed one, the ledger and anything outside `cortex/` stay.
-- A22. With `cortex.caps.perDayTokens` 0 every `open` asks (`CORTEX_DAY_CAP_ASK`) and the yes opens the consult.
+- A22. `cortex.caps.perDayTokens` below 10,000 (0 included) is refused by every layer; 10,000 is accepted. At the ceiling every consult asks as in A18.
+- A23. Temporary approvals view: every `cortex.approval` stays in the ledger with `id`, `caller`, `kind`, `by`, `quote`; `aipex cortex status` lists the last 10 of the 14-day window (`at`, id, gate, `by`, quote cut at 80 characters), for the coordinator (`--leader`) or the tree (`--manager`) asked, and `--json` carries them as `data.approvals`. Marked temporary in §3.3.
 
 ## 6. Test plan
 
@@ -339,7 +341,7 @@ Document rows are for the leader to apply in series; code rows are tracked in [P
 | Spec 010 §4.4 | One line: a Cortex is a worker; coordinators stay unrouted and `strongest` by default; `multimodel` makes `CROSS_PROVIDER` look for a third provider |
 | Spec 012 §1.1, §1.2 | `cortex.*` keys and layers; tighten: `caps.*` lower, `budget.tokens` lower, `approval` only `ask-first` from workspace |
 | Spec 012 §4.3 | `cortex.approval: leader-choice` and higher Cortex caps raise permissiveness or spend: human yes |
-| Spec 012 §7.1 | `policy.json` / config schema adds `cortex.*` keys with `x-layers`, `x-risk`, and hard bounds (`cortex.caps.perLeader <= 3`, `cortex.caps.perManager <= 10`; `cortex.caps.perDayTokens` lowered only by the workspace) |
+| Spec 012 §7.1 | `policy.json` / config schema adds `cortex.*` keys with `x-layers`, `x-risk`, and hard bounds (`cortex.caps.perLeader <= 3`, `cortex.caps.perManager <= 16`; `cortex.caps.perDayTokens >= 10,000`, lowered only by the workspace) |
 | Spec 012 §7.2 | `term.cortex` en/pt and the Cortex codes of this spec |
 | Spec 014 §5 | List `agents/cortex.md`, the Cortex context line and persona bodies under the existing caps |
 | Spec 015 §3.1, §3.4 | `cortex/<id>/` (ignored), `personas.cortex.yaml`, `personas/<repo>/<slug>/`, and `personas/_general/<slug>/` (committed); ignore list adds `cortex/` |

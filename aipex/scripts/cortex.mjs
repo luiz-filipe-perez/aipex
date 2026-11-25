@@ -78,8 +78,8 @@ const TEXT = {
   CORTEX_MANAGER_ONLY_CAP: ['A manager clears only the cap gate, never the day limit or a model approval.', 'O manager libera só o limite de quantidade, nunca o limite do dia nem a aprovação de modelo.'],
   CORTEX_SELF_APPROVE: ['The session that asked cannot approve its own consult: the manager or the person decides.', 'A sessão que pediu não aprova a própria consulta: decide o manager ou a pessoa.'],
   CORTEX_DRAFTS_LIMIT: ['At most 3 draft files: remove the extras from the drafts folder, then close.', 'No máximo 3 rascunhos: tire os que sobram da pasta de rascunhos e feche de novo.'],
-  CORTEX_ADOPT_REFUSED: ['Nothing adopted: the consult must be closed adopted or partial, the draft a plain file in its drafts folder, and the target a new path inside the workspace (not .aipe or .aipex).',
-    'Nada adotado: a consulta deve estar fechada como adopted ou partial, o rascunho ser um arquivo simples da pasta de rascunhos, e o destino um caminho novo dentro do workspace (nunca .aipe ou .aipex).'],
+  CORTEX_ADOPT_REFUSED: ['Nothing adopted: the consult must be closed adopted or partial, the draft a plain file in its drafts folder, and the target a new path inside the workspace (not AIPe or AIPEx state folders).',
+    'Nada adotado: a consulta deve estar fechada como adopted ou partial, o rascunho ser um arquivo simples da pasta de rascunhos, e o destino um caminho novo dentro do workspace (nunca as pastas de estado do AIPe ou do AIPEx).'],
   CORTEX_NOT_MANAGER: ['That session is not the live manager of the caller, the tree is full, or the band is not clear.',
     'Essa sessão não é o manager ativo de quem pediu, a árvore está cheia ou a faixa não está livre.'],
   CORTEX_MANAGER_DECIDES: ['A live manager decides this cap: use --by-manager.', 'Um manager ativo decide este limite: use --by-manager.'],
@@ -431,7 +431,7 @@ function approveCortex(o, env, now, terminal) {
     }
     if (gate === 'overCap') {
       const state = capState({ roles: rolesOf(ws), live: liveOf(ws, env, e.agentistics.mode), lines, caller: pending.caller, cfg });
-      if (state.arrangement === 'B') throw new Exit(2, 'CORTEX_MANAGER_DECIDES');
+      if (state.arrangement === 'B' && !state.treeFull) throw new Exit(2, 'CORTEX_MANAGER_DECIDES');
     }
     if (gate === 'rung') approveCmd({ id: d.id, quote: o.quote }, env, now, terminal); // Spec 010 approval of the decision itself
     const rec = { ...line, by: 'self', quote: String(o.quote).slice(0, 200) };
@@ -510,7 +510,7 @@ function adoptCmd(o, env, now) {
     if (!st.isFile()) throw refuse('draft is not a plain file');
     const to = String(o.to);
     const segs = to.split(/[\\/]+/);
-    if (!to.trim() || path.isAbsolute(to) || /^[A-Za-z]:/.test(to) || to.includes('\0') || segs.includes('..') || segs.some((x) => x === '.aipe' || x === '.aipex')) throw refuse('target');
+    if (!to.trim() || path.isAbsolute(to) || /^[A-Za-z]:/.test(to) || to.includes('\0') || segs.includes('..') || segs.some((x) => x === path.basename(aipeDir(ws)) || x === path.basename(stateDir(ws)))) throw refuse('target');
     const dest = path.resolve(ws, to);
     if (!inside(dest, ws) || dest === path.resolve(ws)) throw refuse('target');
     try { fs.lstatSync(dest); throw refuse('target exists'); } catch (e) { if (e instanceof Exit) throw e; }
@@ -578,7 +578,12 @@ function statusCmd(o, env, now, lang) {
     ? `${label} ${r.id}: ${r.live} ativo(s) de ${r.cap} · ${r.consults} consultas em 14 dias · ${k(r.tokens)} tokens${r.cost ? ` (${r.estimated ? 'est ' : ''}${r.cost.toFixed(2)} usd)` : ''} · faixa ${r.band} · ${nudgeText}`
     : `${label} ${r.id}: ${r.live} live of ${r.cap} · ${r.consults} consults in 14 days · ${k(r.tokens)} tokens${r.cost ? ` (${r.estimated ? 'est ' : ''}${r.cost.toFixed(2)} usd)` : ''} · band ${r.band} · ${nudgeText}`));
   if (!rows.length) text.push(lang === 'pt' ? `${label}: nenhuma consulta · ${nudgeText}` : `${label}: no consults · ${nudgeText}`);
-  return { data: { rows, consults: R.consults.filter((c) => c.live), nudge: N }, text };
+  // Temporary approvals view (023 §3.3): the last 10 cortex.approval lines of the 14-day window, for the coordinator or tree asked.
+  const only = o.leader ? new Set([canon(o.leader)]) : o.manager ? new Set(R.consults.filter((c) => superiors(roles, c.coordinator).includes(canon(o.manager))).map((c) => c.coordinator)) : null;
+  const approvals = lines.filter((l) => l.t === 'cortex.approval' && Date.parse(l.at) >= nowN - 14 * 86400000 && (!only || only.has(canon(l.caller))))
+    .slice(-10).map((l) => ({ at: l.at, id: l.id, caller: l.caller, kind: l.kind, by: l.by, quote: l.quote ?? null }));
+  for (const a of approvals) text.push(`${lang === 'pt' ? 'aprovação' : 'approval'} ${a.at} ${a.id} ${a.kind} ${a.by}${a.quote ? ` "${String(a.quote).slice(0, 80)}"` : ''}`);
+  return { data: { rows, consults: R.consults.filter((c) => c.live), nudge: N, approvals }, text };
 }
 
 // ---- hire (023 §3.9)

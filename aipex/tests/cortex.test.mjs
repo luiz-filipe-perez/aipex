@@ -40,9 +40,9 @@ test('A1: a worker or a session with no role exits 2 CORTEX_COORDINATOR_ONLY and
   assert.match(open(s, 'w1').json().errors[0].message_pt, /Córtex/);
 });
 
-test('A2: arrangement B, the manager alone approves one more while the tree is under perManager; a sixth is refused even with its yes', () => {
+test('A2: arrangement B, the manager alone approves one more while the tree is below perManager; at perManager only the user yes opens one more', () => {
   const leaders = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'];
-  const s = world({ roles: [{ id: 'm1', role: 'manager' }, ...leaders.map((id) => ({ id, role: 'leader', superior: 'm1' }))], live: ['m1', ...leaders] });
+  const s = world({ roles: [{ id: 'm1', role: 'manager' }, ...leaders.map((id) => ({ id, role: 'leader', superior: 'm1' }))], live: ['m1', ...leaders], config: { cortex: { caps: { perManager: 5 } } } });
   s.setLimits(both(s));
   assert.equal(open(s, 'l1').code, 0);
   const second = open(s, 'l1');
@@ -56,11 +56,21 @@ test('A2: arrangement B, the manager alone approves one more while the tree is u
   assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 0);
   assert.equal(fs.existsSync(pendingFile(s, id)), false);
   for (const l of ['l2', 'l3', 'l4']) assert.equal(open(s, l).code, 0, l);
-  // tree: l1 x2, l2, l3, l4 = 5 live; l5's first is refused, and the manager cannot approve it
+  // tree: l1 x2, l2, l3, l4 = 5 live = perManager; l5's first is over the tree cap: the manager cannot approve it, the user's own yes can
   const sixth = open(s, 'l5');
   assert.deepEqual([sixth.code, errId(sixth)], [5, 'CORTEX_OVER_CAP']);
-  assert.deepEqual([run(s, ['approve', '--id', idOf(sixth), '--by-manager', 'm1', '--json']).code], [2]);
-  assert.equal(ledger(s).filter((l) => l.t === 'cortex.open').length, 5);
+  const sid = idOf(sixth);
+  assert.equal(run(s, ['approve', '--id', sid, '--by-manager', 'm1', '--json']).code, 2, 'the manager cannot pass the tree cap');
+  assert.equal(run(s, ['open', '--id', sid, '--json'], { as: 'l5' }).code, 5, 'still pending');
+  assert.equal(run(s, ['approve', '--id', sid, '--quote', 'yes, one more', '--json']).code, 0, 'the user, in arrangement B, may');
+  assert.equal(run(s, ['open', '--id', sid, '--away', '--json'], { as: 'l5' }).code, 11, 'away: the configured value is the ceiling');
+  assert.equal(run(s, ['open', '--id', sid, '--json'], { as: 'l5' }).code, 0);
+  assert.equal(ledger(s).filter((l) => l.t === 'cortex.open').length, 6);
+  // away from the start: no ask, nothing pending
+  const before = fs.readdirSync(wsPath(s.ws, 'cortex')).length;
+  const away = open(s, 'l6', ['--away']);
+  assert.deepEqual([away.code, errId(away)], [11, 'CORTEX_OVER_CAP_AWAY']);
+  assert.equal(fs.readdirSync(wsPath(s.ws, 'cortex')).length, before);
   const appr = ledger(s).find((l) => l.t === 'cortex.approval');
   assert.deepEqual([appr.caller, appr.kind, appr.by, appr.quote], ['l1', 'overCap', 'manager:m1', null]);
 });
@@ -257,7 +267,7 @@ test('A15: overCap and heavier keep one id until both approvals exist; two manag
   assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 2, 'a used id');
 
   const L = ['l1', 'l2', 'l3', 'l4', 'l5'];
-  const t = world({ roles: [{ id: 'm1', role: 'manager' }, ...L.map((id2) => ({ id: id2, role: 'leader', superior: 'm1' }))], live: ['m1', ...L] });
+  const t = world({ roles: [{ id: 'm1', role: 'manager' }, ...L.map((id2) => ({ id: id2, role: 'leader', superior: 'm1' }))], live: ['m1', ...L], config: { cortex: { caps: { perManager: 5 } } } });
   t.setLimits(both(t));
   for (const l of ['l1', 'l2', 'l3', 'l4']) assert.equal(open(t, l).code, 0);
   const p1 = idOf(open(t, 'l1'));
@@ -360,7 +370,7 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       let ev = evaluate(args);
       // approve every open gate the rules allow, the way approve does, then re-check
       for (const g of ev.open) {
-        if (g.kind === 'overCap' && ev.state.arrangement === 'B') {
+        if (g.kind === 'overCap' && ev.state.arrangement === 'B' && !ev.state.treeFull) {
           if (managerMayApprove(ev.state, ev.state.superiorManager, band)) lines.push({ t: 'cortex.approval', id, caller, kind: 'overCap', by: `manager:${ev.state.superiorManager}`, at: NOW });
         } else if (!away || g.kind === 'overCap') lines.push({ t: 'cortex.approval', id, caller, kind: g.kind, class: 'reasoning', by: 'self', at: NOW });
       }
@@ -376,7 +386,7 @@ test('property (fixed seed): over a generated space of opens, approvals and clos
       assert.ok(mineLive.length <= cfg.caps.perLeader || approved(id), `world ${world2} step ${step}: over perLeader without an overCap yes`);
       if (['limit', 'unknown'].includes(band)) assert.ok(mineLive.length <= 1, `world ${world2} step ${step}: brake lets a second one through`);
       assert.notEqual(band, 'stop');
-      if (st.manager) assert.ok(st.treeLive <= cfg.caps.perManager, `world ${world2} step ${step}: tree ${st.treeLive} over perManager`);
+      if (st.manager && st.treeLive > cfg.caps.perManager) assert.ok(!away && lines.some((l) => l.t === 'cortex.approval' && l.id === id && l.kind === 'overCap' && l.by === 'self'), `world ${world2} step ${step}: tree ${st.treeLive} over perManager without the user's yes`);
       if (away) assert.ok(mineLive.length <= cfg.caps.perLeader || st.arrangement === 'B', 'away in A stays at perLeader');
       const opened = lines.filter((l) => l.t === 'cortex.open' && l.caller === caller).length;
       assert.ok(opened >= 1);
@@ -419,7 +429,7 @@ test('A9: every consult writes open and close; status rolls up per coordinator a
   const st = run(s, ['status', '--json']).json().data;
   assert.deepEqual(st.rows.map((r) => [r.id, r.live, r.consults, r.tokens]), [['l1', 0, 1, 1000], ['l2', 1, 1, 0]]);
   const m = run(s, ['status', '--manager', 'm1', '--json']).json().data.rows[0];
-  assert.deepEqual([m.id, m.live, m.consults, m.cap], ['m1', 1, 2, 5]);
+  assert.deepEqual([m.id, m.live, m.consults, m.cap], ['m1', 1, 2, 8]);
   assert.match(run(s, ['status', '--leader', 'l1']).out, /^Cortex l1: 0 live of 1 · 1 consults in 14 days · 1k tokens \(0.40 usd\) · band clear · nudge none$/);
   assert.match(run(s, ['status', '--leader', 'l1', '--lang', 'pt']).out, /^Córtex l1: 0 ativo/);
   const use = usageOf(ledger(s));
@@ -517,7 +527,7 @@ test('config: cortex keys tighten only from the workspace, keep hard bounds, and
   assert.equal(e.ok, true);
   assert.deepEqual([e.effective.cortex.approval, e.effective.cortex.caps.perLeader, e.effective.cortex.caps.perManager], ['ask-first', 1, 3]);
   assert.ok(e.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS'));
-  for (const bad of [{ caps: { perLeader: 4 } }, { caps: { perManager: 11 } }, { budget: { tokens: 1200001 } }]) {
+  for (const bad of [{ caps: { perLeader: 4 } }, { caps: { perManager: 17 } }, { caps: { perDayTokens: 0 } }, { caps: { perDayTokens: 9999 } }, { budget: { tokens: 1200001 } }]) {
     const t = world({ roles: [], config: { cortex: bad } });
     assert.equal(loadEffectiveConfig({ workspace: t.ws, env: t.env }).ok, false, JSON.stringify(bad));
   }
@@ -715,15 +725,37 @@ test('A21: prune removes only folders of consults closed more than N days ago; l
   assert.equal(fs.existsSync(path.join(wsPath(t.ws, 'cortex'), 'linked')), true, 'a link is not a consult folder');
 });
 
-test('A22: perDayTokens 0 is accepted and means every open asks; the yes opens it and the raise adds 0 (owner keeps the bound)', () => {
-  const s = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'], config: { cortex: { caps: { perDayTokens: 0 } } } });
+test('A22: perDayTokens below 10,000 (0 included) is refused at every layer; 10,000 and the default 8 for perManager hold', () => {
+  for (const bad of [0, 1, 9999]) {
+    const t = world({ roles: [], config: { cortex: { caps: { perDayTokens: bad } } } });
+    assert.equal(loadEffectiveConfig({ workspace: t.ws, env: t.env }).ok, false, String(bad));
+  }
+  const ok = world({ roles: [], config: { cortex: { caps: { perDayTokens: 10000 } } } });
+  const e = loadEffectiveConfig({ workspace: ok.ws, env: ok.env });
+  assert.equal(e.ok, true);
+  assert.deepEqual([e.effective.cortex.caps.perDayTokens, e.effective.cortex.caps.perManager], [10000, 8]);
+  const w = world({ roles: [] });
+  fs.writeFileSync(wsPath(w.ws, 'config'), JSON.stringify({ cortex: { caps: { perDayTokens: 5 } } }));
+  assert.equal(loadEffectiveConfig({ workspace: w.ws, env: w.env }).ok, false, 'the workspace layer cannot go below the bound either');
+  const d = world({ roles: [] });
+  assert.equal(loadEffectiveConfig({ workspace: d.ws, env: d.env }).effective.cortex.caps.perManager, 8);
+});
+
+test('A23: status lists the last approvals (temporary view) for the coordinator or the tree asked; --json carries them; the ledger stays the record', () => {
+  const s = world({ roles: [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }, { id: 'l2', role: 'leader', superior: 'm1' }, { id: 'x1', role: 'leader' }], live: ['m1', 'l1', 'l2', 'x1'] });
   s.setLimits(both(s));
-  const first = open(s, 'l1');
-  assert.deepEqual([first.code, errId(first), first.json().needsApproval.gate], [10, 'CORTEX_DAY_CAP_ASK', 'dayCap']);
-  const id = idOf(first);
-  assert.equal(run(s, ['approve', '--id', id, '--quote', 'yes', '--json']).code, 0);
-  assert.equal(run(s, ['open', '--id', id, '--json'], { as: 'l1' }).code, 0, 'the yes opens it');
-  closeOk(s, id, 'l1');
-  const next = open(s, 'l1');
-  assert.deepEqual([next.code, errId(next)], [10, 'CORTEX_DAY_CAP_ASK'], 'the raise added 0: the next one asks again');
+  for (const l of ['l1', 'x1']) open(s, l);
+  const a = idOf(open(s, 'l1'));
+  run(s, ['approve', '--id', a, '--by-manager', 'm1', '--json']);
+  const b = idOf(open(s, 'x1'));
+  run(s, ['approve', '--id', b, '--quote', 'ok for x1', '--json']);
+  const all = run(s, ['status', '--json']).json().data.approvals;
+  assert.deepEqual(all.map((x) => [x.caller, x.kind, x.by]), [['l1', 'overCap', 'manager:m1'], ['x1', 'overCap', 'self']]);
+  assert.equal(all[1].quote, 'ok for x1');
+  assert.deepEqual(run(s, ['status', '--leader', 'l1', '--json']).json().data.approvals.map((x) => x.caller), ['l1']);
+  assert.deepEqual(run(s, ['status', '--manager', 'm1', '--json']).json().data.approvals.map((x) => x.caller), ['l1'], 'the tree of m1 only');
+  const text = run(s, ['status']);
+  assert.match(text.out, /manager:m1/);
+  assert.match(text.out, /ok for x1/);
+  assert.equal(run(world({ roles: [] }), ['status', '--json']).json().data.approvals.length, 0);
 });

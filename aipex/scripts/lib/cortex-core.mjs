@@ -111,11 +111,12 @@ export function evaluate({ id, roles, live, lines, caller, cfg, decision, band, 
   let refuse = null;
   if (band === 'stop') refuse = { exit: 11, code: 'BRAKE_STOP' };
   else if (state.mine >= 1 && ['limit', 'unknown'].includes(band)) refuse = { exit: 11, code: 'BRAKE_LIMIT' };
-  else if (away && need.overCap && state.arrangement === 'A') refuse = { exit: 11, code: 'CORTEX_OVER_CAP_AWAY' };
+  else if (away && need.overCap && (state.arrangement === 'A' || state.treeFull)) refuse = { exit: 11, code: 'CORTEX_OVER_CAP_AWAY' };
   else if (away && need.dayCap) refuse = { exit: 11, code: 'CORTEX_DAY_CAP_AWAY' };
   else if (away && need.heavier) refuse = { exit: 11, code: 'CORTEX_HEAVIER_SKIPPED' };
   const holds = {
-    overCap: () => !state.treeFull && (state.arrangement === 'B' ? has('overCap', 'manager') && band === 'clear' : has('overCap', 'self')),
+    // past the tree cap only the user's own yes opens (023 §3.3); below it, B asks the manager and A the user
+    overCap: () => (state.treeFull || state.arrangement === 'A' ? has('overCap', 'self') : has('overCap', 'manager') && band === 'clear'),
     heavier: () => has('heavier', 'self'),
     budget: () => has('budget', 'self'),
     rung: () => routeApproved || has('rung', 'self') || (decision.approval === 'ask' && sessionAllows(lines, caller, ['heavier', 'rung'], decision.class)),

@@ -87,7 +87,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
     "learning": { "enabled": true, "window": "14d", "apply": "propose" },
     "leadership": { "mode": "strongest", "harness": "h-a", "harnesses": [] }
   },
-  "cortex": { "approval": "ask-first", "caps": { "perLeader": 1, "perManager": 5, "perDayTokens": 1200000 }, "budget": { "tokens": 300000, "cost": null } },
+  "cortex": { "approval": "ask-first", "caps": { "perLeader": 1, "perManager": 8, "perDayTokens": 1200000 }, "budget": { "tokens": 300000, "cost": null } },
   "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "agentistics": { "mode": "auto" },
   "hints": { "agentistics": true, "periodDays": 7 },
