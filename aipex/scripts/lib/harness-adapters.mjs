@@ -30,20 +30,50 @@ export const ADAPTERS = Object.freeze({
   },
 });
 
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const CREDENTIAL_RE = /(auth|token|credential|secret|cookie|keychain|password)/i;
+
 export const USAGE_VALUES = Object.freeze(['reported', 'counted', 'none']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const strings = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string');
+const strings = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x.length > 0);
+const nonEmptyStr = (v) => typeof v === 'string' && v.trim().length > 0;
 
-/** Problems of one adapter record (`[]` when sound). Pure. A usage claim needs a reader with a `verifiedAt` date. */
-export function validateAdapter(name, a) {
+/** Problems of one adapter record (`[]` when sound). Checks Spec 027 §3.1 fields, X7 and X15. */
+export function validateAdapter(name, a, { rootDir = ROOT } = {}) {
   const bad = [];
   const e = (msg) => bad.push(`${name}: ${msg}`);
   if (!isObj(a)) return [`${name}: not a record`];
   if (!USAGE_VALUES.includes(a.usage)) e('usage must be reported, counted or none');
   else if (a.usage === 'none') { if (a.reader !== null) e('usage none carries no reader'); }
-  else if (!isObj(a.reader) || typeof a.reader.verifiedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.reader.verifiedAt) || Number.isNaN(Date.parse(a.reader.verifiedAt))) e('a usage reader needs verifiedAt (live verification date)');
-  else if (a.usage === 'reported' && !strings(a.reader.command)) e('reported needs reader.command');
-  else if (a.usage === 'counted' && !strings(a.reader.files)) e('counted needs reader.files');
+  else if (!isObj(a.reader) || typeof a.reader.verifiedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(a.reader.verifiedAt) || Number.isNaN(Date.parse(a.reader.verifiedAt))) {
+    e('a usage reader needs verifiedAt (live verification date)');
+  } else {
+    if (!nonEmptyStr(a.reader.parse)) e('usage reader needs reader.parse');
+    if (!nonEmptyStr(a.reader.cliVersionSeen)) e('usage reader needs reader.cliVersionSeen');
+    if (!nonEmptyStr(a.reader.fixtures)) e('usage reader needs reader.fixtures');
+    else {
+      const fixDir = path.resolve(rootDir, a.reader.fixtures);
+      if (!fs.existsSync(fixDir) || !fs.statSync(fixDir).isDirectory()) e('reader.fixtures folder does not exist');
+    }
+    if (a.usage === 'reported') {
+      if (!strings(a.reader.command)) e('reported needs reader.command');
+      else if (a.reader.command.some((s) => CREDENTIAL_RE.test(s))) e('reader.command must not reference credentials');
+      if (typeof a.reader.networkByCli !== 'boolean') e('reported needs reader.networkByCli boolean');
+    } else if (a.usage === 'counted') {
+      if (!strings(a.reader.files)) e('counted needs reader.files');
+      else {
+        const homeDir = a.detect && a.detect.dir ? a.detect.dir : null;
+        for (const f of a.reader.files) {
+          if (CREDENTIAL_RE.test(f)) e('reader.files must not reference credentials');
+          if (homeDir && !f.startsWith(`~/${homeDir}/`) && f !== `~/${homeDir}`) e(`reader.files must stay under ~/${homeDir}/`);
+        }
+      }
+    }
+  }
   if (!isObj(a.install) || !['plugin', 'markdown'].includes(a.install.kind)) e('install.kind must be plugin or markdown');
   else if (a.install.kind === 'markdown' && typeof a.install.file !== 'string') e('install.file missing');
   if (typeof a.sessionStart !== 'boolean') e('sessionStart must be a boolean');

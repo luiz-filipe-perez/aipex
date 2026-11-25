@@ -19,11 +19,14 @@ const M = {
   STRAY_USER_ROLES: ['{path} is not part of the layout and no script reads it. Move what you need or delete the folder yourself.', '{path} não faz parte do layout e nenhum script lê essa pasta. Mova o que precisar ou apague a pasta você mesmo.'],
   RUNTIME_OLD: ['{count} old runtime version(s) can be removed. Run: aipex runtime gc', '{count} versão(ões) antiga(s) do runtime podem ser removidas. Rode: aipex runtime gc'],
   NO_SPEND_CEILING: ['This pay-per-use account has no hardLimit spend ceiling declared.', 'Esta conta paga por uso não tem teto de gasto (hardLimit) declarado.'],
+  READER_PARTIAL: ['Some usage windows could not be read and were omitted.', 'Algumas janelas de uso não puderam ser lidas e foram omitidas.'],
+  LIMITS_READER_ABSENT: ['The usage reader for {harness} is not installed on this machine.', 'O leitor de uso para {harness} não está instalado nesta máquina.'],
+  LIMITS_READER_FORMAT: ['The usage reader for {harness} failed to parse output (verified with {version} on {date}); the output format may have changed.', 'O leitor de uso para {harness} falhou ao ler a saída (verificado com {version} em {date}); o formato pode ter mudado.'],
 };
 
-/** `{ message_en, message_pt }` for a code; `{date}`, `{path}`, `{command}` and `{count}` are filled from `vars`. */
+/** `{ message_en, message_pt }` for a code; `{date}`, `{path}`, `{command}`, `{count}`, `{harness}` and `{version}` are filled from `vars`. */
 export function limitsMessage(code, vars = {}) {
   const [en, pt] = M[code] || [code, code];
-  const fill = (s) => s.replace(/\{(date|path|command|count)\}/g, (_, k) => vars[k] ?? '');
+  const fill = (s) => s.replace(/\{(date|path|command|count|harness|version)\}/g, (_, k) => vars[k] ?? '');
   return { message_en: fill(en), message_pt: fill(pt) };
 }

@@ -158,6 +158,7 @@ function recordOf(account, win, drops, now) {
   if (o.origin === 'ledger') caveats.push('LEDGER_BLIND_SPOT');
   if (expired) caveats.push('EXPIRED');
   if (windows.some((w) => w.kind !== 'none' && w.usedPct === null)) caveats.push('NO_CAP');
+  if (Array.isArray(o.caveats)) for (const c of o.caveats) if (!caveats.includes(c)) caveats.push(c);
   return {
     ...base, origin: o.origin, confidence: o.origin === 'ledger' ? 'estimated' : o.confidence || 'none', observedAt: o.observedAt,
     ageMinutes: Math.max(0, Math.floor((now - Date.parse(o.observedAt)) / 60000)), freshness: fresh ? 'fresh' : 'stale', windows,

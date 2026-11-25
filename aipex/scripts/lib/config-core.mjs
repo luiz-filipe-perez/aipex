@@ -60,6 +60,7 @@ const KEYS = [
   ['limits.sources', { t: 'arr', values: ['agentistics', 'cli', 'manual', 'ledger'], tighten: 'subset' }],
   ['limits.ttlMinutes.*', { t: 'num', min: 1, wild: ['agentistics', 'cli', 'manual'], tighten: 'lower' }],
   ['limits.paceTolerancePct', { t: 'num', min: 0, max: 100, tighten: 'lower' }],
+  ['limits.readers.*.enabled', { t: 'bool', layers: ['user'] }],
   ['agentistics.mode', { t: 'enum', values: ['auto', 'on', 'off'], tighten: 'off', layers: ['user', 'workspace'] }],
   ['hints.agentistics', { t: 'bool', layers: ['user'] }],
   ['hints.periodDays', { t: 'int', min: 7, max: 365, layers: ['user'] }],

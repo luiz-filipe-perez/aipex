@@ -37,6 +37,7 @@ Environment variable mapping: key `policy.permissiveness` becomes `AIPEX_POLICY_
 | `cortex.budget.cost` ([Spec 023](023-cortex.md) §3.7) | no | yes | no | no |
 | `policy.pause` (boolean, default `false`): the owner's explicit stop switch ([Spec 010](010-router.md) §5.2, owner decision 2026-11-25). A workspace value is ignored as `WORKSPACE_LOOSENS`; a session value (override or environment) is `LAYER_FORBIDDEN`, because neither carries the owner's own order | yes | yes | no | no |
 | `limits.sources`, `limits.ttlMinutes`, `limits.paceTolerancePct` (Spec 017 §3.7) | yes | yes | yes, tighten-only | yes |
+| `limits.readers.<harness>.enabled` (Spec 027 §3.6; opt-in for `networkByCli: true` readers) | no | yes | no | no |
 | `agentistics.mode` (Spec 019 §3.1; Nay has no key of her own, owner decision 2026-11-24) | yes | yes | `off` only | no |
 | `hints.agentistics`, `hints.periodDays` (Spec 019 §3.6) | yes | yes | no | no |
 | Task-type table overrides `policy.kinds` (class, effort) | yes | yes | yes, tighten-only | yes |
@@ -375,6 +376,8 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |
 | `CAPACITY_UNKNOWN` | warn | A subscription account without a declared plan, or a plan offer without `capacityUnits`; its brakes use one base-plan unit (Spec 017 §3.7, owner decision 2026-11-24) |
 | `LIMITS_STALE` | warn | Every enabled usage source is stale or absent for an account (Spec 017) |
+| `LIMITS_READER_ABSENT` | info | A declared usage reader binary is missing for an installed harness (Spec 027 §3.6) |
+| `LIMITS_READER_FORMAT` | warn | A usage reader returned `PARSE_ERROR`, naming the harness, `cliVersionSeen` and `verifiedAt` (Spec 027 §3.6) |
 | `ACCOUNT_UNMAPPED` | warn | A usage observation names no known account (Spec 017 §3.4) |
 | `PRICE_INVERSION_AHEAD` | warn | A dated price within 14 days reverses the order of two rungs (Spec 017 §3.8) |
 | `HARNESS_UNPROFILED` | warn | Harness CLI detected, no account, or no rung with class |
