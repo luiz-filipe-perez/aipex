@@ -118,3 +118,16 @@ test('no nay.* configuration key exists', () => {
   const src = fs.readFileSync(path.join(path.dirname(ROLE), 'lib', 'config-core.mjs'), 'utf8');
   assert.doesNotMatch(src, /\['nay\./);
 });
+
+test('A6: S2 with a user liveSessionsCommand: an answering agentop still activates the roster', () => {
+  const live = { 'config.json': { liveSessionsCommand: [process.execPath, '-e', "console.log('l1')"] } };
+  const s = mk();
+  fs.writeFileSync(path.join(s.home, 'config.json'), JSON.stringify(live['config.json']));
+  const ok = fakeAgentop({ sessions: [] });
+  assert.equal(set(s, 'l1', 'leader', ['--front', 'F'], ok.env()).status, 0);
+  assert.ok(fs.existsSync(path.join(s.nay, 'roster.json')));
+  const t = mk();
+  fs.writeFileSync(path.join(t.home, 'config.json'), JSON.stringify(live['config.json']));
+  assert.equal(set(t, 'l1', 'leader', ['--front', 'F']).status, 0); // no agentop: no roster
+  assert.equal(fs.existsSync(t.nay), false);
+});

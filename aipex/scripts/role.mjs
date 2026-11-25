@@ -174,6 +174,13 @@ function agentopSessions(ws) {
   return sessionsCache;
 }
 
+// Detection probe for the roster (019 §3.1): "agentop answers", also when a user liveSessionsCommand decides liveness.
+let detectCache;
+function agentopAnswers(ws) {
+  if (detectCache === undefined) detectCache = userLiveCmd() ? probeAgentop(process.env, { cwd: ws }) : agentopSessions(ws);
+  return detectCache;
+}
+
 // Returns Set of live ids, or null when liveness is unknown.
 // The command comes only from the user-level config, as an argv array, and runs without a shell.
 // Without one, the read-only Agentistics probe answers when present (019 §3.2).
@@ -251,7 +258,7 @@ function updateNay(ws) {
   try {
     const mode = adapterMode(ws);
     if (mode === 'off') return;
-    const det = detect({ mode, env: process.env, probe: () => agentopSessions(ws) });
+    const det = detect({ mode, env: process.env, probe: () => agentopAnswers(ws) });
     if (!det.cli) return;
     writeNay({ ws, records: allRecords(ws), live: liveIds(ws), now: nowMs(undefined, process.env), lang: lang() });
   } catch { /* the roster is a convenience; the registry is the truth */ }
