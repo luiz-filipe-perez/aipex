@@ -61,7 +61,8 @@ function snapshot(ws) {
     for (const rel of walk(base)) {
       const posix = rel.split(path.sep).join("/");
       if (skip(posix)) continue;
-      const text = norm(fs.readFileSync(path.join(base, rel), "utf8"), ws);
+      // journals and migration reports hold hashes of clock-stamped files: only their presence is pinned
+      const text = /journal\.jsonl$|report\.json$/.test(posix) ? "<volatile>" : norm(fs.readFileSync(path.join(base, rel), "utf8"), ws);
       out[norm(`${label}/${posix}`, ws)] = crypto.createHash("sha256").update(text).digest("hex");
     }
   };
