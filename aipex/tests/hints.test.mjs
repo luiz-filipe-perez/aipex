@@ -164,3 +164,11 @@ test('H12: inside the period the agentop probe never runs; after it, the probe r
   assert.equal(hintLines(go(doctor, s, [], { days: 8, env })).length, 0); // due, but agentop answers: silent
   assert.equal(fake.calls().length, 1);
 });
+
+test('H13: a non-numeric count in the state counts as zero', () => {
+  const s = mk();
+  fs.mkdirSync(path.dirname(s.file), { recursive: true });
+  fs.writeFileSync(s.file, JSON.stringify({ schema: 'aipex/hints/1', agentistics: { lastShownAt: at(-8), lastTextId: 'HINT_AGENTISTICS_1', count: 'x' } }));
+  assert.equal(hintLines(go(doctor, s, [])).length, 1);
+  assert.equal(s.state().agentistics.count, 1);
+});
