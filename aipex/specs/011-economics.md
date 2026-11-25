@@ -43,17 +43,19 @@ Two units, kept apart:
 | Unit | Meaning | Use |
 |---|---|---|
 | `capacity unit` | existing: size of an account in base plans of its own harness | brakes and bands only; never compared across harnesses |
-| `reference cost` | tokens of a routed task priced at the catalog price of the date it ran, blended `(3 × in + out) / 4` as in [010](010-router.md) §3.4, in the catalog's own currency | the one number that adds up across harnesses |
+| `reference cost` | input and output tokens of a routed task priced separately at the dated catalog row, in that row's currency | comparable usage only within one currency |
 
-`reference cost` is what the same tokens would have cost on the pay-per-use price of that rung. Subscriptions have no per-token price, so their tasks carry `reference cost` from the rung's list price in the catalog; a rung with no list price gets `null` and is counted in `unpriced`, never as zero.
+`reference cost` is what the same input and output tokens would have cost on the pay-per-use price of that rung. For a dated `priceAt` row with `in = pIn` and `out = pOut`, both in currency `C` per million tokens, and an outcome with `inputTokens = i` and `outputTokens = o`, the exact amount is `i × pIn / 1,000,000 + o × pOut / 1,000,000` in `C`. The blended price in [010](010-router.md) §3.4 remains only a routing-order heuristic; it is never used for this amount. Subscriptions use the rung's list-price row. An outcome without both token directions, a rung without a dated list price, or an unsupported/mismatched price unit has `referenceCost: null` and increments `unpriced`; it is never zero.
 
-A **leverage** figure compares a subscription with what it covered: `leverage = referenceCost(window or month) / fee(window or month)`, shown per account, with the fee prorated by days. A leverage below 1 says the plan cost more than pay-per-use would have; it advises, it does not change billing.
+`referenceCost` is `{ amount, currency } | null`, not a bare number. A group has one amount total per currency and a separate `unpriced` count; it never converts, adds, compares or displays totals across currencies. A price row's currency is the prefix of its `unit` (for example `usd/Mtok` means `USD`); the output preserves that currency code.
+
+A **leverage** figure compares a subscription with what it covered: `leverage = referenceCost(window or month) / fee(window or month)`, only when both amounts have the same currency, shown per account, with the fee prorated by days. A different-currency pair is `unpriced`, not converted or divided. A leverage below 1 says the plan cost more than pay-per-use would have; it advises, it does not change billing.
 
 `plans.json` offers ([010](010-router.md) §4.1) gain a dated fee: `fee: [{ "amount": 20, "currency": "USD", "period": "month", "from": "2026-11-20", "until": null }]`. Currency is never converted; two currencies are listed side by side.
 
 ### 3.2 Spend view
 
-`aipex spend [--by front|day|week|account|harness|class] [--since <date>] [--until <date>] [--json]`, read-only. It sums `outcome` and `cortex.close` lines ([010](010-router.md) §3.9, [023](023-cortex.md) §3.7) of the current workspace's ledger.
+`aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json]`, read-only. `--front` is valid only with `--by front` and defaults to `unit`. It sums `outcome` and `cortex.close` lines ([010](010-router.md) §3.9, [023](023-cortex.md) §3.7) of the current workspace's ledger.
 
 | Group | Key in the ledger |
 |---|---|
@@ -61,27 +63,24 @@ A **leverage** figure compares a subscription with what it covered: `leverage = 
 | `day`, `week` | `at`, in the person's timezone ([009](009-workspace-and-i18n.md)); weeks start on Monday |
 | `account`, `harness`, `class` | `account`, `harness`, `class` of the matching `decision` line |
 
-Each row: `tokens`, `referenceCost`, `minutes`, `tasks`, `retries` (lines whose `previous` is set), `estimated`, `unpriced`. The envelope is `aipex/spend/1` with `generatedAt`, `priceDate`, `caveats[]` (always `LEDGER_BLIND_SPOT`; `UNPRICED` when `unpriced > 0`; `NO_OUTCOME` when no line exists). Human output is a table of at most 20 rows plus a total line.
+Each row: `tokens`, `referenceCostByCurrency`, `minutes`, `tasks`, `retries` (lines whose `previous` is set), `estimated`, `unpriced`. `referenceCostByCurrency` is an object keyed by currency; the human table prints one total column per currency, never a mixed-currency grand total. The envelope is `aipex/spend/1` with `generatedAt`, `priceDate`, `caveats[]` (always `LEDGER_BLIND_SPOT`; `UNPRICED` when `unpriced > 0`; `NO_OUTCOME` when no line exists). Human output is a table of at most 20 rows plus a total line.
 
 ### 3.3 Pacing before a reset
 
 For each account window with `kind` `rolling` or `fixed` and a known reset time, from a `fresh` record:
 
-`idleUnits = max(0, remainingUnits − expectedUseUnits(untilReset))`, where `expectedUseUnits` is the average daily use of the same window kind over the last 14 days of the ledger (capacity units per day) times the days to reset. Fewer than 3 days of history: `idleUnits: null`.
+`idleTokens = max(0, remainingTokens − expectedUseTokens(untilReset))`. `capTokens` is the declared positive `limits.manualCaps[account.id][window.id]`; `remainingTokens = capTokens × remainingPct / 100`. `expectedUseTokens` is the mean of the account's `tokens` in `usageOf` ledger entries (`scripts/lib/ledger-core.mjs:31-50`) over the last 14 complete UTC days, multiplied by the fractional days until reset. Fewer than 3 distinct complete days with a ledger entry, no declared `capTokens`, no `remainingPct`, or a non-fresh record gives `idleTokens: null`. This is deliberately token-based: the ledger stores tokens and cost, not a historical capacity-unit series.
 
-`aipex limits` and `aipex status` (024) add one line per account when `idleUnits ≥ 0.25 × capacity.units` and the band is `clear`: `use-it`, with the reset time and the amount. It is a line of output, never injected context ([014](014-token-budget.md)). A window of `kind` `credit`, `budget` or `none` never gets the line (nothing resets).
+`aipex limits` and `aipex status` (024) add one line per account when `idleTokens ≥ 0.25 × capTokens` and the band is `clear`: `use-it`, with the reset time and the token amount. It is a line of output, never injected context ([014](014-token-budget.md)). A window of `kind` `credit`, `budget` or `none` never gets the line (nothing resets).
 
 ### 3.4 Ceiling for pay-per-use accounts
 
-A person's money ceiling is one user-layer key, `economics.ceilings[]`:
+An API ceiling extends the existing per-account `accounts[id].hardLimit` contract ([010](010-router.md) §4.2 question 5), rather than creating a harness- or all-account cap. Its schema is `{ "per": "day" | "month", "amount": <positive number>, "currency": <ISO-like currency code>, "alertPct": [<integer 1..99>, ...] }`; `alertPct` is sorted, unique and defaults to `[50, 80]`. `accounts` remains a user-layer account-profile fact ([012](012-config-management.md) §1.1): workspace and session layers cannot create, replace or loosen it. An `api-company` limit is set only through its human-approved account change with its declared approver; no personal override or workspace policy can alter it.
 
-`{ "scope": "account" | "harness" | "all", "id": "...", "window": "day" | "month", "amount": 50, "currency": "USD", "alertPct": [50, 80] }`
-
-- It compiles into `caps.spend.<harness>` and the `spendCap` capacity of the account ([017](017-usage-limits.md) §3.7); no new removal rule exists. At 100% the harness is removed with `CAP_SPEND`, as today.
-- `alertPct` is new: when the spend of the window first crosses a listed value, `aipex route` (any exit) adds the code `SPEND_ALERT` with `pct` and `window` to `warnings[]`, and `aipex spend` prints it. At 50% the router asks nothing; at 80% the next route to that account needs approval `notify` at least.
-- Spend of the day or month is `referenceCost` of `outcome` lines for accounts whose billing is `api-personal` or `api-company`, plus `cost` when a source reports money.
-- Workspace layer may only lower an amount ([012](012-config-management.md) §1.2). A company account's ceiling comes from the approved layer, never from a person's override.
-- Without a ceiling an `api-*` account has no money cap: the person is told once by `doctor` (`NO_SPEND_CEILING`, info).
+- Existing `policy.caps.spend.<harness>.<window>Pct` remains a harness-wide percentage policy. This spec adds `ledgerSummary.spend.<harness>.<window>.accounts[accountId] = { currency, cost, pct }` for an account with a matching `hardLimit`; a route skips only that account at 100% with `CAP_SPEND`, leaving other accounts on the harness eligible. The current harness-wide `caps.spend` behaviour is unchanged.
+- Spend is the sum of `cost` only from outcome lines for that account and exact `currency`; a `referenceCost` is used only when it has the same currency. Different currencies are separate totals and never share a percentage, denominator or cap. Lines with no currency are `unpriced` for this ceiling and cannot make it look spent or clear.
+- Alerts are level-triggered, not stored crossings: every route result that selects an account at or above an `alertPct` includes `SPEND_ALERT` with `pct`, `window` and `currency`. At 50% it asks nothing; at 80% the next route to that account needs approval `notify` at least. This deterministic rule needs no warning state and cannot suppress an alert after a restart.
+- Without `hardLimit` an `api-*` account has no money cap: the person is told once by `doctor` (`NO_SPEND_CEILING`, info).
 
 ### 3.5 Optional pacing input to the router (off in v1)
 
@@ -93,7 +92,7 @@ A person's money ceiling is one user-layer key, `economics.ceilings[]`:
 
 ## 4. Limits
 
-- Reads the ledger; never reads inside `route` ([010](010-router.md) §8). The pure `route` receives `idleUnits` and ceilings through the existing `ledgerSummary` input, no seventh input.
+- Reads the ledger; never reads inside `route` ([010](010-router.md) §8). The pure `route` receives `idleTokens` and ceilings through the existing `ledgerSummary` input, no seventh input.
 - No network, no price lookup at run time; refreshing prices is `aipex catalog refresh` ([012](012-config-management.md) §6.3), not this spec.
 - Under 200 ms for 50,000 ledger lines, measured, not promised.
 - No currency conversion, no tax, no invoice reconciliation. A figure is an estimate and says so.
@@ -102,16 +101,16 @@ A person's money ceiling is one user-layer key, `economics.ceilings[]`:
 
 ## 5. Acceptance criteria
 
-- E1. `referenceCost` of a fixture task equals `(3 × in + out) / 4` times the `priceAt` row of the task's date; two dates across a price change give the two prices.
+- E1. `referenceCost` of a fixture task equals `inputTokens × in / 1,000,000 + outputTokens × out / 1,000,000` in the dated `priceAt` currency; two dates across a price change give the two prices. Input and output prices are separate, and two currencies remain separate totals.
 - E2. A rung without a list price counts in `unpriced` and adds nothing to the total; the report carries `UNPRICED`.
 - E3. `aipex spend --by front` on a fixture ledger sums per `unit`; `--front journey` regroups the same lines; totals match across all `--by` values.
 - E4. `--by week` starts weeks on Monday in the configured timezone; a line at 23:30 UTC lands in the next local day when the zone is ahead.
 - E5. A ledger with no `outcome` line prints a total of 0 with `NO_OUTCOME` and exit 0.
 - E6. `leverage` prorates the fee by days; a fee row that ends mid-month is split by date.
-- E7. `idleUnits` is `null` with under 3 days of history, and `use-it` prints only when `idleUnits ≥ 0.25 × capacity.units`, the record is `fresh` and the band is `clear`.
+- E7. `idleTokens` is `null` with under 3 distinct complete ledger days, no positive `manualCaps[account][window]`, or a non-fresh record; `use-it` prints only when `idleTokens ≥ 0.25 × capTokens` and the band is `clear`.
 - E8. A `credit`, `budget` or `none` window never prints `use-it`.
-- E9. A ceiling of `month` 100 crossing 50 and 80 emits `SPEND_ALERT` once per crossing and per window; at 100 the harness is removed with `CAP_SPEND`.
-- E10. A workspace layer that raises an amount is refused; one that lowers it is accepted ([012](012-config-management.md) §1.2).
+- E9. An account `hardLimit` of `month` 100 at 50 and 80 emits level-triggered `SPEND_ALERT` on every route that selects it; at 100 only that account is removed with `CAP_SPEND`, and a second account on the same harness remains eligible.
+- E10. `hardLimit` is refused outside the user-layer account profile; an `api-company` change requires its human approver and one currency is never counted against another.
 - E11. With `useItOrLoseIt: false` the decision is byte-identical to a run without this spec; with `true`, `IDLE_FIRST` never reorders across approval levels.
 - E12. Money never moves silently: no code path turns a `use-it` line, a leverage figure or a ceiling into a billing or plan change, or into use of extra usage credits.
 - E13. No report or envelope holds a billing label, account login, prompt text or absolute path; the static check of [010](010-router.md) A20 covers it.
@@ -121,7 +120,7 @@ A person's money ceiling is one user-layer key, `economics.ceilings[]`:
 
 | Layer | Proof |
 |---|---|
-| Unit | `referenceCost`, proration, `idleUnits`, ceiling crossings, grouping, timezone and week rules, with fixed `now` |
+| Unit | `referenceCost`, proration, `idleTokens`, level alerts, grouping, timezone and week rules, with fixed `now` |
 | Property | Sum over any grouping equals the sum over the raw lines; shuffling ledger lines changes no total |
 | Fixture | Ledger with a price change inside the period; ledger with retries; ledger from two accounts of one harness |
 | CLI | Temp `AIPEX_HOME` and workspace: `spend`, `spend report`, `limits` with a `use-it` line, `route` with `SPEND_ALERT` |
@@ -134,11 +133,11 @@ All proposed by the drafter; the owner decides.
 
 1. **Is `referenceCost` the right common unit, or should plans be compared by fee per capacity unit?** Proposed: `referenceCost`. A capacity unit is per harness and cannot be compared across them; tokens at a dated price can. Fee per unit stays a display column for same-harness comparison.
 2. **Should `use-it` change routing?** Proposed: no in v1 (§3.5 off). Show the line for a few weeks, then decide with the ledger, as 010 §7 does for learning.
-3. **Where does the ceiling live: a new key or the existing `caps.spend`?** Proposed: a new user-layer key `economics.ceilings[]` that compiles into `caps.spend`, because `caps.spend` has no calendar day or month and no alert.
-4. **Alert levels.** Proposed: 50 and 80, configurable per ceiling, stop at 100, matching the generic questionnaire answers.
+3. **Where does the ceiling live: a new key or the existing `caps.spend`?** Proposed: extend the existing per-account `hardLimit`, not `caps.spend`; it already owns the account, day/month and currency. Account-aware `ledgerSummary` is the explicit router-contract extension needed for a safe per-account removal.
+4. **Alert levels.** Proposed: 50 and 80, configurable in `hardLimit.alertPct`, level-triggered rather than stored once-per-crossing warnings; stop that account at 100.
 5. **Is a report file wanted?** Proposed: stdout only in v1; a file needs an entry in 015 §3.1 and a retention rule, so it waits.
-6. **How is a company account's ceiling set?** Proposed: only by the approved (team) layer; a person may lower it, never raise it.
-7. **Free and local accounts: do they appear in the spend view?** Proposed: yes, with `referenceCost` 0 and a `free` or `local` tag, so the view shows how much work did not cost money.
+6. **How is a company account's ceiling set?** Proposed: only in that account's human-approved user-layer profile with its declared approver; workspace and personal policy overrides cannot alter it.
+7. **Free and local accounts: do they appear in the spend view?** Proposed: yes, with `referenceCost: null`, `unpriced` and a `free` or `local` tag, so the view shows work without falsely treating it as a priced zero.
 8. **Does onboarding ask the money questions?** Proposed: only two, in the quick path of [010](010-router.md) §4.2: the ceiling per month (question 5 there already exists) and whether extra credits may be used; everything else keeps its default.
 
 ## 8. Changes required elsewhere
@@ -146,11 +145,11 @@ All proposed by the drafter; the owner decides.
 | Target | Change |
 |---|---|
 | [010](010-router.md) §3.4, §4.1 | `plans.json` offers gain dated `fee`; catalog rungs may carry a `listPrice` row for subscriptions |
-| [010](010-router.md) §3.6, §5.2 | `economics.ceilings` compile into `caps.spend`; `SPEND_ALERT`, `IDLE_FIRST`; `ledgerSummary` gains `idleUnits` and ceiling use |
-| [010](010-router.md) §3.9 | No new line type; `outcome` must carry `cost` and `tokens` for every routed task (already stated) |
-| [012](012-config-management.md) §1.1, §1.2, §8 | New keys `economics.ceilings`, `policy.economics.useItOrLoseIt` with layers; `NO_SPEND_CEILING` finding |
+| [010](010-router.md) §3.6, §5.2 | account-aware `ledgerSummary` spend, `SPEND_ALERT`, `IDLE_FIRST`; `ledgerSummary` gains `idleTokens` and ceiling use |
+| [010](010-router.md) §3.9 | `outcome` gains `inputTokens`, `outputTokens` and `currency`; an older line stays `unpriced` rather than being guessed from `tokens` |
+| [012](012-config-management.md) §1.1, §8 | Extend user-layer `accounts[id].hardLimit` with `alertPct`; `policy.economics.useItOrLoseIt` and `NO_SPEND_CEILING` finding |
 | [016](016-effective-config.md) §3.2 | Type the new keys in the effective object |
-| [017](017-usage-limits.md) §3.6, §3.7 | `use-it` line and `idleUnits`; ceilings feed the `spendCap` capacity |
+| [017](017-usage-limits.md) §3.6, §3.7 | `use-it` line and `idleTokens`; account `hardLimit` remains the `spendCap` capacity |
 | [014](014-token-budget.md) | None: no injected text |
 | [019](019-agentistics-adapter.md) §3.6 | Hint texts may mention `aipex spend` only after this spec is approved |
 | 024 | One line for ceiling use and the `use-it` line |
