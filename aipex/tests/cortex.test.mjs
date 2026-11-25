@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { world, run, open, ledger, clearObs, REPORT, NOW } from './fixtures/cortex/fixture.mjs';
 import { cli as routeCli } from '../scripts/route.mjs';
-import { wsPath, aipeDir } from '../scripts/lib/paths.mjs';
+import { wsPath, aipeDir, stateDir } from '../scripts/lib/paths.mjs';
 import { evaluate, capState, managerMayApprove, nudge, checkReport, rollups, canonOf } from '../scripts/lib/cortex-core.mjs';
 import { usageOf } from '../scripts/lib/ledger-core.mjs';
 import { run as resolveRun } from '../scripts/lib/resolve-core.mjs';
@@ -741,6 +741,26 @@ test('A21: prune removes only folders of consults closed more than N days ago; l
     assert.match(JSON.stringify(r.json()), /symlink/);
     assert.equal(fs.readFileSync(sentinel, 'utf8'), 's\n', 'the folder outside the workspace is untouched');
   }
+});
+
+test('A21b: prune with the workspace .aipex/ folder itself a link to a folder outside the workspace: sentinel survives, CORTEX_LINK', () => {
+  const u = world({ roles: [{ id: 'l1', role: 'leader' }], live: ['l1'] });
+  const days = (n) => new Date(Date.parse(NOW) - n * 86400000).toISOString();
+  const line = (o) => JSON.stringify({ caller: 'l1', budget: 1000, ...o });
+  const led = wsPath(u.ws, 'ledger');
+  fs.mkdirSync(path.dirname(led), { recursive: true });
+  fs.writeFileSync(led, [line({ t: 'cortex.open', id: 'old-closed', at: days(50) }), line({ t: 'cortex.close', id: 'old-closed', at: days(49), result: 'adopted', tokens: 1 })].join('\n') + '\n');
+  const sentinel = path.join(wsPath(u.ws, 'cortex'), 'old-closed', 'sentinel.txt');
+  fs.mkdirSync(path.dirname(sentinel), { recursive: true });
+  fs.writeFileSync(sentinel, 's\n');
+  // move the whole, valid .aipex/ outside the workspace and leave a link in its place
+  const moved = path.join(u.root, 'ext-state');
+  fs.renameSync(stateDir(u.ws), moved);
+  fs.symlinkSync(moved, stateDir(u.ws));
+  const r = run(u, ['prune', '--older-than', '30', '--json']);
+  assert.notEqual(r.code, 0, 'prune through a linked .aipex/ fails');
+  assert.equal(errId(r), 'CORTEX_LINK', r.out);
+  assert.equal(fs.readFileSync(path.join(moved, path.relative(stateDir(u.ws), sentinel)), 'utf8'), 's\n', 'the folder outside the workspace is untouched');
 });
 
 test('A22: perDayTokens below 10,000 (0 included) is refused at every layer; 10,000 and the default 8 for perManager hold', () => {
