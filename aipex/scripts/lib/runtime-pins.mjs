@@ -119,6 +119,14 @@ export function recordGuardPin(ver, { env = process.env } = {}) {
   });
 }
 
+/** Peeks remaining pin count for `ver` if `ws` were uninstalled, without writing. */
+export function peekRemainingPins(ws, ver, { env = process.env } = {}) {
+  const target = realpathOrResolve(ws);
+  const { present, data } = readPins(env);
+  if (!present) return { remainingPins: 0 };
+  return { remainingPins: (data.pins[ver] || []).filter((p) => p !== target).length };
+}
+
 /** Removes `ws` from all versions in `state/runtime-pins.json` and returns remaining pin count for `ver`. */
 export function removeUninstallPin(ws, ver, { env = process.env } = {}) {
   const target = realpathOrResolve(ws);
