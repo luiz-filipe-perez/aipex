@@ -11,6 +11,7 @@ import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs
 import { cli as configCli } from "./scripts/config.mjs";
 import { cli as limitsCli } from "./scripts/limits.mjs";
 import { cli as doctorCli } from "./scripts/doctor.mjs";
+import { cli as hintsCli } from "./scripts/hints.mjs";
 import { cli as agentisticsCli } from "./scripts/agentistics.mjs";
 import { cli as routeCli } from "./scripts/route.mjs";
 import { cli as catalogCli } from "./scripts/catalog.mjs";
@@ -366,6 +367,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
   if (argv[0] === "limits") return limitsCli(argv.slice(1), { log });
   if (argv[0] === "doctor") return doctorCli(argv.slice(1), { log });
+  if (argv[0] === "hints") return hintsCli(argv.slice(1), { log });
   if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
   if (argv[0] === "route") return routeCli(argv.slice(1), { log });
   if (argv[0] === "catalog") return catalogCli(argv.slice(1), { log });

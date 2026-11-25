@@ -233,14 +233,14 @@ um workspace com apenas `AGENTS.md` faz commit sem precisar de exceção.
 O AIPEx funciona por conta própria e também dentro do Agentistics (decisão do autor em 2026-11-24).
 Alguns recursos pertencem ao Agentistics: são nativos no AIPEx, mas aparecem apenas quando o
 Agentistics está presente. Sem ele, o AIPEx os perde sem quebrar (specs 018 e 019). O motor
-da passagem já está disponível; a Nay e a dica chegam numa fatia posterior da fase 2:
+da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 
 | Recurso | Com Agentistics | Sem Agentistics |
 |---|---|---|
 | Passagem de liderança | sequência automatizada (papel, vínculo da tarefa, aposentadoria, grupo, adoção de workers) pelo adaptador | o documento de handoff e o método; `aipex-role inherit` apenas atualiza registros de papel |
-| Nay | assistente paralela ao gestor; pergunta a você antes de cada gestor que ela abre | ausente |
+| Nay | assistente paralela ao gestor; pergunta a você antes de cada gestor que ela abre; `role set` e `inherit` mantêm `.aipex/nay/roster.json` | ausente, nenhum arquivo escrito |
 | Córtex (consultor de raciocínio pesado, `specs/023-cortex.md`) | sessão numa subtarefa com o rótulo `aipex:cortex`, aprovação do gestor por mensagem, devolução do relatório | subagente nativo ou a execução própria do harness, registro local, mesmo pedido e mesmo relatório |
-| Dica do Agentistics | não exibida | uma linha na saída do terminal, no máximo uma vez por semana; `aipex hints off` |
+| Dica do Agentistics | não exibida | uma linha no fim de `aipex limits` ou `aipex doctor` no terminal, nunca com `--json` ou `--quiet`, no máximo uma vez por semana (`hints.periodDays`); `aipex hints off` |
 
 ## O que há dentro
 

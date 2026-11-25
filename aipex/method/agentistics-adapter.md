@@ -62,4 +62,4 @@ The skill calls `agentistics_plan_limits` and pipes it to `aipex limits ingest -
 
 ## 5. Nay and the hint
 
-Nay reads summaries only (`.aipex/nay/roster.json`, board rollups, session states, handoff documents, limits); she talks to the manager before front leaders, never changes a role, and opens a manager only after the user's yes for that opening. The roster file and the occasional terminal hint (`aipex hints off`) ship in slice 10.
+Nay reads summaries only (`.aipex/nay/roster.json`, board rollups, session states, handoff documents, limits); she talks to the manager before front leaders, never changes a role, and opens a manager only after the user's yes for that opening. `role set` and `inherit` write the roster file only while the adapter is active. The occasional terminal hint (end of `aipex limits` and `aipex doctor`, on a terminal, never with `--json`; `aipex hints off`) is on by default, at most once per `hints.periodDays`.

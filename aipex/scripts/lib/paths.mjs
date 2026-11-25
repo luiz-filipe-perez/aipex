@@ -44,6 +44,8 @@ export const legacyDisplay = Object.freeze({ workspace: `${AIPE}/mod/`, user: `~
 /** A top-level `roles/` in the user tree is not part of the layout (015 §3.2): `doctor` reports it, nothing reads it. */
 export const strayUserRolesDir = (env = process.env) => path.join(userDir(env), 'roles');
 export const strayUserRolesDisplay = `~/${AIPEX}/roles/`;
+/** The folder as shown to the user: the resolved path when AIPEX_HOME moves it. */
+export const strayUserRolesShown = (env = process.env) => (env.AIPEX_HOME ? `${strayUserRolesDir(env)}/` : strayUserRolesDisplay);
 
 /** Workspace state directory. */
 export const stateDir = (ws) => path.join(ws, AIPEX);

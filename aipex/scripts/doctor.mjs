@@ -4,15 +4,16 @@
 import fs from 'node:fs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
-import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesDisplay } from './lib/paths.mjs';
+import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesShown } from './lib/paths.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGaps } from './lib/route-core.mjs';
+import { maybeHint } from './lib/hints-io.mjs';
 
-const USAGE = 'usage: aipex doctor [--json] [--lang en|pt]';
+const USAGE = 'usage: aipex doctor [--json] [--quiet] [--lang en|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
@@ -49,24 +50,31 @@ const REMOVE_LEGACY = 'aipex migrate --remove-legacy --yes';
 /** Spec 015 §4.5 runtime check: legacy folders left after a migration (info), a stray `~/.aipex/roles/` (warn). Read-only. */
 export function pathFindings({ ws, env }) {
   const out = [];
+  const seen = new Set(); // the workspace can be the home itself: one folder, one finding
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
   const legacy = (where, dir, layoutFile) => {
-    if (migrated(layoutFile) && fs.existsSync(dir)) {
+    if (migrated(layoutFile) && fs.existsSync(dir) && !seen.has(real(dir))) {
+      seen.add(real(dir));
       out.push({ id: 'LEGACY_PATH_PRESENT', severity: 'info', where, account: null, path: legacyDisplay[where], command: REMOVE_LEGACY,
         ...limitsMessage('LEGACY_PATH_PRESENT', { path: legacyDisplay[where], command: REMOVE_LEGACY }) });
     }
   };
   if (ws) legacy('workspace', legacyWsDir(ws), wsPath(ws, 'layout'));
   legacy('user', legacyUserDir(env), userPath(env, 'layout'));
-  if (fs.existsSync(strayUserRolesDir(env))) {
-    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: strayUserRolesDisplay, ...limitsMessage('STRAY_USER_ROLES', { path: strayUserRolesDisplay }) });
+  const stray = strayUserRolesDir(env);
+  const shown = strayUserRolesShown(env);
+  // when the workspace is the home, ~/.aipex/roles is the workspace's own live roles folder
+  if (fs.existsSync(stray) && !(ws && real(stray) === real(wsPath(ws, 'roles')))) {
+    out.push({ id: 'STRAY_USER_ROLES', severity: 'warn', account: null, path: shown, ...limitsMessage('STRAY_USER_ROLES', { path: shown }) });
   }
   return out;
 }
 
-export function cli(argv, { log = console.log, err = console.error, env = process.env } = {}) {
-  const o = { json: false, lang: null };
+export function cli(argv, { log = console.log, err = console.error, env = process.env, tty = process.stdout.isTTY === true } = {}) {
+  const o = { json: false, quiet: false, lang: null };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') o.json = true;
+    else if (argv[i] === '--quiet') o.quiet = true;
     else if (argv[i] === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else { err(USAGE); return 2; }
   }
@@ -93,6 +101,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
     if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');
+    maybeHint({ env, effective: r.effective, tty, quiet: o.quiet, lang, log });
   }
   return findings.some((f) => f.severity !== 'info') ? 4 : 0; // 012 §2: exit 4 is for warnings and errors; info alone is not a problem
 }

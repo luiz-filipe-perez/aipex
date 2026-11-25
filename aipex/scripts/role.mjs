@@ -7,8 +7,9 @@ import { makeT, lang } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath, userConfigDisplay, assertContained } from './lib/paths.mjs';
 import { fitContext } from './lib/context-budget.mjs';
-import { loadEffectiveConfig } from './lib/config-core.mjs';
-import { probeAgentop, liveFromSessions } from './lib/agentistics-core.mjs';
+import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
+import { probeAgentop, liveFromSessions, detect } from './lib/agentistics-core.mjs';
+import { writeNay } from './lib/nay-io.mjs';
 import { openSummary } from './lib/handoff-core.mjs';
 
 const ROLES = ['manager', 'leader', 'worker', 'cortex'];
@@ -173,6 +174,13 @@ function agentopSessions(ws) {
   return sessionsCache;
 }
 
+// Detection probe for the roster (019 §3.1): "agentop answers", also when a user liveSessionsCommand decides liveness.
+let detectCache;
+function agentopAnswers(ws) {
+  if (detectCache === undefined) detectCache = userLiveCmd() ? probeAgentop(process.env, { cwd: ws }) : agentopSessions(ws);
+  return detectCache;
+}
+
 // Returns Set of live ids, or null when liveness is unknown.
 // The command comes only from the user-level config, as an argv array, and runs without a shell.
 // Without one, the read-only Agentistics probe answers when present (019 §3.2).
@@ -245,6 +253,17 @@ function checkHandoff(v, ws) {
   return v;
 }
 
+// Nay roster (019 §3.5): written only while the adapter is active (S1 or S2, mode not "off"); a failure never fails the command.
+function updateNay(ws) {
+  try {
+    const mode = adapterMode(ws);
+    if (mode === 'off') return;
+    const det = detect({ mode, env: process.env, probe: () => agentopAnswers(ws) });
+    if (!det.cli) return;
+    writeNay({ ws, records: allRecords(ws), live: liveIds(ws), now: nowMs(undefined, process.env), lang: lang() });
+  } catch { /* the roster is a convenience; the registry is the truth */ }
+}
+
 function cmdSet(o, ws) {
   const id = checkId(sessionId(o.session, null, ws), 'session');
   if (!ROLES.includes(o.role)) throw new RoleError(T('badRole'), 2);
@@ -264,6 +283,7 @@ function cmdSet(o, ws) {
   } else if (o['consult-id'] !== undefined) throw new RoleError(T('consultOnly'), 2);
   rec.since = new Date().toISOString();
   writeRecord(ws, rec);
+  updateNay(ws);
 }
 
 function cmdGet(o, ws) {
@@ -310,6 +330,7 @@ function cmdInherit(o, ws) {
     writeRecord(ws, r);
     local.push({ change: 'subordinate.superior', id: r.id, from: old, to: next, status: 'applied' });
   }
+  updateNay(ws);
   const live = liveIds(ws);
   const warnings = [];
   if (rec.handoffDoc && !fs.existsSync(path.join(ws, rec.handoffDoc))) {

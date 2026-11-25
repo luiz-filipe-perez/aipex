@@ -67,3 +67,27 @@ test('doctor is read-only: it never creates or removes the folders it reports', 
   drun(s);
   assert.ok(fs.existsSync(path.join(legacyWsDir(s.ws), 'old.json')) && fs.existsSync(path.join(userDir(s.env), 'roles', 'old.json')));
 });
+
+test('workspace is the home itself (~/.aipe exists): live ~/.aipex/roles is not stray and the legacy folder is reported once', () => {
+  const s = setup();
+  const home = s.env.HOME;
+  const env = { ...s.env, AIPEX_HOME: undefined };
+  delete env.AIPEX_HOME;
+  const layout = path.join(home, '.aipex', 'layout.json');
+  fs.mkdirSync(path.dirname(layout), { recursive: true });
+  fs.writeFileSync(layout, JSON.stringify(LAYOUT));
+  mk(path.join(home, '.aipex', 'roles')); mk(path.join(home, '.aipe', 'mod'));
+  const out = [];
+  const code = doctor(['--json', '--lang', 'en'], { log: (x) => out.push(x), err: () => {}, env: { ...env, AIPEX_NOW: '2026-11-24T10:00:00Z', AIPEX_WORKSPACE: home } });
+  const f = pathFindings({ d: JSON.parse(out.join('\n')) });
+  assert.deepEqual(f.map((x) => x.id), ['LEGACY_PATH_PRESENT']);
+  assert.equal(code, 0);
+});
+
+test('STRAY_USER_ROLES shows the resolved folder when AIPEX_HOME is set', () => {
+  const s = setup({ 'ws:layout': LAYOUT, 'user:layout': LAYOUT });
+  mk(path.join(userDir(s.env), 'roles'));
+  const f = pathFindings(drun(s));
+  assert.equal(f[0].path, path.join(userDir(s.env), 'roles') + '/');
+  assert.ok(f[0].message_en.includes(f[0].path));
+});
