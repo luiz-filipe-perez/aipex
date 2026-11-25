@@ -29,7 +29,7 @@ The pre-commit hook file lives in the git common directory, so all worktrees of 
 1. **Never break a live pointer.** A version is removed only when AIPEx itself recorded it and recorded that nothing uses it now. A version AIPEx never saw is kept. When in doubt, keep.
 2. **Dry run first, by default.** The command lists what it would remove and removes nothing until asked with `--yes`.
 3. **Only what the installer wrote.** A folder is removed only when its runtime `manifest.json` (021 §3.3) is present and valid, and only the files that manifest lists go, as `--uninstall` already does. Unlisted files stay, and so does their folder. A folder without a manifest is reported and left.
-4. **One removal primitive.** Every removal is `removeListed` (`install.mjs:131-140`) once per version folder, with `~/.aipex/runtime/<version>/` as its only stop. Nothing recursive: `removeTreeGuarded` is not used (it would delete unlisted files, against principle 3). Before any removal, `lstat` (not `stat`) must show `~/.aipex`, `~/.aipex/runtime` and `~/.aipex/runtime/<version>` as real folders; a symlink at any of the three refuses that version. This check is needed because `removeListed` goes through `removeGuarded` and `assertContained` (`scripts/lib/safe-fs.mjs:40-43`, `scripts/lib/paths.mjs:100-108`), which resolve roots through realpath and so follow a link instead of refusing it. No new deletion code beyond the check.
+4. **One removal primitive.** Every removal is `removeListed` (`install.mjs:131-140`) once per version folder, with `~/.aipex/runtime/<version>/` as its only stop. Nothing recursive: `removeTreeGuarded` is not used (it would delete unlisted files, against principle 3). Before any removal, `lstat` (not `stat`) must show `~/.aipex`, `~/.aipex/runtime` and `~/.aipex/runtime/<version>` as real folders; a symlink at any of the three refuses that version. This check is needed because `removeListed` goes through `removeGuarded` and `assertContained` (`scripts/lib/safe-fs.mjs:40-43`, `scripts/lib/paths.mjs:99-107`), which resolve roots through realpath and so follow a link instead of refusing it. No new deletion code beyond the check.
 5. **No scanning of the disk for workspaces.** The command knows only the pins AIPEx itself recorded (3.2). It never walks the home folder, and it never reads the workspace list that AIPe keeps for itself (015 §1, Q6: that file belongs to AIPe).
 
 ## 3. Contract
@@ -122,6 +122,21 @@ New `tests/runtime-gc.test.mjs`, in a temporary `AIPEX_HOME` and temporary works
 3. **Pin file, or ask each workspace?** Proposed: pin file, as in 3.2, because the alternative is a disk scan (principle 5). A version the pin file never saw is `unknown` and kept, never removable, so a workspace that predates the pin file cannot be broken; it becomes pinned the next time it installs. Owner may prefer an explicit opt-in to adopt old versions (for example `--adopt <version>`), which this draft leaves out.
 4. **Remove the version of a workspace that lives on an unmounted path?** Proposed: keep. `gc` never drops pins, so a missing mount point cannot cause a removal (section 3.2, `stale`).
 5. **Is a new command name wanted, or `aipex doctor --fix-runtime`?** Proposed: a small own command, because doctor is read-only (012 §7.3).
+
+### 7.1 Second review notes, to settle before the code slice
+
+The second review (2026-11-25, a different model, read-only) approved this draft with these notes. Each proposed fix is the default the code slice applies unless the owner says otherwise.
+
+| # | Where | Note | Proposed fix |
+|---|---|---|---|
+| n1 | 3.2, 3.3 | Two installs at the same time both rewrite the pin file; one pin can be lost | Lock file under `state/` (like `state/.migrate.lock`, `scripts/lib/paths.mjs:25`) around every pin update and around each gc removal |
+| n2 | 3.1, 3.3 | When `--forget` and `--forget-guard` apply is unstated; gc's own write would change the hash and trip exit 9 | Apply them first, re-hash, then plan; the dry run lists them as `forgotten`; without `--yes` they are a preview only |
+| n3 | 3.1 | `RUNTIME_OLD` can fire while gc has nothing to remove | Fire exactly when the gc dry run has at least one candidate |
+| n4 | 3.4 | A newer pin-file schema exits 3 | Malformed: exit 3; newer schema: exit 8 `SCHEMA_NEWER` (as `scripts/route.mjs:139`, 012 §7.3) |
+| n5 | 4 | "Kept until that workspace reinstalls" is wrong: a reinstall never adopts the old version | Unknown versions are kept for good (until a future explicit adopt) |
+| n6 | 8 | `--uninstall` deletes `runtime/<v>` while other pins still name it (`install.mjs:143-153`, existing behavior) | Uninstall removes the runtime only when the pin list of `<v>` is empty after removing that workspace |
+| n7 | G15 | No test seam for a write in the middle of a run | Injected `beforeRemove(version)` callback in the gc function |
+| n8 | G10 | Whether a `--dry-run` install writes `guard` is unstated (`install.mjs:280` prints the line on dry run) | No `guard` write on `--dry-run` |
 
 ## 8. Changes required elsewhere
 
