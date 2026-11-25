@@ -50,6 +50,7 @@ function walk(base, rel = "") {
   return fs.readdirSync(p).sort().flatMap((n) => walk(base, path.join(rel, n)));
 }
 const norm = (text, ws) => text
+  .replace(/("path": "\.aipex\/workspace\.json",\s*"kind": "created",\s*"sha256": ")[0-9a-f]{64}/g, "$1<random>")
   .replace(/m-\d{8}T\d+Z-[0-9a-f]+/g, "m-<id>")
   .replaceAll(ws, "<ws>").replaceAll(HOME, "<home>")
   .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, "<ts>")
