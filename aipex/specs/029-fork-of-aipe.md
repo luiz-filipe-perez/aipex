@@ -273,7 +273,7 @@ Each is a test or a command with a recorded result, run in a temporary HOME and 
 
 All 43 reviewed items approved; 2 with caveats (below). Answers to section 11:
 
-1. **Marketplace in a subfolder:** AIPe's root has `.claude-plugin/plugin.json` and no `marketplace.json`, so the fork adds a root `.claude-plugin/marketplace.json` (a new file, no upstream conflict) whose plugin `source` is the relative path `./aipex`. Proof is still step 2 (local `plugin marketplace add` of a temporary clone).
+1. **Marketplace in a subfolder:** AIPe's root has `.claude-plugin/plugin.json` and no `marketplace.json`, so the fork adds a root `.claude-plugin/marketplace.json` (a new file, no upstream conflict) whose plugin `source` is the relative path `./aipex`. Proof done 2026-11-26 (Claude Code 2.1.332, local folder source, see `qa-reports/TESTE-MARKETPLACE-SUBPASTA.md`): `marketplace add` and `plugin install` accept `source: "./aipex"` even with another `plugin.json` at the root. Not yet exercised: a clone over GitHub.
 2. **Name:** option (a): fork with a new name, make it the main repository later, archive the old one. Replaces the earlier proposal (b).
 3. **Policy folder term in 026:** approved.
 4. **Branches:** everything is done in the fork, starting at its v0; no branch is landed before.
