@@ -19,6 +19,7 @@ const M = {
   STRAY_USER_ROLES: ['{path} is not part of the layout and no script reads it. Move what you need or delete the folder yourself.', '{path} não faz parte do layout e nenhum script lê essa pasta. Mova o que precisar ou apague a pasta você mesmo.'],
   RUNTIME_OLD: ['{count} old runtime version(s) can be removed. Run: aipex runtime gc', '{count} versão(ões) antiga(s) do runtime podem ser removidas. Rode: aipex runtime gc'],
   USE_IT: ['use-it: {label} ({harness}): {tokens} tokens before {window} reset ({date})', 'use-it: {label} ({harness}): {tokens} tokens antes do reset de {window} ({date})'],
+  HARDLIMIT_NO_CURRENCY: ['The hardLimit of this account has no currency, so it is not enforced. Set hardLimit.currency.', 'O hardLimit desta conta não tem moeda e por isso não é aplicado. Defina hardLimit.currency.'],
   NO_SPEND_CEILING: ['This pay-per-use account has no hardLimit spend ceiling declared.', 'Esta conta paga por uso não tem teto de gasto (hardLimit) declarado.'],
 };
 

@@ -17,7 +17,7 @@ const MIN = (n) => Date.parse(NOW) - n * 60000;
 
 const ACCOUNTS = { accounts: [
   { harness: 'h-a', identifier: 'acct-alpha', label: 'team plan', billing: 'subscription', plan: 'plan-m', answeredBy: 'human' },
-  { harness: 'h-b', identifier: 'acct-beta', label: 'api box', billing: 'api-personal', answeredBy: 'human', hardLimit: { amount: 200, per: 'month' } },
+  { harness: 'h-b', identifier: 'acct-beta', label: 'api box', billing: 'api-personal', answeredBy: 'human', hardLimit: { amount: 200, per: 'month', currency: 'USD' } },
 ] };
 const PLANS = { harnesses: { 'h-a': { offers: [{ id: 'plan-m', capacityUnits: 5 }] } } };
 const A = sha('h-a', 'acct-alpha');

@@ -327,6 +327,16 @@ test('Doctor: NO_SPEND_CEILING for api-* without hardLimit, not for subscription
   assert.ok(!findings.some((f) => f.id === 'NO_SPEND_CEILING' && f.account === 'sub'));
 });
 
+test('Doctor: HARDLIMIT_NO_CURRENCY surfaces in doctor (QA-D N1)', () => {
+  const w = makeWorld({
+    accounts: [
+      { id: acctId('h-b', '2'), harness: 'h-b', label: 'api-nocur', billing: 'api-personal', answeredBy: 'human', hardLimit: { per: 'month', amount: 20 } },
+    ],
+  });
+  const r = runCli(doctorCli, ['--json'], w.env);
+  assert.ok(r.json.data.findings.some((f) => f.id === 'HARDLIMIT_NO_CURRENCY' && f.severity === 'warn' && f.account === 'api-nocur'));
+});
+
 test('CLI: spend, spend report, route outcome tokens, and privacy (E13)', () => {
   const id = acctId('h-a', '1');
   const w = makeWorld({
