@@ -6,6 +6,7 @@ Português: [README.pt-BR.md](README.pt-BR.md)
 
 An add-on for [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
 It installs on top of an existing AIPe workspace and survives `aipe upgrade`.
+AIPe is optional: AIPEx also installs and runs on its own. Without AIPe it simply has no `.aipe/` policy folder to read; with AIPe present, it reads that folder and never writes to it.
 
 > Status: early version (0.1).
 

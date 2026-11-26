@@ -4,6 +4,7 @@
 
 Um complemento para o [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
 Ele é instalado sobre um workspace AIPe existente e sobrevive ao `aipe upgrade`.
+O AIPe é opcional: o AIPEx também instala e roda sozinho. Sem o AIPe, ele só não tem a pasta de política `.aipe/` para ler; com o AIPe presente, lê essa pasta e nunca escreve nela.
 
 > Status: versão inicial (0.1).
 

@@ -45,7 +45,7 @@ Coordinators run on the strongest model of their harness (Spec 010 §2 principle
 |---|---|---|
 | CX1 | Name Cortex, pt-BR label Córtex, role id `cortex`; easy to rename | 3.1 |
 | CX2 | On-demand worker, heavier model and effort, sometimes heavier than the leader; big guns, but used now and then | 3.2, 3.4 |
-| CX3 | Only leaders and managers call; a worker asks its leader | 3.2 |
+| CX3 | Only leaders and managers call; a worker asks its leader. Owner amendment 2026-11-26: leaders may use Cortex too; when a manager exists the leader asks the manager for authorization on every use, and with no manager the decision is the user's, or the leader's own in autonomous mode (overrides the "beyond one live" threshold of CX4 for the ask itself; CX4 caps still apply) | 3.2 |
 | CX4 | 1 live Cortex per leader; more asks the manager, who decides alone (also when the user is away); 8 per manager tree by default, configurable, and beyond that only with the user's own yes (never the manager's), and never while the user is away; without a manager, more than 1 asks the user and away stays at 1 | 3.3 |
 | CX5 | Approval of a model heavier than the leader's: `ask-first` (default) or `leader-choice` | 3.3 |
 | CX6 | Router picks harness, model, effort per task; prefer another provider; leadership stays `strongest`; pairs with `multimodel` | 3.4 |
