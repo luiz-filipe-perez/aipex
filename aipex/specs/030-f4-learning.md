@@ -203,3 +203,21 @@ Procedure: ship `learn status`, `learn propose` and `learn cortex` first as pure
 | Spec 024 | Optional one line in `aipex status` (§7 Q8) |
 | `ROADMAP.md` | Move "F4 learning" from §2 to §1 once approved; keep the gate of §8 |
 | Code (tracked in `PHASE2-CODE-CHANGES.md` successor) | `scripts/learn.mjs`, `scripts/lib/learn-core.mjs`, `route-core.mjs` seventh input, `tests/learn.test.mjs` (paths become `aipex/scripts/...` in the fork, 029 §12) |
+
+## 10. Implementation notes (phase 3, `phase3/impl-030`)
+
+Shipped behind the defaults of §3.6 (learning off) and the §3.5.1 gate: `scripts/learn.mjs`, `scripts/lib/learn-core.mjs`, `learn-io.mjs`, `learn-i18n.mjs`, the seventh input of `route` (`learnedFloors`), `--cause`, `router/learned.json`. No real learning is active: `learn apply` and `apply-notify` exit 3 (`LEARN_GATE`) until `learned.json` carries a `gate` date.
+
+Pending the owner (implemented as the proposed pattern, not decided):
+- §7 Q2: `enabled: false` and `window: 28d` are the new defaults (the golden effective fixtures changed accordingly).
+- §7 Q5: Cortex bands stay report-only (`learn cortex` prints a diff; no layer or preset is written).
+- §7 Q8: the one-line `Learned floors: <n> waiting / <n> active` exists as `LEARN` message `WAITING` and in `learn status`; it is not yet printed by `aipex status` (024 owns the format).
+
+Readings of ambiguous text, to confirm at the §8 amendment:
+- `learn propose` with learning off is a report and writes nothing.
+- A3 groups the Wilson-bound miss with `insufficient sample`; a rate under 35% prints `below threshold`.
+- The "evidence the next step works" cell is any family at the class one step up for the same kind and variant.
+- Reverse lapse test (`REVERSE_TEST`): the raised cell has `n >= 20` and fresh data at the lower class shows `n >= 10` with a failure rate under 35%.
+- A unit with a later decision chained by `prev` counts as failed in its own cell; its outcome is required to count it.
+- Cortex direction check pools same-`(kind, class, variant)` cells with both sides inside non-overlapping 14-day blocks; the band total counts non-overlapping windows only.
+- `learn apply` requires `--quote` but never stores it (`learned.json` holds ids, enums and counts).
