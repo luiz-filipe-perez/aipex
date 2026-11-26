@@ -411,3 +411,11 @@ test('E14 & Purity & Performance: spend-core is pure, no price in code, and 50k 
   assert.equal(v.totals.tasks, 25000);
   assert.ok(dt < 200, `spendView 50k lines took ${dt.toFixed(1)} ms (cap 200 ms)`);
 });
+
+test('spend rejects impossible --since/--until dates with USAGE, never throws (QA integration)', () => {
+  const w = makeWorld({});
+  for (const d of ['9999-99-99', '2026-02-30', '2026-13-01']) {
+    const r = runCli(spendCli, ['--since', d, '--json'], w.env);
+    assert.equal(r.code, 2, d);
+  }
+});
