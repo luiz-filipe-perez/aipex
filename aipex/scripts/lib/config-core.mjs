@@ -53,6 +53,7 @@ const KEYS = [
   ['policy.learning.enabled', { t: 'bool' }],
   ['policy.learning.window', { t: 'str' }],
   ['policy.learning.apply', { t: 'enum', values: ['propose', 'apply-notify'] }],
+  ['policy.economics.useItOrLoseIt', { t: 'bool' }],
   ['policy.leadership.mode', { t: 'enum', values: ['strongest', 'multimodel'], layers: PERSONAL }],
   ['policy.leadership.harness', { t: 'str', layers: PERSONAL }],
   ['policy.leadership.harnesses', { t: 'arr', layers: PERSONAL }],
@@ -113,6 +114,7 @@ function defaults(preset) {
       escalation: { afterFailures: p.esc[0], maxStepsUp: p.esc[1], preferCrossHarness: true },
       qa: { differentModel: true, preferDifferentHarness: true, depth: p.depth },
       learning: { enabled: true, window: '14d', apply: 'propose' },
+      economics: { useItOrLoseIt: false },
       leadership: { mode: 'strongest', harness: null, harnesses: [] },
     },
     limits: { sources: ['agentistics', 'cli', 'manual', 'ledger'], ttlMinutes: { agentistics: 15, cli: 15, manual: 60 }, paceTolerancePct: 10 },
@@ -356,11 +358,27 @@ function buildAccounts(file, plans, ctx) {
     if (approver !== null && !Object.hasOwn(approvers, approver)) ctx.err('VAL_ENUM', `${key}.approver`);
     const id = typeof a.id === 'string' && a.id ? a.id : `sha256:${sha(`${a.harness}:${a.identifier || 'default'}`)}`;
     if (accounts.some((x) => x.id === id)) ctx.err('ACCOUNT_DUPLICATE', `${key}.id`);
+    let hardLimit = null;
+    if (a.hardLimit != null) {
+      if (!isObj(a.hardLimit)) ctx.err('VAL_TYPE', `${key}.hardLimit`);
+      else {
+        if (!['day', 'month', 'credit'].includes(a.hardLimit.per)) ctx.err('VAL_ENUM', `${key}.hardLimit.per`);
+        if (typeof a.hardLimit.amount !== 'number' || !Number.isFinite(a.hardLimit.amount) || a.hardLimit.amount <= 0) ctx.err('VAL_RANGE', `${key}.hardLimit.amount`);
+        if (a.hardLimit.currency === undefined) ctx.warn('HARDLIMIT_NO_CURRENCY', `${key}.hardLimit.currency`);
+        else if (typeof a.hardLimit.currency !== 'string' || !a.hardLimit.currency) ctx.err('VAL_TYPE', `${key}.hardLimit.currency`);
+        if (a.hardLimit.per === 'credit') ctx.warn('HARDLIMIT_CREDIT_NOT_ENFORCED', `${key}.hardLimit.per`);
+        if (a.hardLimit.alertPct !== undefined) {
+          if (!Array.isArray(a.hardLimit.alertPct) || a.hardLimit.alertPct.some((n) => !Number.isInteger(n) || n < 1 || n > 99)) ctx.err('VAL_RANGE', `${key}.hardLimit.alertPct`);
+        }
+        hardLimit = clone(a.hardLimit);
+        if (Array.isArray(hardLimit.alertPct)) hardLimit.alertPct = [...new Set(hardLimit.alertPct)].sort((x, y) => x - y);
+      }
+    }
     accounts.push({
       id, harness: a.harness, label: typeof a.label === 'string' ? a.label : a.harness, billing, plan: a.plan ?? null,
       capacity: capacityOf(a, billing, plans, key, ctx), pool,
       windows: Array.isArray(a.windows) ? a.windows.filter((w) => typeof w === 'string') : [],
-      hardLimit: isObj(a.hardLimit) ? clone(a.hardLimit) : null, approver,
+      hardLimit, approver,
       answeredAt: a.answeredAt ?? null, answeredBy: a.answeredBy ?? null,
     });
   });
@@ -425,15 +443,15 @@ export const nowMs = (now, env) => {
   return Number.isFinite(t) ? t : Date.now();
 };
 
-function build(preset, { workspace, env, at }) {
+function build(preset, { workspace, env, at, includeUser = true, includeSession = true }) {
   const ctx = newCtx();
   const m = merger(ctx);
   m.apply({ name: 'default', flat: flatten(defaults(preset), ctx, new Map(), [], true) });
-  const user = fileLayer('user', userPath(env, 'policy'), userPath(env, 'config'), userDisplay, ctx);
+  const user = includeUser ? fileLayer('user', userPath(env, 'policy'), userPath(env, 'config'), userDisplay, ctx) : {};
   const ws = workspace ? fileLayer('workspace', wsPath(workspace, 'policy'), wsPath(workspace, 'config'), wsDisplay, ctx) : {};
   if (!user || !ws) return { ctx };
   // Each layer is normalized on its own before the merge (016 §3.1 step 1); one apply per file for provenance.
-  for (const [name, obj, display] of [['user', user, userDisplay], ...(workspace ? [['workspace', ws, wsDisplay]] : [])]) {
+  for (const [name, obj, display] of [...(includeUser ? [['user', user, userDisplay]] : []), ...(workspace ? [['workspace', ws, wsDisplay]] : [])]) {
     const byFile = new Map();
     for (const [k, v] of flatten(obj, ctx)) {
       const f = display(k.startsWith('policy.') ? 'policy' : 'config');
@@ -448,34 +466,36 @@ function build(preset, { workspace, env, at }) {
     try { const w = JSON.parse(fs.readFileSync(wsPath(workspace, 'workspace'), 'utf8')); if (typeof w.id === 'string') workspaceId = w.id; } catch {}
   }
 
-  const accountsFile = readLayer(userPath(env, 'accounts'), userDisplay('accounts'), ctx) || {};
-  const plans = mergePlans(readLayer(userPath(env, 'plans'), userDisplay('plans'), ctx)); // shipped offers, user wins per harness
-  const { accounts, approvers } = buildAccounts(accountsFile, plans, ctx);
+  const accountsFile = includeSession ? (readLayer(userPath(env, 'accounts'), userDisplay('accounts'), ctx) || {}) : {};
+  const plans = includeSession ? mergePlans(readLayer(userPath(env, 'plans'), userDisplay('plans'), ctx)) : { harnesses: {} }; // shipped offers, user wins per harness
+  const { accounts, approvers } = includeSession ? buildAccounts(accountsFile, plans, ctx) : { accounts: [], approvers: {} };
 
   // Session: active overrides of this workspace (lazy expiry, nothing written), then env.
   const active = [];
   const freeze = { rungs: [], classes: [], harnesses: [] };
   const allowances = [];
-  for (const o of readOverrides(env, userDisplay('overrides'), ctx)) {
-    if ((o.workspace ?? null) !== workspaceId) continue;
-    const exp = Date.parse(o.expiresAt);
-    if (!(exp > at)) continue;
-    const set = isObj(o.set) ? Object.entries(o.set) : [];
-    if (set.some(([k]) => /^(accounts|approvals|approvers)(\.|\[|$)/.test(k))) { ctx.err('LAYER_FORBIDDEN', `${o.id}.set`); continue; }
-    const flat = flatten(nested(set), ctx);
-    const allow = isObj(o.allow) ? o.allow : null;
-    if (allow && (typeof allow.target !== 'string' || !GATE_RE.test(allow.target))) { ctx.err('GATE_SYNTAX', `${o.id}.allow.target`); continue; }
-    const raises = !!allow || m.raises(flat);
-    const human = o.approvedBy === 'human';
-    if (raises && !human) { ctx.err('OVERRIDE_UNAPPROVED', String(o.id)); continue; }
-    m.apply({ name: 'session', flat, overrideId: String(o.id), human });
-    if (isObj(o.freeze)) for (const f of Object.keys(freeze)) {
-      if (Array.isArray(o.freeze[f])) freeze[f] = [...new Set([...freeze[f], ...o.freeze[f].filter((x) => typeof x === 'string')])];
+  if (includeSession) {
+    for (const o of readOverrides(env, userDisplay('overrides'), ctx)) {
+      if ((o.workspace ?? null) !== workspaceId) continue;
+      const exp = Date.parse(o.expiresAt);
+      if (!(exp > at)) continue;
+      const set = isObj(o.set) ? Object.entries(o.set) : [];
+      if (set.some(([k]) => /^(accounts|approvals|approvers)(\.|\[|$)/.test(k))) { ctx.err('LAYER_FORBIDDEN', `${o.id}.set`); continue; }
+      const flat = flatten(nested(set), ctx);
+      const allow = isObj(o.allow) ? o.allow : null;
+      if (allow && (typeof allow.target !== 'string' || !GATE_RE.test(allow.target))) { ctx.err('GATE_SYNTAX', `${o.id}.allow.target`); continue; }
+      const raises = !!allow || m.raises(flat);
+      const human = o.approvedBy === 'human';
+      if (raises && !human) { ctx.err('OVERRIDE_UNAPPROVED', String(o.id)); continue; }
+      m.apply({ name: 'session', flat, overrideId: String(o.id), human });
+      if (isObj(o.freeze)) for (const f of Object.keys(freeze)) {
+        if (Array.isArray(o.freeze[f])) freeze[f] = [...new Set([...freeze[f], ...o.freeze[f].filter((x) => typeof x === 'string')])];
+      }
+      if (allow) allowances.push({ id: String(o.id), target: allow.target, kinds: Array.isArray(allow.kinds) ? allow.kinds : [], expiresAt: o.expiresAt });
+      active.push({ id: String(o.id), keys: set.map(([k]) => k), expiresAt: o.expiresAt, raises });
     }
-    if (allow) allowances.push({ id: String(o.id), target: allow.target, kinds: Array.isArray(allow.kinds) ? allow.kinds : [], expiresAt: o.expiresAt });
-    active.push({ id: String(o.id), keys: set.map(([k]) => k), expiresAt: o.expiresAt, raises });
+    for (const l of envLayer(env, ctx)) m.apply(l);
   }
-  for (const l of envLayer(env, ctx)) m.apply(l);
 
   // Assemble.
   const out = { policy: { kinds: {}, harnesses: { prefer: {} }, mix: {}, caps: { spend: {} } } }; // maps with no leaves
@@ -553,4 +573,18 @@ export function loadEffectiveConfig({ workspace = null, env = process.env, now }
   const { ctx, effective } = r;
   if (ctx.errors.length) return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
   return { ok: true, effective: deepFreeze(effective), errors: [], warnings: ctx.warnings };
+}
+
+/**
+ * Spec 026 §3.2: proposal-config builder (default + workspace policy layers; user policy only when `includeUser`;
+ * never session overrides, env, accounts, or approvers).
+ */
+export function loadProposalConfig({ workspace = null, env = process.env, includeUser = false } = {}) {
+  let r = build('moderate', { workspace, env, at: 0, includeUser, includeSession: false });
+  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') {
+    r = build(r.effective.preset, { workspace, env, at: 0, includeUser, includeSession: false });
+  }
+  const { ctx, effective } = r;
+  if (ctx.errors.length) return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
+  return { ok: true, proposal: deepFreeze(effective), errors: [], warnings: ctx.warnings };
 }

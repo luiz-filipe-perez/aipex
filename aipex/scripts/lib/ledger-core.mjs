@@ -2,6 +2,8 @@
 // reads the file and passes its text or lines and `now` (ms). Usage comes only from `outcome` lines (joined to their
 // `decision`) and `cortex.close` lines (joined to their `cortex.open`); a second line for one id counts once.
 // Windows are in UTC: `day`, ISO `week` (Monday), `month`, or rolling `<n>h` / `<n>d`.
+import { band } from './limits-core.mjs';
+import { spendEntries, hardLimitSpend, idleTokensOf } from './spend-core.mjs';
 
 const HOUR = 3600000;
 const r2 = (x) => Math.round(x * 100) / 100;
@@ -71,10 +73,11 @@ const capsOf = (manualCaps, a) => (manualCaps && (manualCaps[a.id] || manualCaps
  * spend in each `policy.caps.spend.<h>.<w>Pct` window with its percent of the declared denominator (`limits.manualCaps`
  * tokens per window, or the account's `hardLimit` per day or month; none: `pct: null`); live Cortex.
  */
-export function ledgerSummary(lines, { effective, catalog, manualCaps = {}, now, callerOf }) {
+export function ledgerSummary(lines, { effective, catalog, manualCaps = {}, now, callerOf, limits = [] }) {
   const harnessOf = new Map([...(catalog.rungs || []).map((r) => [r.id, r.harness])]);
   const acctH = new Map(effective.accounts.map((a) => [a.id, a.harness]));
   const use = usageOf(lines).map((u) => ({ ...u, harness: u.harness || harnessOf.get(u.rung) || acctH.get(u.account) || null }));
+  const entries = spendEntries(lines);
   const policy = effective.policy;
   const bucketOf = new Map((catalog.rungs || []).map((r) => [r.id, r.bucket ?? r.id]));
   const mix = {};
@@ -110,7 +113,31 @@ export function ledgerSummary(lines, { effective, catalog, manualCaps = {}, now,
       spend[h][w] = { tokens, cost: r2(cost), pct: pcts.length ? r2(Math.max(...pcts)) : null };
     }
   }
-  return { schema: 'aipex/ledger-summary/1', mix, spend, cortex: liveCortex(lines, callerOf), caveats: ['LEDGER_BLIND_SPOT'] };
+  for (const a of effective.accounts) {
+    const hs = hardLimitSpend(a, entries, catalog, now);
+    if (!hs) continue;
+    const w = a.hardLimit.per;
+    if (!spend[a.harness]) spend[a.harness] = {};
+    if (!spend[a.harness][w]) spend[a.harness][w] = { tokens: 0, cost: 0, pct: null };
+    if (!spend[a.harness][w].accounts) spend[a.harness][w].accounts = {};
+    spend[a.harness][w].accounts[a.id] = { currency: hs.currency, cost: hs.cost, pct: hs.pct };
+  }
+  const idle = {};
+  for (const a of effective.accounts) {
+    if (a.billing !== 'subscription') continue;
+    const rec = (limits || []).find((r) => r.account === a.id);
+    if (!rec) continue;
+    const it = idleTokensOf(a, { ...rec, band: rec.band || band(rec, policy.brakes) }, use, manualCaps, now);
+    if (it.idleTokens !== null) idle[a.id] = it;
+  }
+  return {
+    schema: 'aipex/ledger-summary/1',
+    mix,
+    spend,
+    ...(Object.keys(idle).length ? { idle } : {}),
+    cortex: liveCortex(lines, callerOf),
+    caveats: ['LEDGER_BLIND_SPOT'],
+  };
 }
 
 /**

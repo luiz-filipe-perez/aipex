@@ -347,3 +347,26 @@ test("--purge alone is a usage error; aipex migrate is dispatched", () => {
   assert.match(r.stdout, /layout\.json/);
   assert.ok(!fs.existsSync(stateDir(d)));
 });
+
+test("--uninstall --dry-run does not promise deleting runtimeDir when another workspace still holds a pin", () => {
+  const prevHome = process.env.AIPEX_HOME;
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-dry-pin-"));
+  process.env.AIPEX_HOME = home;
+  try {
+    const w1 = ws();
+    const w2 = ws();
+    run(["--workspace", w1, "--harness", "codex", "--lang", "en"], q().log);
+    run(["--workspace", w2, "--harness", "codex", "--lang", "en"], q().log);
+    const rt = runtimeDir(process.env, VERSION);
+    const { l, log } = q();
+    run(["--workspace", w1, "--harness", "codex", "--uninstall", "--dry-run", "--lang", "en"], log);
+    assert.ok(!l.some((s) => s.includes(rt) && s.includes("deleted")), "should not promise deleting runtimeDir");
+    assert.ok(fs.existsSync(rt));
+    run(["--workspace", w2, "--harness", "codex", "--uninstall", "--lang", "en"], q().log);
+    const { l: l2, log: log2 } = q();
+    run(["--workspace", w1, "--harness", "codex", "--uninstall", "--dry-run", "--lang", "en"], log2);
+    assert.ok(l2.some((s) => s.includes(rt) && s.includes("deleted")), "should promise deleting runtimeDir when last pin");
+  } finally {
+    process.env.AIPEX_HOME = prevHome;
+  }
+});

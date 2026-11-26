@@ -236,6 +236,23 @@ test('G8: symlinked version, runtime/, or userDir is refused and target untouche
   assert.equal(r2.code, 0);
   assert.ok(r2.json.data.skipped.some((s) => s.version === '0.1.0' && s.reason === 'SYMLINK_REFUSED'));
   assert.ok(fs.existsSync(path.join(realRuntime, '0.1.0', 'keep.txt')));
+
+  // Symlinked userDir (AIPEX_HOME)
+  const w3 = setupWorld();
+  const realUser = path.join(w3.base, 'real-user');
+  fs.mkdirSync(path.join(realUser, 'runtime', '0.1.0'), { recursive: true });
+  fs.mkdirSync(path.join(realUser, 'state'), { recursive: true });
+  writeGuarded(path.join(realUser, 'layout.json'), JSON.stringify({ schema: 'aipex/layout/1', layout: 1 }), [w3.base]);
+  writeGuarded(path.join(realUser, 'state', 'runtime-pins.json'), JSON.stringify({ schema: PIN_SCHEMA, pins: { '0.1.0': [] }, guard: [] }), [w3.base]);
+  writeGuarded(path.join(realUser, 'runtime', '0.1.0', 'keep.txt'), 'safe\n', [w3.base]);
+  writeGuarded(path.join(realUser, 'runtime', '0.1.0', 'manifest.json'), JSON.stringify({ schema: 'aipex/manifest/1', files: [{ path: 'keep.txt' }] }), [w3.base]);
+  fs.rmSync(w3.env.AIPEX_HOME, { recursive: true, force: true });
+  fs.symlinkSync(realUser, w3.env.AIPEX_HOME);
+
+  const r3 = runGc(['--keep', '1', '--yes', '--json'], w3.env, { runningVersion: '0.9.0' });
+  assert.equal(r3.code, 0);
+  assert.ok(r3.json.data.skipped.some((s) => s.version === '0.1.0' && s.reason === 'SYMLINK_REFUSED'));
+  assert.ok(fs.existsSync(path.join(realUser, 'runtime', '0.1.0', 'keep.txt')));
   w.checkSentinel();
 });
 

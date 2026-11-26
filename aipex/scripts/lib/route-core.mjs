@@ -433,7 +433,17 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
     const pct = S.spend && S.spend[h] && S.spend[h][w] ? S.spend[h][w].pct : null;
     return typeof cap === 'number' && typeof pct === 'number' && pct >= cap;
   });
-  filter('f2', 'spend caps', ({ rung }) => { const hit = spendHit(rung.harness); return hit ? { harness: rung.harness, code: 'CAP_SPEND', detail: hit[0] } : null; }, { pendingToo: false });
+  filter('f2', 'spend caps', ({ rung, account }) => {
+    const hit = spendHit(rung.harness);
+    if (hit) return { harness: rung.harness, code: 'CAP_SPEND', detail: hit[0] };
+    const hl = account.hardLimit;
+    const acctSpend = hl && ['day', 'month'].includes(hl.per) && S.spend && S.spend[rung.harness] && S.spend[rung.harness][hl.per]
+      && S.spend[rung.harness][hl.per].accounts ? S.spend[rung.harness][hl.per].accounts[account.id] : null;
+    if (acctSpend && typeof acctSpend.pct === 'number' && acctSpend.pct >= 100) {
+      return { harness: rung.harness, account: account.id, code: 'CAP_SPEND', detail: hl.per };
+    }
+    return null;
+  }, { pendingToo: false });
   const mf = maxFrontsOf(brakes);
   filter('f2', 'limit fronts', ({ account }) => (BAND_RANK[bandOf.get(account.id)] === 1 && !minOf(account) && mf !== null && fronts >= mf
     ? { harness: account.harness, account: account.id, code: 'BRAKE_LIMIT', detail: `${fronts} of ${mf}` } : null), { pendingToo: false });
@@ -515,8 +525,23 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
     }
     const pos = prefer.indexOf(p.rung.harness);
     const bill = p.account.billing === 'api-company' && p.account.pool ? 'api-company-pool' : p.account.billing;
+    const hl = p.account.hardLimit;
+    const acctSpend = hl && ['day', 'month'].includes(hl.per) && S.spend && S.spend[p.rung.harness] && S.spend[p.rung.harness][hl.per]
+      && S.spend[p.rung.harness][hl.per].accounts ? S.spend[p.rung.harness][hl.per].accounts[p.account.id] : null;
+    let spendAlert = null;
+    if (acctSpend && typeof acctSpend.pct === 'number') {
+      const levels = Array.isArray(hl.alertPct) && hl.alertPct.length ? hl.alertPct : [50, 80];
+      const crossed = levels.filter((n) => acctSpend.pct >= n);
+      if (crossed.length) {
+        const pct = Math.max(...crossed);
+        spendAlert = { code: 'SPEND_ALERT', pct, window: hl.per, currency: acctSpend.currency, detail: `${acctSpend.pct}% of ${acctSpend.currency} ${hl.per}` };
+        if (pct >= 80) approval = heavier(approval, 'notify');
+      }
+    }
+    const useIt = !!(policy.economics && policy.economics.useItOrLoseIt && p.account.billing === 'subscription'
+      && S.idle && S.idle[p.account.id] && S.idle[p.account.id].useIt);
     return {
-      ...p, approval, reasonRequired, unmet: reasonRequired && !hasReason, allowance,
+      ...p, approval, reasonRequired, unmet: reasonRequired && !hasReason, allowance, spendAlert, useIt,
       approverLabel: approval === 'approver' && who && typeof who === 'object' ? who.label : null,
       cross: consult ? cross(p.rung) : false, pos: pos < 0 ? prefer.length : pos, bill: BILLING_ORDER.indexOf(bill), cost: cost(p),
       band: BAND_RANK[bandOf.get(p.account.id)], over, noMix, level,
@@ -529,9 +554,13 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   // Band first (clear, limit, minimum), the least tight `minimum` account first, then over-mix last, then 010 §3.5;
   // `qa.preferDifferentHarness` after the gates (§6.2).
   const f2 = (a, b) => a.band - b.band || (a.band === BAND_RANK.minimum ? b.room - a.room : 0) || a.over - b.over;
-  const order = (a, b) => f2(a, b) || W[a.approval] - W[b.approval] || a.unmet - b.unmet || a.authorLast - b.authorLast || (consult ? b.cross - a.cross : 0) || rest(a, b);
+  const useItFirst = policy.economics && policy.economics.useItOrLoseIt;
+  const order = (a, b) => f2(a, b) || W[a.approval] - W[b.approval] || a.unmet - b.unmet || a.authorLast - b.authorLast
+    || (consult ? b.cross - a.cross : 0) || (useItFirst ? (b.useIt ? 1 : 0) - (a.useIt ? 1 : 0) : 0) || rest(a, b);
   cand.sort(order);
   let pick = cand[0];
+  if (pick.spendAlert) reasons.push(pick.spendAlert);
+  if (useItFirst && pick.useIt && cand.some((x) => !x.useIt)) reasons.push({ code: 'IDLE_FIRST', detail: pick.account.id });
   if (cand.some((x) => x.authorLast) && cand.some((x) => !x.authorLast)) reasons.push({ code: 'QA_OTHER_HARNESS', detail: t.authorHarness });
   const ungated = [...cand].sort((a, b) => f2(a, b) || a.authorLast - b.authorLast || (consult ? b.cross - a.cross : 0) || rest(a, b))[0];
   if (ungated !== pick && (W[ungated.approval] > W[pick.approval] || ungated.unmet)) {

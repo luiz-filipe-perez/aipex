@@ -23,13 +23,14 @@ const USAGE = [
   '                   [--parallel-live <n>] [--browser] [--coordinator <h>] [--why] [--dry-run] [--json] [--lang en|pt]',
   '                   [--prev <decision>] [--attempt <n>] [--last-failure qa-reject|self-report-stuck|tests-red-after-fix|wrong-scope|rate-limited]',
   '       aipex route approve --id <decision> --quote "<the person\'s words>" [--json] [--lang en|pt]',
-  '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--minutes <n>] [--cost <x>] [--estimated] [--json]',
+  '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--input-tokens <n>] [--output-tokens <n>] [--minutes <n>] [--cost <x>] [--currency <code>] [--estimated] [--json]',
 ].join('\n');
 const VALUE = {
   '--kind': 'kind', '--signals': 'signals', '--size': 'size', '--harness': 'harness', '--rung': 'rung', '--author-model': 'authorModel',
   '--author-harness': 'authorHarness', '--reason': 'reason', '--unit': 'unit', '--journey': 'journey', '--task': 'task', '--lang': 'lang',
   '--trigger': 'trigger', '--coordinator': 'coordinator', '--coordinator-rung': 'coordinatorRung', '--coordinator-effort': 'coordinatorEffort',
   '--id': 'id', '--quote': 'quote', '--parallel-live': 'parallelLive', '--result': 'result', '--qa': 'qa', '--tokens': 'tokens',
+  '--input-tokens': 'inputTokens', '--output-tokens': 'outputTokens', '--currency': 'currency',
   '--minutes': 'minutes', '--cost': 'cost', '--prev': 'prev', '--attempt': 'attempt', '--last-failure': 'lastFailure',
 };
 const FLAG = { '--why': 'why', '--dry-run': 'dryRun', '--json': 'json', '--consult': 'consult', '--away': 'away', '--heavier-approved': 'heavierApproved', '--browser': 'browser', '--estimated': 'estimated' };
@@ -76,7 +77,7 @@ function parse(argv) {
     if (!/^\d+$/.test(o.attempt) || Number(o.attempt) < 1) throw new Exit(2, 'USAGE');
     o.attempt = Number(o.attempt);
   }
-  for (const k of ['tokens', 'minutes', 'cost']) {
+  for (const k of ['tokens', 'inputTokens', 'outputTokens', 'minutes', 'cost']) {
     if (o[k] === undefined) continue;
     const n = Number(o[k]);
     if (o[k] === '' || !Number.isFinite(n) || n < 0) throw new Exit(2, 'USAGE');
@@ -170,7 +171,7 @@ function routeCmd(o, env, now) {
   const previous = o.prev ? previousOf(o, ws) : null;
   const { e, catalog, records, lines, manualCaps } = routeInputs(ws, env, now);
   const nowN = Date.parse(now);
-  const summary = ledgerSummary(lines || [], { effective: e, catalog, manualCaps, now: nowN });
+  const summary = ledgerSummary(lines || [], { effective: e, catalog, manualCaps, now: nowN, limits: records });
   const task = {
     kind: o.kind, signals: o.signals, size: o.size, harness: o.harness, rung: o.rung, authorModel: o.authorModel,
     authorHarness: o.authorHarness, reason: o.reason, why: !!o.why,
@@ -223,7 +224,11 @@ function outcomeCmd(o, env, now) {
   if (!d) throw new Exit(2, 'ROUTE_UNKNOWN_ID');
   if (!d.rung || !d.account) throw new Exit(2, 'OUTCOME_NOT_DISPATCHED'); // exit 11 or 14: nothing was dispatched
   if (lines.some((l) => l.t === 'outcome' && l.id === o.id)) return { id: o.id, recorded: false, already: true };
-  append(ws, { t: 'outcome', id: o.id, at: now, result: o.result, qa: o.qa ?? null, tokens: o.tokens ?? null, minutes: o.minutes ?? null, cost: o.cost ?? null, estimated: !!o.estimated });
+  const extra = {};
+  if (o.inputTokens !== undefined) extra.inputTokens = o.inputTokens;
+  if (o.outputTokens !== undefined) extra.outputTokens = o.outputTokens;
+  if (o.currency !== undefined) extra.currency = String(o.currency).toUpperCase();
+  append(ws, { t: 'outcome', id: o.id, at: now, result: o.result, qa: o.qa ?? null, tokens: o.tokens ?? null, minutes: o.minutes ?? null, cost: o.cost ?? null, ...extra, estimated: !!o.estimated });
   return { id: o.id, recorded: true };
 }
 

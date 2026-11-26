@@ -21,8 +21,10 @@ import { cli as pauseCli } from "./scripts/pause.mjs";
 import { cli as accountCli } from "./scripts/account.mjs";
 import { cli as cortexCli } from "./scripts/cortex.mjs";
 import { cli as statusCli } from "./scripts/status.mjs";
+import { cli as spendCli } from "./scripts/spend.mjs";
+import { cli as syncUpstreamCli } from "./scripts/sync-upstream.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
-import { recordInstallPin, recordGuardPin, removeUninstallPin } from "./scripts/lib/runtime-pins.mjs";
+import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 import crypto from "node:crypto";
@@ -169,9 +171,10 @@ function purge(ws, opts, msg) {
 }
 
 export function uninstallState(ws, opts, msg) {
-  let remainingPins = 0;
-  if (!opts.dry) remainingPins = removeUninstallPin(ws, version()).remainingPins;
-  if (opts.dry || remainingPins === 0) removeRuntime(opts, msg);
+  const remainingPins = opts.dry
+    ? peekRemainingPins(ws, version()).remainingPins
+    : removeUninstallPin(ws, version()).remainingPins;
+  if (remainingPins === 0) removeRuntime(opts, msg);
   if (!fs.existsSync(aipeDir(ws))) return;
   if (opts.purge) return purge(ws, opts, msg);
   const cfg = wsPath(ws, "config");
@@ -386,7 +389,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "doctor") return doctorCli(argv.slice(1), { log });
   if (argv[0] === "runtime") {
     if (argv[1] === "gc") return runtimeGcCli(argv.slice(2), { log });
-    if (argv.includes("--json")) log(JSON.stringify({ ok: false, command: "runtime", schemaVersion: 1, data: null, warnings: [], errors: [{ id: "USAGE", message_en: "usage: aipex runtime gc [options]", message_pt: "uso: aipex runtime gc [opcoes]" }], needsApproval: null }, null, 2));
+    if (argv.includes("--json")) log(JSON.stringify({ ok: false, command: "runtime", schemaVersion: 1, data: null, warnings: [], errors: [{ id: "USAGE", message_en: "usage: aipex runtime gc [options]", message_pt: "uso: aipex runtime gc [opções]" }], needsApproval: null }, null, 2));
     else console.error("usage: aipex runtime gc [options]");
     return 2;
   }
@@ -400,6 +403,8 @@ export function run(argv, log = console.log) {
   if (argv[0] === "pause" || argv[0] === "resume") return pauseCli(argv, { log });
   if (argv[0] === "cortex") return cortexCli(argv.slice(1), { log });
   if (argv[0] === "status") return statusCli(argv.slice(1), { log });
+  if (argv[0] === "spend") return spendCli(argv.slice(1), { log });
+  if (argv[0] === "sync-upstream") return syncUpstreamCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };

@@ -1,6 +1,6 @@
 # Spec 026: `aipex sync-upstream`
 
-Status: approved by the lead under the owner's delegation (2026-11-25), not yet implemented. Lead decision (D7): approved AIPEx vocabulary, default+workspace (`--include-user` opt-in), and single `sync.diff`. Scope: the read-only command that renders AIPEx's effective model and execution choices as two proposed policy files plus a unified diff against the optional upstream files in `.aipe/`. No code in this spec.
+Status: implemented (2026-11-25; `scripts/lib/upstream-render.mjs`, `scripts/sync-upstream.mjs`, `tests/sync-upstream.test.mjs`). Lead decision (D7): approved AIPEx vocabulary, default+workspace (`--include-user` opt-in), and single `sync.diff`. Scope: the read-only command that renders AIPEx's effective model and execution choices as two proposed policy files plus a unified diff against the optional upstream files in `.aipe/`. No code in this spec.
 Related: [010](010-router.md) §3.3, §3.4, §3.6 (kinds, catalog, presets), [012](012-config-management.md) §2.1, §2.2 (envelope, exit codes), [015](015-state-paths-migration.md) §3.1, §3.3, §3.6 (the one-paragraph origin of this command), [016](016-effective-config.md) §3.1, §3.2 (effective object), [009](009-workspace-and-i18n.md) §2 (workspace marker).
 
 `.aipe/` is a generic, optional upstream folder: AIPEx reads from it and never writes to it. This spec names no organization, product or private path, and nothing here depends on who owns the upstream folder.

@@ -11,7 +11,8 @@ import { messages } from './lib/config-i18n.mjs';
 import { mapPlanLimits } from './lib/agentistics-core.mjs';
 import { selectLimit, band } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
-import { parseLedger, ledgerObservations } from './lib/ledger-core.mjs';
+import { parseLedger, usageOf, ledgerObservations } from './lib/ledger-core.mjs';
+import { idleTokensOf } from './lib/spend-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 
 const SCHEMA = 'aipex/limits-observations/1';
@@ -212,15 +213,25 @@ function show(o, ctx, opts) {
   const accounts = ctx.accounts.filter((a) => (!o.harness || a.harness === o.harness) && (!o.account || resolve(ctx.accounts, o.account) === a));
   if (o.account && !accounts.length) throw bad('ACCOUNT_UNKNOWN', `no declared account matches "${o.account}"`);
   let observations = readStore(ctx.env);
-  if (ctx.ws && ctx.limits.sources.includes('ledger')) { // 017 §3.2: the ledger origin, only inside a workspace that has a ledger
-    let text = null;
-    try { text = fs.readFileSync(wsPath(ctx.ws, 'ledger'), 'utf8'); } catch {}
-    if (text !== null) observations = [...observations, ...ledgerObservations(parseLedger(text), { accounts, manualCaps: ctx.manualCaps, now: ctx.now })];
+  let parsedLedger = null;
+  if (ctx.ws) {
+    try { parsedLedger = parseLedger(fs.readFileSync(wsPath(ctx.ws, 'ledger'), 'utf8')); } catch {}
+  }
+  if (parsedLedger !== null && ctx.limits.sources.includes('ledger')) { // 017 §3.2: the ledger origin, only inside a workspace that has a ledger
+    observations = [...observations, ...ledgerObservations(parsedLedger, { accounts, manualCaps: ctx.manualCaps, now: ctx.now })];
   }
   const records = selectLimit({ observations, accounts, limits: { ...ctx.limits, manualCaps: ctx.manualCaps }, now: ctx.now })
     .map((r) => ({ ...r, band: band(r, ctx.brakes) }));
   const labels = new Map(accounts.map((a) => [a.id, a.label]));
-  return { data: { records }, lines: records.map((r) => humanLine(r, labels.get(r.account), ctx.lang)) };
+  const usage = parsedLedger ? usageOf(parsedLedger) : [];
+  const lines = [];
+  for (const r of records) {
+    lines.push(humanLine(r, labels.get(r.account), ctx.lang));
+    const acct = accounts.find((a) => a.id === r.account);
+    const it = acct ? idleTokensOf(acct, r, usage, ctx.manualCaps, ctx.now) : null;
+    if (it && it.useIt) lines.push(limitsMessage('USE_IT', { label: labels.get(r.account), harness: r.harness, tokens: it.idleTokens, window: it.window, date: it.resetAt })[`message_${ctx.lang}`]);
+  }
+  return { data: { records }, lines };
 }
 
 /** Read-only stored limits projection for `aipex status` (Spec 024 §3.2, 017 §3.10 `--no-probe`). */

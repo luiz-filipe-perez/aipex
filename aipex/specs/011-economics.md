@@ -1,6 +1,6 @@
 # Spec 011: Economics, comparable plans, spend view and pacing
 
-Status: approved by the lead under the owner's delegation (2026-11-25), not yet implemented. Lead decision (D6): approved `referenceCost`, `useItOrLoseIt: false` in v1, `hardLimit` extension, and 50/80/100 alerts. Scope: what is missing after specs 010, 016, 017 and 023 so a person sees what AI use costs and spends the plans already paid for: a common unit across plans, a spend view from the ledger, pacing before a reset, a dollar ceiling for pay-per-use accounts, and reports. Read-only over existing data; it adds no routing rule except where §3.5 says so.
+Status: implemented (2026-11-25; `scripts/lib/spend-core.mjs`, `scripts/spend.mjs`, `tests/spend.test.mjs`). Lead decision (D6): approved `referenceCost`, `useItOrLoseIt: false` in v1, `hardLimit` extension, and 50/80/100 alerts. Scope: what is missing after specs 010, 016, 017 and 023 so a person sees what AI use costs and spends the plans already paid for: a common unit across plans, a spend view from the ledger, pacing before a reset, a dollar ceiling for pay-per-use accounts, and reports. Read-only over existing data; it adds no routing rule except where §3.5 says so.
 
 ## Index
 
@@ -157,3 +157,10 @@ All proposed by the drafter; the owner decides.
 | `specs/README.md` | Index row 011 changes from reserved to this draft |
 
 Left out (ponytail): invoice reconciliation, currency conversion, per-person team budgets, learned pacing, and any live price fetch.
+
+## 9. Known gaps after QA-D2 (recorded, not implemented)
+
+- **N3**: the human approver for the `hardLimit` of an `api-company` account is not enforced; acceptance criterion E10 is still unmet.
+- **N4**: the order of `IDLE_FIRST` is a spec decision still to be taken and written in §3.5 (the leader decides, per the autonomous-mode rule).
+- **Pending, onboarding currency**: `aipex init` (`onboard-core.mjs`, `onboard-ask.mjs`) always writes `hardLimit` without a currency, so every ceiling it creates is not enforced. It must ask for the currency. Until then `doctor` and `status` warn with `HARDLIMIT_NO_CURRENCY`.
+- **N7**: the duplicated `KIND` table is tech debt.

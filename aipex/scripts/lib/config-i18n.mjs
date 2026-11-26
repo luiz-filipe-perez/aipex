@@ -2,7 +2,9 @@
 const M = {
   VAL_ENUM: ['`{key}` has a value that is not one of its allowed options.', '`{key}` tem um valor fora das opções permitidas.'],
   VAL_RANGE: ['`{key}` is outside its allowed range.', '`{key}` está fora da faixa permitida.'],
-  VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor errado.'],
+  HARDLIMIT_NO_CURRENCY: ['`{key}` is missing: without a currency the hardLimit is NOT enforced (no spend ceiling).', '`{key}` falta: sem moeda o hardLimit NÃO é aplicado (não há teto de gasto).'],
+HARDLIMIT_CREDIT_NOT_ENFORCED: ['`{key}` is credit: it sizes capacity only, the router enforces no spend ceiling for it (use day or month).', '`{key}` é crédito: só dimensiona a capacidade, o roteador não aplica teto de gasto (use day ou month).'],
+VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor errado.'],
   VAL_JSON: ['`{key}` is not valid JSON; fix or remove the file.', '`{key}` não é um JSON válido; corrija ou remova o arquivo.'],
   VAL_ONEOF: ['`{key}` gives both `reserveUnits` and `atPct`; keep one.', '`{key}` traz `reserveUnits` e `atPct` juntos; deixe um só.'],
   LAYER_FORBIDDEN: ['`{key}` cannot live in this layer. Accounts and approvers live only in your user folder.', '`{key}` não pode ficar nesta camada. Contas e aprovadores ficam só na sua pasta de usuário.'],
@@ -21,6 +23,9 @@ const M = {
   WORKSPACE_LOOSENS: ['The project asks for a looser `{key}` than yours; yours wins.', 'O projeto pede `{key}` mais frouxo que a sua configuração; vale a sua.'],
   BRAKE_ACTION_RENAMED: ['`{key}` says `stopNew`, now `minimum`: near the limit AIPEx decelerates instead of stopping. Your value was kept.', '`{key}` diz `stopNew`, agora `minimum`: perto do limite o AIPEx desacelera em vez de parar. Seu valor foi mantido.'],
   LEADERSHIP_EMPTY: ['Multimodel leadership has no harness listed, so leadership stays on the strongest model.', 'A liderança multimodelo não lista nenhum harness, então a liderança fica no modelo mais forte.'],
+  UPSTREAM_ABSENT: ['No upstream policy folder or file was found; proposals were generated from AIPEx configuration.', 'Nenhuma pasta ou arquivo de política upstream foi encontrado; as propostas foram geradas a partir da configuração do AIPEx.'],
+  UPSTREAM_UNREADABLE: ['An upstream policy file or folder cannot be read or resolves outside the workspace.', 'Um arquivo ou pasta de política upstream não pode ser lido ou aponta para fora do workspace.'],
+  NO_STATE_DIR: ['This folder has no AIPEx state directory. Run `aipex install` or `aipex migrate` first.', 'Esta pasta não tem diretório de estado do AIPEx. Rode `aipex install` ou `aipex migrate` primeiro.'],
 };
 
 // Spec 023 §3.1: the one place the Cortex label lives (`term.cortex`); a rename changes these two strings.
@@ -28,6 +33,14 @@ const TERMS = { 'term.cortex': ['Cortex', 'Córtex'] };
 
 /** The label of a term (`term.cortex`) in `lang` (`en` or `pt`). */
 export const term = (id, lang = 'en') => TERMS[id][lang === 'pt' ? 1 : 0];
+
+const SYNC = {
+  SY_WRITTEN: ['written', 'gravado'], SY_UNCHANGED: ['unchanged', 'inalterado'], SY_WOULD: ['would write', 'simularia'],
+  SY_ABSENT: ['upstream absent', 'upstream ausente'], SY_NODIFF: ['no differences', 'sem diferenças'],
+  SY_CHANGED: ['{n} changed lines', '{n} linhas alteradas'],
+};
+/** Human text of `aipex sync-upstream` in `lang`; `{n}` is filled from `vars`. */
+export const syncText = (id, lang, vars = {}) => SYNC[id][lang === 'pt' ? 1 : 0].replace(/\{n\}/g, vars.n ?? '');
 
 /** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
 export function messages(id, key = '') {
