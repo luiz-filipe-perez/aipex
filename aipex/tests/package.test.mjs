@@ -268,3 +268,15 @@ test('dispatcher: `node install.mjs package --check` reaches the command', () =>
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(JSON.parse(r.stdout).command, 'package');
 });
+
+test('fix: a source symlink is reported as PKG_SYMLINK_DROPPED and --out replacement is announced', () => {
+  const src = fixture(); const out = tmp('aipex-out-');
+  fs.symlinkSync(path.join(src, 'method/README.md'), path.join(src, 'method/link.md'));
+  const r1 = run(['gemini', '--source', src, '--out', out, '--json']);
+  assert.equal(r1.code, 0, r1.err);
+  const j = JSON.parse(r1.out);
+  assert.ok(j.warnings.some((x) => x.id === 'PKG_SYMLINK_DROPPED' && /link\.md/.test(x.message_en)));
+  assert.ok(!fs.existsSync(path.join(out, 'gemini/method/link.md')));
+  const r2 = run(['gemini', '--source', src, '--out', out]);
+  assert.match(r2.out, /previous .* deleted and replaced/);
+});

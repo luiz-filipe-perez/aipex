@@ -60,7 +60,7 @@ export function checkGemini(dir, meta, opts = {}) {
   return checkGeminiFiles({ files, links, bytes }, meta, opts);
 }
 
-function buildGemini(src, meta, compat) {
+function buildGemini(src, meta, compat, dropped = []) {
   const files = new Map();
   const frag = readText(path.join(src, 'templates', 'AGENTS.fragment.md'));
   if (frag === null) throw Object.assign(new Error('templates/AGENTS.fragment.md'), { file: 'templates/AGENTS.fragment.md' });
@@ -72,7 +72,9 @@ function buildGemini(src, meta, compat) {
   }
   for (const d of COPY_DIRS) {
     if (!fs.existsSync(path.join(src, d))) continue;
-    for (const f of walk(src, d).files) {
+    const w = walk(src, d);
+    dropped.push(...w.links);
+    for (const f of w.files) {
       const b = fs.readFileSync(path.join(src, f));
       files.set(f, /^skills\/[^/]+\/SKILL\.md$/.test(f) ? Buffer.from(quoteFrontMatterValues(filterFrontMatter(b.toString('utf8'), GEMINI_FM))) : b);
     }
@@ -135,11 +137,12 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const o = parse(argv.slice(argv[0] === 'package' ? 1 : 0));
   const lang = (o && o.lang) || envLang(env);
   const wantsJson = o ? !!o.json : argv.includes('--json');
-  const errors = [];
+  const errors = []; const warnings = [];
   const E = (code, vars = {}) => errors.push({ id: code, ...packageMessage(code, vars) });
   const done = (code, data = null) => {
-    if (wantsJson) log(JSON.stringify({ ok: code === 0 && errors.length === 0, command: 'package', schemaVersion: 1, data, warnings: [], errors, needsApproval: null }, null, 2));
+    if (wantsJson) log(JSON.stringify({ ok: code === 0 && errors.length === 0, command: 'package', schemaVersion: 1, data, warnings, errors, needsApproval: null }, null, 2));
     else {
+      for (const w of warnings) err(`${w.id}: ${w[`message_${lang}`]}`);
       for (const e of errors) err(`${e.id}: ${e[`message_${lang}`]}`);
       if (code === 0 && data) for (const s of data.summary || []) log(s);
     }
@@ -174,7 +177,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const summary = []; const smoke = {}; const built = [];
   for (const ch of wanted) { // only gemini has an adapter in v1
     let files;
-    try { files = buildGemini(src, meta, compat.note); } catch (e) { E('PKG_SOURCE_FILE', { file: e.file || '', detail: e.message }); return done(3); }
+    const dropped = [];
+    try { files = buildGemini(src, meta, compat.note, dropped); } catch (e) { E('PKG_SOURCE_FILE', { file: e.file || '', detail: e.message }); return done(3); }
+    for (const l of dropped) warnings.push({ id: 'PKG_SYMLINK_DROPPED', ...packageMessage('PKG_SYMLINK_DROPPED', { file: l }) });
     const sc = scratch('aipex-stage-', 'pkg'); const stage = sc.dir;
     try {
       writeTree(stage, files, src, sc.roots);
@@ -187,9 +192,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       if (o.check) summary.push(packageMessage('PKG_CHECKED', { detail: `dist/${ch}` })[`message_${lang}`]);
       else {
         const dest = path.join(outRoot, ch);
-        if (fs.existsSync(dest)) removeTreeGuarded(dest, [outRoot]);
+        const replaced = fs.existsSync(dest);
+        if (replaced) removeTreeGuarded(dest, [outRoot]);
         writeTree(dest, files, src, [outRoot]);
-        summary.push(packageMessage('PKG_BUILT', { detail: dest })[`message_${lang}`]);
+        summary.push(packageMessage(replaced ? 'PKG_BUILT_REPLACED' : 'PKG_BUILT', { detail: dest })[`message_${lang}`]);
       }
       built.push(ch);
     } finally { sc.drop(); }
