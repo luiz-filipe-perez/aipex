@@ -14,6 +14,15 @@ desde o primeiro commit. Ele não pertence a nenhum empregador nem é afiliado a
 mesmo quando usado dentro do workspace de um empregador. Nenhum dado de cliente, nome
 de repositório corporativo ou detalhe interno pertence a este repositório.
 
+## Origem e autoria
+
+O AIPEx é uma obra derivada, feita em cima do [AIPe](https://github.com/blpsoares/aipe),
+criado pelo Bryan (blpsoares) e publicado sob licença MIT. O AIPe continua sendo a base
+oficial. O AIPEx acrescenta o roteador, o orçamento de tokens, o Cortex, a passagem de
+liderança e as demais peças descritas em `specs/`, escritas por Luiz Filipe Perez. A
+autoria é mista: veja [NOTICE](NOTICE) e [LICENSE](LICENSE). O AIPEx usa a licença MIT,
+a mesma do AIPe, para que um projeto possa adotar as melhorias do outro.
+
 ## Idiomas
 
 O inglês é a base. Documentos e mensagens podem ser adicionados em outros idiomas

@@ -16,6 +16,15 @@ its first commit. It is not owned by, nor affiliated with, any employer, even
 when used inside an employer's workspace. No client data, company repository
 name or internal detail belongs in this repository.
 
+## Origin and authorship
+
+AIPEx is a derivative work built on top of [AIPe](https://github.com/blpsoares/aipe),
+created by Bryan (blpsoares) and released under the MIT license. AIPe remains the
+official base. AIPEx adds the router, token budget, Cortex, leadership handoff and the
+other pieces listed in `specs/`, written by Luiz Filipe Perez. Authorship is shared:
+see [NOTICE](NOTICE) and [LICENSE](LICENSE). AIPEx is MIT licensed, the same license as
+AIPe, so that either project can adopt the other's improvements.
+
 ## Languages
 
 English is the base. Docs and messages can be added in other languages
