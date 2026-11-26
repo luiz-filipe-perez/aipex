@@ -246,7 +246,12 @@ function cmdRecord(argv, { env, lang, say, input, terminal }) {
     const existing = readValueFile(env);
     const count = existing ? existing.split('\n').filter((l) => l.trim()).length : 0;
     if (count >= MAX_VALUE_LINES) throw new Exit(3, 'VL_FULL', valueText('VL_FULL', lang));
-    writeGuarded(valFile, `${line}\n`, roots, { append: true, mode: 0o600 });
+    let outLine = line;
+    while (existing && existing.includes(`"id":"${entry.id}"`)) { // id must be unique in the file (QA-E N8)
+      entry.id = `v-${crypto.randomBytes(4).toString('hex')}`;
+      outLine = JSON.stringify(entry);
+    }
+    writeGuarded(valFile, `${outLine}\n`, roots, { append: true, mode: 0o600 });
     const fd = fs.openSync(valFile, 'r');
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   } finally {
@@ -302,8 +307,8 @@ function cmdCompare(argv, { env, lang }) {
 
   const lines = [];
   for (const r of cmp.rows) {
-    const bTxt = r.before.median === null ? `insufficient sample (${r.before.n} of ${minSample})` : String(r.before.median);
-    const aTxt = r.after.median === null ? `insufficient sample (${r.after.n} of ${minSample})` : String(r.after.median);
+    const bTxt = r.before.median === null ? valueText('VL_INSUFFICIENT', lang, { n: r.before.n, min: minSample }) : String(r.before.median);
+    const aTxt = r.after.median === null ? valueText('VL_INSUFFICIENT', lang, { n: r.after.n, min: minSample }) : String(r.after.median);
     const dTxt = r.delta === null ? '-' : String(r.delta);
     lines.push(`${r.kind} ${r.metric}: before=${bTxt} after=${aTxt} delta=${dTxt}`);
   }
@@ -340,7 +345,7 @@ function cmdDelete(argv, { env, lang }) {
     }
     if (!found) throw new Exit(2, 'VL_NOT_FOUND', valueText('VL_NOT_FOUND', lang, { id }));
     writeGuarded(valFile, kept.length ? `${kept.join('\n')}\n` : '', roots, { mode: 0o600 });
-    return { data: { deleted: id }, lines: [`deleted ${id}`] };
+    return { data: { deleted: id }, lines: [valueText('VL_DELETED', lang, { id })] };
   } finally {
     release();
   }
@@ -368,10 +373,10 @@ function cmdPurge(argv, { env, lang, say, input }) {
       if (lockIsStale(obs, LOCK_STALE_MS, Date.now())) removeGuarded(lockFile, roots);
     } catch { /* ignore */ }
   }
-  return { data: { purged: true }, lines: ['purged'] };
+  return { data: { purged: true }, lines: [valueText('VL_PURGED', lang)] };
 }
 
-function cmdStatus(argv, { env }) {
+function cmdStatus(argv, { env, lang }) {
   for (const a of argv) {
     if (a === '--json') continue;
     throw new Exit(2, 'VL_USAGE', USAGE);
@@ -382,7 +387,7 @@ function cmdStatus(argv, { env }) {
   const st = summarizeStatus(parsed.entries, parsed.invalid, enabled);
   return {
     data: st,
-    lines: [`value: ${st.enabled ? 'on' : 'off'}, entries=${st.entries}, invalid=${st.invalid}`],
+    lines: [valueText('VL_STATUS_LINE', lang, { state: st.enabled ? 'on' : 'off', entries: st.entries, invalid: st.invalid })],
   };
 }
 

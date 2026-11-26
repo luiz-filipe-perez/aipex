@@ -130,7 +130,26 @@ export function runUsageReader({ harness, adapter, userCmd = null, accounts = []
     text = read.text;
   }
 
-  const parsed = parser(text, { now, account: { id: accounts[0]?.id ?? null, harness }, manualCaps });
+  const forOne = (acct) => parser(text, {
+    now, account: { id: acct?.id ?? null, harness }, manualCaps,
+    ownsIdentity: (identity) => typeof identity === 'string' && acct != null && sha(`${harness}:${identity}`) === acct.id,
+  });
+  // Several accounts of one harness: each reads its own entry of a list (QA-E N5).
+  if (accounts.length > 1) {
+    const entries = accounts.map((a) => {
+      const p = forOne(a);
+      if (p.failure) return { origin: 'cli', harness, accountRef: a.id, observedAt: iso(now), failure: { code: p.failure.code } };
+      if (!p.identity || sha(`${harness}:${p.identity}`) !== a.id) return { origin: 'cli', harness, accountRef: a.id, observedAt: iso(now), failure: { code: 'ACCOUNT_UNMAPPED' } };
+      const at = p.updatedAt != null ? Math.min(p.updatedAt, now) : now;
+      return {
+        origin: 'cli', harness, accountRef: a.id, observedAt: iso(at), windows: p.windows, blocked: p.blocked ?? null,
+        confidence: !userCmd && adapter?.usage === 'counted' ? 'derived' : 'measured',
+        ...(p.sourceStale ? { sourceStale: true } : {}), ...(p.caveats && p.caveats.length ? { caveats: p.caveats } : {}),
+      };
+    });
+    return { entries, usedNetwork };
+  }
+  const parsed = forOne(accounts[0]);
   if (parsed.failure) return failAll(parsed.failure.code);
 
   const observedAtMs = parsed.updatedAt != null ? Math.min(parsed.updatedAt, now) : now;
@@ -142,7 +161,7 @@ export function runUsageReader({ harness, adapter, userCmd = null, accounts = []
     accountRef,
     observedAt: iso(observedAtMs),
     windows: parsed.windows,
-    blocked: parsed.blocked === true,
+    blocked: parsed.blocked ?? null,
     confidence,
     ...(parsed.sourceStale ? { sourceStale: true } : {}),
     ...(parsed.caveats && parsed.caveats.length ? { caveats: parsed.caveats } : {}),

@@ -207,3 +207,15 @@ test('X7, X13, X15: shipped adapters stay at none and validateAdapter enforces 0
     assert.deepEqual(validateAdapter(h, a), [], h);
   }
 });
+
+test('QA-E N5: several accounts of one harness each read their own entry of a list', () => {
+  const sha = (s) => `sha256:${crypto.createHash('sha256').update(s).digest('hex')}`;
+  const text = JSON.stringify([
+    { harness: 'h', account: 'a1', fiveHourPct: 10, fiveHourResetAt: '2099-01-01T00:00:00Z' },
+    { harness: 'h', account: 'a2', fiveHourPct: 70, fiveHourResetAt: '2099-01-01T00:00:00Z' },
+  ]);
+  const accounts = ['a1', 'a2'].map((i) => ({ id: sha(`h:${i}`) }));
+  const parse = (acct) => parseMapPlanLimits(text, { account: { id: acct.id, harness: 'h' }, ownsIdentity: (x) => typeof x === 'string' && sha(`h:${x}`) === acct.id });
+  assert.equal(parse(accounts[0]).windows[0].used, 10);
+  assert.equal(parse(accounts[1]).windows[0].used, 70);
+});

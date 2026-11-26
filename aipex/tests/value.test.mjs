@@ -123,15 +123,15 @@ test('V3, V4, V7, V16, V19, V21: approval token flow, hostile inputs, no default
 
 test('V5, V6, V20: deriveFromLedger follows prev chain, ignores journey, handles duplicates and dangling prev', () => {
   const ledger = [
-    JSON.stringify({ type: 'decision', id: 'd1', prev: null, journey: 'j-1' }),
-    JSON.stringify({ type: 'outcome', id: 'd1', result: 'retry', qa: 'pass', minutes: 20 }),
-    JSON.stringify({ type: 'decision', id: 'd2', prev: 'd1', journey: 'j-1' }),
-    JSON.stringify({ type: 'outcome', id: 'd2', result: 'ok', qa: 'reject', minutes: 30 }),
-    JSON.stringify({ type: 'outcome', id: 'd2', result: 'ok', qa: 'reject', minutes: 999 }), // duplicate outcome ignored
-    JSON.stringify({ type: 'decision', id: 'd3', prev: 'd2', journey: 'j-1' }),
-    JSON.stringify({ type: 'outcome', id: 'd3', result: 'ok', qa: 'pass', minutes: 45 }),
-    JSON.stringify({ type: 'decision', id: 'd-unrelated', prev: null, journey: 'j-1' }), // shared journey must not link
-    JSON.stringify({ type: 'outcome', id: 'd-unrelated', result: 'retry', qa: 'reject', minutes: 100 }),
+    JSON.stringify({ t: 'decision', id: 'd1', prev: null, journey: 'j-1' }),
+    JSON.stringify({ t: 'outcome', id: 'd1', result: 'retry', qa: 'pass', minutes: 20 }),
+    JSON.stringify({ t: 'decision', id: 'd2', prev: 'd1', journey: 'j-1' }),
+    JSON.stringify({ t: 'outcome', id: 'd2', result: 'ok', qa: 'reject', minutes: 30 }),
+    JSON.stringify({ t: 'outcome', id: 'd2', result: 'ok', qa: 'reject', minutes: 999 }), // duplicate outcome ignored
+    JSON.stringify({ t: 'decision', id: 'd3', prev: 'd2', journey: 'j-1' }),
+    JSON.stringify({ t: 'outcome', id: 'd3', result: 'ok', qa: 'pass', minutes: 45 }),
+    JSON.stringify({ t: 'decision', id: 'd-unrelated', prev: null, journey: 'j-1' }), // shared journey must not link
+    JSON.stringify({ t: 'outcome', id: 'd-unrelated', result: 'retry', qa: 'reject', minutes: 100 }),
   ].join('\n');
 
   const fromD3 = deriveFromLedger(ledger, ['d3']);
@@ -141,15 +141,15 @@ test('V5, V6, V20: deriveFromLedger follows prev chain, ignores journey, handles
 
   // Dangling prev makes reruns and qaRejects null (typed-required)
   const dangling = [
-    JSON.stringify({ type: 'decision', id: 'd10', prev: 'd-missing' }),
-    JSON.stringify({ type: 'outcome', id: 'd10', result: 'ok', qa: 'pass', minutes: 12 }),
+    JSON.stringify({ t: 'decision', id: 'd10', prev: 'd-missing' }),
+    JSON.stringify({ t: 'outcome', id: 'd10', result: 'ok', qa: 'pass', minutes: 12 }),
   ].join('\n');
   assert.deepEqual(deriveFromLedger(dangling, ['d10']), { activeMinutes: 12, reruns: null, qaRejects: null });
 
   // Null minutes -> activeMinutes null
   const nullMin = [
-    JSON.stringify({ type: 'decision', id: 'd20', prev: null }),
-    JSON.stringify({ type: 'outcome', id: 'd20', result: 'ok', qa: 'pass', minutes: null }),
+    JSON.stringify({ t: 'decision', id: 'd20', prev: null }),
+    JSON.stringify({ t: 'outcome', id: 'd20', result: 'ok', qa: 'pass', minutes: null }),
   ].join('\n');
   assert.deepEqual(deriveFromLedger(nullMin, ['d20']), { activeMinutes: null, reruns: 0, qaRejects: 0 });
 });

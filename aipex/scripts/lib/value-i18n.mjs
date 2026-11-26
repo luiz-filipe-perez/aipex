@@ -12,6 +12,10 @@ const M = {
   VL_NO_CAUSE: ['A median is not a saving. Cost is in `aipex spend`, not here.', 'Uma mediana não é uma prova de economia. O custo fica em `aipex spend`, não aqui.'],
   VL_ONE_PERSON: ['Entries come from one machine and one person.', 'As entradas vêm de uma máquina e de uma pessoa.'],
   VL_DERIVED_ONLY: ['Filtered to `ledger`-derived metrics only.', 'Filtrado apenas para métricas derivadas do registro (`ledger`).'],
+  VL_INSUFFICIENT: ['insufficient sample ({n} of {min})', 'amostra insuficiente ({n} de {min})'],
+  VL_DELETED: ['deleted {id}', 'apagado {id}'],
+  VL_PURGED: ['purged', 'registro apagado'],
+  VL_STATUS_LINE: ['value: {state}, entries={entries}, invalid={invalid}', 'valor: {state}, entradas={entries}, inválidas={invalid}'],
   VALUE_FILE_INVALID: ['More than 10 percent of lines in `state/value.jsonl` are unreadable.', 'Mais de 10 por cento das linhas em `state/value.jsonl` estão ilegíveis.'],
   VALUE_ON_NO_ENTRIES: ['Value ledger has been on for 30 or more days with no recorded entries.', 'O registro de valor está ligado há 30 ou mais dias sem nenhuma entrada gravada.'],
 };
@@ -20,7 +24,7 @@ export const VALUE_MESSAGE_IDS = Object.freeze(Object.keys(M));
 
 export function valueMessage(id, vars = {}) {
   const [en, pt] = M[id] || [id, id];
-  const fill = (s) => s.replace(/\{(field|id)\}/g, (_, k) => vars[k] ?? '');
+  const fill = (s) => s.replace(/\{(field|id|n|min|state|entries|invalid)\}/g, (_, k) => vars[k] ?? '');
   return { message_en: fill(en), message_pt: fill(pt) };
 }
 

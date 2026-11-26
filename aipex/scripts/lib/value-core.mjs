@@ -97,13 +97,13 @@ export function deriveFromLedger(ledgerText, decisionIds) {
     let rec;
     try { rec = JSON.parse(line); } catch { continue; }
     if (!isObj(rec) || typeof rec.id !== 'string') continue;
-    if (rec.type === 'decision' || (rec.prev !== undefined && !('result' in rec))) {
+    if (rec.t === 'decision' || (rec.t === undefined && rec.prev !== undefined && !('result' in rec))) {
       decisions.set(rec.id, rec);
       if (typeof rec.prev === 'string' && rec.prev) {
         if (!children.has(rec.prev)) children.set(rec.prev, []);
         children.get(rec.prev).push(rec.id);
       }
-    } else if (rec.type === 'outcome' || 'result' in rec || 'qa' in rec || 'minutes' in rec) {
+    } else if (rec.t === 'outcome' || (rec.t === undefined && ('result' in rec || 'qa' in rec || 'minutes' in rec))) {
       if (!outcomes.has(rec.id)) outcomes.set(rec.id, rec); // duplicate outcome for one id counts once
     }
   }

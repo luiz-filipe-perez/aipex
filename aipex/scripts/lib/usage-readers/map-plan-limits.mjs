@@ -29,7 +29,7 @@ function parseWindow(id, kind, span, pctVal, resetVal, pace) {
   };
 }
 
-function pickRecord(json, harness) {
+function pickRecord(json, harness, own) {
   if (Array.isArray(json)) {
     if (!json.length) return { noReading: true };
     const matched = harness ? json.filter((b) => isObj(b) && b.harness === harness) : json;
@@ -38,12 +38,17 @@ function pickRecord(json, harness) {
       if (json.every((b) => isObj(b) && b.harness === undefined)) return { item: json[0] };
       return { noReading: true };
     }
+    // Several entries of one harness: pick this account's by identity (QA-E N5).
+    if (own && matched.length > 1) {
+      const mine = matched.filter((b) => isObj(b) && own(b.account ?? b.accountId));
+      return mine.length ? { item: mine[0] } : { noReading: true };
+    }
     return { item: matched[0] };
   }
   if (!isObj(json)) return { parseError: true };
   if ('budgets' in json) {
     if (!Array.isArray(json.budgets)) return { parseError: true };
-    return pickRecord(json.budgets, harness);
+    return pickRecord(json.budgets, harness, own);
   }
   if (typeof json.harness === 'string' && harness && json.harness !== harness) return { noReading: true };
   return { item: json };
@@ -53,13 +58,13 @@ function pickRecord(json, harness) {
  * Pure parser `(text, { now, account, manualCaps })` ->
  * `{ windows, blocked, updatedAt, sourceStale, identity, caveats }` or `{ failure: { code } }`.
  */
-export function parseMapPlanLimits(text, { account } = {}) {
+export function parseMapPlanLimits(text, { account, ownsIdentity } = {}) {
   if (typeof text !== 'string' || !text.trim()) return { failure: { code: 'PARSE_ERROR' } };
   let json;
   try { json = JSON.parse(text); } catch { return { failure: { code: 'PARSE_ERROR' } }; }
   if (json === null || typeof json !== 'object') return { failure: { code: 'PARSE_ERROR' } };
 
-  const picked = pickRecord(json, account && account.harness);
+  const picked = pickRecord(json, account && account.harness, ownsIdentity);
   if (picked.parseError) return { failure: { code: 'PARSE_ERROR' } };
   if (picked.noReading) return { failure: { code: 'NO_READING' } };
 

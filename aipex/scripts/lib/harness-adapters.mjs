@@ -67,8 +67,10 @@ export function validateAdapter(name, a, { rootDir = ROOT } = {}) {
       if (!strings(a.reader.files)) e('counted needs reader.files');
       else {
         const homeDir = a.detect && a.detect.dir ? a.detect.dir : null;
+        if (!homeDir) e('counted needs detect.dir so reader.files can be confined');
         for (const f of a.reader.files) {
           if (CREDENTIAL_RE.test(f)) e('reader.files must not reference credentials');
+          if (/(^|[\\/])\.\.([\\/]|$)/.test(f)) e('reader.files must not contain ..');
           if (homeDir && !f.startsWith(`~/${homeDir}/`) && f !== `~/${homeDir}`) e(`reader.files must stay under ~/${homeDir}/`);
         }
       }

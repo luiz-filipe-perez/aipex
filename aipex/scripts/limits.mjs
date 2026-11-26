@@ -236,9 +236,7 @@ function show(o, ctx, opts) {
     if (it && it.useIt) lines.push(`use-it: ${labels.get(r.account)} (${r.harness}): ${it.idleTokens} tokens before ${it.window} reset (${it.resetAt})`);
   }
   for (const h of networkHarnesses) {
-    lines.push(ctx.lang === 'pt'
-      ? `Nota: o leitor de uso de ${h} pode usar a rede.`
-      : `Note: the usage reader for ${h} may use the network.`);
+    lines.push(limitsMessage('READER_NETWORK_NOTE', { harness: h })[`message_${ctx.lang}`]);
   }
   return { data: { records }, lines };
 }

@@ -18,6 +18,7 @@ const M = {
   LEGACY_PATH_PRESENT: ['The old folder {path} is still there after the migration. AIPEx never reads it. To remove it, run: {command}', 'A pasta antiga {path} ainda existe depois da migração. O AIPEx não lê essa pasta. Para apagar, rode: {command}'],
   STRAY_USER_ROLES: ['{path} is not part of the layout and no script reads it. Move what you need or delete the folder yourself.', '{path} não faz parte do layout e nenhum script lê essa pasta. Mova o que precisar ou apague a pasta você mesmo.'],
   RUNTIME_OLD: ['{count} old runtime version(s) can be removed. Run: aipex runtime gc', '{count} versão(ões) antiga(s) do runtime podem ser removidas. Rode: aipex runtime gc'],
+  READER_NETWORK_NOTE: ['Note: the usage reader for {harness} may use the network.', 'Nota: o leitor de uso de {harness} pode usar a rede.'],
   NO_SPEND_CEILING: ['This pay-per-use account has no hardLimit spend ceiling declared.', 'Esta conta paga por uso não tem teto de gasto (hardLimit) declarado.'],
   READER_PARTIAL: ['Some usage windows could not be read and were omitted.', 'Algumas janelas de uso não puderam ser lidas e foram omitidas.'],
   LIMITS_READER_ABSENT: ['The usage reader for {harness} is not installed on this machine.', 'O leitor de uso para {harness} não está instalado nesta máquina.'],
