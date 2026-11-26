@@ -170,6 +170,9 @@ The harness table. Every value is filled only from a live check on a real instal
 | `claude` | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
 | `codex` | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
 | `gemini` | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
+| `cursor` | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
+| `copilot` | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
+| `kimi` | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
 | other Tier 1 harnesses of 020 §3.1, once they have an adapter | `none` | unverified | unverified | unverified | unverified | unverified | unverified | none |
 
 Questions:

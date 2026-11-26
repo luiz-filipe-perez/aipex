@@ -146,6 +146,7 @@
     "scripts/config.mjs",
     "scripts/cortex.mjs",
     "scripts/data/catalog.json",
+    "scripts/data/harness-verification.json",
     "scripts/data/plans.json",
     "scripts/doctor.mjs",
     "scripts/guard.mjs",

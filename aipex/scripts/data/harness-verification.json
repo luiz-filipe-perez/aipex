@@ -1,0 +1,111 @@
+{
+  "schema": "aipex/harness-verification/1",
+  "note": "Spec 031 section 3.3 as data. A cell is verified only with a date and the installation version seen (V6). Owner-only proofs stay unverified until the owner records a live check in 027 section 7.",
+  "harnesses": {
+    "cursor": {
+      "state": "adapter",
+      "proofs": {
+        "P1": {
+          "status": "unverified"
+        },
+        "P2": {
+          "status": "unverified"
+        },
+        "P3": {
+          "status": "unverified"
+        },
+        "P4": {
+          "status": "unverified"
+        },
+        "P5": {
+          "status": "unverified"
+        },
+        "P6": {
+          "status": "unverified"
+        },
+        "P7": {
+          "status": "unverified"
+        },
+        "P8": {
+          "status": "unverified"
+        },
+        "P9": {
+          "status": "unverified"
+        },
+        "P10": {
+          "status": "unverified"
+        }
+      }
+    },
+    "copilot": {
+      "state": "adapter",
+      "proofs": {
+        "P1": {
+          "status": "unverified"
+        },
+        "P2": {
+          "status": "unverified"
+        },
+        "P3": {
+          "status": "unverified"
+        },
+        "P4": {
+          "status": "unverified"
+        },
+        "P5": {
+          "status": "unverified"
+        },
+        "P6": {
+          "status": "unverified"
+        },
+        "P7": {
+          "status": "unverified"
+        },
+        "P8": {
+          "status": "unverified"
+        },
+        "P9": {
+          "status": "unverified"
+        },
+        "P10": {
+          "status": "unverified"
+        }
+      }
+    },
+    "kimi": {
+      "state": "adapter",
+      "proofs": {
+        "P1": {
+          "status": "unverified"
+        },
+        "P2": {
+          "status": "unverified"
+        },
+        "P3": {
+          "status": "unverified"
+        },
+        "P4": {
+          "status": "unverified"
+        },
+        "P5": {
+          "status": "unverified"
+        },
+        "P6": {
+          "status": "unverified"
+        },
+        "P7": {
+          "status": "unverified"
+        },
+        "P8": {
+          "status": "unverified"
+        },
+        "P9": {
+          "status": "unverified"
+        },
+        "P10": {
+          "status": "unverified"
+        }
+      }
+    }
+  }
+}

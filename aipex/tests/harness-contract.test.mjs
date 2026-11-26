@@ -108,15 +108,15 @@ test("020 §3.2.1: usage other than none needs a verified reader of the right sh
   assert.ok(validateAdapter("x", { ...base, usage: "none", reader: validReported }).length, "none carries no reader");
 });
 
-test("020 §3.1/§4: only verified Tier 1 harnesses are in the table; the Phase 2 targets wait for live verification", () => {
-  assert.deepEqual(NAMES.slice().sort(), ["claude", "codex", "gemini"]);
+test("020 §3.1/§4 + 031: Tier 1 plus the three Tier 2 adapters are in the table; antigravity and opencode wait for their own slice", () => {
+  assert.deepEqual(NAMES.slice().sort(), ["claude", "codex", "copilot", "cursor", "gemini", "kimi"]);
   for (const [h, a] of Object.entries(ADAPTERS)) {
     assert.deepEqual(validateAdapter(h, a), [], h);
     assert.ok(["plugin", "markdown"].includes(a.install.kind), h);
     assert.equal(typeof a.sessionStart, "boolean", h);
   }
   const { l, log } = q();
-  run(argsFor(fresh(), "antigravity,cursor", ["--dry-run"]), log);
+  run(argsFor(fresh(), "antigravity,opencode", ["--dry-run"]), log);
   assert.equal(l.filter((s) => s.startsWith("unknown harness")).length, 2);
 });
 
