@@ -17,11 +17,13 @@ export function readLearned(ws) {
 
 export const writeLearned = (ws, file) => writeGuarded(wsPath(ws, 'learned'), `${JSON.stringify(file, null, 2)}\n`, [stateDir(ws)]);
 
-/** The active floors `route` may use now (the seventh pure input), or null: learning off, no file, or an unreadable one. */
+/** The active floors `route` may use now (the seventh pure input): `{ floors, warning }`. `floors` is null when learning is off,
+ *  there is no file, it is unreadable (`warning: LEARNED_UNREADABLE`) or it has no recorded `gate` (defence in depth, 030 §8). */
 export function learnedFloorsFor(ws, effective, catalog, nowMs, lines = null) {
-  if (!ws || !effective.policy.learning || effective.policy.learning.enabled !== true) return null;
-  const { file } = readLearned(ws);
-  if (!file) return null;
+  if (!ws || !effective.policy.learning || effective.policy.learning.enabled !== true) return { floors: null, warning: null };
+  const { file, warning } = readLearned(ws);
+  if (!file) return { floors: null, warning };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(file.gate || ''))) return { floors: null, warning: null };
   const live = reconcileFloors(file.floors, { catalog, now: nowMs, lines }).filter((f) => f.status === 'active');
-  return live.length ? live : null;
+  return { floors: live.length ? live : null, warning: null };
 }

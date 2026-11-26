@@ -15,6 +15,7 @@ import { route } from './lib/route-core.mjs';
 import { parseLedger, ledgerSummary, ledgerObservations } from './lib/ledger-core.mjs';
 import { issueApproval, consumeApproval } from './lib/approvals.mjs';
 import { requireLayout1 } from './migrate.mjs';
+import { learnMessage } from './lib/learn-i18n.mjs';
 import { learnedFloorsFor } from './lib/learn-io.mjs';
 
 const USAGE = [
@@ -181,12 +182,13 @@ function routeCmd(o, env, now) {
       coordinatorEffort: o.coordinatorEffort, away: !!o.away, heavierApproved: !!o.heavierApproved } : null,
     attempt: o.attempt, lastFailure: o.lastFailure, previous,
   };
-  const r = route(task, e, records, catalog, now, summary, learnedFloorsFor(ws, e, catalog, nowN, lines));
+  const lf = learnedFloorsFor(ws, e, catalog, nowN, lines);
+  const r = route(task, e, records, catalog, now, summary, lf.floors);
   if (r.decision) {
     r.decision.id = `r-${compact(now)}-${crypto.randomBytes(2).toString('hex')}`;
     if (!o.dryRun) append(ws, decisionLine(r.decision, o));
   }
-  return { r, warnings: e.warnings };
+  return { r, warnings: lf.warning ? [...e.warnings, { id: lf.warning, key: 'learned.json' }] : e.warnings };
 }
 
 export function approveCmd(o, env, now, terminal) {
@@ -256,7 +258,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       return 0;
     }
     const { r, warnings } = routeCmd(o, env, now);
-    const warn = warnings.map((w) => ({ ...w, ...messages(w.id, w.key) }));
+    const warn = warnings.map((w) => ({ ...w, ...(w.id === 'LEARNED_UNREADABLE' ? learnMessage(w.id) : messages(w.id, w.key)) }));
     if (o.json) {
       const payload = r.decision || r.question || r.error;
       const needs = r.exit === 10 ? { id: r.decision.id, approval: r.decision.approval, reasonRequired: r.decision.reasonRequired } : null;

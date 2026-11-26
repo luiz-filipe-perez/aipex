@@ -274,3 +274,41 @@ test('the dispatcher routes `aipex learn`', () => {
   assert.equal(r.code, 0, r.err);
   assert.equal(JSON.parse(r.out).command, 'learn status');
 });
+
+const FLOOR = (over = {}) => ({ id: 'lf-x', kind: 'docs', variant: 'plain', familyKey: 'fam-a', fromClass: 'standard', toClass: 'reasoning', counts: { n: 24, failed: 12, days: 7 }, computedAt: NOW, status: 'active', ...over });
+const putLearned = (s, o) => { fs.mkdirSync(path.dirname(learned(s)), { recursive: true }); fs.writeFileSync(learned(s), JSON.stringify({ schema: 'aipex/learned-floors/1', ...o })); };
+const routeDocs = (s, extra = []) => run(route, s, ['--kind', 'docs', '--dry-run', '--json', ...extra]).json();
+
+test('fix: a floor of another family does not raise a route whose rung is in a different family', () => {
+  const s = env0({ learning: ON });
+  putLearned(s, { gate: '2027-01-15', floors: [FLOOR({ familyKey: 'no-such-family' })] });
+  const d = routeDocs(s, ['--rung', 'h-a-mid']).data;
+  assert.ok(!d.reasons.some((r) => r.code === 'LEARNED_FLOOR'));
+});
+
+test('fix: route warns LEARNED_UNREADABLE when learning is on and learned.json is corrupt; silent when off', () => {
+  const bad = env0({ learning: ON });
+  fs.mkdirSync(path.dirname(learned(bad)), { recursive: true });
+  fs.writeFileSync(learned(bad), '{not json');
+  const j = routeDocs(bad);
+  assert.ok(j.warnings.some((w) => w.id === 'LEARNED_UNREADABLE'));
+  assert.match(j.warnings.find((w) => w.id === 'LEARNED_UNREADABLE').message_en, /unreadable/);
+  const off = env0();
+  fs.mkdirSync(path.dirname(learned(off)), { recursive: true });
+  fs.writeFileSync(learned(off), '{not json');
+  assert.ok(!routeDocs(off).warnings.some((w) => w.id === 'LEARNED_UNREADABLE'));
+});
+
+test('fix: route ignores an active floor when the file has no gate', () => {
+  const s = env0({ learning: ON });
+  putLearned(s, { floors: [FLOOR()] });
+  assert.ok(!routeDocs(s).data.reasons.some((r) => r.code === 'LEARNED_FLOOR'));
+  putLearned(s, { gate: '2027-01-15', floors: [FLOOR()] });
+  assert.ok(routeDocs(s).data.reasons.some((r) => r.code === 'LEARNED_FLOOR'));
+});
+
+test('fix: --window outside 14d..90d is a usage error, never a silent default', () => {
+  const s = env0({ learning: ON });
+  for (const w of ['0d', '13d', '91d', '999d']) assert.equal(run(learn, s, ['status', '--window', w]).code, 2, w);
+  assert.equal(run(learn, s, ['status', '--window', '30d']).code, 0);
+});

@@ -34,7 +34,7 @@ function parse(argv) {
     else throw new Exit(2, 'LEARN_USAGE');
   }
   if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'LEARN_USAGE');
-  if (o.window !== undefined && !/^\d+d$/.test(o.window)) throw new Exit(2, 'LEARN_USAGE');
+  if (o.window !== undefined && !(/^\d+d$/.test(o.window) && Number.parseInt(o.window, 10) >= 14 && Number.parseInt(o.window, 10) <= 90)) throw new Exit(2, 'LEARN_USAGE');
   return o;
 }
 
@@ -69,7 +69,7 @@ function context(o, env) {
   return { ws, now, e, L, days, catalog: cat.catalog, lines, skipped, learned, floorOf };
 }
 
-const gateOf = (file) => (file && typeof file.gate === 'string' ? file.gate : null);
+const gateOf = (file) => (file && typeof file.gate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(file.gate) ? file.gate : null);
 const stored = (file) => (file ? file.floors : []);
 const fileOf = (file, floors) => ({ schema: LEARNED_SCHEMA, ...(gateOf(file) ? { gate: gateOf(file) } : {}), floors });
 const counts = (floors) => ({ waiting: floors.filter((f) => f.status === 'proposed').length, active: floors.filter((f) => f.status === 'active').length });

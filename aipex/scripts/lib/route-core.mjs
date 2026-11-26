@@ -138,7 +138,9 @@ export function staticFloorOf(kind, silent, effective) {
   return { class: sizeTask(c, e, null, []).cls, owner: !!(o && (o.class || o.effort)) };
 }
 
-function sizeTask(c, effective, consult, reasons, learned = null) {
+const familyOfRung = (catalog, id) => { const r = id && ((catalog && catalog.rungs) || []).find((x) => x.id === id); return r ? (r.family || r.model || null) : null; };
+
+function sizeTask(c, effective, consult, reasons, learned = null, family = null) {
   const def = KIND[c.kind];
   let cls = c.variant ? def.vCls : def.cls;
   let effort = c.variant ? def.vEffort : def.effort;
@@ -154,7 +156,8 @@ function sizeTask(c, effective, consult, reasons, learned = null) {
     reasons.push({ code: 'SILENT_FLOOR' });
   }
   if (learned && !consult) { // 030 §3.3: one step above the static floor, never frontier; the owner's kind override wins
-    const lf = learned.find((f) => f.status === 'active' && f.kind === c.kind && f.variant === (c.silent ? 'silent' : 'plain') && f.fromClass === cls);
+    const lf = learned.find((f) => f.status === 'active' && f.kind === c.kind && f.variant === (c.silent ? 'silent' : 'plain') && f.fromClass === cls
+      && (!family || !f.familyKey || f.familyKey === family)); // family known only when the caller fixed a rung
     if (lf && o && (o.class || o.effort)) reasons.push({ code: 'OWNER_OVERRIDE' });
     else if (lf && CI(cls) < CI('reasoning')) {
       cls = CLASSES[CI(cls) + 1];
@@ -289,7 +292,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null, 
   const c = classify({ kind: t.kind, signals, size: t.size });
   const reasons = [];
   const consult = t.consult || null;
-  let { cls, effort: want } = sizeTask(c, effective, consult, reasons, learned);
+  let { cls, effort: want } = sizeTask(c, effective, consult, reasons, learned, familyOfRung(catalog, t.rung));
   const pair = t._pair || null;
   if (pair) { cls = pair.cls; want = pair.effort || want; }
   const group = ['qa', 'review'].includes(c.kind) ? 'qa' : CI(cls) >= CI('reasoning') ? 'heavy' : 'bulk';
@@ -715,7 +718,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   const maxUp = E.maxStepsUp ?? 2;
   const c = classify({ kind: tt.kind, signals: tt.signals || [], size: tt.size });
   const qaKind = ['qa', 'review'].includes(c.kind);
-  const floor = sizeTask(c, effective, null, [], learnedFloors);
+  const floor = sizeTask(c, effective, null, [], learnedFloors, familyOfRung(catalog, tt.rung));
   const atLeast = (q) => CI(q.class) > CI(floor.cls) || (CI(q.class) === CI(floor.cls) && (!q.effort || EI(q.effort) >= EI(floor.effort)));
   const groupOf = (cls) => (qaKind ? 'qa' : CI(cls) >= CI('reasoning') ? 'heavy' : 'bulk');
   const at = (p) => go({ ...tt, _pair: { rung: p.rung, cls: p.class, effort: p.effort } });
