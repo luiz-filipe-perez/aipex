@@ -14,17 +14,34 @@ import { catalogGaps } from './lib/route-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
 import { planRuntimeGc } from './runtime-gc.mjs';
+import { valueDoctorFindings } from './value.mjs';
 import { renderFragment } from '../install.mjs';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import path from 'node:path';
+import { ADAPTERS } from './lib/harness-adapters.mjs';
 
 const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--lang en|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
 
+function isHarnessInstalled(adapter, env, ws) {
+  if (!adapter || !adapter.detect) return false;
+  const { bin, dir } = adapter.detect;
+  if (bin && env && env.PATH) {
+    for (const p of env.PATH.split(path.delimiter)) {
+      if (p && fs.existsSync(path.join(p, bin))) return true;
+    }
+  }
+  const home = (process.platform === 'win32' ? env?.USERPROFILE : env?.HOME) || os.homedir();
+  if (dir && fs.existsSync(path.join(home, dir))) return true;
+  if (dir && ws && fs.existsSync(path.join(ws, dir))) return true;
+  return false;
+}
+
 /** The limits findings for an effective object, stored observations, catalog rungs and a clock. Pure. */
-export function limitsFindings({ effective, observations, rungs, now, manualCaps = {}, catalog = null }) {
+export function limitsFindings({ effective, observations, rungs, now, manualCaps = {}, catalog = null, env = null, ws = null, adapters = ADAPTERS }) {
   const out = [];
   const known = new Set(effective.accounts.map((a) => a.id));
   for (const a of effective.accounts) {
@@ -34,9 +51,23 @@ export function limitsFindings({ effective, observations, rungs, now, manualCaps
       out.push({ id: 'NO_SPEND_CEILING', severity: 'info', account: a.label, harness: a.harness, ...limitsMessage('NO_SPEND_CEILING') });
     }
   }
+  const seenFormat = new Set();
+  const seenAbsent = new Set();
   for (const o of observations) {
     if (!known.has(o.accountRef) || (o.failure && o.failure.code === 'ACCOUNT_UNMAPPED')) {
       out.push(finding('ACCOUNT_UNMAPPED', { account: null, harness: o.harness, origin: o.origin, accountRef: o.accountRef }));
+    }
+    if (o.origin === 'cli' && o.failure) {
+      if (o.failure.code === 'PARSE_ERROR' && !seenFormat.has(o.harness)) {
+        seenFormat.add(o.harness);
+        const r = adapters[o.harness]?.reader;
+        const version = r?.cliVersionSeen || 'unknown';
+        const date = r?.verifiedAt || 'unknown';
+        out.push(finding('LIMITS_READER_FORMAT', { account: null, harness: o.harness, version, date }, { harness: o.harness, version, date }));
+      } else if (o.failure.code === 'SOURCE_ABSENT' && !seenAbsent.has(o.harness) && isHarnessInstalled(adapters[o.harness], env, ws)) {
+        seenAbsent.add(o.harness);
+        out.push({ id: 'LIMITS_READER_ABSENT', severity: 'info', account: null, harness: o.harness, ...limitsMessage('LIMITS_READER_ABSENT', { harness: o.harness }) });
+      }
     }
   }
   if (effective.limits.sources.length) {
@@ -120,7 +151,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (o.lang && !['en', 'pt'].includes(o.lang)) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
   if (o.budget) return budgetReport({ o, lang, env, log, err });
-  const r = loadEffectiveConfig({ workspace: findWorkspace(env), env });
+  const ws = findWorkspace(env);
+  const r = loadEffectiveConfig({ workspace: ws, env });
   if (!r.ok) {
     const errors = r.errors.map((e) => ({ id: e.id, key: e.key, ...messages(e.id, e.key) }));
     if (o.json) log(JSON.stringify({ ok: false, command: 'doctor', schemaVersion: 1, data: null, warnings: [], errors, needsApproval: null }, null, 2));
@@ -131,12 +163,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const cat = loadCatalog({ env });
   const catalog = cat.ok ? cat.catalog : null;
   const userCfg = readUserConfig(env);
+  const now = nowMs(undefined, env);
   const findings = [...limitsFindings({
-    effective: r.effective, now: nowMs(undefined, env),
+    effective: r.effective, now,
     observations: store && Array.isArray(store.observations) ? store.observations : [],
     rungs: catalog && Array.isArray(catalog.rungs) ? catalog.rungs : [],
-    manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog,
-  }), ...pathFindings({ ws: findWorkspace(env), env })];
+    manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog, env, ws,
+  }), ...pathFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);

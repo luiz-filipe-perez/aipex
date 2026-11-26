@@ -20,12 +20,18 @@ const M = {
   RUNTIME_OLD: ['{count} old runtime version(s) can be removed. Run: aipex runtime gc', '{count} versão(ões) antiga(s) do runtime podem ser removidas. Rode: aipex runtime gc'],
   USE_IT: ['use-it: {label} ({harness}): {tokens} tokens before {window} reset ({date})', 'use-it: {label} ({harness}): {tokens} tokens antes do reset de {window} ({date})'],
   HARDLIMIT_NO_CURRENCY: ['The hardLimit of this account has no currency, so it is not enforced. Set hardLimit.currency.', 'O hardLimit desta conta não tem moeda e por isso não é aplicado. Defina hardLimit.currency.'],
+  READER_NETWORK_NOTE: ['Note: the usage reader for {harness} may use the network.', 'Nota: o leitor de uso de {harness} pode usar a rede.'],
   NO_SPEND_CEILING: ['This pay-per-use account has no hardLimit spend ceiling declared.', 'Esta conta paga por uso não tem teto de gasto (hardLimit) declarado.'],
+  READER_PARTIAL: ['Some usage windows could not be read and were omitted.', 'Algumas janelas de uso não puderam ser lidas e foram omitidas.'],
+  LIMITS_READER_ABSENT: ['The usage reader for {harness} is not installed on this machine.', 'O leitor de uso para {harness} não está instalado nesta máquina.'],
+  LIMITS_READER_FORMAT: ['The usage reader for {harness} failed to parse output (verified with {version} on {date}); the output format may have changed.', 'O leitor de uso para {harness} falhou ao ler a saída (verificado com {version} em {date}); o formato pode ter mudado.'],
 };
 
-/** `{ message_en, message_pt }` for a code; `{date}`, `{path}`, `{command}` and `{count}` are filled from `vars`. */
+export const LIMITS_CODES = Object.keys(M);
+
+/** `{ message_en, message_pt }` for a code; `{date}`, `{path}`, `{command}`, `{count}`, `{harness}` and `{version}` are filled from `vars`. */
 export function limitsMessage(code, vars = {}) {
   const [en, pt] = M[code] || [code, code];
-  const fill = (s) => s.replace(/\{(date|path|command|count|label|harness|tokens|window)\}/g, (_, k) => vars[k] ?? '');
+  const fill = (s) => s.replace(/\{(date|path|command|count|harness|version|label|tokens|window)\}/g, (_, k) => vars[k] ?? '');
   return { message_en: fill(en), message_pt: fill(pt) };
 }

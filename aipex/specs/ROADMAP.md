@@ -28,7 +28,7 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | [018](018-leadership-handoff.md) §8, [019](019-agentistics-adapter.md) §7 Q1 | Native `session.adopt` reparent; today `unsupported` + `WORKER_PARENT_STALE` | Agentistics lacks the API (`L1`); not AIPEx's to build | S (AIPEx side) |
 | [022](022-verification-release.md) §3.4 items 3, 5, 6 | Release gates: `win32` run, hygiene/history resolution, independent QA | Items 1, 2, 4 and 6 pass; item 3 is deferred to a later release and item 5 fails ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1) | M |
 | [023](023-cortex.md) §7 Q3 | Revise Cortex frequency bands and event minimums from the ledger | Needs a few weeks of real use | S |
-| [028](028-net-value-ledger.md) | Net-value proof: voluntary local before/after ledger (answers [014](014-token-budget.md) §8 Q1) | Approved by the lead under the owner's delegation (2026-11-25), not yet implemented; needs ten tasks per class | M |
+| [028](028-net-value-ledger.md) | Net-value proof: voluntary local before/after ledger (answers [014](014-token-budget.md) §8 Q1) | Implemented (D9: `kind` grouping, `minSample: 10`, UTC `day`, `value.enabled` opt-in) | M |
 
 ## 2. No spec yet
 

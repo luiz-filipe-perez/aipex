@@ -23,6 +23,7 @@ export const USER_ROWS = Object.freeze({
   journal: 'state/journal.jsonl', snapshots: 'state/snapshots', reviews: 'state/reviews', overrides: 'state/overrides.json',
   limits: 'state/limits.json', hints: 'state/hints.json', approvals: 'state/approvals.json',
   runtimePins: 'state/runtime-pins.json',
+  value: 'state/value.jsonl', valueLock: 'state/value.lock',
   migrations: 'state/migrations', lock: 'state/.migrate.lock',
 });
 

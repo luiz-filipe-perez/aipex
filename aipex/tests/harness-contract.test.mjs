@@ -90,15 +90,22 @@ test("compat row 9: every shipped harness declares usage none and no reader unti
 
 test("020 §3.2.1: usage other than none needs a verified reader of the right shape", () => {
   const base = { ...ADAPTERS.codex };
+  const fixDir = path.join(ROOT, "tests", "fixtures");
+  const validReported = { command: ["x", "status"], parse: "mapPlanLimits", verifiedAt: "2026-11-24", cliVersionSeen: "1.0.0", networkByCli: false, fixtures: "tests/fixtures" };
+  const validCounted = { files: ["~/.codex/sessions"], parse: "mapPlanLimits", verifiedAt: "2026-11-24", cliVersionSeen: "1.0.0", fixtures: "tests/fixtures" };
+  assert.ok(fs.existsSync(fixDir));
   assert.deepEqual(validateAdapter("codex", base), []);
   assert.ok(validateAdapter("x", { ...base, usage: "maybe" }).length);
   assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: null }).length);
   assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x", "status"] } }).length, "no verifiedAt");
-  assert.ok(validateAdapter("x", { ...base, usage: "counted", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "counted needs files");
-  assert.deepEqual(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x", "status"], verifiedAt: "2026-11-24" } }), []);
-  assert.deepEqual(validateAdapter("x", { ...base, usage: "counted", reader: { files: ["~/.x/sessions"], verifiedAt: "2026-11-24" } }), []);
-  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { command: ["x"], verifiedAt: "2026-99-99" } }).length, "impossible date");
-  assert.ok(validateAdapter("x", { ...base, usage: "none", reader: { command: ["x"], verifiedAt: "2026-11-24" } }).length, "none carries no reader");
+  assert.ok(validateAdapter("x", { ...base, usage: "counted", reader: { ...validReported } }).length, "counted needs files");
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { ...validReported, networkByCli: "no" } }).length, "networkByCli must be boolean");
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { ...validReported, fixtures: "tests/does-not-exist" } }).length, "missing fixtures dir");
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { ...validReported, command: ["x", "--token", "abc"] } }).length, "credential pattern");
+  assert.deepEqual(validateAdapter("x", { ...base, usage: "reported", reader: validReported }), []);
+  assert.deepEqual(validateAdapter("x", { ...base, usage: "counted", reader: validCounted }), []);
+  assert.ok(validateAdapter("x", { ...base, usage: "reported", reader: { ...validReported, verifiedAt: "2026-99-99" } }).length, "impossible date");
+  assert.ok(validateAdapter("x", { ...base, usage: "none", reader: validReported }).length, "none carries no reader");
 });
 
 test("020 §3.1/§4: only verified Tier 1 harnesses are in the table; the Phase 2 targets wait for live verification", () => {

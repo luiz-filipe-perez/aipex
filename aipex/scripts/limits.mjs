@@ -2,7 +2,6 @@
 // State lives in the user folder only (`state/limits.json`, aipex/limits-observations/1); nothing is written in a workspace.
 // Raw identities never reach the file: observations carry the hashed accountRef only.
 import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { userPath, userDir, wsPath } from './lib/paths.mjs';
@@ -14,6 +13,8 @@ import { limitsMessage } from './lib/limits-i18n.mjs';
 import { parseLedger, usageOf, ledgerObservations } from './lib/ledger-core.mjs';
 import { idleTokensOf } from './lib/spend-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
+import { ADAPTERS } from './lib/harness-adapters.mjs';
+import { runUsageReader } from './lib/usage-readers/runner.mjs';
 
 const SCHEMA = 'aipex/limits-observations/1';
 const USAGE = [
@@ -66,8 +67,11 @@ function cleanWindow(w) {
 function cleanObservation(o, origin) {
   if (!o || o.origin !== origin || typeof o.harness !== 'string' || !REF_RE.test(o.accountRef) || !Number.isFinite(Date.parse(o.observedAt))
     || !Array.isArray(o.windows) || !['measured', 'derived'].includes(o.confidence)) throw bad('PARSE_ERROR', 'an observation is malformed');
+  const caveats = Array.isArray(o.caveats) ? o.caveats.filter((c) => typeof c === 'string') : [];
   return { origin, harness: o.harness, accountRef: o.accountRef, observedAt: o.observedAt, windows: o.windows.map(cleanWindow),
-    blocked: o.blocked === true, confidence: o.confidence };
+    blocked: o.blocked === true, confidence: o.confidence,
+    ...(o.sourceStale === true ? { sourceStale: true } : {}),
+    ...(caveats.length ? { caveats } : {}) };
 }
 
 // ---- inputs
@@ -169,29 +173,29 @@ function commandOf(userCfg, harness) {
   return Array.isArray(argv) && argv.length && argv.every((x) => typeof x === 'string') ? argv : null;
 }
 
-function probe(ctx, harnesses, timeoutMs) {
+function probe(ctx, harnesses, timeoutMs, adapters = ADAPTERS) {
   let list = readStore(ctx.env);
   let changed = false;
-  if (!ctx.limits.sources.includes('cli')) return;
+  const networkHarnesses = [];
+  if (!ctx.limits.sources.includes('cli')) return networkHarnesses;
   for (const h of harnesses) {
-    const argv = commandOf(ctx.userCfg, h);
-    if (!argv) continue;
-    changed = true;
+    const userCmd = commandOf(ctx.userCfg, h);
+    const adapter = adapters[h];
+    const hasShipped = adapter && adapter.usage && adapter.usage !== 'none' && adapter.reader;
+    if (!userCmd && !hasShipped) continue;
     const mine = ctx.accounts.filter((a) => a.harness === h);
-    const fail = (code) => { list = upsert(list, mine.map((a) => failureEntry({ origin: 'cli', harness: h, accountRef: a.id, code }, ctx.now)), { keepGood: true }); };
-    let json;
-    try {
-      const out = execFileSync(argv[0], argv.slice(1), { env: ctx.env, encoding: 'utf8', timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 1 << 20,
-        stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true, shell: false });
-      try { json = JSON.parse(out); } catch { fail('PARSE_ERROR'); continue; }
-    } catch (err) { fail(err && err.code === 'ENOENT' ? 'SOURCE_ABSENT' : 'SOURCE_ERROR'); continue; }
-    let entries;
-    try { entries = budgetsOf(json && !Array.isArray(json) && !json.budgets ? [json] : json, false).map((b) => ({ ...b, harness: h })); } catch { fail('PARSE_ERROR'); continue; }
-    const mapped = relabel(mapPlanLimits(entries, { accounts: mine, ttlMinutes: ctx.limits.ttlMinutes.cli, now: ctx.now }), 'cli');
-    if (!mapped.observations.length && !mapped.failures.length) { fail('PARSE_ERROR'); continue; }
-    list = upsert(list, [...mapped.observations, ...mapped.failures.map((f) => failureEntry(f, ctx.now))], { keepGood: true });
+    const res = runUsageReader({
+      harness: h, adapter, userCmd, accounts: mine,
+      manualCaps: ctx.manualCaps, limitsCfg: ctx.limits, env: ctx.env, now: ctx.now, timeoutMs,
+    });
+    if (res.entries.length) {
+      list = upsert(list, res.entries, { keepGood: true });
+      changed = true;
+    }
+    if (res.usedNetwork) networkHarnesses.push(h);
   }
   if (changed) writeStore(ctx.env, list);
+  return networkHarnesses;
 }
 
 // ---- show
@@ -209,7 +213,7 @@ function humanLine(r, label, lang) {
 
 function show(o, ctx, opts) {
   const harnesses = [...new Set(ctx.accounts.map((a) => a.harness))].filter((h) => !o.harness || h === o.harness);
-  if (!o.noProbe) probe(ctx, harnesses, opts.timeoutMs ?? 5000);
+  const networkHarnesses = !o.noProbe ? probe(ctx, harnesses, opts.timeoutMs ?? 5000, opts.adapters) : [];
   const accounts = ctx.accounts.filter((a) => (!o.harness || a.harness === o.harness) && (!o.account || resolve(ctx.accounts, o.account) === a));
   if (o.account && !accounts.length) throw bad('ACCOUNT_UNKNOWN', `no declared account matches "${o.account}"`);
   let observations = readStore(ctx.env);
@@ -230,6 +234,9 @@ function show(o, ctx, opts) {
     const acct = accounts.find((a) => a.id === r.account);
     const it = acct ? idleTokensOf(acct, r, usage, ctx.manualCaps, ctx.now) : null;
     if (it && it.useIt) lines.push(limitsMessage('USE_IT', { label: labels.get(r.account), harness: r.harness, tokens: it.idleTokens, window: it.window, date: it.resetAt })[`message_${ctx.lang}`]);
+  }
+  for (const h of networkHarnesses) {
+    lines.push(limitsMessage('READER_NETWORK_NOTE', { harness: h })[`message_${ctx.lang}`]);
   }
   return { data: { records }, lines };
 }
@@ -265,7 +272,7 @@ export function storedLimits({ env = process.env, ws = null, effective, manualCa
 
 // ---- command
 
-export function cli(argv, { log = console.log, err = console.error, env = process.env, stdin, timeoutMs, tty = process.stdout.isTTY === true } = {}) {
+export function cli(argv, { log = console.log, err = console.error, env = process.env, stdin, timeoutMs, adapters = ADAPTERS, tty = process.stdout.isTTY === true } = {}) {
   const print = ({ data = null, warnings = [], errors = [] }) => log(JSON.stringify(
     { ok: !errors.length, command: 'limits', schemaVersion: 1, data, warnings, errors, needsApproval: null }, null, 2));
   let json = argv.includes('--json');
@@ -302,7 +309,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (sub === 'ingest') result = { data: ingest(o, ctx, { stdin }) };
     else if (sub === 'set') result = { data: setManual(positional, ctx) };
     else if (sub === 'clear') result = { data: clear(positional, ctx) };
-    else result = show(o, ctx, { timeoutMs });
+    else result = show(o, ctx, { timeoutMs, adapters });
     if (json) print({ data: result.data });
     else if (result.lines) for (const l of result.lines) log(l);
     else log(JSON.stringify(result.data));
