@@ -157,3 +157,10 @@ All proposed by the drafter; the owner decides.
 | `specs/README.md` | Index row 011 changes from reserved to this draft |
 
 Left out (ponytail): invoice reconciliation, currency conversion, per-person team budgets, learned pacing, and any live price fetch.
+
+## 9. Known gaps after QA-D2 (recorded, not implemented)
+
+- **N3**: the human approver for the `hardLimit` of an `api-company` account is not enforced; acceptance criterion E10 is still unmet.
+- **N4**: the order of `IDLE_FIRST` is a spec decision still to be taken and written in §3.5 (the leader decides, per the autonomous-mode rule).
+- **Pending, onboarding currency**: `aipex init` (`onboard-core.mjs`, `onboard-ask.mjs`) always writes `hardLimit` without a currency, so every ceiling it creates is not enforced. It must ask for the currency. Until then `doctor` and `status` warn with `HARDLIMIT_NO_CURRENCY`.
+- **N7**: the duplicated `KIND` table is tech debt.
