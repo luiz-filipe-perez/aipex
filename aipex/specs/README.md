@@ -36,6 +36,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [029](029-fork-of-aipe.md) | AIPEx as a real fork of AIPe: layout, history, sync, coexistence, contributing back | approved by the owner 2026-11-26 (final review); fork not yet created, waits for the owner |
 | [030](030-f4-learning.md) | F4 learning: learned floors from `outcome` lines (amends 010 §7) and Cortex band revision (023 §7 Q3) | draft |
 | [031](031-tier2-live-verification.md) | live verification of level 2 harnesses (Cursor, Copilot, Kimi): `none` to `reported`/`counted` | draft, awaiting owner approval |
+| [032](032-marketplace-packaging.md) | marketplace packaging for Cursor, Copilot and Gemini extensions (`aipex package`) | draft |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in
