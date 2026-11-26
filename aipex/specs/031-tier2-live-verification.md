@@ -1,6 +1,6 @@
 # Spec 031: live verification of the level 2 harnesses (Cursor, Copilot, Kimi)
 
-Status: draft, awaiting owner approval. Scope: how Cursor, Copilot and Kimi go from `usage: none` to `reported` or `counted` with a real meter, which contract tests prove it, the verification matrix, and what only the owner's real accounts and tools can supply. Amends [020](020-harness-contract.md) §3.1, §3.2.1, §4 and its out-of-scope note (the "live verification of Tier 2 fields" line) and fills the harness table of [027](027-usage-readers.md) §7. No code in this spec and no harness-specific command, flag or file path: those are written only after a live check (027 §4). Paths below are the current ones; the fork rewrite adds the `aipex/` prefix ([029](029-fork-of-aipe.md) §12 item 5).
+Status: draft, awaiting owner approval. Scope: how Cursor, Copilot and Kimi go from `usage: none` to `reported` or `counted` with a real meter, which contract tests prove it, the verification matrix, and what only the owner's real accounts and tools can supply. Amends [020](020-harness-contract.md) §3.1, §3.2.1, §4 and its out-of-scope note (the "live verification of Tier 2 fields" line) and fills the harness table of [027](027-usage-readers.md) §7, and amends its §3.7 items 3 and 5. No code in this spec and no harness-specific command, flag or file path: those are written only after a live check (027 §4). Paths below are the current ones; the fork rewrite adds the `aipex/` prefix ([029](029-fork-of-aipe.md) §12 item 5).
 Related: [017](017-usage-limits.md) §3.2 (`cli` origin), [027](027-usage-readers.md) §3.1, §3.7, §5 (X1 to X15), [022](022-verification-release.md) (matrix), [ROADMAP.md](ROADMAP.md) §2 row "Tier 2 harness live verification".
 
 ## Index
@@ -19,8 +19,9 @@ Related: [017](017-usage-limits.md) §3.2 (`cli` origin), [027](027-usage-reader
 
 The ROADMAP (§2) calls this item "out of scope until Tier 1 contract tests passed (they do)". Three facts frame it:
 
-- `ADAPTERS` has only `claude`, `codex` and `gemini`, all `usage: 'none'`, `reader: null` (`scripts/lib/harness-adapters.mjs:19-30`). Cursor, Copilot and Kimi have **no adapter record at all**, so there is nothing to flip from `none`; the first step is creating the record.
+- `ADAPTERS` has only `claude`, `codex` and `gemini`, all `usage: 'none'`, `reader: null` (`scripts/lib/harness-adapters.mjs:11-31`). Cursor, Copilot and Kimi have **no adapter record at all**, so there is nothing to flip from `none`; the first step is creating the record.
 - 020 §3.1 lists Cursor and Copilot as Tier 1 *targets* ("immediate Phase 2 adapters") and Kimi as Tier 2, while the ROADMAP groups all three as Tier 2. This spec treats all three as **not yet shipped**: the matrix columns for them in 020 §3.1 are documentation, not verified fields (020 §4 bars shipping unverified fields in an enabled adapter).
+- 020 §3.1 also names `antigravity` and `opencode` as Tier 1 targets, and they have no adapter record either (`harness-adapters.mjs:11-31`). **Scope decision:** this spec covers Cursor, Copilot and Kimi only, because those are the three the ROADMAP row names. Antigravity and OpenCode are not in limbo: they stay "target, no adapter" in 020 §3.1 and need their own slice (open question 7); the tier rewording of question 1 applies to them the same way.
 - The reader contract (027) is finished and every cell of its §7 table is `unverified`. No harness has passed the live check of 027 §3.7 item 1, so no reader has ever run. This spec does not change that contract; it applies it to three harnesses and says who does what.
 
 ## 2. Principles
@@ -70,7 +71,7 @@ One row per harness and per proof. `owner` marks items needing the owner's real 
 | P5 output shape and stability (3.2 q3, q4) | unverified | unverified | unverified | owner records, agent writes parser |
 | P6 fixtures `ok`, `no-meter`, `changed`, `truncated`, `empty` (027 §3.7.2) | unverified | unverified | unverified | owner records `ok`, agent derives the rest and anonymizes |
 | P7 shared reader suite X1 to X15 passes for the harness | unverified | unverified | unverified | agent |
-| P8 second-model review re-runs the live check (027 §3.7.5) | unverified | unverified | unverified | reviewer with the owner's tool |
+| P8 second-model review of the live check (027 §3.7.5): the owner runs the command and the reviewer reads the raw output; a reviewer's own re-run needs the owner's explicit yes for that run | unverified | unverified | unverified | owner runs, reviewer reads |
 | P9 `aipex limits` end to end shows `origin: cli`, `measured` or `derived`, right account, right reset | unverified | unverified | unverified | owner |
 | P10 withdrawal: setting `usage` back to `none` returns the harness to `manual` with the suite green | unverified | unverified | unverified | agent |
 
@@ -78,11 +79,12 @@ A harness is "done" when P1, P2 and P10 hold (adapter), and "reader" only when P
 
 ### 3.4 Contract tests (additions to 020 §3.3 and 027 §6)
 
-1. **Adapter rows.** The three harnesses join the table that `tests/harness-contract.test.mjs` iterates, so install idempotency, marker-only uninstall, clone-path isolation, hook/fallback parity and degradation (020 §3.3 items 1 to 5) run on them. Their `launch.model` is `null` in the catalog until the live check shows a model argument; a route to them exits 13 `CATALOG_GAP` (020 §3.2, row "No explicit model"), which the degradation test already asserts.
-2. **Tier 2 gate test.** A static test asserts that no adapter with `usage` other than `none` lacks a 027 §7 row with a date, and that no `none` adapter carries a `reader`. (`validateAdapter` already enforces the second half; this adds the first, and ties the doc to the code.)
+1. **Adapter rows.** The three harnesses join the table that `tests/harness-contract.test.mjs` iterates, so install idempotency, marker-only uninstall, clone-path isolation, hook/fallback parity and degradation (020 §3.3 items 1 to 5) run on them. The catalog rung of each carries `model: null` (020 §3.2) until the live check shows a model argument, and the adapter's `launch.model` (the argument template, which lives in `harness-adapters.mjs`, not in the catalog) is absent until then. A rung with `model: null` is skipped by the router (`scripts/lib/route-core.mjs:401-403`); `CATALOG_GAP` (exit 13) appears only when no enabled harness has a usable rung of the class, which the degradation test already asserts.
+2. **Tier 2 gate test.** A static test asserts that no adapter with `usage` other than `none` lacks a 027 §7 row with a date, and that no `none` adapter carries a `reader`. (`validateAdapter` already enforces the second half, `harness-adapters.mjs:51-52` requiring `reader.verifiedAt`; the new half is "the 027 §7 row exists and is dated", which ties the doc to the code.)
 3. **Reader suite.** `tests/usage-reader-contract.test.mjs` (027 §6, added with the first reader) is parameterized over the harnesses with `usage` not `none`. Adding Cursor, Copilot or Kimi adds one parameter each plus its `tests/fixtures/usage/<harness>/`.
 4. **Fixture hygiene.** A test scans every fixture for invented-only identities: no email-shaped string, no token-shaped string, no absolute home path (extends 020 §3.3 item 3). Fixtures hold structure from a real output with every sensitive value replaced.
-5. **Drift check.** Each fixture folder's `README.md` carries the `cliVersionSeen` and date. `aipex doctor` already warns `LIMITS_READER_FORMAT` when a recorded reader's parse fails (027 §3.6); no new check is added.
+5. **Shared suite range.** 027 §3.7 item 3 says the shared suite asserts X1 to X12; this spec parameterizes X1 to X15 (X13 is the global none-behavior check, X15 the fixtures folder). Align by amending 027 §3.7 item 3 to X1 to X15 (listed in section 9), not by narrowing this spec.
+6. **Drift check.** Each fixture folder's `README.md` carries the `cliVersionSeen` and date. `aipex doctor` already warns `LIMITS_READER_FORMAT` when a recorded reader's parse fails (027 §3.6); no new check is added.
 
 ### 3.5 Order
 
@@ -92,20 +94,20 @@ Adapters first, together or one by one (no ordering between them); readers in th
 
 - No change to 027's limits: 5 s, 1 MiB, 64 MiB, no network of AIPEx's own, no credential, no browser, no scraping.
 - No adapter field is written that was not seen in the live doc or on a real installation (020 §4).
-- An agent never logs in, starts a paid session, or runs a harness against the owner's account to "probe". Probing is the owner's act (section 7).
+- An agent never logs in, starts a paid session, or runs a harness against the owner's account to "probe". Probing is the owner's act (section 7). This includes the second-model reviewer of P8: it reads the output the owner produced, and runs a command itself only when the owner explicitly authorizes that run. 027 §3.7 item 5 is amended to say so (section 9).
 - Fixtures contain no real identity, token, path under a real home, or account label.
 - AIPe-owned files are untouched; all adapter and fixture files are AIPEx-owned, so they do not conflict with the fork's sync ([029](029-fork-of-aipe.md) §5).
 
 ## 5. Acceptance criteria
 
 - V1. After the adapter slice, `ADAPTERS` has `cursor`, `copilot` and `kimi` at `usage: none`, `reader: null`, and `tests/harness-contract.test.mjs` and `tests/catalog.test.mjs` pass with them.
-- V2. A route to any of the three with no verified model argument exits 13 `CATALOG_GAP` and writes no decision line.
+- V2. With only one of the three enabled (or the harness forced), a route with no verified model argument exits 13 `CATALOG_GAP` and writes no decision line. With another harness (claude, codex) enabled and a usable rung of the class, the `model: null` rung is skipped, never chosen, and the route goes elsewhere. Both cases are tested.
 - V3. No harness is `reported` or `counted` without a dated 027 §7 row, fixtures and the shared reader suite (027 §3.7).
 - V4. A harness verified as "no usable meter" is recorded with date and version, stays `none`, and `aipex limits` keeps using `manual` for it.
 - V5. Withdrawing a reader (`usage` back to `none`) leaves every test green and changes no other harness.
 - V6. The matrix in 3.3 has no cell that says verified without a date and a named installation version.
 - V7. With all three at `none`, behavior is identical to today (027 X13, compat row 9).
-- V8. No spec, test name or adapter comment contains a command, flag or file path for a harness before its live check (027 §4).
+- V8. No spec, test name or adapter comment contains a **usage-reader** command, flag or file path for a harness before its live check (027 §4 is about the reader). Adapter install, role and rules paths that 020 §3.1 already lists (Cursor `.cursor/rules/*.mdc`, Copilot `.github/agents/*.agent.md`, Kimi `~/.kimi/config.toml`) are not covered by it. Testable as a scan: `harness-adapters.mjs` holds no `reader` command or `files` value for a harness without a dated 027 §7 row, and no test name contains a reader command.
 
 ## 6. Test plan
 
@@ -132,7 +134,7 @@ Listed, not executed. Nothing here is run by an agent.
 | Check the same output with the network disabled (P4) | decides `networkByCli` | all |
 | Provide a second account, or confirm none exists, to test the multi-account rule (X11, P9) | needs a second real login | all, if the owner has one |
 | Decide whether a reader that uses the harness's own network is acceptable for each (027 §7 q2 consent) | policy and cost call; cannot be proven by a stub | any harness that needs it |
-| Allow the second-model reviewer to re-run the live check with the owner's tool (P8) | the reviewer needs the same installation | all |
+| Run the live check again in front of the reviewer, or paste its raw output for the reviewer to read (P8); a reviewer never runs it unprompted (section 4) | the reviewer is an agent and must not run a harness against the owner's account | all |
 | Confirm that no corporate or work account is used for any of this | the owner keeps work and personal accounts apart; checks use the personal ones only | all |
 | For Copilot: confirm whether its usage is exposed by a local CLI at all, or only by GitHub's web account page | web-only means `none` | Copilot |
 | For Cursor: confirm whether usage is local or only on its dashboard | web-only means `none` | Cursor |
@@ -147,7 +149,8 @@ Result expected from the owner per harness: one of `reported`, `counted`, `no us
 3. **One harness first, or all three?** *Proposed:* the one whose meter the owner can check soonest, to prove 027 end to end once; the others follow independently.
 4. **Is a `none` result with a recorded date enough to close a harness?** *Proposed:* yes (principle 4); re-check only when the owner reports a new CLI version with a meter.
 5. **Who pays the cost of probing?** Probing may use a few tokens of the owner's allowance. *Proposed:* one minimal read-only command per harness, owner-run; no loop, no benchmark.
-6. **Should a `counted` reader require a manual cap before it may ship?** *Proposed:* no; `NO_CAP` is a known state (027 §3.3 rule 6), so the reader ships and `usedPct` stays `null` until the person sets a cap.
+6. **Should a `counted` reader require a manual cap before it may ship?** *Proposed:* no; `NO_CAP` is a known state (027 §3.4, line 84), so the reader ships and `usedPct` stays `null` until the person sets a cap.
+7. **Antigravity and OpenCode.** 020 §3.1 lists them as Tier 1 targets with no adapter record. *Proposed (decided by author; owner may override):* a separate slice after this one with the same four states of 3.1; nothing here blocks it.
 
 ## 9. Changes required elsewhere
 
@@ -162,7 +165,7 @@ Document half (once approved):
 | File | Change |
 |---|---|
 | `specs/020-harness-contract.md` §3.1, §3.2.1, out-of-scope note | Cursor and Copilot wording per question 1; one line pointing to 031 for Tier 2 live verification |
-| `specs/027-usage-readers.md` §7 | add `cursor`, `copilot`, `kimi` rows, all `unverified` |
+| `specs/027-usage-readers.md` §7, §3.7 | add `cursor`, `copilot`, `kimi` rows, all `unverified`; §3.7 item 3 "X1 to X12" becomes "X1 to X15"; §3.7 item 5 says the reviewer reads the owner's raw output instead of re-running the check (P8) |
 | `specs/ROADMAP.md` §2 | move the "Tier 2 harness live verification" row to §1 with this spec |
 
 Code half (a later slice, after approval):
