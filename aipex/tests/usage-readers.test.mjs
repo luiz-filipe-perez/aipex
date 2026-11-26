@@ -219,3 +219,30 @@ test('QA-E N5: several accounts of one harness each read their own entry of a li
   assert.equal(parse(accounts[0]).windows[0].used, 10);
   assert.equal(parse(accounts[1]).windows[0].used, 70);
 });
+
+test('QA-E R1: runner multi-account branch keeps ACCOUNT_UNMAPPED (017 A8) and invents none', () => {
+  const sh = (s) => `sha256:${crypto.createHash('sha256').update(s).digest('hex')}`;
+  const rec = (account) => ({ harness: 'h', account, fiveHourPct: 10, fiveHourResetAt: '2099-01-01T00:00:00Z' });
+  const run = (payload, ids) => runUsageReader({
+    harness: 'h', adapter: null,
+    userCmd: [process.execPath, '-e', `console.log(${JSON.stringify(JSON.stringify(payload))})`],
+    accounts: ids.map((i) => ({ id: sh(`h:${i}`) })), env: process.env, now: Date.parse('2026-01-01T00:00:00Z'),
+  }).entries;
+  const ref = (i) => sh(`h:${i}`);
+  // list [a1,a2] -> both read
+  let e = run([rec('a1'), rec('a2')], ['a1', 'a2']);
+  assert.deepEqual(e.map((x) => [x.accountRef, !!x.windows]), [[ref('a1'), true], [ref('a2'), true]]);
+  // list of unregistered identities -> ACCOUNT_UNMAPPED, never NO_READING; registered accounts get no false entry
+  e = run([rec('x'), rec('y')], ['a1', 'a2']);
+  assert.ok(e.length > 0 && e.every((x) => x.failure?.code === 'ACCOUNT_UNMAPPED'));
+  assert.ok(e.every((x) => ![ref('a1'), ref('a2')].includes(x.accountRef)));
+  e = run([rec('x'), rec('y')], ['a2']);
+  assert.equal(e[0].failure.code, 'ACCOUNT_UNMAPPED');
+  // single object / list of one for a2: only a2 read, a1 gets no entry
+  for (const p of [rec('a2'), [rec('a2')]]) {
+    e = run(p, ['a1', 'a2']);
+    assert.equal(e.length, 1);
+    assert.equal(e[0].accountRef, ref('a2'));
+    assert.ok(e[0].windows);
+  }
+});

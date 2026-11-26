@@ -136,17 +136,27 @@ export function runUsageReader({ harness, adapter, userCmd = null, accounts = []
   });
   // Several accounts of one harness: each reads its own entry of a list (QA-E N5).
   if (accounts.length > 1) {
-    const entries = accounts.map((a) => {
+    const entries = [];
+    const unmapped = new Map();
+    for (const a of accounts) {
       const p = forOne(a);
-      if (p.failure) return { origin: 'cli', harness, accountRef: a.id, observedAt: iso(now), failure: { code: p.failure.code } };
-      if (!p.identity || sha(`${harness}:${p.identity}`) !== a.id) return { origin: 'cli', harness, accountRef: a.id, observedAt: iso(now), failure: { code: 'ACCOUNT_UNMAPPED' } };
+      if (p.failure) { entries.push({ origin: 'cli', harness, accountRef: a.id, observedAt: iso(now), failure: { code: p.failure.code } }); continue; }
+      if (!p.identity) { entries.push({ origin: 'cli', harness, accountRef: a.id, observedAt: iso(now), failure: { code: 'ACCOUNT_UNMAPPED' } }); continue; }
+      const ref = sha(`${harness}:${p.identity}`);
+      if (ref !== a.id) {
+        // Not this account's entry: an account the source did not list gets none; an identity
+        // matching no registered account is reported once as ACCOUNT_UNMAPPED (017 A8).
+        if (!accounts.some((x) => x.id === ref)) unmapped.set(ref, { origin: 'cli', harness, accountRef: ref, observedAt: iso(now), failure: { code: 'ACCOUNT_UNMAPPED' } });
+        continue;
+      }
       const at = p.updatedAt != null ? Math.min(p.updatedAt, now) : now;
-      return {
+      entries.push({
         origin: 'cli', harness, accountRef: a.id, observedAt: iso(at), windows: p.windows, blocked: p.blocked ?? null,
         confidence: !userCmd && adapter?.usage === 'counted' ? 'derived' : 'measured',
         ...(p.sourceStale ? { sourceStale: true } : {}), ...(p.caveats && p.caveats.length ? { caveats: p.caveats } : {}),
-      };
-    });
+      });
+    }
+    entries.push(...unmapped.values());
     return { entries, usedNetwork };
   }
   const parsed = forOne(accounts[0]);

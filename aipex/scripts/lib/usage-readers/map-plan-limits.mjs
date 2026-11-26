@@ -41,7 +41,7 @@ function pickRecord(json, harness, own) {
     // Several entries of one harness: pick this account's by identity (QA-E N5).
     if (own && matched.length > 1) {
       const mine = matched.filter((b) => isObj(b) && own(b.account ?? b.accountId));
-      return mine.length ? { item: mine[0] } : { noReading: true };
+      return { item: mine.length ? mine[0] : matched[0] };
     }
     return { item: matched[0] };
   }
