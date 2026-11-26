@@ -43,7 +43,7 @@ function parseSpendArgs(argv) {
       if (o.by !== 'front') throw new Exit(2, 'FRONT_FLAG_ONLY');
       if (!FRONTS.includes(o.front)) throw new Exit(2, 'USAGE');
     } else o.front = 'unit';
-    if ((o.since && !DATE_RE.test(o.since)) || (o.until && !DATE_RE.test(o.until))) throw new Exit(2, 'USAGE');
+    if ([o.since, o.until].some((d) => d && (!DATE_RE.test(d) || new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) !== d))) throw new Exit(2, 'USAGE');
   }
   return o;
 }
@@ -127,7 +127,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     }
 
     let ledgerLines = [];
-    try { ledgerLines = parseLedger(fs.readFileSync(wsPath(ws, 'ledger'), 'utf8')); } catch {}
+    try { ledgerLines = parseLedger(fs.readFileSync(wsPath(ws, 'ledger'), 'utf8')); } catch (e) { if (e && e.code !== 'ENOENT') { err(`LEDGER_UNREADABLE: ${e.message}`); return 3; } }
     const tz = env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
     if (!o.isReport) {
