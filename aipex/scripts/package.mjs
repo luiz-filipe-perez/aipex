@@ -16,6 +16,7 @@ import {
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHANNELS = ['gemini', 'cursor', 'copilot'];
+const BUILDERS = ['gemini']; // package builders implemented in v1 (spec 032 principle 8)
 const VALUE = { '--source': 'source', '--out': 'out', '--upstream': 'upstream', '--aipe-skills': 'aipeSkills', '--deny': 'deny', '--lang': 'lang' };
 const FLAG = { '--check': 'check', '--post-fork': 'postFork', '--smoke': 'smoke', '--json': 'json' };
 const FIXED_MTIME = new Date('2000-01-01T00:00:00Z');
@@ -152,8 +153,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!plugin || !pkgJson) { E('PKG_SOURCE_MISSING', { file: src }); return done(3); }
 
   // adapter gate (principle 8): a channel is built only when its adapter record exists
-  const wanted = o.channel === 'all' ? CHANNELS.filter((c) => ADAPTERS[c]) : [o.channel];
-  for (const c of wanted) if (!ADAPTERS[c]) E('PKG_ADAPTER_MISSING', { channel: c });
+  // v1 builds only channels that have both a harness adapter and a package builder; today that is gemini.
+  const wanted = o.channel === 'all' ? CHANNELS.filter((c) => ADAPTERS[c] && BUILDERS.includes(c)) : [o.channel];
+  for (const c of wanted) if (!ADAPTERS[c] || !BUILDERS.includes(c)) E('PKG_ADAPTER_MISSING', { channel: c });
   if (errors.length) return done(3);
 
   const meta = {
