@@ -1,7 +1,7 @@
 {
   "schema": "aipex/effective/1",
   "builtAt": "2026-11-24T10:00:00.000Z",
-  "fingerprint": "sha256:89ef1eceaf5cf7e7245e7972585cb42b48e233d7cb010c5525c0e7f556a6a474",
+  "fingerprint": "sha256:c426f8deb2e5ad90d02acb28533fc338b9d8c5df8551fad19a680cfa6bc0ba87",
   "workspaceId": null,
   "preset": "moderate",
   "policy": {
@@ -66,8 +66,8 @@
       "depth": "risk"
     },
     "learning": {
-      "enabled": true,
-      "window": "14d",
+      "enabled": false,
+      "window": "28d",
       "apply": "propose"
     },
     "economics": {

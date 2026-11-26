@@ -15,6 +15,7 @@ import { route } from './lib/route-core.mjs';
 import { parseLedger, ledgerSummary, ledgerObservations } from './lib/ledger-core.mjs';
 import { issueApproval, consumeApproval } from './lib/approvals.mjs';
 import { requireLayout1 } from './migrate.mjs';
+import { learnedFloorsFor } from './lib/learn-io.mjs';
 
 const USAGE = [
   'usage: aipex route [--kind <k>] [--signals <s>[,<s>]] [--size small|medium|large] [--harness <h>] [--rung <id>]',
@@ -23,7 +24,7 @@ const USAGE = [
   '                   [--parallel-live <n>] [--browser] [--coordinator <h>] [--why] [--dry-run] [--json] [--lang en|pt]',
   '                   [--prev <decision>] [--attempt <n>] [--last-failure qa-reject|self-report-stuck|tests-red-after-fix|wrong-scope|rate-limited]',
   '       aipex route approve --id <decision> --quote "<the person\'s words>" [--json] [--lang en|pt]',
-  '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--input-tokens <n>] [--output-tokens <n>] [--minutes <n>] [--cost <x>] [--currency <code>] [--estimated] [--json]',
+  '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--input-tokens <n>] [--output-tokens <n>] [--minutes <n>] [--cost <x>] [--currency <code>] [--estimated] [--cause blocked|rate-limited|other] [--json]',
 ].join('\n');
 const VALUE = {
   '--kind': 'kind', '--signals': 'signals', '--size': 'size', '--harness': 'harness', '--rung': 'rung', '--author-model': 'authorModel',
@@ -31,7 +32,7 @@ const VALUE = {
   '--trigger': 'trigger', '--coordinator': 'coordinator', '--coordinator-rung': 'coordinatorRung', '--coordinator-effort': 'coordinatorEffort',
   '--id': 'id', '--quote': 'quote', '--parallel-live': 'parallelLive', '--result': 'result', '--qa': 'qa', '--tokens': 'tokens',
   '--input-tokens': 'inputTokens', '--output-tokens': 'outputTokens', '--currency': 'currency',
-  '--minutes': 'minutes', '--cost': 'cost', '--prev': 'prev', '--attempt': 'attempt', '--last-failure': 'lastFailure',
+  '--minutes': 'minutes', '--cost': 'cost', '--cause': 'cause', '--prev': 'prev', '--attempt': 'attempt', '--last-failure': 'lastFailure',
 };
 const FLAG = { '--why': 'why', '--dry-run': 'dryRun', '--json': 'json', '--consult': 'consult', '--away': 'away', '--heavier-approved': 'heavierApproved', '--browser': 'browser', '--estimated': 'estimated' };
 const TEXT = {
@@ -180,7 +181,7 @@ function routeCmd(o, env, now) {
       coordinatorEffort: o.coordinatorEffort, away: !!o.away, heavierApproved: !!o.heavierApproved } : null,
     attempt: o.attempt, lastFailure: o.lastFailure, previous,
   };
-  const r = route(task, e, records, catalog, now, summary);
+  const r = route(task, e, records, catalog, now, summary, learnedFloorsFor(ws, e, catalog, nowN, lines));
   if (r.decision) {
     r.decision.id = `r-${compact(now)}-${crypto.randomBytes(2).toString('hex')}`;
     if (!o.dryRun) append(ws, decisionLine(r.decision, o));
@@ -216,7 +217,7 @@ export function approveCmd(o, env, now, terminal) {
 
 /** `aipex route outcome` (010 §3.9, §6): the only spend record; one per decision, a second one writes nothing. */
 function outcomeCmd(o, env, now) {
-  if (!o.id || !['ok', 'retry', 'failed'].includes(o.result) || (o.qa !== undefined && !['pass', 'reject'].includes(o.qa))) throw new Exit(2, 'USAGE');
+  if (!o.id || !['ok', 'retry', 'failed'].includes(o.result) || (o.qa !== undefined && !['pass', 'reject'].includes(o.qa)) || (o.cause !== undefined && !['blocked', 'rate-limited', 'other'].includes(o.cause))) throw new Exit(2, 'USAGE');
   const ws = findWorkspace(env);
   ledgerWritable(ws);
   const lines = readLines(wsPath(ws, 'ledger'));
@@ -227,6 +228,7 @@ function outcomeCmd(o, env, now) {
   const extra = {};
   if (o.inputTokens !== undefined) extra.inputTokens = o.inputTokens;
   if (o.outputTokens !== undefined) extra.outputTokens = o.outputTokens;
+  if (o.cause !== undefined) extra.cause = o.cause; // 030 §3.2.1: an enum, never free text
   if (o.currency !== undefined) extra.currency = String(o.currency).toUpperCase();
   append(ws, { t: 'outcome', id: o.id, at: now, result: o.result, qa: o.qa ?? null, tokens: o.tokens ?? null, minutes: o.minutes ?? null, cost: o.cost ?? null, ...extra, estimated: !!o.estimated });
   return { id: o.id, recorded: true };

@@ -66,6 +66,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `handoffs/<product>-<front>.md` | 018 | committed | Leadership handoff documents (018 §3.1); one per front, `<product>-management.md` for arrangement B. Must survive a clone, so it is committed. Content owned by 018. Decided by consolidator; owner may override. |
 | `router/ledger.jsonl` | 010 | ignored | Append-only dispatch ledger. Cites accounts by id only. |
 | `router/ledger.lock` | 023 / `aipex cortex` | ignored | Short-lived lock held while `aipex cortex` re-checks caps and appends (023 §3.11); taken and broken with the protocol of §4.3.1 (stale only when its holder is dead). |
+| `router/learned.json` | 030 / `aipex learn` | ignored | Learned floors, schema `aipex/learned-floors/1`; ids, enums and counts only (030 §3.4). Owner: the shell. |
 | `cortex/<id>/` | 023 / `aipex cortex` | ignored | Per-consult state: `brief.md`, `report.md`, `drafts/`, `pending.json`, `baseline.json` (023 §3.5, §3.6, §3.11). |
 | `upstream/` | 010 / `aipex sync-upstream` | ignored | Proposed text for AIPe-owned policy files (3.6). |
 | `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only while the Agentistics adapter is active (owner decision 2026-11-24). |

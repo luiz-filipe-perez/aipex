@@ -130,7 +130,15 @@ export function catalogGaps(effective, catalog) {
   return CLASSES.filter((c) => used.has(c) && !has(c)).map((c) => ({ class: c, kinds: used.get(c).sort() }));
 }
 
-function sizeTask(c, effective, consult, reasons) {
+/** The kind's static floor class after `policy.kinds` and the silent floor, before any profile shift (030 §3.3); `owner` when `policy.kinds` sets it. */
+export function staticFloorOf(kind, silent, effective) {
+  const e = { ...effective, policy: { ...effective.policy, profile: 'custom' } };
+  const c = classify({ kind, signals: silent ? ['silent'] : [] });
+  const o = (effective.policy.kinds || {})[kind];
+  return { class: sizeTask(c, e, null, []).cls, owner: !!(o && (o.class || o.effort)) };
+}
+
+function sizeTask(c, effective, consult, reasons, learned = null) {
   const def = KIND[c.kind];
   let cls = c.variant ? def.vCls : def.cls;
   let effort = c.variant ? def.vEffort : def.effort;
@@ -144,6 +152,14 @@ function sizeTask(c, effective, consult, reasons) {
     if (CI(cls) < CI('standard')) cls = 'standard';
     if (EI(effort) < EI('medium')) effort = 'medium';
     reasons.push({ code: 'SILENT_FLOOR' });
+  }
+  if (learned && !consult) { // 030 §3.3: one step above the static floor, never frontier; the owner's kind override wins
+    const lf = learned.find((f) => f.status === 'active' && f.kind === c.kind && f.variant === (c.silent ? 'silent' : 'plain') && f.fromClass === cls);
+    if (lf && o && (o.class || o.effort)) reasons.push({ code: 'OWNER_OVERRIDE' });
+    else if (lf && CI(cls) < CI('reasoning')) {
+      cls = CLASSES[CI(cls) + 1];
+      reasons.push({ code: 'LEARNED_FLOOR', detail: `${lf.fromClass} -> ${cls} n=${lf.counts.n} failed=${lf.counts.failed} days=${lf.counts.days}` });
+    }
   }
   const profile = effective.policy.profile;
   const protectedKind = c.silent || c.startsStrong;
@@ -254,7 +270,7 @@ function reservedHarnesses(task, policy, rungs) {
 // Section 3 + F2 for one task. F3 (`route` below) calls it with internal fields: `_pair` `{ rung?, cls, effort }` routes
 // one exact class and effort (and rung), `_exclude` removes one harness (`rate-limited`), `_effortDown` never raises the
 // effort. Every filter, brake and gate still runs on them.
-function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) {
+function routeBase(task, effective, limits, catalog, now, ledgerSummary = null, learned = null) {
   if (!effective || effective.schema !== 'aipex/effective/1') return fail(8, 'EFFECTIVE_VERSION');
   const t = task || {};
   const signals = t.signals || [];
@@ -273,7 +289,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null) 
   const c = classify({ kind: t.kind, signals, size: t.size });
   const reasons = [];
   const consult = t.consult || null;
-  let { cls, effort: want } = sizeTask(c, effective, consult, reasons);
+  let { cls, effort: want } = sizeTask(c, effective, consult, reasons, learned);
   const pair = t._pair || null;
   if (pair) { cls = pair.cls; want = pair.effort || want; }
   const group = ['qa', 'review'].includes(c.kind) ? 'qa' : CI(cls) >= CI('reasoning') ? 'heavy' : 'bulk';
@@ -682,11 +698,11 @@ const pairOf = (d) => ({ rung: d.rung, harness: d.harness, class: d.class, effor
  * coordinatorEffort, away, heavierApproved }` (023 §3.4). `limits`: 017 records, read only through `band` and window pace;
  * `now`: ISO timestamp. `ledgerSummary`: `aipex/ledger-summary/1` built by the shell from the ledger, or null.
  */
-export function route(task, effective, limits, catalog, now, ledgerSummary = null) {
+export function route(task, effective, limits, catalog, now, ledgerSummary = null, learnedFloors = null) {
   const { attempt, lastFailure, previous, ...plain } = task || {};
   const esc = (attempt !== undefined && attempt !== null) || (lastFailure !== undefined && lastFailure !== null) || !!previous;
   const tt = lastFailure === 'tests-red-after-fix' ? { ...plain, signals: [...new Set([...(plain.signals || []), 'silent'])] } : plain;
-  const go = (x) => routeBase(x, effective, limits, catalog, now, ledgerSummary);
+  const go = (x) => routeBase(x, effective, limits, catalog, now, ledgerSummary, learnedFloors);
   const base = go(tt);
   if ([2, 3, 8].includes(base.exit) || (base.exit === 14 && base.error)) return base;
   if (lastFailure !== undefined && lastFailure !== null && !FAILURES.includes(lastFailure)) return fail(2, 'FAILURE_UNKNOWN');
@@ -699,7 +715,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   const maxUp = E.maxStepsUp ?? 2;
   const c = classify({ kind: tt.kind, signals: tt.signals || [], size: tt.size });
   const qaKind = ['qa', 'review'].includes(c.kind);
-  const floor = sizeTask(c, effective, null, []);
+  const floor = sizeTask(c, effective, null, [], learnedFloors);
   const atLeast = (q) => CI(q.class) > CI(floor.cls) || (CI(q.class) === CI(floor.cls) && (!q.effort || EI(q.effort) >= EI(floor.effort)));
   const groupOf = (cls) => (qaKind ? 'qa' : CI(cls) >= CI('reasoning') ? 'heavy' : 'bulk');
   const at = (p) => go({ ...tt, _pair: { rung: p.rung, cls: p.class, effort: p.effort } });

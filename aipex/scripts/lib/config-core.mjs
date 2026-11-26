@@ -50,9 +50,9 @@ const KEYS = [
   ['policy.qa.differentModel', { t: 'bool' }],
   ['policy.qa.preferDifferentHarness', { t: 'bool' }],
   ['policy.qa.depth', { t: 'enum', values: QA_DEPTHS, tighten: QA_DEPTHS }],
-  ['policy.learning.enabled', { t: 'bool' }],
+  ['policy.learning.enabled', { t: 'bool', tighten: [false, true] }], // 030 §3.6: a workspace may only keep it or set false
   ['policy.learning.window', { t: 'str' }],
-  ['policy.learning.apply', { t: 'enum', values: ['propose', 'apply-notify'] }],
+  ['policy.learning.apply', { t: 'enum', values: ['propose', 'apply-notify'], tighten: ['propose', 'apply-notify'] }],
   ['policy.economics.useItOrLoseIt', { t: 'bool' }],
   ['policy.leadership.mode', { t: 'enum', values: ['strongest', 'multimodel'], layers: PERSONAL }],
   ['policy.leadership.harness', { t: 'str', layers: PERSONAL }],
@@ -116,7 +116,7 @@ function defaults(preset) {
       ],
       escalation: { afterFailures: p.esc[0], maxStepsUp: p.esc[1], preferCrossHarness: true },
       qa: { differentModel: true, preferDifferentHarness: true, depth: p.depth },
-      learning: { enabled: true, window: '14d', apply: 'propose' },
+      learning: { enabled: false, window: '28d', apply: 'propose' },
       economics: { useItOrLoseIt: false },
       leadership: { mode: 'strongest', harness: null, harnesses: [] },
     },
@@ -186,6 +186,11 @@ function check(spec, v, key, ctx) {
   }
   if (t === 'enum') return spec.values.includes(v) ? v : ctx.err('VAL_ENUM', key);
   if (t === 'bool') return typeof v === 'boolean' ? v : ctx.err('VAL_TYPE', key);
+  if (t === 'str' && key === 'policy.learning.window') { // 030 §3.6: whole days, 14d to 90d
+    const m = typeof v === 'string' ? /^(\d+)d$/.exec(v) : null;
+    if (!m) return ctx.err('VAL_TYPE', key);
+    return Number(m[1]) >= 14 && Number(m[1]) <= 90 ? v : ctx.err('VAL_RANGE', key);
+  }
   if (t === 'str') return typeof v === 'string' && v ? v : ctx.err('VAL_TYPE', key);
   if (typeof v !== 'number' || !Number.isFinite(v) || (t === 'int' && !Number.isInteger(v))) return ctx.err('VAL_TYPE', key);
   if ((spec.min !== undefined && v < spec.min) || (spec.max !== undefined && v > spec.max)) return ctx.err('VAL_RANGE', key);
