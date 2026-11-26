@@ -23,6 +23,7 @@ import { cli as cortexCli } from "./scripts/cortex.mjs";
 import { cli as statusCli } from "./scripts/status.mjs";
 import { cli as spendCli } from "./scripts/spend.mjs";
 import { cli as syncUpstreamCli } from "./scripts/sync-upstream.mjs";
+import { cli as packageCli } from "./scripts/package.mjs";
 import { cli as valueCli } from "./scripts/value.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins } from "./scripts/lib/runtime-pins.mjs";
@@ -406,6 +407,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "status") return statusCli(argv.slice(1), { log });
   if (argv[0] === "spend") return spendCli(argv.slice(1), { log });
   if (argv[0] === "sync-upstream") return syncUpstreamCli(argv.slice(1), { log });
+  if (argv[0] === "package") return packageCli(argv, { log, err: (s) => console.error(s) });
   if (argv[0] === "value") return valueCli(argv.slice(1), { log });
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
