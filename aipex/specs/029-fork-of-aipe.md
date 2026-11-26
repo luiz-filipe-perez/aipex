@@ -268,3 +268,25 @@ Each is a test or a command with a recorded result, run in a temporary HOME and 
 8. **How to approach the maintainer.** Issue first, or a direct message? Is the maintainer aware of the fork? Proposed: the owner sends a short message before step 7, because creating a fork notifies the AIPe repository's owner and the owner's decision "AIPe may adopt things from AIPEx" is only real if the maintainer agrees.
 9. **Version policy.** AIPEx keeps its own semver in `aipex/.claude-plugin/plugin.json` (currently 0.1.0 and a hidden prerelease 0.2.0, [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md)). Proposed: independent, with the compat line of 5.5; no attempt to follow AIPe's number.
 10. **Release path for AIPEx** once AIPe's release workflow is neutralized: tags and a GitHub Release by hand from `aipex/`, or an `aipex-release.yml`? Proposed: by hand until the owner decides the hidden prerelease is public.
+
+## 12. Owner decisions (2026-11-26, from the final review)
+
+All 43 reviewed items approved; 2 with caveats (below). Answers to section 11:
+
+1. **Marketplace in a subfolder:** AIPe's root has `.claude-plugin/plugin.json` and no `marketplace.json`, so the fork adds a root `.claude-plugin/marketplace.json` (a new file, no upstream conflict) whose plugin `source` is the relative path `./aipex`. Proof is still step 2 (local `plugin marketplace add` of a temporary clone).
+2. **Name:** option (a): fork with a new name, make it the main repository later, archive the old one. Replaces the earlier proposal (b).
+3. **Policy folder term in 026:** approved.
+4. **Branches:** everything is done in the fork, starting at its v0; no branch is landed before.
+5. **Cited paths:** rewrite all specs (`scripts/...` becomes `aipex/scripts/...`). Replaces the earlier proposal.
+6. **Sync target:** tags only (recommended: stable signal, `dev` is only fetched for contributions).
+7. **Offer back:** one small generic item first (proportional-checks method text or a test helper) after the first real sync succeeds (recommended).
+8. **Maintainer:** the owner sends a short personal message before the fork becomes public, then an issue before the first PR (recommended; the fork stays unpublished until the owner says so).
+9. **Version policy:** own semver.
+10. **Release path:** by hand (tag and GitHub Release from `aipex/`) until the owner makes the prerelease public (recommended).
+
+Owner's standing constraint: the fork is created only when the owner says so; not private-first, no repository is created before that.
+
+### 12.1 Caveats to handle
+
+- **README:** the owner asked whether AIPEx can be downloaded without AIPe. Today it is an add-on that works without `.aipe/` (optional upstream folder, 026) but is documented as installed on top of AIPe. Action: document a standalone install path and state in the README what AIPe adds when present.
+- **Spec 023 (Cortex):** amendment wanted. Leaders may use Cortex, not only the manager. When a manager exists, a leader asks the manager for authorization every time; with no manager, the decision is the user's, or the leader's own in autonomous mode. Compare CX3/CX4, which already let leaders call and ask the manager only beyond one live Cortex. Action: amend 023 (CX3, CX4).
