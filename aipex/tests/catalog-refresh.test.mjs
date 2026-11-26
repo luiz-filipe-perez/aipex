@@ -45,7 +45,7 @@ test('refresh: one change per row of the 012 §6.3 table, listing statuses, noth
   const r = run(['refresh', '--json'], env, { read: reader() });
   assert.equal(r.code, 0);
   const d = r.json().data;
-  assert.deepEqual(d.harnesses, [{ harness: 'claude', status: 'ok' }, { harness: 'codex', status: 'not-installed' }, { harness: 'gemini', status: 'no-listing' }]);
+  assert.deepEqual(d.harnesses, [{ harness: 'claude', status: 'ok' }, { harness: 'codex', status: 'not-installed' }, { harness: 'copilot', status: 'no-listing' }, { harness: 'cursor', status: 'no-listing' }, { harness: 'gemini', status: 'no-listing' }, { harness: 'kimi', status: 'no-listing' }]);
   const by = Object.fromEntries(d.changes.map((c) => [c.kind + ':' + c.rung, c]));
   const nova = by['new-model:claude-nova-9'];
   assert.ok(nova && nova.class === null && nova.gate === 'human' && nova.raisesSpend === true);

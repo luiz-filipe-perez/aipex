@@ -28,6 +28,23 @@ export const ADAPTERS = Object.freeze({
     preToolHook: false,
     install: { kind: 'markdown', file: 'GEMINI.md' }, detect: { bin: 'gemini', dir: '.gemini' }, sessionStart: false, usage: 'none', reader: null,
   },
+  // Spec 031 state `adapter`: usage none, no reader, no model argument until a live check (020 section 4, 031 section 3.1). Names and
+  // instruction files come from the 020 section 3.1 table; the owner confirms them on a real install (P1). `launch.model: []` = none verified.
+  cursor: {
+    launch: { command: ['cursor-agent'], model: [], effort: { how: 'none' } },
+    preToolHook: false,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'cursor-agent', dir: '.cursor' }, sessionStart: false, usage: 'none', reader: null,
+  },
+  copilot: {
+    launch: { command: ['copilot'], model: [], effort: { how: 'none' } },
+    preToolHook: false,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'copilot', dir: '.copilot' }, sessionStart: false, usage: 'none', reader: null,
+  },
+  kimi: {
+    launch: { command: ['kimi'], model: [], effort: { how: 'none' } },
+    preToolHook: false,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'kimi', dir: '.kimi' }, sessionStart: false, usage: 'none', reader: null,
+  },
 });
 
 import fs from 'node:fs';

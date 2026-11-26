@@ -19,6 +19,18 @@
     "gemini": {
       "launch": { "command": ["gemini"], "model": ["-m", "{model}"], "effort": { "how": "none" } },
       "preToolHook": false
+    },
+    "cursor": {
+      "launch": { "command": ["cursor-agent"], "model": [], "effort": { "how": "none" } },
+      "preToolHook": false
+    },
+    "copilot": {
+      "launch": { "command": ["copilot"], "model": [], "effort": { "how": "none" } },
+      "preToolHook": false
+    },
+    "kimi": {
+      "launch": { "command": ["kimi"], "model": [], "effort": { "how": "none" } },
+      "preToolHook": false
     }
   },
   "rungs": [
@@ -39,6 +51,15 @@
     { "id": "codex-strong", "harness": "codex", "model": null, "class": "reasoning", "capability": 8, "efforts": ["low", "medium", "high", "max"], "bucket": "strong", "costIndex": 5 },
     { "id": "gemini-small", "harness": "gemini", "model": null, "class": "fast", "capability": 3, "efforts": ["medium"], "bucket": "light", "costIndex": 1 },
     { "id": "gemini-mid", "harness": "gemini", "model": null, "class": "standard", "capability": 6, "efforts": ["medium"], "bucket": "mid", "costIndex": 3 },
-    { "id": "gemini-strong", "harness": "gemini", "model": null, "class": "reasoning", "capability": 8, "efforts": ["medium"], "bucket": "strong", "costIndex": 5 }
+    { "id": "gemini-strong", "harness": "gemini", "model": null, "class": "reasoning", "capability": 8, "efforts": ["medium"], "bucket": "strong", "costIndex": 5 },
+    { "id": "cursor-small", "harness": "cursor", "model": null, "class": "fast", "capability": 3, "efforts": ["medium"], "bucket": "light", "costIndex": 1 },
+    { "id": "cursor-mid", "harness": "cursor", "model": null, "class": "standard", "capability": 6, "efforts": ["medium"], "bucket": "mid", "costIndex": 3 },
+    { "id": "cursor-strong", "harness": "cursor", "model": null, "class": "reasoning", "capability": 8, "efforts": ["medium"], "bucket": "strong", "costIndex": 5 },
+    { "id": "copilot-small", "harness": "copilot", "model": null, "class": "fast", "capability": 3, "efforts": ["medium"], "bucket": "light", "costIndex": 1 },
+    { "id": "copilot-mid", "harness": "copilot", "model": null, "class": "standard", "capability": 6, "efforts": ["medium"], "bucket": "mid", "costIndex": 3 },
+    { "id": "copilot-strong", "harness": "copilot", "model": null, "class": "reasoning", "capability": 8, "efforts": ["medium"], "bucket": "strong", "costIndex": 5 },
+    { "id": "kimi-small", "harness": "kimi", "model": null, "class": "fast", "capability": 3, "efforts": ["medium"], "bucket": "light", "costIndex": 1 },
+    { "id": "kimi-mid", "harness": "kimi", "model": null, "class": "standard", "capability": 6, "efforts": ["medium"], "bucket": "mid", "costIndex": 3 },
+    { "id": "kimi-strong", "harness": "kimi", "model": null, "class": "reasoning", "capability": 8, "efforts": ["medium"], "bucket": "strong", "costIndex": 5 }
   ]
 }
