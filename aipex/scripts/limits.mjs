@@ -229,7 +229,7 @@ function show(o, ctx, opts) {
     lines.push(humanLine(r, labels.get(r.account), ctx.lang));
     const acct = accounts.find((a) => a.id === r.account);
     const it = acct ? idleTokensOf(acct, r, usage, ctx.manualCaps, ctx.now) : null;
-    if (it && it.useIt) lines.push(`use-it: ${labels.get(r.account)} (${r.harness}): ${it.idleTokens} tokens before ${it.window} reset (${it.resetAt})`);
+    if (it && it.useIt) lines.push(limitsMessage('USE_IT', { label: labels.get(r.account), harness: r.harness, tokens: it.idleTokens, window: it.window, date: it.resetAt })[`message_${ctx.lang}`]);
   }
   return { data: { records }, lines };
 }

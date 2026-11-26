@@ -394,3 +394,13 @@ test('A11 of 017: a workspace that raises ttlMinutes, lowers reserveUnits or rai
   assert.equal(raise.effective.policy.brakes[1].reserveUnits, 0.15);
   assert.ok(raise.warnings.some((w) => w.id === 'WORKSPACE_LOOSENS' && w.key === 'policy.brakes[binding|minimum].reserveUnits'));
 });
+
+test('QA-D N1/N2: hardLimit without currency and per credit warn that no ceiling is enforced', () => {
+  const s = setup({ 'user:accounts': { accounts: [
+    acct({ identifier: '1', billing: 'api-personal', hardLimit: { per: 'month', amount: 20 } }),
+    acct({ identifier: '2', billing: 'api-company', hardLimit: { per: 'credit', amount: 50, currency: 'usd' } }),
+  ] }, 'user:plans': PLANS });
+  const ids = load(s).warnings.map((w) => `${w.id}@${w.key}`);
+  assert.ok(ids.includes('HARDLIMIT_NO_CURRENCY@accounts[0].hardLimit.currency'));
+  assert.ok(ids.includes('HARDLIMIT_CREDIT_NOT_ENFORCED@accounts[1].hardLimit.per'));
+});

@@ -7,11 +7,13 @@ import { lang as envLang } from './lib/common-i18n.mjs';
 import { aipeDir, stateDir, wsPath, upstreamDir, wsDisplay, assertWritable, inside } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, loadProposalConfig, nowMs } from './lib/config-core.mjs';
-import { messages } from './lib/config-i18n.mjs';
+import { messages, syncText } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { renderUpstreamProposals, unifiedDiff } from './lib/upstream-render.mjs';
 import { requireLayout1 } from './migrate.mjs';
 
+// Upstream policy files are small YAML; the LCS diff is O(n*m), so refuse anything bigger (N8).
+const MAX_UPSTREAM_BYTES = 1024 * 1024;
 const USAGE = 'usage: aipex sync-upstream [--workspace <dir>] [--include-user] [--dry-run] [--json] [--lang en|pt]';
 const MODEL_FILE = 'model-policy.yaml';
 const EXEC_FILE = 'execution-policy.yaml';
@@ -58,7 +60,8 @@ function readUpstreamFile(ws, realWs, fileName) {
   try {
     const realFile = fs.realpathSync(filePath);
     if (!inside(realFile, realWs)) throw new Error('escape');
-    if (!fs.statSync(realFile).isFile()) throw new Error('not a file');
+    const st = fs.statSync(realFile);
+    if (!st.isFile() || st.size > MAX_UPSTREAM_BYTES) throw new Error('not a file or too large');
     return { status: 'present', content: fs.readFileSync(realFile, 'utf8') };
   } catch {
     throw new Exit(3, 'UPSTREAM_UNREADABLE');
@@ -149,14 +152,14 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (json) emit(true, data, warnings, []);
     else {
       for (const f of files) {
-        const verb = o.dryRun ? (lang === 'pt' ? 'simularia' : 'would write') : f.written ? (lang === 'pt' ? 'gravado' : 'written') : (lang === 'pt' ? 'inalterado' : 'unchanged');
+        const verb = syncText(o.dryRun ? 'SY_WOULD' : f.written ? 'SY_WRITTEN' : 'SY_UNCHANGED', lang);
         log(`${f.name}: ${verb} (${f.proposed})`);
       }
       const totalDiff = dModel.diffLines + dExec.diffLines;
       const diffMsg = anyAbsent && upModel.status === 'absent' && upExec.status === 'absent'
-        ? (lang === 'pt' ? 'upstream ausente' : 'upstream absent')
-        : totalDiff === 0 ? (lang === 'pt' ? 'sem diferenças' : 'no differences')
-          : (lang === 'pt' ? `${totalDiff} linhas alteradas` : `${totalDiff} changed lines`);
+        ? syncText('SY_ABSENT', lang)
+        : totalDiff === 0 ? syncText('SY_NODIFF', lang)
+          : syncText('SY_CHANGED', lang, { n: totalDiff });
       log(`diff: ${diffMsg} (${data.diff})`);
       if (o.dryRun && combinedDiff) log(combinedDiff);
     }

@@ -2,7 +2,9 @@
 const M = {
   VAL_ENUM: ['`{key}` has a value that is not one of its allowed options.', '`{key}` tem um valor fora das opções permitidas.'],
   VAL_RANGE: ['`{key}` is outside its allowed range.', '`{key}` está fora da faixa permitida.'],
-  VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor errado.'],
+  HARDLIMIT_NO_CURRENCY: ['`{key}` is missing: without a currency the hardLimit is NOT enforced (no spend ceiling).', '`{key}` falta: sem moeda o hardLimit NÃO é aplicado (não há teto de gasto).'],
+HARDLIMIT_CREDIT_NOT_ENFORCED: ['`{key}` is credit: it sizes capacity only, the router enforces no spend ceiling for it (use day or month).', '`{key}` é crédito: só dimensiona a capacidade, o roteador não aplica teto de gasto (use day ou month).'],
+VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor errado.'],
   VAL_JSON: ['`{key}` is not valid JSON; fix or remove the file.', '`{key}` não é um JSON válido; corrija ou remova o arquivo.'],
   VAL_ONEOF: ['`{key}` gives both `reserveUnits` and `atPct`; keep one.', '`{key}` traz `reserveUnits` e `atPct` juntos; deixe um só.'],
   LAYER_FORBIDDEN: ['`{key}` cannot live in this layer. Accounts and approvers live only in your user folder.', '`{key}` não pode ficar nesta camada. Contas e aprovadores ficam só na sua pasta de usuário.'],
@@ -31,6 +33,14 @@ const TERMS = { 'term.cortex': ['Cortex', 'Córtex'] };
 
 /** The label of a term (`term.cortex`) in `lang` (`en` or `pt`). */
 export const term = (id, lang = 'en') => TERMS[id][lang === 'pt' ? 1 : 0];
+
+const SYNC = {
+  SY_WRITTEN: ['written', 'gravado'], SY_UNCHANGED: ['unchanged', 'inalterado'], SY_WOULD: ['would write', 'simularia'],
+  SY_ABSENT: ['upstream absent', 'upstream ausente'], SY_NODIFF: ['no differences', 'sem diferenças'],
+  SY_CHANGED: ['{n} changed lines', '{n} linhas alteradas'],
+};
+/** Human text of `aipex sync-upstream` in `lang`; `{n}` is filled from `vars`. */
+export const syncText = (id, lang, vars = {}) => SYNC[id][lang === 'pt' ? 1 : 0].replace(/\{n\}/g, vars.n ?? '');
 
 /** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
 export function messages(id, key = '') {

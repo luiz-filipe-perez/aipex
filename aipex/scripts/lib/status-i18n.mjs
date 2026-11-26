@@ -34,6 +34,7 @@ const M = {
   ST_LIMITS_NONE: ['{label} no reading, {band}, none (no reading{why})', '{label} sem leitura, {band}, nenhuma (sem leitura{why})'],
   ST_LIMITS_WHY_UNROUTED: ['; no routed work, Spec 016', '; sem trabalho roteado, Spec 016'],
   ST_LIMITS_MORE: ['+{n} more, see aipex limits', '+{n} mais, veja aipex limits'],
+  ST_USE_IT: ['use-it: {label} ({harness}): {tokens} tokens before {window} reset ({date})', 'use-it: {label} ({harness}): {tokens} tokens antes do reset de {window} ({date})'],
   ST_FRESH: ['fresh {min} min', 'atual {min} min'],
   ST_STALE: ['stale {min} min', 'antigo {min} min'],
 

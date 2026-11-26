@@ -364,7 +364,9 @@ function buildAccounts(file, plans, ctx) {
       else {
         if (!['day', 'month', 'credit'].includes(a.hardLimit.per)) ctx.err('VAL_ENUM', `${key}.hardLimit.per`);
         if (typeof a.hardLimit.amount !== 'number' || !Number.isFinite(a.hardLimit.amount) || a.hardLimit.amount <= 0) ctx.err('VAL_RANGE', `${key}.hardLimit.amount`);
-        if (a.hardLimit.currency !== undefined && (typeof a.hardLimit.currency !== 'string' || !a.hardLimit.currency)) ctx.err('VAL_TYPE', `${key}.hardLimit.currency`);
+        if (a.hardLimit.currency === undefined) ctx.warn('HARDLIMIT_NO_CURRENCY', `${key}.hardLimit.currency`);
+        else if (typeof a.hardLimit.currency !== 'string' || !a.hardLimit.currency) ctx.err('VAL_TYPE', `${key}.hardLimit.currency`);
+        if (a.hardLimit.per === 'credit') ctx.warn('HARDLIMIT_CREDIT_NOT_ENFORCED', `${key}.hardLimit.per`);
         if (a.hardLimit.alertPct !== undefined) {
           if (!Array.isArray(a.hardLimit.alertPct) || a.hardLimit.alertPct.some((n) => !Number.isInteger(n) || n < 1 || n > 99)) ctx.err('VAL_RANGE', `${key}.hardLimit.alertPct`);
         }

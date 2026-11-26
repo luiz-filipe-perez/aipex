@@ -176,7 +176,7 @@ function formatHuman(data, lang) {
         lines.push(`${label('ST_LABEL_LIMITS')}: ${L('ST_LIMITS_NONE', { label: a.label, band: a.band, why })}`);
       }
       if (a.useIt && a.useIt.useIt) {
-        lines.push(`use-it: ${a.label} (${a.harness}): ${a.useIt.idleTokens} tokens before ${a.useIt.window} reset (${a.useIt.resetAt})`);
+        lines.push(L('ST_USE_IT', { label: a.label, harness: a.harness, tokens: a.useIt.idleTokens, window: a.useIt.window, date: a.useIt.resetAt }));
       }
     }
     if (lim.accounts.length > 4) lines.push(`${label('ST_LABEL_LIMITS')}: ${L('ST_LIMITS_MORE', { n: lim.accounts.length - 4 })}`);
