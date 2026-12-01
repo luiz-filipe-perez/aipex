@@ -26,10 +26,10 @@ Known gap found while writing: today the clone has no `upstream` remote (the exi
 3. **Branch.** `git switch -c sync/aipe-<tag> main`.
 4. **Merge.** `git merge --no-ff <tag>`. Never rebase, never squash (029 §5.2): the merge commit is the record of what was absorbed. If Git reports conflicts, stop and use the table of 029 §5.4; resolve in favor of upstream for files in `UPSTREAM.md`'s edit table, then re-apply the one-line guard.
 5. **Re-check the 029 §3.3 edits.** `release.yml` still guarded by `github.repository == 'blpsoares/aipe'`, `dependabot.yml` still `open-pull-requests-limit: 0`, `bunfig.toml` still ignores `aipex/**`. A merge that silently reverts a guard is the highest-risk outcome (029 R3), so this is a test, not a glance (see §5, T3).
-6. **Gate 1, AIPe's own** (029 §5.6 item 1): `bun install`, `bun run typecheck`, `bun test`, `bun run build:host`, boot smoke. Runs from AIPe's `ci.yml` on the PR; the runbook also lists the local commands.
-7. **Gate 2, AIPEx's own**: `cd aipex && npm test` on Node 18 and current, which includes the contract check (035 R6) and `tests/budget.test.mjs`.
-8. **Fix in `aipex/` only.** If a gate fails because AIPe changed something AIPEx reads, the fix is a commit under `aipex/` (029 §5.4 row 4). A needed change in AIPe's own files is not made in the sync PR; it becomes a listed temporary patch plus an upstream PR (029 §7), and `UPSTREAM.md` records it.
-9. **Rewrite `UPSTREAM.md`** in the same PR: tag, commit, date, compatibility line "AIPEx x.y.z tested against AIPe a.b.c", the edits table, carried patches.
+6. **Rewrite `UPSTREAM.md`** in the same PR: tag, commit, date, compatibility line "AIPEx x.y.z tested against AIPe a.b.c", the edits table, carried patches.
+7. **Gate 1, AIPe's own** (029 §5.6 item 1): `bun install`, `bun run typecheck`, `bun test`, `bun run build:host`, boot smoke. Runs from AIPe's `ci.yml` on the PR; the runbook also lists the local commands.
+8. **Gate 2, AIPEx's own**: `cd aipex && npm test` on Node 18 and current (`UPSTREAM.md` already names the new tag, so its contract check, 035 R6, compares with it), plus `node scripts/contract-check.mjs --tag <new-tag>` from `aipex/`, and `tests/budget.test.mjs`.
+9. **Fix in `aipex/` only.** If a gate fails because AIPe changed something AIPEx reads, the fix is a commit under `aipex/` (029 §5.4 row 4). A needed change in AIPe's own files is not made in the sync PR; it becomes a listed temporary patch plus an upstream PR (029 §7), and `UPSTREAM.md` records it.
 10. **Open the PR** into the fork's `main` (owner's yes needed to push and open it; this spec does neither). The PR text uses the evidence list of section 4.
 11. **Merge** only with the owner's yes (029 §8 step 12). Merge commit, not squash.
 12. **After merge.** Fast-forward `upstream-main` to the tag; tag the fork only if a release is intended (029 §12 item 10: by hand, not part of the sync).
@@ -43,10 +43,10 @@ The PR body has these, each with the command and its result pasted; a missing li
 | E1 | `git merge-base --is-ancestor <upstream-sha-in-UPSTREAM.md> HEAD` exits 0 | A5 |
 | E2 | `git diff <tag> HEAD --stat -- . ':!aipex' ':!NOTICE' ':!UPSTREAM.md' ':!.github'` is empty, and `git diff <tag> HEAD -- .github` shows only `aipex-*` workflows, `.github/README.md` and the 029 §3.3 guards | A2 |
 | E3 | Gate 1 green (CI link) | A4 |
-| E4 | Gate 2 green on Node 18 and current, with the contract check line `035 ok` | A3, A6 |
+| E4 | Gate 2 green on Node 18 and current, with `contract ok` from `node scripts/contract-check.mjs --tag <new-tag>` | A3, A6 |
 | E5 | Conflict list: "none", or the files and how each was resolved by the 029 §5.4 row | A11 |
 | E6 | `git push upstream` was tried in a dry run and failed | A9 |
-| E7 | New AIPe skill names and removed files listed as information (035 §6 item 3) | R1 |
+| E7 | `git diff --name-status <old-tag> <new-tag> -- skills/` pasted: new and removed AIPe skill folders as information (035 §6 item 3: the check itself keeps no such list) | R1 |
 | E8 | `UPSTREAM.md` diff | 029 §5.5 |
 
 ## 5. Tests

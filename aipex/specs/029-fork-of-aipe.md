@@ -92,6 +92,7 @@ Exactly these, each recorded in `UPSTREAM.md` with the reason:
 1. `.github/workflows/release.yml` and `.github/dependabot.yml`: disabled or neutralized in the fork. AIPe's release job publishes binaries and releases under AIPe's identity and domain; the fork must never do that (9, R3). The disabling is a one-line `if: github.repository == 'blpsoares/aipe'` guard, so the merge conflict surface is one line and the intent is explicit.
 2. `.github/workflows/ci.yml`: unchanged. It runs AIPe's own gate on the fork, which proves the merged upstream still builds. AIPEx's own suite runs from a new `aipex-ci.yml`.
 3. A root `.claude-plugin/marketplace.json`, only in the fallback of 3.1.
+4. `bunfig.toml`: `[test] pathIgnorePatterns = ["aipex/**"]`, so `bun test` does not run AIPEx's Node test files.
 
 Everything else stays as upstream. If AIPEx needs a change in AIPe's code, that change goes to AIPe as a PR (section 7) and the fork carries it only as a temporary, listed patch.
 

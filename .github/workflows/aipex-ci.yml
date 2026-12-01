@@ -18,6 +18,14 @@ jobs:
         node: ['18', 'lts/*']
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Contract check C7 (spec 035) diffs against the synced AIPe tag, which a fork's own remote may lack.
+      - name: Fetch the synced AIPe tag
+        run: |
+          tag=$(sed -n 's/.*Last synced AIPe tag *| *\([^ |]*\).*/\1/p' UPSTREAM.md)
+          test -n "$tag"
+          git fetch --no-tags https://github.com/blpsoares/aipe.git "+refs/tags/$tag:refs/tags/$tag"
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}

@@ -17,7 +17,7 @@ Only these facts. Each row is an assumption AIPEx code or docs depend on; the ch
 | C3 | The binary `bin/aipe` exists | `/bin/aipe` | installer and docs name it; 029 §5.4 |
 | C4 | Hooks `session-start` and `session-end` exist and `/hooks/hooks.json` registers them under `SessionStart` and `SessionEnd` | `/hooks/` | AIPEx adds a hook next to them, never replaces (029 §6 item 4, 007) |
 | C5 | The `.aipe/` files AIPEx reads keep their names: `brain.yaml`, `personas.yaml`, `personas/`, `model-policy.yaml`, `execution-policy.yaml` | `/skills/make-workspace/` and `/src/` (templates or schema that create them) are searched for each name | 015 §3.3, 005, 026 |
-| C6 | Licence and notice files exist: `/LICENSE` present, `aipex/LICENSE` present, `/NOTICE` present | file existence | 029 A7 |
+| C6 | Licence and notice files exist: `/LICENSE` present, `aipex/LICENSE` present, `/NOTICE` present, and `NOTICE` and `aipex/LICENSE` name both copyright holders (holders are data in `contract.json`) | file existence and content | 029 A7 |
 | C7 | The only upstream files that differ from the synced tag are the 029 §3.3 edits listed in `UPSTREAM.md` | `git diff <last-synced-tag> -- . ':!aipex' ':!NOTICE' ':!UPSTREAM.md' ':!.github/README.md' ':!.github/workflows/aipex-*'` | 029 A2 |
 
 C5 is a search for a name in text, not a schema parse: AIPEx never parses AIPe's templates. If AIPe stops mentioning a file name, the check fails and a human decides whether AIPEx's reader should change.
@@ -62,5 +62,5 @@ Acceptance criterion A6 of 029 made concrete. Fixtures are built in a temp folde
 2. **C7 baseline.** The tag and the list of allowed edits are both parsed from `UPSTREAM.md` (tag cell, backticked files in the edits table); no copy in `contract.json`. A tag that does not exist locally fails C7, except in a shallow or history-less clone, where C7 is `skipped` (CI `checkout` fetches no tags). The CLI only uses `--tag`; `tests/contract.test.mjs` T1 passes the tag from `UPSTREAM.md`.
 3. **Unknown new AIPe skills.** Only a collision fails; no `info` list (without a baseline there is no "new" to show).
 4. **Growth of the list.** As proposed: a spec that makes AIPEx read a new AIPe path adds a row here and in `contract.json` in the same change (T9 keeps the ids in step).
-5. **`aipex-ci.yml`** is not changed: it already runs `npm test`, which runs this check (R6). The 036 sync flow adds `--tag <new-tag>`.
+5. **`aipex-ci.yml`** checks out with `fetch-depth: 0` and fetches the synced tag from `blpsoares/aipe` (read from `UPSTREAM.md`), so C7 runs in CI; T1 fails in CI (`CI` set) if C7 was skipped and prints a diagnostic locally. The 036 sync flow rewrites `UPSTREAM.md` before gate 2, so `npm test` already uses the new tag, and runs `node scripts/contract-check.mjs --tag <new-tag>` as the evidence line.
 6. **T1 prerequisite.** Root `NOTICE` created (copy of `aipex/NOTICE`; 029 §3 lists it as a new root file).

@@ -42,13 +42,15 @@ export function checkContract(tree = defaultTree, { tag = null } = {}) {
   }
 
   // C1
-  const mine = dirs(path.join(tree, 'aipex', 'skills')) || [];
-  for (const n of mine.filter((m) => aipeSkills.includes(m))) {
+  const mine = dirs(path.join(tree, 'aipex', 'skills'));
+  if (mine === null) fail('C1', 'aipex/skills/ readable', 'missing', 'nothing to compare against AIPe skills');
+  for (const n of (mine || []).filter((m) => aipeSkills.includes(m))) {
     fail('C1', `no skill "${n}" in AIPe`, `AIPe skill folder "${n}" collides with aipex/skills/${n}`, `aipex/skills/${n}`);
   }
   // C2
   let name = null; try { name = JSON.parse(plugin).name; } catch { /* reported below */ }
-  if (name !== contract.plugin || name === contract.aipexPlugin) {
+  let mineName = null; try { mineName = JSON.parse(read(path.join(tree, 'aipex', '.claude-plugin', 'plugin.json'))).name; } catch { /* no AIPEx plugin to collide with */ }
+  if (name !== contract.plugin || name === mineName) {
     fail('C2', `plugin name "${contract.plugin}"`, `AIPe plugin name is ${JSON.stringify(name)}`, 'marketplace entry and coexistence (029 §6)');
   }
   // C3
@@ -68,6 +70,13 @@ export function checkContract(tree = defaultTree, { tag = null } = {}) {
   }
   // C6
   for (const f of contract.licenceFiles) if (!exists(path.join(tree, f))) fail('C6', f, 'missing', 'licence and notice (029 A7)');
+  // The AIPEx holder is read from aipex/package.json (author), never copied here.
+  let author = null; try { author = JSON.parse(read(path.join(tree, 'aipex', 'package.json'))).author; } catch { /* reported below */ }
+  if (!author) fail('C6', 'aipex/package.json author', 'missing', 'both copyright holders (029 A7)');
+  else for (const f of contract.holderFiles) {
+    const body = read(path.join(tree, f));
+    if (body !== null) for (const h of [contract.upstreamHolder, author].filter((x) => !body.includes(x))) fail('C6', `${f} names ${h}`, 'not named', 'both copyright holders (029 A7)');
+  }
   // C7
   if (!tag) skipped.push({ id: 'C7', reason: 'no tag given' });
   else {
