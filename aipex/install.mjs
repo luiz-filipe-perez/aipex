@@ -12,6 +12,7 @@ import { cli as configCli } from "./scripts/config.mjs";
 import { cli as limitsCli } from "./scripts/limits.mjs";
 import { cli as doctorCli } from "./scripts/doctor.mjs";
 import { cli as hintsCli } from "./scripts/hints.mjs";
+import { cli as reportCli } from "./scripts/report.mjs";
 import { cli as agentisticsCli } from "./scripts/agentistics.mjs";
 import { cli as handoffCli } from "./scripts/handoff.mjs";
 import { cli as routeCli } from "./scripts/route.mjs";
@@ -396,6 +397,7 @@ export function run(argv, log = console.log) {
     else console.error("usage: aipex runtime gc [options]");
     return 2;
   }
+  if (argv[0] === "report") return reportCli(argv.slice(1), { log });
   if (argv[0] === "hints") return hintsCli(argv.slice(1), { log });
   if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
   if (argv[0] === "handoff") return handoffCli(argv.slice(1), { log });

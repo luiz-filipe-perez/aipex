@@ -38,7 +38,7 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [031](031-tier2-live-verification.md) | live verification of level 2 harnesses (Cursor, Copilot, Kimi): `none` to `reported`/`counted` | draft, awaiting owner approval |
 | [032](032-marketplace-packaging.md) | marketplace packaging for Cursor, Copilot and Gemini extensions (`aipex package`) | draft |
 | [033](033-role-declare-verify.md) | declare the session role at open and verify it by read-back (`aipex role assert`) | implemented (core, CLI, tests, `agentistics` skill wiring); QA by another model pending |
-| [034](034-problem-reports.md) | problem reports (bug, flow defect, friction): redacted local draft, sent only with the owner's yes | draft, first slice (redaction and draft core) |
+| [034](034-problem-reports.md) | problem reports (bug, flow defect, friction): redacted local draft, sent only with the owner's yes | draft, first and second slice (redaction and draft core) |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in
