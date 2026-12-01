@@ -157,6 +157,8 @@ Adapter command `aipex agentistics handoff` (Agentistics only, 3.5): the same fi
 
 ### 3.5 Steps and order
 
+Spec [033](033-role-declare-verify.md) adds the read-back check of `role` in the `agentistics` skill, outside this engine.
+
 **Without Agentistics: the method, not an engine (owner decision 2026-11-24).** The successor runs the core `inherit`, reads the handoff document and follows `aipex/method/leadership-handoff.md` in this order. Nothing records, orders or checks these steps; they are the sessions' own acts:
 
 | # | Act | Who does it |

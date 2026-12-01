@@ -16,11 +16,11 @@ Role is an attribute of the session (Agentistics: `agentistics_session_role`), n
 
 ## 3. Command
 
-`aipex role assert --want leader|manager|worker [--json] < readback.json` reads the JSON that `agentistics_session_role` returned (scripts never speak MCP, 019 principle 2). Exit 0 verified; 3 `ROLE_MISMATCH` or `ROLE_UNVERIFIED`; 2 usage. The 018 engine adds a verification step after `role` that runs this check on the read-back; the open recipe of the `agentistics` skill does the same for non-handoff opens.
+`aipex role assert --want leader|manager|worker [--json] < readback.json` reads the JSON that `agentistics_session_role` returned (scripts never speak MCP, 019 principle 2). Exit 0 verified; 3 `ROLE_MISMATCH` or `ROLE_UNVERIFIED`; 2 usage. The `agentistics` skill runs this check after the setter, both on a plain open and in the handoff loop.
 
-The session-start line `ROLE_MISMATCH` of `role.mjs context` (019) is a different, passive check: it only warns and changes nothing. `role assert` is the active check of the opener.
+The session-start line `ROLE_MISMATCH` of `role.mjs context` (019) is a different, passive check: it only warns and changes nothing, and it accepts looser prefixes (`[LEADER]`, `[ LIDER ]`, any position) than the strict `^[ LEADER|LÍDER ] - ` of R4. Only the active exit-3 failure of `role assert` is a report trigger (034 R1); the passive warning is not. `role assert` is the active check of the opener.
 
-Wiring done in the `agentistics` skill (open recipe and the handoff loop); the engine itself stays unchanged because scripts never speak MCP.
+Wiring done in the `agentistics` skill (open recipe and the handoff loop); the 018 engine itself stays unchanged because scripts never speak MCP (so a skipped skill still leaves the `ok` ack of `role` coming from `changed: true`, 019 §3.3). The command is routed by `install.mjs` (`aipex role assert`); a test calls it by that path.
 
 ## 4. Tests
 

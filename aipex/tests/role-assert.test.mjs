@@ -8,6 +8,9 @@ import { assertRole } from '../scripts/lib/role-assert-core.mjs';
 
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'role-assert.mjs');
 const run = (args, input) => spawnSync(process.execPath, [CLI, ...args], { input, encoding: 'utf8' });
+// The path the skill documents: `aipex role assert ...` is install.mjs.
+const AIPEX = path.join(path.dirname(CLI), '..', 'install.mjs');
+const viaAipex = (args, input) => spawnSync(process.execPath, [AIPEX, 'role', 'assert', ...args], { input, encoding: 'utf8' });
 
 test('leader ok with pt and en prefix', () => {
   assert.equal(assertRole('leader', { role: 'leader', title: '[ LÍDER ] - X' }).ok, true);
@@ -37,4 +40,12 @@ test('CLI exit codes', () => {
   assert.equal(run(['--want', 'leader', '--json'], '{"role":"worker","title":"X"}').status, 3);
   assert.equal(run(['--want', 'leader'], 'not json').status, 3);
   assert.equal(run(['--want', 'boss'], '{}').status, 2);
+});
+test('`aipex role assert` (install.mjs) works as the skill documents it', () => {
+  const ok = viaAipex(['--want', 'leader', '--json'], '{"role":"leader","title":"[ LEADER ] - X"}');
+  assert.equal(ok.status, 0);
+  assert.equal(JSON.parse(ok.stdout).ok, true);
+  assert.equal(viaAipex(['--want', 'leader'], '{"role":"worker","title":"X"}').status, 3);
+  assert.equal(viaAipex(['--want', 'leader'], '').status, 3);
+  assert.equal(viaAipex([], '{}').status, 2);
 });
