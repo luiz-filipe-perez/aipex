@@ -1,6 +1,8 @@
 // Handoff step engine of the Agentistics adapter (Spec 018 §3.5-3.8, Spec 019 §3.3). Pure: no files, no processes.
 // Progress lives in the successor's role record as `inherited.steps: { <id>: { status, code, attempts, at } }`.
 
+import { assertRole } from './role-assert-core.mjs';
+
 const RESOLVED = new Set(['done', 'tolerated', 'skipped']);
 const OK_CODES = new Set(['ok', 'already']);
 export const CODE_RE = /^[a-z_]{1,32}$/;
@@ -108,12 +110,20 @@ export function report(steps) {
 const stamp = (s, now, patch) => Object.assign(s, patch, { at: now });
 
 /** Records one result (`--ack`). Mutates `steps`; returns warnings. Throws StepError for unknown or out-of-order steps. */
-export function ack(steps, id, result, code, now) {
+export function ack(steps, id, result, code, now, readback) {
   const s = byId(steps, id);
   if (!s) throw new StepError('UNKNOWN_STEP', `unknown step: ${id}`);
   if (s.status !== 'pending') return [{ id: 'STEP_NOT_PENDING', message: `${id} is already ${s.status}; nothing recorded` }];
   if (!ready(s, steps)) throw new StepError('OUT_OF_ORDER', `${id} waits for ${s.after.filter((a) => !RESOLVED.has(byId(steps, a).status)).join(', ')}`);
   const attempts = s.attempts + 1;
+  // Spec 033: `role` only resolves after a verified read-back; the prompt or the setter's answer is never proof.
+  if (id === 'role' && (result === 'ok' || (s.tolerate || []).includes(code))) {
+    const v = assertRole(s.args.role, readback);
+    if (!v.ok) {
+      stamp(s, now, { status: 'failed', code: v.code, attempts });
+      return [{ id: v.code, message: `role step failed: wanted ${s.args.role}, read back ${v.got ?? 'nothing'}; --retry role once, a second failure is HANDOFF_STUCK` }];
+    }
+  }
   if (result === 'ok') {
     if (code && !OK_CODES.has(code)) throw new StepError('USAGE', `--result ok takes --code ok or already, not ${code}`);
     stamp(s, now, { status: 'done', code: code || 'ok', attempts });

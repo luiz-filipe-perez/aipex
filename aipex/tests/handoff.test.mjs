@@ -54,6 +54,7 @@ const fakeFront = (extra = {}) => new FakeAgentistics({
 });
 
 /** The runner: run the engine, execute `next`, ack its result, until complete or needsApproval (018 §6). */
+const readBack = (role) => ({ role, title: role === 'leader' ? '[ LEADER ] - n' : 'n' });
 function drive(h, fake, { out = h.run(), retryOnce = false, skipExec = new Set(), stopAt = () => false } = {}) {
   for (let i = 0; i < 100; i++) {
     assert.equal(out.exit, 0, out.text);
@@ -65,7 +66,9 @@ function drive(h, fake, { out = h.run(), retryOnce = false, skipExec = new Set()
     const step = d.steps.find((s) => s.id === d.next);
     let a = { result: 'ok', code: 'ok' };
     if (step.kind === 'adapter' && !skipExec.delete(step.id)) a = ackFor(normalizeResult(step.op, fake.call(step.op, step.args)));
-    out = h.run('--ack', step.id, '--result', a.result, '--code', a.code);
+    // Spec 033: the `role` ack carries a read-back of the fake's role for NEW (the skipped first pass pretends it is leader).
+    const rb = step.id === 'role' ? ['--readback', JSON.stringify(a.code === 'ok' || a.code === 'already' ? readBack(fake.roles[NEW] || 'leader') : readBack('worker'))] : [];
+    out = h.run('--ack', step.id, '--result', a.result, '--code', a.code, ...rb);
   }
   throw new Error('driver did not finish');
 }
@@ -348,4 +351,31 @@ test('usage: --status before any handoff exits 4; bad flags exit 2; the installe
     { cwd: h.ws, env: h.base, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(JSON.parse(r.stdout).warnings.some((w) => w.id === 'AGENTISTICS_ABSENT'));
+});
+
+test('033: role step resolves only after a verified read-back; mismatch fails, retry once, then HANDOFF_STUCK', () => {
+  const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  h.run();
+  h.run('--ack', 'announce', '--result', 'ok');
+  const ack = (...rb) => h.run('--ack', 'role', '--result', 'ok', '--code', 'ok', ...rb);
+  const none = ack();
+  assert.equal(none.exit, 3, none.text);
+  assert.equal(step(none, 'role').code, 'ROLE_UNVERIFIED');
+  assert.equal(step(none, 'role').status, 'failed');
+  assert.equal(h.run('--retry', 'role').exit, 0);
+  const bad = ack('--readback', JSON.stringify({ role: 'leader', title: 'no prefix' }));
+  assert.equal(bad.exit, 3);
+  assert.equal(step(bad, 'role').code, 'ROLE_MISMATCH');
+  const stuck = h.run('--retry', 'role');
+  assert.equal(stuck.exit, 5);
+  assert.equal(stuck.json.needsApproval.id, 'HANDOFF_STUCK');
+});
+
+test('033: a verified read-back (also for already) lets role resolve; unverified setter answer never does', () => {
+  const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  h.run();
+  h.run('--ack', 'announce', '--result', 'ok');
+  const ok = h.run('--ack', 'role', '--result', 'ok', '--code', 'already', '--readback', JSON.stringify(readBack('leader')));
+  assert.equal(ok.exit, 0, ok.text);
+  assert.equal(step(ok, 'role').status, 'done');
 });

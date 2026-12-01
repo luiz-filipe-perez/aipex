@@ -39,7 +39,8 @@ The successor runs the engine; never run a second sequence by hand beside it.
    and prints JSON with `steps[]`, `next`, `complete`, `closeAllowed`.
 3. Loop until `complete` or `needsApproval`:
    - execute `next` (table in the method doc, section 3);
-   - after the `role` step, read the role back and run `aipex role assert` before acking it `ok`;
+   - after the `role` step, read the role back (`agentistics_session_role(ref=NEW)`) and ack with
+     `--readback '<that JSON>'`; without a verified one the step fails (`ROLE_MISMATCH`/`ROLE_UNVERIFIED`, exit 3);
    - record it: `aipex agentistics handoff --session NEW --from OLD --ack <step> --result ok|failed --code <code>`;
    - codes: `ok`, `already` with `--result ok`; anything else with `--result failed`.
 4. `announce` and `notify:<id>` are messages you send; `clear` is your check that the predecessor

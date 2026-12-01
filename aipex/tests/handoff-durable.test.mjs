@@ -234,7 +234,8 @@ test('E2E with Agentistics: leader resume drives D5 handoff, switchAccount norma
       code = normalizeResult(step.op, raw);
     }
     const { result, code: c } = ackFor(code);
-    const ack = runJson(AGENTISTICS_CLI, ['handoff', '--session', 'lead-b', '--from', 'lead-a', '--ack', step.id, '--result', result, '--code', c], env, ws);
+    const ack = runJson(AGENTISTICS_CLI, ['handoff', '--session', 'lead-b', '--from', 'lead-a', '--ack', step.id, '--result', result, '--code', c,
+      ...(step.id === 'role' ? ['--readback', JSON.stringify({ role: 'leader', title: '[ LEADER ] - n' })] : [])], env, ws);
     assert.equal(ack.status, 0, ack.stderr);
     plan = ack.json.data;
   }

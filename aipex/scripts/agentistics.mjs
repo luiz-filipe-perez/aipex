@@ -14,8 +14,8 @@ import { buildPlan, ack, retry, storeOf, nextStep, isComplete, closeAllowed, rep
 const ROLE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'role.mjs');
 const METHOD = 'method/leadership-handoff.md';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const USAGE = 'usage: aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <code>] | --retry <step>]';
-const VALUED = new Set(['session', 'from', 'ack', 'result', 'code', 'retry']);
+const USAGE = 'usage: aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <code>] [--readback <json>] | --retry <step>]';
+const VALUED = new Set(['session', 'from', 'ack', 'result', 'code', 'retry', 'readback']);
 
 const err = (id, message, hint = '') => ({ id, key: null, message_en: message, message_pt: message, hint });
 
@@ -31,7 +31,7 @@ function parse(argv) {
   }
   if ([o.status, o.ack, o.retry].filter(Boolean).length > 1) throw new StepError('USAGE', USAGE);
   if (o.ack && !['ok', 'failed'].includes(o.result)) throw new StepError('USAGE', '--ack needs --result ok|failed');
-  if (!o.ack && (o.result || o.code)) throw new StepError('USAGE', USAGE);
+  if (!o.ack && (o.result || o.code || o.readback)) throw new StepError('USAGE', USAGE);
   if (o.code && !CODE_RE.test(o.code)) throw new StepError('USAGE', `bad --code: ${o.code}`);
   for (const f of ['session', 'from']) if (o[f] !== undefined && !ID_RE.test(o[f])) throw new StepError('USAGE', `--${f} missing or invalid`);
   return o;
@@ -88,7 +88,10 @@ export function cli(argv, { log = console.log, err: errOut = console.error, env 
     if (o.status) subs = Object.keys(stored).filter((k) => k.startsWith('adopt:')).map((k) => ({ id: k.slice(6), role: (readRecord(ws, k.slice(6)) || {}).role || null, live: null }));
     const steps = buildPlan({ from: o.from, to: o.session, role: rec.role, task: rec.task, subs, stored });
     const now = new Date(env.AIPEX_NOW || Date.now()).toISOString();
-    if (o.ack) warnings.push(...ack(steps, o.ack, o.result, o.code, now));
+    let readback = null;
+    try { readback = o.readback ? JSON.parse(o.readback) : null; } catch { /* ROLE_UNVERIFIED in ack */ }
+    const ackWarnings = o.ack ? ack(steps, o.ack, o.result, o.code, now, readback) : [];
+    warnings.push(...ackWarnings);
     if (o.retry) warnings.push(...retry(steps, o.retry, now));
 
     const inherited = { ...rec.inherited, transport: 'agentistics', steps: storeOf(steps) };
@@ -104,8 +107,9 @@ export function cli(argv, { log = console.log, err: errOut = console.error, env 
     const data = { handoff, local, subordinates: subs, steps: steps.map(({ retried, ...s }) => s), next,
       complete: isComplete(steps), closeAllowed: closeAllowed(steps), method: METHOD };
     print({ data, warnings: [...warnings, ...coreWarnings, ...r.warnings], needsApproval: r.needsApproval });
+    const roleFail = ackWarnings.some((w) => w.id === 'ROLE_MISMATCH' || w.id === 'ROLE_UNVERIFIED');
     errOut(`handoff ${o.from} -> ${o.session}: ${data.complete ? 'complete' : `next ${next || '(retry or decide)'}`}`);
-    return 0;
+    return roleFail ? 3 : 0;
   } catch (e) {
     const se = e instanceof StepError ? e : new StepError('ERROR', e.message, 1);
     errOut(`agentistics: ${se.message}`);

@@ -20,11 +20,11 @@ Role is an attribute of the session (Agentistics: `agentistics_session_role`), n
 
 The session-start line `ROLE_MISMATCH` of `role.mjs context` (019) is a different, passive check: it only warns and changes nothing. `role assert` is the active check of the opener.
 
-Wiring done in the `agentistics` skill (open recipe and the handoff loop); the engine itself stays unchanged because scripts never speak MCP.
+Engine wiring (`scripts/lib/handoff-core.mjs` `ack`, `scripts/agentistics.mjs`): `--ack role --result ok|failed --code ok|already` takes `--readback '<json>'`, the answer of `agentistics_session_role(ref=NEW)`. The step becomes `done`/`tolerated` only if `assertRole(step.args.role, readback)` passes; otherwise it is `failed` with code `ROLE_MISMATCH` or `ROLE_UNVERIFIED` (no or unparsable `--readback`), the warning of the same id is printed and the command exits 3. `--retry role` works once; the second failure is `HANDOFF_STUCK` (exit 5, 018 §3.7). Scripts still never speak MCP: the opener passes the read-back. The open recipe of the `agentistics` skill (non-handoff opens) keeps using `aipex role assert`.
 
 ## 4. Tests
 
-Pure core (`aipex/scripts/lib/role-assert-core.mjs`) plus CLI: leader ok (prefix pt and en); leader requested but worker read back; worker with leader prefix; manager accepts native `leader`; empty or garbage read-back is `ROLE_UNVERIFIED`; the prompt text never changes the result; usage error exits 2.
+Engine (`tests/handoff.test.mjs`, FakeAgentistics): `role` ack without or with a bad read-back fails, retry once, second failure is HANDOFF_STUCK; a verified read-back (also with `already`) resolves it. Pure core (`aipex/scripts/lib/role-assert-core.mjs`) plus CLI: leader ok (prefix pt and en); leader requested but worker read back; worker with leader prefix; manager accepts native `leader`; empty or garbage read-back is `ROLE_UNVERIFIED`; the prompt text never changes the result; usage error exits 2.
 
 ## 5. Not covered
 
