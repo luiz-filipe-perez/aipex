@@ -1,6 +1,6 @@
 # 033: declare the role at session open, then verify it
 
-Status: draft (2026-12-01). Origin: a manager opened a "leader" session whose role was only written in the opening prompt; it started as a worker (no `[ LÍDER ]` prefix, worker briefing). Related: [018](018-leadership-handoff.md) §3.5 (`session.setRole`), [019](019-agentistics-adapter.md) §3.3, [004](004-role-registry.md).
+Status: draft, implemented as core + CLI + skill wiring (2026-12-01). Origin: a manager opened a "leader" session whose role was only written in the opening prompt; it started as a worker (no `[ LÍDER ]` prefix, worker briefing). Related: [018](018-leadership-handoff.md) §3.5 (`session.setRole`), [019](019-agentistics-adapter.md) §3.3, [004](004-role-registry.md).
 
 ## 1. Problem
 
@@ -17,6 +17,10 @@ Role is an attribute of the session (Agentistics: `agentistics_session_role`), n
 ## 3. Command
 
 `aipex role assert --want leader|manager|worker [--json] < readback.json` reads the JSON that `agentistics_session_role` returned (scripts never speak MCP, 019 principle 2). Exit 0 verified; 3 `ROLE_MISMATCH` or `ROLE_UNVERIFIED`; 2 usage. The 018 engine adds a verification step after `role` that runs this check on the read-back; the open recipe of the `agentistics` skill does the same for non-handoff opens.
+
+The session-start line `ROLE_MISMATCH` of `role.mjs context` (019) is a different, passive check: it only warns and changes nothing. `role assert` is the active check of the opener.
+
+Wiring done in the `agentistics` skill (open recipe and the handoff loop); the engine itself stays unchanged because scripts never speak MCP.
 
 ## 4. Tests
 

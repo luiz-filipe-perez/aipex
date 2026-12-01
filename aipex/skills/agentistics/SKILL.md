@@ -15,6 +15,12 @@ Without Agentistics none of this applies and nothing breaks.
 
 - After `aipex-role set --role leader|worker`, mirror it with `agentistics_session_role`.
   Before claiming leader, check `agentistics_sessions` for a live leader on the same task.
+- Declare, then verify (spec 033). Opening or handing over a session with a role: call
+  `agentistics_session_role(ref=<session>, role=...)`, then read it back with
+  `agentistics_session_role(ref=<session>)` and pipe the answer to
+  `aipex role assert --want leader|manager|worker`. Exit 3 (`ROLE_MISMATCH` or
+  `ROLE_UNVERIFIED`) means stop and report it; retry the setter once. The words in the
+  opening prompt are never proof of the role.
 - Manager: role `leader` in Agentistics plus `agentistics_session_leads(add=[front tasks])`.
 - Leaders are filed on the task itself; workers always on a subtask (`subtaskId`).
   A worker in another repository: open it without `--task`, then `agentistics_task_session`.
@@ -33,6 +39,7 @@ The successor runs the engine; never run a second sequence by hand beside it.
    and prints JSON with `steps[]`, `next`, `complete`, `closeAllowed`.
 3. Loop until `complete` or `needsApproval`:
    - execute `next` (table in the method doc, section 3);
+   - after the `role` step, read the role back and run `aipex role assert` before acking it `ok`;
    - record it: `aipex agentistics handoff --session NEW --from OLD --ack <step> --result ok|failed --code <code>`;
    - codes: `ok`, `already` with `--result ok`; anything else with `--result failed`.
 4. `announce` and `notify:<id>` are messages you send; `clear` is your check that the predecessor
