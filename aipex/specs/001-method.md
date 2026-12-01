@@ -21,20 +21,20 @@ rules in separate documents so a change has one authoritative home.
 
 | File | Decides | Read when |
 |---|---|---|
-| `method/README.md:6-19` | index, reading order, role vocabulary | a session starts |
-| `method/leadership.md:6-101` | arrangement A or B, roles, reporting and handoff | opening or handing over |
-| `method/proportional-ceremony.md:1-60` | small versus big process | before dispatch |
-| `method/dispatch.md:8-66` | whether to dispatch, model class and parallelism | before every dispatch |
-| `method/proportional-verification.md:1-28` | visual probe versus full check | choosing proof |
-| `method/prototype-mode.md:1-83` | prototype/full cut line and QA target | starting a journey/spec |
-| `method/handoff-template.md:1-76` | screen handoff shape and data table (screens only) | closing prototype delivery |
-| `method/leadership-handoff.md:1-71` | leader or manager handoff document and swap order | handing over a coordinator role |
-| `method/closing-a-front.md:8-36` | draft PR, review window and authorization | ending a front |
-| `method/one-source-per-rule.md:1-37` | rule inventory, pointers and precedence | changing a rule |
+| `aipex/method/README.md:6-19` | index, reading order, role vocabulary | a session starts |
+| `aipex/method/leadership.md:6-101` | arrangement A or B, roles, reporting and handoff | opening or handing over |
+| `aipex/method/proportional-ceremony.md:1-60` | small versus big process | before dispatch |
+| `aipex/method/dispatch.md:8-66` | whether to dispatch, model class and parallelism | before every dispatch |
+| `aipex/method/proportional-verification.md:1-28` | visual probe versus full check | choosing proof |
+| `aipex/method/prototype-mode.md:1-83` | prototype/full cut line and QA target | starting a journey/spec |
+| `aipex/method/handoff-template.md:1-76` | screen handoff shape and data table (screens only) | closing prototype delivery |
+| `aipex/method/leadership-handoff.md:1-71` | leader or manager handoff document and swap order | handing over a coordinator role |
+| `aipex/method/closing-a-front.md:8-36` | draft PR, review window and authorization | ending a front |
+| `aipex/method/one-source-per-rule.md:1-37` | rule inventory, pointers and precedence | changing a rule |
 
 The recommended new-session order is leadership, proportional ceremony, then
-dispatch (`method/README.md:18`). `PE`, `coordinator` and `specialist` are the
-shared terms (`method/README.md:19`). The documents point to each other instead
+dispatch (`aipex/method/README.md:18`). `PE`, `coordinator` and `specialist` are the
+shared terms (`aipex/method/README.md:19`). The documents point to each other instead
 of copying rules, especially around verification and prototype mode.
 
 The method records operational decisions, not executable CLI output. It has no
@@ -61,7 +61,7 @@ runtime entry point and no exit codes.
 ## 5. Gaps
 
 - The repository has no executable checker for method cross-links or line-count claims.
-- `method/README.md` names the reading order; it does not enforce that a session reads it.
+- `aipex/method/README.md` names the reading order; it does not enforce that a session reads it.
 - The method describes ledger and PE flows implemented by another system, not this package.
 
 ## 6. Context cost

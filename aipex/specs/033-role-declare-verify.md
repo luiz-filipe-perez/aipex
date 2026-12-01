@@ -24,7 +24,7 @@ Wiring done in the `agentistics` skill (open recipe and the handoff loop); the e
 
 ## 4. Tests
 
-Pure core (`scripts/lib/role-assert-core.mjs`) plus CLI: leader ok (prefix pt and en); leader requested but worker read back; worker with leader prefix; manager accepts native `leader`; empty or garbage read-back is `ROLE_UNVERIFIED`; the prompt text never changes the result; usage error exits 2.
+Pure core (`aipex/scripts/lib/role-assert-core.mjs`) plus CLI: leader ok (prefix pt and en); leader requested but worker read back; worker with leader prefix; manager accepts native `leader`; empty or garbage read-back is `ROLE_UNVERIFIED`; the prompt text never changes the result; usage error exits 2.
 
 ## 5. Not covered
 

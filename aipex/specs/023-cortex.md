@@ -195,7 +195,7 @@ Ledger: the Spec 010 §3.9 file, three new line types, same 2 KB cap and privacy
 
 Rollups are computed, never stored: per Cortex (one `id`), per leader (`caller`, followed along `replaced_by`, so a successor owns its predecessor's live consults and their cap slots), per manager (the caller's current superior). The `ledger` adapter of Spec 017 §3.2 sums `cortex.close` usage with `outcome` lines, so Cortex spend reaches the brakes even without another source; with Agentistics the plan limits already see it. CX9's Spec 014 part is the context cap (A14), and spend rolls up through Spec 017 only.
 
-Check-in: `aipex cortex status [--leader <id> | --manager <id>] [--json]` prints one line per coordinator, for example `Cortex: 1 live of 1 · 3 consults in 14 days · 410k tokens (est 3.10 usd) · band clear · nudge none`. The leader's check-in (`method/leadership.md §5`) includes it. It adds nothing to SessionStart.
+Check-in: `aipex cortex status [--leader <id> | --manager <id>] [--json]` prints one line per coordinator, for example `Cortex: 1 live of 1 · 3 consults in 14 days · 410k tokens (est 3.10 usd) · band clear · nudge none`. The leader's check-in (`aipex/method/leadership.md §5`) includes it. It adds nothing to SessionStart.
 
 ### 3.8 Anti-underuse nudge
 
@@ -234,7 +234,7 @@ Role registry (Spec 004): `aipex cortex open` runs in the coordinator's session 
 
 | Step | With Agentistics (adapter active, Spec 019 §3.1) | Without Agentistics |
 |---|---|---|
-| Open | the leader creates a subtask `Cortex: <question>` and opens a worker session through the adapter's launcher, filed on that subtask (Spec 019 §3.2 unit rule), native role `worker`, label `aipex:cortex` | the harness's native subagent with the route's model passed explicitly, using role file `agents/cortex.md` (read-only tools, no fixed model); or the harness's own exec from `launch.argv` with its read-only mode |
+| Open | the leader creates a subtask `Cortex: <question>` and opens a worker session through the adapter's launcher, filed on that subtask (Spec 019 §3.2 unit rule), native role `worker`, label `aipex:cortex` | the harness's native subagent with the route's model passed explicitly, using role file `aipex/agents/cortex.md` (read-only tools, no fixed model); or the harness's own exec from `launch.argv` with its read-only mode |
 | Limits | `agentistics` origin of Spec 017 (plan limits) | `cli`, `manual` or `ledger` origins of Spec 017 |
 | Manager approval | `agentistics_session_message(kind="question")` from leader to manager; the manager answers and runs `aipex cortex approve --by-manager` | any message channel the sessions share; the same `approve` command records it |
 | Handback | `kind="handback"` without `awaiting`, pointing to `report.md` | the subagent's final message points to `report.md` |
@@ -257,7 +257,7 @@ All commands use the Spec 012 envelope and exit meanings.
 | `aipex cortex status [--leader id \| --manager id] [--json]` | live count, caps, rollups, band, nudge, and the temporary approvals view (§3.3) | 0 |
 | `aipex cortex hire (--repo <r> \| --general) [--name <name>]` | §3.9 | 0; 5 without `--name`: ask the person for the persona's name |
 
-Ledger lock: every command that re-checks and appends (`open`, `open --id`, `approve`, `close`, `adopt`, `prune`) holds `router/ledger.lock` through `withLock` (`scripts/cortex.mjs:192-199`), which uses the shared protocol of Spec 015 §4.3.1 (`acquireLock`, `scripts/lib/safe-fs.mjs:153-172`): exclusive create; the lock is stale only when its holder cannot be running: its pid is dead, or alive but with another start time or boot id than recorded (a reused pid); a live holder with the recorded start is never broken, however old; with no comparable start a live pid is stale after 10 minutes; another host or unreadable content falls back to 30 s; a stale lock is broken only under a guard tied to the exact instance observed, never by pathname, so two writers never both enter; still held after 50 tries 40 ms apart exits 9 `CORTEX_LOCKED`.
+Ledger lock: every command that re-checks and appends (`open`, `open --id`, `approve`, `close`, `adopt`, `prune`) holds `router/ledger.lock` through `withLock` (`aipex/scripts/cortex.mjs:192-199`), which uses the shared protocol of Spec 015 §4.3.1 (`acquireLock`, `aipex/scripts/lib/safe-fs.mjs:153-172`): exclusive create; the lock is stale only when its holder cannot be running: its pid is dead, or alive but with another start time or boot id than recorded (a reused pid); a live holder with the recorded start is never broken, however old; with no comparable start a live pid is stale after 10 minutes; another host or unreadable content falls back to 30 s; a stale lock is broken only under a guard tied to the exact instance observed, never by pathname, so two writers never both enter; still held after 50 tries 40 ms apart exits 9 `CORTEX_LOCKED`.
 
 ## 4. Limits
 
@@ -268,7 +268,7 @@ Ledger lock: every command that re-checks and appends (`open`, `open --id`, `app
 - `cortex.caps.perDayTokens` is lowered, never raised, by the workspace layer, and never below 10,000.
 - `cortex.budget.tokens` at most 1,200,000 at any layer; one raise per consult, to at most twice the preset value, with the user's yes (§3.7).
 - No SessionStart line for sessions that are not a Cortex; the Cortex line counts inside the 1,200 characters of Spec 014 §4.2.
-- `agents/cortex.md` and any Cortex persona body stay within Spec 014 §5 (300-character description, 120-line body).
+- `aipex/agents/cortex.md` and any Cortex persona body stay within Spec 014 §5 (300-character description, 120-line body).
 - No telemetry; the ledger never leaves the machine; no prompt text in the ledger.
 - The nudge never blocks, never opens a consult, and never appears in `--json` stdout other than as a field.
 
@@ -286,8 +286,8 @@ Ledger lock: every command that re-checks and appends (`open`, `open --id`, `app
 - A10. With 3 trigger events and no consult in 14 days, `status` shows `CORTEX_UNDERUSED`; above the preset band it shows `CORTEX_OVERUSED`; neither changes any exit code.
 - A11. `resolve --repo r --role cortex` returns the repo persona, or the general one with `CORTEX_GENERAL_FALLBACK`; nothing is written under `.aipe/`.
 - A12. Without Agentistics the whole flow runs on the native path with `transport: native`; with the adapter active the session is filed on a subtask, never the task root.
-- A13. Renaming the labels in the term table changes every human message; user-facing message catalogs and templates hold no hardcoded label outside `term.cortex` (grep test, excluding protocol, CLI, role-id and path tokens such as `agents/cortex.md`, `CORTEX?`, `aipex cortex`, `cortex.*`).
-- A14. Budget test: `agents/cortex.md`, the Cortex SessionStart line and a sample persona pass Spec 014 caps.
+- A13. Renaming the labels in the term table changes every human message; user-facing message catalogs and templates hold no hardcoded label outside `term.cortex` (grep test, excluding protocol, CLI, role-id and path tokens such as `aipex/agents/cortex.md`, `CORTEX?`, `aipex cortex`, `cortex.*`).
+- A14. Budget test: `aipex/agents/cortex.md`, the Cortex SessionStart line and a sample persona pass Spec 014 caps.
 - A15. A consult blocked by both `overCap` and `heavier` keeps one `<id>`: `open --id` exits with the open gate's code until both approvals exist, then opens; two pending consults approved by the manager at 4 of 5 cannot both open (the second re-check exits 5).
 - A16. `close --result aborted` with no report closes the consult (`CORTEX_NO_REPORT`), frees its cap slot, and records `budget.tokens` as estimated usage when `--tokens` is absent.
 - A17. After `inherit`, the successor's cap counts the predecessor's live consult and it may resume the predecessor's pending `<id>`; a heavier consult still asks it again under `ask-first` (CX5); `open` writes no role record for the coordinator's session.
@@ -307,8 +307,8 @@ Ledger lock: every command that re-checks and appends (`open`, `open --id`, `app
 | CLI integration | `open` (including pending exit 5/10, `approve --id`, `open --id`), `close`, `status`, `hire` in a temp workspace and `AIPEX_HOME`; tracked+untracked snapshot check; ledger lines (`cortex.open`, `cortex.approval` with `caller`, `cortex.close`); nothing under `.aipe/` |
 | Resolver | repo persona, general fallback, overlay registry, byte-equal reference copy (`personas/<repo>/<slug>/` and `personas/_general/<slug>/`) |
 | Adapter | fake Agentistics: subtask filing, manager approval by message, handback; absent adapter takes the native path |
-| Budget | `tests/budget.test.mjs` covers the new role file, persona sample and context line |
-| Static / grep | grep over user-facing message files confirms no hardcoded `Cortex`/`Córtex` label outside `term.cortex`, excluding protocol/CLI/path tokens (`agents/cortex.md`, `CORTEX?`, `aipex cortex`, `cortex.*`) (A13) |
+| Budget | `aipex/tests/budget.test.mjs` covers the new role file, persona sample and context line |
+| Static / grep | grep over user-facing message files confirms no hardcoded `Cortex`/`Córtex` label outside `term.cortex`, excluding protocol/CLI/path tokens (`aipex/agents/cortex.md`, `CORTEX?`, `aipex cortex`, `cortex.*`) (A13) |
 
 All fixtures use invented harnesses, models, repos and accounts.
 
@@ -329,7 +329,7 @@ Document rows are for the leader to apply in series; code rows are tracked in [P
 
 | Target | Change |
 |---|---|
-| Spec 003 §2 | Add role file `agents/cortex.md`: read-only advisor, no fixed `model:` (the launch always passes the route's model), tools limited to reading plus writing inside `cortex/<id>/`; launched only through `aipex cortex open` |
+| Spec 003 §2 | Add role file `aipex/agents/cortex.md`: read-only advisor, no fixed `model:` (the launch always passes the route's model), tools limited to reading plus writing inside `cortex/<id>/`; launched only through `aipex cortex open` |
 | Spec 004 §2 | `set` accepts `--role cortex`, `--superior` required (must be a leader or manager), and `--consult-id <id>` required for `cortex` (stored as `consultId`); `context` uses `consultId` to emit the §3.9 line |
 | Spec 005 §2 | Role values add `cortex`; overlay registry `personas.cortex.yaml`; general Cortex (`repo: null`, `<workspace>/.claude/skills/<slug>/SKILL.md` with reference copy `personas/_general/<slug>/SKILL.md`); a `warnings[]` field in the JSON output (§5 Gaps) carrying `CORTEX_GENERAL_FALLBACK` |
 | Spec 010 §3.2 | Flags `--consult`, `--trigger`, `--coordinator-rung`, `--coordinator-effort`, `--away`, and `--heavier-approved` |
@@ -346,7 +346,7 @@ Document rows are for the leader to apply in series; code rows are tracked in [P
 | Spec 012 §4.3 | `cortex.approval: leader-choice` and higher Cortex caps raise permissiveness or spend: human yes |
 | Spec 012 §7.1 | `policy.json` / config schema adds `cortex.*` keys with `x-layers`, `x-risk`, and hard bounds (`cortex.caps.perLeader <= 3`, `cortex.caps.perManager <= 16`; `cortex.caps.perDayTokens >= 10,000`, lowered only by the workspace) |
 | Spec 012 §7.2 | `term.cortex` en/pt and the Cortex codes of this spec |
-| Spec 014 §5 | List `agents/cortex.md`, the Cortex context line and persona bodies under the existing caps |
+| Spec 014 §5 | List `aipex/agents/cortex.md`, the Cortex context line and persona bodies under the existing caps |
 | Spec 015 §3.1, §3.4 | `cortex/<id>/` (ignored), `personas.cortex.yaml`, `personas/<repo>/<slug>/`, and `personas/_general/<slug>/` (committed); ignore list adds `cortex/` |
 | Spec 016 §3.2 | `cortex` object: `approval`, `caps.perLeader`, `caps.perManager`, `caps.perDayTokens`, `budget.tokens`, `budget.cost` |
 | Spec 017 §3.2 | `ledger` adapter sums `cortex.close` usage with `outcome` lines |
@@ -355,9 +355,9 @@ Document rows are for the leader to apply in series; code rows are tracked in [P
 | Spec 020 §3.2.2 | Launch declares `readOnly.how` and `budget.how` |
 | Spec 022 §3.3 | New slice 11 (Cortex), gate after slices 5, 7 and 8 |
 | `specs/PHASE2-CODE-CHANGES.md` §1 | Update slice 11 gate to after slices 5, 7 and 8; update `role.mjs` (`--consult-id`/`consultId`), `route-core.mjs` (`--away`/`--heavier-approved`, `CORTEX_HEAVIER_SKIPPED`), and `aipex cortex` (`open --id`, `pending.json`, `account` on `cortex.open`, `caller` on `cortex.approval`) |
-| `method/leadership.md` §2, §5 | Cortex row in the §2 roles table (on demand, read-only, coordinators call); §5 check-in/status messages include `aipex cortex status` |
-| `method/dispatch.md` §2 | One line: a hard decision before a brief is a Cortex consult, not a writer dispatch; triggers in Spec 023 §3.2 |
-| `skills/leadership/SKILL.md` | Pointer to the triggers and to `aipex cortex open`, within the 120-line cap |
+| `aipex/method/leadership.md` §2, §5 | Cortex row in the §2 roles table (on demand, read-only, coordinators call); §5 check-in/status messages include `aipex cortex status` |
+| `aipex/method/dispatch.md` §2 | One line: a hard decision before a brief is a Cortex consult, not a writer dispatch; triggers in Spec 023 §3.2 |
+| `aipex/skills/leadership/SKILL.md` | Pointer to the triggers and to `aipex cortex open`, within the 120-line cap |
 | `README.md` | "What's inside" mentions the Cortex role; the with/without Agentistics table gains a Cortex row |
 
 Left out on purpose: automatic consults, a Cortex that writes code, multi-question sessions, a separate Cortex ledger file, and learning the bands automatically.

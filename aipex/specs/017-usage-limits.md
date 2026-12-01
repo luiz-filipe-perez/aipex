@@ -86,7 +86,7 @@ One record per `(harness, account)` pair present in the effective accounts (Spec
 | `fallbackFrom` | list of `{origin, code}` | every higher-precedence source skipped, with the reason |
 | `caveats` | list of codes | e.g. `STALE`, `LEDGER_BLIND_SPOT`, `BILLING_UNKNOWN`, `NO_CAP`; text comes from the en/pt message catalog (Spec 012 §7.2) |
 
-Failure and caveat codes: `NOT_CONFIGURED`, `SOURCE_ABSENT`, `SOURCE_ERROR` (command failed or timed out; a program that exists but has no execute permission, EACCES, is also `SOURCE_ERROR`, only a missing program is `SOURCE_ABSENT`: `scripts/limits.mjs:186`), `PARSE_ERROR`, `NO_READING` (the source exists but has no meter for this harness), `ACCOUNT_UNMAPPED`, `NO_CAP`, `EXPIRED` (the window reset after the observation), `STALE`, `LEDGER_BLIND_SPOT` (ledger sees only work AIPEx routed), `BILLING_UNKNOWN`, `CAPACITY_UNKNOWN` (a subscription account whose plan or plan size is not declared; brakes use the base plan).
+Failure and caveat codes: `NOT_CONFIGURED`, `SOURCE_ABSENT`, `SOURCE_ERROR` (command failed or timed out; a program that exists but has no execute permission, EACCES, is also `SOURCE_ERROR`, only a missing program is `SOURCE_ABSENT`: `aipex/scripts/limits.mjs:186`), `PARSE_ERROR`, `NO_READING` (the source exists but has no meter for this harness), `ACCOUNT_UNMAPPED`, `NO_CAP`, `EXPIRED` (the window reset after the observation), `STALE`, `LEDGER_BLIND_SPOT` (ledger sees only work AIPEx routed), `BILLING_UNKNOWN`, `CAPACITY_UNKNOWN` (a subscription account whose plan or plan size is not declared; brakes use the base plan).
 
 ### 3.2 Adapters
 

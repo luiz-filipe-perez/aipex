@@ -18,7 +18,7 @@ Related: [012](012-config-management.md) owns storage, layers, journal and appro
 
 The router design keeps its own `policy.json` and `accounts.json`, in its own folder and format, while Spec 012 already defines layers, files, journal and approval for the same keys (`Spec 012 §1, §1.1, §7.1`). Spec 013 says configuration governs model choice (`Spec 013 header, §3.5`), while the router design makes `route` choose class, effort, harness and rung. Two writers for one decision means a gate can be set in one file and missed by the reader of the other, silently.
 
-Today no loader exists. The code reads only two loose files: the user `config.json` (`scripts/lib/common-workspace.mjs:38-50`) and the workspace `config.json` for `pairs` (`scripts/lib/pair-core.mjs:9-11`).
+Today no loader exists. The code reads only two loose files: the user `config.json` (`aipex/scripts/lib/common-workspace.mjs:38-50`) and the workspace `config.json` for `pairs` (`aipex/scripts/lib/pair-core.mjs:9-11`).
 
 ## 2. Principles
 

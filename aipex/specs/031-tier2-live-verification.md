@@ -19,7 +19,7 @@ Related: [017](017-usage-limits.md) §3.2 (`cli` origin), [027](027-usage-reader
 
 The ROADMAP (§2) calls this item "out of scope until Tier 1 contract tests passed (they do)". Three facts frame it:
 
-- `ADAPTERS` has only `claude`, `codex` and `gemini`, all `usage: 'none'`, `reader: null` (`scripts/lib/harness-adapters.mjs:11-31`). Cursor, Copilot and Kimi have **no adapter record at all**, so there is nothing to flip from `none`; the first step is creating the record.
+- `ADAPTERS` has only `claude`, `codex` and `gemini`, all `usage: 'none'`, `reader: null` (`aipex/scripts/lib/harness-adapters.mjs:11-31`). Cursor, Copilot and Kimi have **no adapter record at all**, so there is nothing to flip from `none`; the first step is creating the record.
 - 020 §3.1 lists Cursor and Copilot as Tier 1 *targets* ("immediate Phase 2 adapters") and Kimi as Tier 2, while the ROADMAP groups all three as Tier 2. This spec treats all three as **not yet shipped**: the matrix columns for them in 020 §3.1 are documentation, not verified fields (020 §4 bars shipping unverified fields in an enabled adapter).
 - 020 §3.1 also names `antigravity` and `opencode` as Tier 1 targets, and they have no adapter record either (`harness-adapters.mjs:11-31`). **Scope decision:** this spec covers Cursor, Copilot and Kimi only, because those are the three the ROADMAP row names. Antigravity and OpenCode are not in limbo: they stay "target, no adapter" in 020 §3.1 and need their own slice (open question 7); the tier rewording of question 1 applies to them the same way.
 - The reader contract (027) is finished and every cell of its §7 table is `unverified`. No harness has passed the live check of 027 §3.7 item 1, so no reader has ever run. This spec does not change that contract; it applies it to three harnesses and says who does what.
@@ -79,9 +79,9 @@ A harness is "done" when P1, P2 and P10 hold (adapter), and "reader" only when P
 
 ### 3.4 Contract tests (additions to 020 §3.3 and 027 §6)
 
-1. **Adapter rows.** The three harnesses join the table that `tests/harness-contract.test.mjs` iterates, so install idempotency, marker-only uninstall, clone-path isolation, hook/fallback parity and degradation (020 §3.3 items 1 to 5) run on them. The catalog rung of each carries `model: null` (020 §3.2) until the live check shows a model argument, and the adapter's `launch.model` (the argument template, which lives in `harness-adapters.mjs`, not in the catalog) is absent until then. A rung with `model: null` is skipped by the router (`scripts/lib/route-core.mjs:401-403`); `CATALOG_GAP` (exit 13) appears only when no enabled harness has a usable rung of the class, which the degradation test already asserts.
+1. **Adapter rows.** The three harnesses join the table that `aipex/tests/harness-contract.test.mjs` iterates, so install idempotency, marker-only uninstall, clone-path isolation, hook/fallback parity and degradation (020 §3.3 items 1 to 5) run on them. The catalog rung of each carries `model: null` (020 §3.2) until the live check shows a model argument, and the adapter's `launch.model` (the argument template, which lives in `harness-adapters.mjs`, not in the catalog) is absent until then. A rung with `model: null` is skipped by the router (`aipex/scripts/lib/route-core.mjs:401-403`); `CATALOG_GAP` (exit 13) appears only when no enabled harness has a usable rung of the class, which the degradation test already asserts.
 2. **Tier 2 gate test.** A static test asserts that no adapter with `usage` other than `none` lacks a 027 §7 row with a date, and that no `none` adapter carries a `reader`. (`validateAdapter` already enforces the second half, `harness-adapters.mjs:51-52` requiring `reader.verifiedAt`; the new half is "the 027 §7 row exists and is dated", which ties the doc to the code.)
-3. **Reader suite.** `tests/usage-reader-contract.test.mjs` (027 §6, added with the first reader) is parameterized over the harnesses with `usage` not `none`. Adding Cursor, Copilot or Kimi adds one parameter each plus its `tests/fixtures/usage/<harness>/`.
+3. **Reader suite.** `aipex/tests/usage-reader-contract.test.mjs` (027 §6, added with the first reader) is parameterized over the harnesses with `usage` not `none`. Adding Cursor, Copilot or Kimi adds one parameter each plus its `aipex/tests/fixtures/usage/<harness>/`.
 4. **Fixture hygiene.** A test scans every fixture for invented-only identities: no email-shaped string, no token-shaped string, no absolute home path (extends 020 §3.3 item 3). Fixtures hold structure from a real output with every sensitive value replaced.
 5. **Shared suite range.** 027 §3.7 item 3 says the shared suite asserts X1 to X12; this spec parameterizes X1 to X15 (X13 is the global none-behavior check, X15 the fixtures folder). Align by amending 027 §3.7 item 3 to X1 to X15 (listed in section 9), not by narrowing this spec.
 6. **Drift check.** Each fixture folder's `README.md` carries the `cliVersionSeen` and date. `aipex doctor` already warns `LIMITS_READER_FORMAT` when a recorded reader's parse fails (027 §3.6); no new check is added.
@@ -100,7 +100,7 @@ Adapters first, together or one by one (no ordering between them); readers in th
 
 ## 5. Acceptance criteria
 
-- V1. After the adapter slice, `ADAPTERS` has `cursor`, `copilot` and `kimi` at `usage: none`, `reader: null`, and `tests/harness-contract.test.mjs` and `tests/catalog.test.mjs` pass with them.
+- V1. After the adapter slice, `ADAPTERS` has `cursor`, `copilot` and `kimi` at `usage: none`, `reader: null`, and `aipex/tests/harness-contract.test.mjs` and `aipex/tests/catalog.test.mjs` pass with them.
 - V2. With only one of the three enabled (or the harness forced), a route with no verified model argument exits 13 `CATALOG_GAP` and writes no decision line. With another harness (claude, codex) enabled and a usable rung of the class, the `model: null` rung is skipped, never chosen, and the route goes elsewhere. Both cases are tested.
 - V3. No harness is `reported` or `counted` without a dated 027 §7 row, fixtures and the shared reader suite (027 §3.7).
 - V4. A harness verified as "no usable meter" is recorded with date and version, stays `none`, and `aipex limits` keeps using `manual` for it.
@@ -118,9 +118,9 @@ Adapters first, together or one by one (no ordering between them); readers in th
 | Reader | shared suite parameterized per harness once a reader exists (027 X1 to X15) |
 | Mutation (scratch copy) | mark a harness `reported` with no row: gate test fails; leave a real-looking email in a fixture: hygiene scan fails; drop the fixtures folder: `validateAdapter` fails (027 X15) |
 | Live | P3 to P6, P8, P9 by the owner, dated, recorded in 027 §7; not automatable |
-| Compat | everything at `none`: existing `tests/limits-*.test.mjs` unchanged (V7) |
+| Compat | everything at `none`: existing `aipex/tests/limits-*.test.mjs` unchanged (V7) |
 
-Node 24 and 18, with the rest of `tests/`.
+Node 24 and 18, with the rest of `aipex/tests/`.
 
 ## 7. What needs the owner's real accounts or tools
 
@@ -172,9 +172,9 @@ Code half (a later slice, after approval):
 
 | File | Change |
 |---|---|
-| `scripts/lib/harness-adapters.mjs` | `cursor`, `copilot`, `kimi` records at `usage: none`, only with fields from a live doc or binary |
-| `scripts/data/catalog.json` | rungs for the three with `model: null` until verified |
-| `tests/harness-contract.test.mjs` | the three join the parameterized suite; gate test of 3.4 item 2; fixture hygiene scan |
-| `tests/fixtures/usage/<harness>/` | created only per harness, only after its live check |
+| `aipex/scripts/lib/harness-adapters.mjs` | `cursor`, `copilot`, `kimi` records at `usage: none`, only with fields from a live doc or binary |
+| `aipex/scripts/data/catalog.json` | rungs for the three with `model: null` until verified |
+| `aipex/tests/harness-contract.test.mjs` | the three join the parameterized suite; gate test of 3.4 item 2; fixture hygiene scan |
+| `aipex/tests/fixtures/usage/<harness>/` | created only per harness, only after its live check |
 
 *Out of scope:* marketplace packaging for Cursor, Copilot and Gemini extensions ([ROADMAP](ROADMAP.md) §2), and any reader for Windsurf, Aider or Zed.

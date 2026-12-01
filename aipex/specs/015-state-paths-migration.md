@@ -22,12 +22,12 @@ Three documents name the product's state differently. What the grep over this re
 
 | Where | Path used | Verdict |
 |---|---|---|
-| Shipped code: `scripts/lib/common-workspace.mjs:35,38-40`, `scripts/lib/pair-core.mjs:11`, `install.mjs:81,149,151,188`, `scripts/role.mjs:71` | `<ws>/.aipex/`, `~/.aipex/` | Already correct. Phase 1 never wrote `.aipe/mod/` or `~/.aipe/`. |
+| Shipped code: `aipex/scripts/lib/common-workspace.mjs:35,38-40`, `aipex/scripts/lib/pair-core.mjs:11`, `aipex/install.mjs:81,149,151,188`, `aipex/scripts/role.mjs:71` | `<ws>/.aipex/`, `~/.aipex/` | Already correct. Phase 1 never wrote `.aipe/mod/` or `~/.aipe/`. |
 | `README.md:49-64`, specs 004, 006, 008, 009, 012, 013 | `.aipex/`, `~/.aipex/` | Correct. (The review quoted `Spec 012 §1` as mixing `~/.aipe/`; the current text uses `~/.aipex/` everywhere, throughout Spec 012.) |
 | Router design note (outside this repo) | `.aipe/mod/router/{catalog,policy,ledger}.json(l)` | Old. Writes into AIPe's folder. |
 | Router design note (outside this repo), `sync-upstream` | `.aipe/model-policy.yaml`, `.aipe/execution-policy.yaml` (written by `aipex sync-upstream`) | Old. Writes AIPe-owned files. |
 | Adapter design note (outside this repo) | `.aipe/mod/roles/`, `.aipe/mod/config.json`, `.aipe/mod/nay/` | Old. |
-| Marker checks: `common-workspace.mjs:25`, `install.mjs:179,188`, `resolve-core.mjs:1,131-168`, `role.mjs:26,50`, specs 004:48, 005:17,42, 007:29, 009:23, 014:31-36,74 | `.aipe/` (marker, `brain.yaml`, `personas*`) | Correct and intentional: read-only. |
+| Marker checks: `common-workspace.mjs:25`, `aipex/install.mjs:179,188`, `resolve-core.mjs:1,131-168`, `role.mjs:26,50`, specs 004:48, 005:17,42, 007:29, 009:23, 014:31-36,74 | `.aipe/` (marker, `brain.yaml`, `personas*`) | Correct and intentional: read-only. |
 | `~/.aipe/workspaces.json` (exists on the author's machine; no AIPEx file mentions it) | `~/.aipe/` | Belongs to AIPe. AIPEx never reads or writes it. |
 | `~/.aipex/roles/qa-session-42.json` (author's machine) | user-level `roles/` | Stray test leftover; roles are workspace-only (`004:18`). |
 
@@ -38,7 +38,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 1. `.aipe/` is AIPe's. AIPEx only reads it (marker, `brain.yaml`, `personas.yaml`, `personas/`). AIPEx never creates, edits or deletes anything under `.aipe/` or `~/.aipe/`. One narrow exception exists in 4.6 and needs a human flag.
 2. All AIPEx state in a project is under `<workspace>/.aipex/`; all user state under `~/.aipex/` (Windows: `%USERPROFILE%\.aipex\`; `AIPEX_HOME` replaces it, `009:27-29`).
 3. A workspace is still "a folder that contains `.aipe/`" (`009:23`). That is the marker; nothing else is.
-4. One path module. Every path in section 3 is built by one helper (`scripts/lib/paths.mjs`, grown from `common-workspace.mjs:35-40`). No other file concatenates `.aipex` or `.aipe`.
+4. One path module. Every path in section 3 is built by one helper (`aipex/scripts/lib/paths.mjs`, grown from `common-workspace.mjs:35-40`). No other file concatenates `.aipex` or `.aipe`.
 5. One owner per file. Other specs cite this table; they do not repeat the tree.
 6. Layers keep their meaning from 012: shared by git (workspace) never holds accounts, commands or secrets (`Spec 012 §1.1`).
 7. Migration is additive, idempotent, reversible and leaves AIPe's folder untouched.
@@ -52,7 +52,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | Path | Owner (spec / script) | Git | Purpose |
 |---|---|---|---|
 | `layout.json` | 015 / migrate | committed | `{"schema":"aipex/layout/1","layout":1,"migratedAt":"...","from":[...]}`. Present means layout 1. Written last by a migration. |
-| `config.json` | 009, 006, 008 / `common-workspace.mjs`, `pair-core.mjs`, `install.mjs` | committed | Workspace-level tool settings. Today: `pairs`; later the tightening value of `agentistics.mode` (019). Same file name as the user file, a different key allowlist (see 3.5). |
+| `config.json` | 009, 006, 008 / `common-workspace.mjs`, `pair-core.mjs`, `aipex/install.mjs` | committed | Workspace-level tool settings. Today: `pairs`; later the tightening value of `agentistics.mode` (019). Same file name as the user file, a different key allowlist (see 3.5). |
 | `workspace.json` | 012 / `aipex config` | committed | Workspace id, preset reference, schema version (`Spec 012 §7.1`). |
 | `policy.json` | 012 / `aipex config --layer workspace` | committed | Tighten-only team policy (`Spec 012 §1.2`). Contains no accounts. |
 | `presets/*.json` | 012 | committed | Team presets. |
@@ -85,7 +85,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `policy.json` | 012 | User policy. |
 | `catalog.json`, `plans.json` | 012 (shipped default, local edits) | Model and plan facts, price with validity date (D4). |
 | `presets/*.json` | 012 | User presets and import target. |
-| `runtime/<version>/` | 008 / installer | Copied `scripts/`, `method/`, `package.json` (`install.mjs:80-92`), plus the runtime `manifest.json` of 021 §3.3. Hooks and the AGENTS block point here. |
+| `runtime/<version>/` | 008 / installer | Copied `aipex/scripts/`, `aipex/method/`, `package.json` (`aipex/install.mjs:80-92`), plus the runtime `manifest.json` of 021 §3.3. Hooks and the AGENTS block point here. |
 | `state/journal.jsonl` | 012 | User and session layer journal (`Spec 012 §3`). |
 | `state/snapshots/<id>/` | 012 | Pre-write snapshots (`Spec 012 §3`). |
 | `state/overrides.json` | 012 | Temporary overrides per workspace id (`Spec 012 §5`). |
@@ -104,7 +104,7 @@ Nothing else may be created. A top-level `roles/` is not part of the layout; if 
 
 | Path | Reader |
 |---|---|
-| `.aipe/` as marker | `common-workspace.mjs:25`, `install.mjs:179,188`, `009:23` |
+| `.aipe/` as marker | `common-workspace.mjs:25`, `aipex/install.mjs:179,188`, `009:23` |
 | `.aipe/brain.yaml`, `.aipe/personas.yaml`, `.aipe/personas/<repo>/<slug>` | `resolve-core.mjs`, spec 005 |
 | `.aipe/model-policy.yaml`, `.aipe/execution-policy.yaml` | Read only, by the router, if AIPe ships them. Never written by AIPEx (3.6). |
 
@@ -129,7 +129,7 @@ The installer writes `.aipex/.gitignore` (a nested file, so the repository's roo
 
 ### 3.7 Path module
 
-`scripts/lib/paths.mjs` exports, at minimum: `aipeDir(ws)` (read-only use), `stateDir(ws)`, `userDir(env)`, and one function per row of 3.1 and 3.2. It also exports `assertWritable(p)`, which throws when the resolved path is inside any `.aipe/` or `~/.aipe/`, and every write helper calls it (`atomicWriteJson`, `common-workspace.mjs:52`, included). Environment: `AIPEX_HOME` and `AIPEX_WORKSPACE` as today (`README.md:81,83`). No new variable.
+`aipex/scripts/lib/paths.mjs` exports, at minimum: `aipeDir(ws)` (read-only use), `stateDir(ws)`, `userDir(env)`, and one function per row of 3.1 and 3.2. It also exports `assertWritable(p)`, which throws when the resolved path is inside any `.aipe/` or `~/.aipe/`, and every write helper calls it (`atomicWriteJson`, `common-workspace.mjs:52`, included). Environment: `AIPEX_HOME` and `AIPEX_WORKSPACE` as today (`README.md:81,83`). No new variable.
 
 ## 4. Migration
 
@@ -166,13 +166,13 @@ No released version ever wrote `.aipe/mod/` or `~/.aipe/mod/`, so the map exists
 
 #### 4.2.1 Links in the legacy tree are never followed
 
-The legacy tree is walked with `lstat` at every depth, the legacy folder itself included (`scripts/migrate.mjs:81-103`). A symbolic link (a junction on Windows) at any depth, to a folder or to a file, is never followed and its target is never read or copied: it becomes a `rejected` row with code `SYMLINK` (`scripts/migrate.mjs:119-129`), so the summary prints `SYMLINK <rel>: not copied.`, the run ends with exit 3 and `--remove-legacy` keeps the folder (4.6). Any other entry that is neither a folder nor a regular file (a FIFO, a socket) is rejected as `NOT_A_FILE` and never opened. Each regular file is read through `readLegacy` (`scripts/migrate.mjs:105-116`): opened with `O_NOFOLLOW` where the platform has it, and kept only when the open file is the same `dev`/`ino` the walk saw; otherwise it is rejected as `NOT_A_FILE`. `--remove-legacy` walks and reads the same way and refuses on any link it finds (`scripts/migrate.mjs:442-450`).
+The legacy tree is walked with `lstat` at every depth, the legacy folder itself included (`aipex/scripts/migrate.mjs:81-103`). A symbolic link (a junction on Windows) at any depth, to a folder or to a file, is never followed and its target is never read or copied: it becomes a `rejected` row with code `SYMLINK` (`aipex/scripts/migrate.mjs:119-129`), so the summary prints `SYMLINK <rel>: not copied.`, the run ends with exit 3 and `--remove-legacy` keeps the folder (4.6). Any other entry that is neither a folder nor a regular file (a FIFO, a socket) is rejected as `NOT_A_FILE` and never opened. Each regular file is read through `readLegacy` (`aipex/scripts/migrate.mjs:105-116`): opened with `O_NOFOLLOW` where the platform has it, and kept only when the open file is the same `dev`/`ino` the walk saw; otherwise it is rejected as `NOT_A_FILE`. `--remove-legacy` walks and reads the same way and refuses on any link it finds (`aipex/scripts/migrate.mjs:442-450`).
 
-Policy: report and skip the link, migrate the regular files. Not following is what makes it safe; refusing the whole migration would add nothing a skipped link does not already give, because the link's target is never opened, the exit is 3 (the same as a conflict, so the user is told), and the legacy folder cannot be removed until the user deletes the link and reruns. Out of scope: a local process swapping folders for links while the migration runs (it already has the user's write access); the `dev`/`ino` check still refuses a file reached through such a swap. Known limit: a hard link inside the legacy tree to a file outside it is a regular file to `lstat` (same inode, no link to see), so it is copied like any other file; only symbolic links and junctions are refused. Making a hard link needs write access to the legacy tree and the same file system, which is the user's own access again. QA gate 6 blocker 1 (2026-11-25); tests in `tests/migrate-layout.test.mjs` ("QA gate 6").
+Policy: report and skip the link, migrate the regular files. Not following is what makes it safe; refusing the whole migration would add nothing a skipped link does not already give, because the link's target is never opened, the exit is 3 (the same as a conflict, so the user is told), and the legacy folder cannot be removed until the user deletes the link and reruns. Out of scope: a local process swapping folders for links while the migration runs (it already has the user's write access); the `dev`/`ino` check still refuses a file reached through such a swap. Known limit: a hard link inside the legacy tree to a file outside it is a regular file to `lstat` (same inode, no link to see), so it is copied like any other file; only symbolic links and junctions are refused. Making a hard link needs write access to the legacy tree and the same file system, which is the user's own access again. QA gate 6 blocker 1 (2026-11-25); tests in `aipex/tests/migrate-layout.test.mjs` ("QA gate 6").
 
 ### 4.3 Algorithm (idempotent)
 
-1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`) with the protocol of 4.3.1 (`scripts/migrate.mjs:280-285`, two attempts, no wait); a live lock exits 9, a lock left by a crashed run is broken so the rerun finishes the job.
+1. Take the lock `.aipex/.migrate.lock` (or `~/.aipex/state/.migrate.lock`) with the protocol of 4.3.1 (`aipex/scripts/migrate.mjs:280-285`, two attempts, no wait); a live lock exits 9, a lock left by a crashed run is broken so the rerun finishes the job.
 2. Plan: compute every action from the current disk. An action is skipped when the target already holds identical bytes (hash compare). Empty plan means "nothing to do", exit 0, no files written, no journal line.
 3. Back up every file that will be changed in place to `.aipex/.migrate/<id>/before/` (user tree: `~/.aipex/state/migrations/<id>/before/`). Backup of `.aipe/` is not needed: it is never modified.
 4. For each action, append its journal entry (`actor.kind=migration`, hashes in `why`) immediately before its write. Journal failure aborts before the write (`Spec 012 §3`: journal first, then file).
@@ -184,7 +184,7 @@ Policy: report and skip the link, migrate the regular files. Not following is wh
 
 #### 4.3.1 Lock protocol (every AIPEx lock file)
 
-One helper, `acquireLock` in `scripts/lib/safe-fs.mjs:153-172`, takes every short-lived lock: this migrate lock, the handoff claim lock (018 §3.9) and the Cortex ledger lock (023 §3.11). Node 18, no dependency, no OS lock call, the same on Linux and win32.
+One helper, `acquireLock` in `aipex/scripts/lib/safe-fs.mjs:153-172`, takes every short-lived lock: this migrate lock, the handoff claim lock (018 §3.9) and the Cortex ledger lock (023 §3.11). Node 18, no dependency, no OS lock call, the same on Linux and win32.
 
 - **Take:** exclusive create (`wx`) of the lock file with `{ pid, host, start, boot, at, nonce }` (`safe-fs.mjs:154-160`). The nonce makes every lock instance's bytes unique. `start` and `boot` identify the holder process itself, not just its pid (`processStart`, `safe-fs.mjs:80-88`): on Linux, field 22 of `/proc/<pid>/stat` (start time in clock ticks since boot) and `/proc/sys/kernel/random/boot_id`. Where they cannot be read cheaply and without a dependency (macOS, win32, no `/proc`) both are left out.
 - **Stale** (`lockIsStale`, `safe-fs.mjs:98-109`): only when its holder cannot be running. For a pid (JSON, or the older `"<pid> <iso>"` line) on this host:
@@ -197,7 +197,7 @@ One helper, `acquireLock` in `scripts/lib/safe-fs.mjs:153-172`, takes every shor
 - **Break, tied to the instance observed** (`removeObservedLock`, `safe-fs.mjs:125-143`): the contender reads the lock through one descriptor (`dev`, `ino`, bytes; `safe-fs.mjs:54-63`), then takes a guard file named after that instance (`<lock>.break-<sha of dev:ino:bytes>`, exclusive create; `safe-fs.mjs:115-116`). The guard records the breaker's `{ pid, host, start, boot }` and is judged stale by the same rule. Under the guard it reads the lock again and unlinks it only when it is still the same instance; then it drops the guard and retries the exclusive create. It never removes a pathname on the strength of an earlier read.
 - **Release** goes through the same function with the holder's own instance, so a holder whose lock was broken (another host, after `staleMs`) never removes the next holder's lock.
 - **Why it is race-free:** every removal of a lock instance, a break or a release, happens only under that instance's guard, and a lock pathname is only ever re-bound by an exclusive create once it is gone (nothing renames over it). While a contender holds the guard and sees the same instance, nobody else can unlink it (they would need the same guard) and nobody can create a new one at that path (it still exists), so the unlink removes exactly the instance that was judged stale. Two contenders over one stale lock: one gets the guard and breaks it; the other either fails the guard (waits) or finds a different instance under it (removes nothing) and then meets the winner's live lock. A guard is broken only when its own holder is dead (a crash in the microseconds between taking and dropping it), the same way, at most two levels deep.
-- **Message:** a lock still held after every try exits 9 and its message names the lock file, in `en` and `pt`: `CLAIM_LOCKED` (`scripts/handoff.mjs:101-109`), `CORTEX_LOCKED` (`scripts/cortex.mjs:194-199`, the path also in the error's `file` field) and the migrate `locked` line (`scripts/migrate.mjs:280-285`).
+- **Message:** a lock still held after every try exits 9 and its message names the lock file, in `en` and `pt`: `CLAIM_LOCKED` (`aipex/scripts/handoff.mjs:101-109`), `CORTEX_LOCKED` (`aipex/scripts/cortex.mjs:194-199`, the path also in the error's `file` field) and the migrate `locked` line (`aipex/scripts/migrate.mjs:280-285`).
 - **Limits (known, accepted):**
   - Where the start is not readable (macOS, win32), a reused pid is told apart only by the 10-minute ceiling, and a live holder that keeps a lock past ten minutes there would be broken. No AIPEx lock is held that long; reading a start there would need a child process (`ps`, PowerShell) on every contended check.
   - On another host only the 30 s age rule applies (no pid can be checked across hosts).
@@ -205,7 +205,7 @@ One helper, `acquireLock` in `scripts/lib/safe-fs.mjs:153-172`, takes every shor
   - A release fails silently when the guard of its own instance already exists (`removeObservedLock` returns `false` and `release()` ignores it): the lock stays and the next contender exits 9 until it is judged stale. This happens only when another contender is breaking that same live lock, that is, it judged it stale under one of the two limits above.
   - Leftover guards of instances that are gone are harmless (no instance can match them).
 
-Tests: `tests/lock.test.mjs` interleaves contenders deterministically through the helper's `onStale` hook (between judging stale and breaking) and `underGuard` hook (between the check and the unlink): exactly one wins; a fresh lock is never removed; a live pid with the recorded start is never broken however old, one with a different start or boot id is broken at once, and one without a comparable start only after the ceiling (the start reading is injected, so these run the same on every OS; one more test checks the real `/proc` value on Linux); a release never removes a later lock; a dead breaker's guard is broken. A stress test runs 10 real processes x 60 turns over one lock, 2% of turns exiting with the lock held: never two inside, no lost update, no guard left (under a second). QA gate 6 blocker 2 and notes (2026-11-25).
+Tests: `aipex/tests/lock.test.mjs` interleaves contenders deterministically through the helper's `onStale` hook (between judging stale and breaking) and `underGuard` hook (between the check and the unlink): exactly one wins; a fresh lock is never removed; a live pid with the recorded start is never broken however old, one with a different start or boot id is broken at once, and one without a comparable start only after the ceiling (the start reading is injected, so these run the same on every OS; one more test checks the real `/proc` value on Linux); a release never removes a later lock; a dead breaker's guard is broken. A stress test runs 10 real processes x 60 turns over one lock, 2% of turns exiting with the lock held: never two inside, no lost update, no guard left (under a second). QA gate 6 blocker 2 and notes (2026-11-25).
 
 ### 4.4 Rollback
 
@@ -221,14 +221,14 @@ Tests: `tests/lock.test.mjs` interleaves contenders deterministically through th
 
 Two checks, one static and one runtime.
 
-**Static** (`tests/paths.test.mjs`, runs in `node --test`). It scans `scripts/`, `bin/`, `hooks/`, `skills/`, `agents/`, `method/`, `templates/`, `install.mjs`, `README.md`, `AGENTS.md`, `llms.txt` and `specs/` and fails on:
+**Static** (`aipex/tests/paths.test.mjs`, runs in `node --test`). It scans `aipex/scripts/`, `aipex/bin/`, `aipex/hooks/`, `aipex/skills/`, `aipex/agents/`, `aipex/method/`, `aipex/templates/`, `aipex/install.mjs`, `README.md`, `AGENTS.md`, `llms.txt` and `specs/` and fails on:
 
 | Pattern | Except |
 |---|---|
 | `\.aipe/mod` | this spec (015, including its legacy map in 4.2), the migration module, its tests and fixtures |
 | `~/\.aipe(?!x)`, `\$HOME/\.aipe(?!x)`, `%USERPROFILE%\\\.aipe(?!x)` | the same |
 | `\.aipe/(model\|execution)-policy` as a write target | read mentions in 3.3 |
-| any `.aipex` path literal outside `paths.mjs`, in code only (`scripts/`, `bin/`, `hooks/`, `install.mjs`) | tests may use the helper's constants; documents may name paths |
+| any `.aipex` path literal outside `paths.mjs`, in code only (`aipex/scripts/`, `aipex/bin/`, `aipex/hooks/`, `aipex/install.mjs`) | tests may use the helper's constants; documents may name paths |
 | any write call whose target resolves under `.aipe/` | none (checked through `assertWritable`) |
 
 The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.yaml`, `personas/`, the two policy files for reading.
@@ -243,11 +243,11 @@ The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.
 
 | Event | Behavior |
 |---|---|
-| `install` / re-run, workspace has `.aipe/` | After `applyConfig` (`install.mjs:185-195`): run the 0->1 step for the workspace and the user tree (it is a no-op when already at 1), write `.aipex/.gitignore` block, create `config.json` only when absent (unchanged), and create `workspace.json` with a new random workspace id when absent (`Spec 012 §7.1`). Never creates `.aipex/` in a folder without `.aipe/` (`008`, `install.test.mjs:92-97`). |
+| `install` / re-run, workspace has `.aipe/` | After `applyConfig` (`aipex/install.mjs:185-195`): run the 0->1 step for the workspace and the user tree (it is a no-op when already at 1), write `.aipex/.gitignore` block, create `config.json` only when absent (unchanged), and create `workspace.json` with a new random workspace id when absent (`Spec 012 §7.1`). Never creates `.aipex/` in a folder without `.aipe/` (`008`, `install.test.mjs:92-97`). |
 | `install`, no `.aipe/` | Unchanged: plugin and AGENTS/GEMINI blocks only. User tree is still created for `runtime/`; it gets `layout.json` too. |
 | Read-only commands and hooks (`context`, `roster`, `pair-guard`, `doctor`) on layout 0 | Work exactly as phase 1. They never migrate and never fail on layout 0. SessionStart outside a workspace stays at 0 characters (`014:36`). |
 | Commands of new features that write (012 `config set`, 013 adjustments, router ledger, 018 handoff) on layout 0 | Exit 8 "run `aipex migrate`" (`Spec 012 §2.2`). |
-| `--uninstall` | Removes managed blocks and the git-hook block (as today, `install.mjs:104-112,160-170`) and, new, `~/.aipex/runtime/<this version>/`. Leaves `.aipex/` and the rest of `~/.aipex/` (user data, journals, accounts) untouched. |
+| `--uninstall` | Removes managed blocks and the git-hook block (as today, `aipex/install.mjs:104-112,160-170`) and, new, `~/.aipex/runtime/<this version>/`. Leaves `.aipex/` and the rest of `~/.aipex/` (user data, journals, accounts) untouched. |
 | `--uninstall --purge` | Also removes files listed in `.aipex/manifest.json` whose hash still matches what the installer wrote, then `manifest.json` itself, last, and the directories left empty. Never removes `journal.jsonl`, `accounts.json` or anything the manifest does not list. `config.json` follows 021 §3.3 (review finding M4): plain `--uninstall` keeps it; `--purge` removes it only while its hash still matches what the installer wrote. Decided by consolidator; owner may override. |
 | Phase-1 workspace upgrade | Detected by: `.aipex/` exists, `layout.json` absent. Step 0->1 stamps layout, adds `.gitignore`, copies nothing. Prove with a workspace created by the current installer (section 8). |
 | Second run after upgrade | No-op; no file mtime changes, no journal lines. |
@@ -280,17 +280,17 @@ The allowed `.aipe/` uses are an explicit list: marker, `brain.yaml`, `personas.
 
 ## 8. Test plan
 
-Fixtures live in `tests/fixtures/paths/`, each with its own temp `AIPEX_HOME` (never the real `~/.aipex`, as `install.test.mjs:10` already requires).
+Fixtures live in `aipex/tests/fixtures/paths/`, each with its own temp `AIPEX_HOME` (never the real `~/.aipex`, as `install.test.mjs:10` already requires).
 
 | Fixture | Content |
 |---|---|
-| `phase1-ws` | Generated by running the current `install.mjs` against a temp workspace with `.aipe/`, plus one role record. |
+| `phase1-ws` | Generated by running the current `aipex/install.mjs` against a temp workspace with `.aipe/`, plus one role record. |
 | `legacy-design` | `.aipe/mod/{config.json,roles/,router/{policy,catalog,limits}.json,router/ledger.jsonl,nay/}` and `~/.aipe/mod/`. |
 | `both` | Phase-1 files plus a different `.aipe/mod/config.json`. |
 | `conflict` | Target exists with different bytes. |
 | `foreign-aipe` | `.aipe/` with `brain.yaml`, `personas/`, a policy file and `~/.aipe/workspaces.json`: all must stay byte-identical. |
 
-Tests (`node --test`, no new dependency): P1 and P2 as `tests/paths.test.mjs`; P3 to P7 and P12 as `tests/migrate-layout.test.mjs` (tree-hash helper, kill the child process between steps); P8 and P9 by invoking the real scripts before and after; P10 and P11 in `tests/install.test.mjs` and `tests/paths.test.mjs`. Windows path cases run on a fake `AIPEX_HOME` with backslashes in unit tests of the helper. Run on the current Node and on Node 18 (`package.json:9`).
+Tests (`node --test`, no new dependency): P1 and P2 as `aipex/tests/paths.test.mjs`; P3 to P7 and P12 as `aipex/tests/migrate-layout.test.mjs` (tree-hash helper, kill the child process between steps); P8 and P9 by invoking the real scripts before and after; P10 and P11 in `aipex/tests/install.test.mjs` and `aipex/tests/paths.test.mjs`. Windows path cases run on a fake `AIPEX_HOME` with backslashes in unit tests of the helper. Run on the current Node and on Node 18 (`package.json:9`).
 
 ## 9. Open questions
 
@@ -318,11 +318,11 @@ Paths are relative to the repository root unless noted. The leader applies these
 | `Spec 012 §7.1` | Add `layout.json` (`aipex/layout/1`) to the schema table; keep `manifest.json` in the workspace. |
 | `specs/013-project-adjustments.md:117` | Change the proposed answer: the installer adds the exact path to the nested `.aipex/.gitignore` (015 3.4), not to the repository `.gitignore`. |
 | `specs/008-installer.md:34-41` | Add the layout step and `.gitignore` block after `applyConfig`; uninstall also removes `runtime/<version>`; add `--purge`; reference 015 section 5. |
-| `specs/009-workspace-and-i18n.md:27-29` | State that `stateDir`/`userDir` move into `scripts/lib/paths.mjs` and that 015 owns the tree. |
+| `specs/009-workspace-and-i18n.md:27-29` | State that `stateDir`/`userDir` move into `aipex/scripts/lib/paths.mjs` and that 015 owns the tree. |
 | `specs/004-role-registry.md:18` | Add "`roles/` is git-ignored (015 3.1)". |
-| `scripts/lib/common-workspace.mjs:35,38-40,52` | Move `stateDir`, `userDir` into `paths.mjs`; add `assertWritable` to `atomicWriteJson`. |
-| `scripts/lib/pair-core.mjs:11`, `install.mjs:81,149,151,188`, `scripts/role.mjs:71` | Replace hand-built `.aipex` paths with the helper. |
-| `tests/role.test.mjs:80,83,200`, `tests/install.test.mjs:73,86,92-97`, `tests/pair-guard.test.mjs:128,133,153` | Use the helper constants; add the `tests/paths.test.mjs` and `tests/migrate-layout.test.mjs` files from section 8. |
+| `aipex/scripts/lib/common-workspace.mjs:35,38-40,52` | Move `stateDir`, `userDir` into `paths.mjs`; add `assertWritable` to `atomicWriteJson`. |
+| `aipex/scripts/lib/pair-core.mjs:11`, `aipex/install.mjs:81,149,151,188`, `aipex/scripts/role.mjs:71` | Replace hand-built `.aipex` paths with the helper. |
+| `aipex/tests/role.test.mjs:80,83,200`, `aipex/tests/install.test.mjs:73,86,92-97`, `aipex/tests/pair-guard.test.mjs:128,133,153` | Use the helper constants; add the `aipex/tests/paths.test.mjs` and `aipex/tests/migrate-layout.test.mjs` files from section 8. |
 | `design note ROTEADOR-MODELOS.md (outside this repo):98,147,202,586,618` | `.aipe/mod/router/catalog.json` becomes `~/.aipex/catalog.json`; `policy.json` becomes `<ws>/.aipex/policy.json`; `ledger.jsonl` becomes `<ws>/.aipex/router/ledger.jsonl`; `limits.json` becomes `~/.aipex/state/limits.json` (017). |
 | same file `:478,570,575` | `sync-upstream` writes `.aipex/upstream/*.proposed.yaml` and a diff, never `.aipe/*.yaml` (015 3.6). |
 | `design note AGENTISTICS-ADAPTER.md (outside this repo):39,40,149,153,156` | `.aipe/mod/roles/` becomes `.aipex/roles/`; `.aipe/mod/config.json` becomes the user `~/.aipex/config.json` (`agentistics` key, workspace may only set `off`); `.aipe/mod/nay/` becomes `.aipex/nay/`. |

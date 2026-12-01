@@ -18,9 +18,9 @@ Related: [017](017-usage-limits.md) §3.1 to §3.5, §3.10 (record, adapters, pr
 
 Spec 020 §3.2.1 says every harness starts at `usage: none` and changes only after a live check, and Spec 017 §3.2 reserves a `cli` origin for a reader declared by the adapter. Today that door is shut from both sides:
 
-- Every adapter ships `usage: 'none'` and `reader: null` (`scripts/lib/harness-adapters.mjs:19-30`, test `tests/harness-contract.test.mjs:83-88`).
+- Every adapter ships `usage: 'none'` and `reader: null` (`aipex/scripts/lib/harness-adapters.mjs:19-30`, test `aipex/tests/harness-contract.test.mjs:83-88`).
 - `validateAdapter` checks only that a reader has a `command` or `files` list and a `verifiedAt` date (`harness-adapters.mjs:38-50`); it says nothing about the output, the parser, failure handling or fixtures.
-- `aipex limits` does not read the adapter's reader at all: its probe runs only a command the person put at `limits.cli.<harness>.command` in the user config (`scripts/limits.mjs:165-169`, `171-194`) and expects the JSON shape of the plan-limits tool (`limits.mjs:187-191`, mapper `scripts/lib/agentistics-core.mjs:93-113`).
+- `aipex limits` does not read the adapter's reader at all: its probe runs only a command the person put at `limits.cli.<harness>.command` in the user config (`aipex/scripts/limits.mjs:165-169`, `171-194`) and expects the JSON shape of the plan-limits tool (`limits.mjs:187-191`, mapper `aipex/scripts/lib/agentistics-core.mjs:93-113`).
 - That probe reports a missing program as `SOURCE_ABSENT` and every other failure as `SOURCE_ERROR` (`limits.mjs:186`, fixed on 2026-11-25 to match 017 §3.1).
 
 So a harness without the plan-limits tool has only `manual` readings (017 §3.2), and nobody can say what a correct reader is. A reader written in a hurry would guess: scrape a status page, count a file whose format changed, or report 38% from a number it half-understood. A wrong "plenty left" loosens the brakes (017 principle 4 forbids that), so the contract has to make a bad reader fail loudly and fall back, not approximate.
@@ -45,11 +45,11 @@ The adapter record already carries `usage` and `reader` (020 §3.2.1). This spec
 |---|---|---|
 | `command` | `reported` | argv array, no shell, no placeholder from the workspace or the person; the harness's own status or usage output |
 | `files` | `counted` | list of path patterns under the harness's own data folder in the user's home; read-only |
-| `parse` | both | the id of a pure parser in `scripts/lib/usage-readers/` (3.3); one parser per harness and format |
+| `parse` | both | the id of a pure parser in `aipex/scripts/lib/usage-readers/` (3.3); one parser per harness and format |
 | `verifiedAt` | both | `YYYY-MM-DD` of the live check |
 | `cliVersionSeen` | both | the harness version string the fixtures were recorded with; informative, never compared at run time |
 | `networkByCli` | `reported` | `false` when the live check showed the command works offline; `true` when the program itself contacts its provider (then see 3.6) |
-| `fixtures` | both | folder of recorded outputs under `tests/fixtures/usage/<harness>/` (3.7) |
+| `fixtures` | both | folder of recorded outputs under `aipex/tests/fixtures/usage/<harness>/` (3.7) |
 
 A user-layer `limits.cli.<harness>.command` still overrides the shipped `command` for that harness (017 §3.7, user only; it executes). The shipped reader is what runs when the user declares nothing.
 
@@ -83,7 +83,7 @@ The result becomes an observation with the 017 §3.2 shape `{origin: "cli", harn
 | `reported` | `measured` | what the source states |
 | `counted` | `derived` | `counted / cap`, or `null` with `NO_CAP` |
 
-`declared` is not produced by a reader: it is the confidence of a `manual` observation (`aipex limits set`). It is named here because it is where a failed reader lands: with no valid `cli` observation, 017 §3.3 selects the `manual` one if it is fresh, else the stale one, else the ledger. A reader that fails never removes a good observation: the store keeps the last good `cli` entry and adds the failure (the "keep good" rule at `scripts/limits.mjs:51`).
+`declared` is not produced by a reader: it is the confidence of a `manual` observation (`aipex limits set`). It is named here because it is where a failed reader lands: with no valid `cli` observation, 017 §3.3 selects the `manual` one if it is fresh, else the stale one, else the ledger. A reader that fails never removes a good observation: the store keeps the last good `cli` entry and adds the failure (the "keep good" rule at `aipex/scripts/limits.mjs:51`).
 
 **Account.** The observation's `accountRef` is `sha256(harness + ":" + identity)` (017 §3.4). A parser returns an identity only when the source states one; the raw identity is hashed at once and discarded. When the source states none: if exactly one declared account exists for that harness, the reading maps to it; with several, it is `ACCOUNT_UNMAPPED` and not used (the reader never picks one).
 
@@ -91,7 +91,7 @@ The result becomes an observation with the 017 §3.2 shape `{origin: "cli", harn
 
 ### 3.5 Freshness
 
-`observedAt` is the time of the read. If the source states its own update time (`updatedAt`), `observedAt` is the earlier of that and the time of the read, never later than `now`. The usual TTL applies: 15 minutes for `cli` (017 §3.7), so an old source timestamp makes the reading stale even when the command ran a second ago. A source flag saying "stale" is kept as `sourceStale`, and no TTL turns it fresh (the rule at `scripts/lib/agentistics-core.mjs:112`). A window whose `resetAt` has passed is dropped with `EXPIRED` (017 §3.5). For `counted`, windows are computed over `now`: the read is the observation, so it is fresh at the moment of reading.
+`observedAt` is the time of the read. If the source states its own update time (`updatedAt`), `observedAt` is the earlier of that and the time of the read, never later than `now`. The usual TTL applies: 15 minutes for `cli` (017 §3.7), so an old source timestamp makes the reading stale even when the command ran a second ago. A source flag saying "stale" is kept as `sourceStale`, and no TTL turns it fresh (the rule at `aipex/scripts/lib/agentistics-core.mjs:112`). A window whose `resetAt` has passed is dropped with `EXPIRED` (017 §3.5). For `counted`, windows are computed over `now`: the read is the observation, so it is fresh at the moment of reading.
 
 ### 3.6 Failure modes
 
@@ -115,8 +115,8 @@ The reader reads no credential: the program does whatever it does with its own l
 A harness may be marked `reported` or `counted` only when all of the following hold in the same commit. Until then its row in section 7 stays `unverified`.
 
 1. **Live check, recorded.** A person ran the command or inspected the files on a real installation, on a date, and wrote the row of section 7 (command or file patterns, parser id, `cliVersionSeen`, `networkByCli`, `verifiedAt`). A row without a date is not a check.
-2. **Fixtures, recorded.** `tests/fixtures/usage/<harness>/` holds at least: `ok` (a real output with sensitive values replaced by invented ones, keeping its structure), `no-meter` (well formed, no usage), `changed` (the same output with a field renamed or a type changed), `truncated` (cut in the middle) and `empty`. A `README.md` in the folder gives the harness version and the date they were recorded. For `counted`, the fixture is a small set of files, including one whose last line is incomplete and one with a bad middle line.
-3. **Shared suite.** `tests/usage-reader-contract.test.mjs`, parameterized over the harnesses whose `usage` is not `none` (same pattern as `tests/harness-contract.test.mjs`), passes. It asserts, per harness, the rows of section 5 (X1 to X12).
+2. **Fixtures, recorded.** `aipex/tests/fixtures/usage/<harness>/` holds at least: `ok` (a real output with sensitive values replaced by invented ones, keeping its structure), `no-meter` (well formed, no usage), `changed` (the same output with a field renamed or a type changed), `truncated` (cut in the middle) and `empty`. A `README.md` in the folder gives the harness version and the date they were recorded. For `counted`, the fixture is a small set of files, including one whose last line is incomplete and one with a bad middle line.
+3. **Shared suite.** `aipex/tests/usage-reader-contract.test.mjs`, parameterized over the harnesses whose `usage` is not `none` (same pattern as `aipex/tests/harness-contract.test.mjs`), passes. It asserts, per harness, the rows of section 5 (X1 to X12).
 4. **`validateAdapter` passes** with the fields of 3.1, and the declared `fixtures` folder exists.
 5. **Review by another model**, as for any Tier 1 change (020 §3.3), who also re-runs the live check on the row.
 
@@ -157,9 +157,9 @@ Marking `usage` back to `none` is always allowed and needs none of this: a reade
 | Runner | stub programs in a temporary `PATH` for success, failure, timeout, oversize, and an environment dump (X2, X5, X6, X12, X14); stub files for `counted` (X9) |
 | Selection | `selectLimit` with a failed `cli` plus `manual` and `ledger` observations (X2, X3, X11); the fallback chain is 017's, not re-implemented |
 | Static | adapter table scan for credential names, home-folder patterns, and the absence of harness commands in specs (X7); `validateAdapter` table (X15) |
-| Compat | the existing `tests/harness-contract.test.mjs` row 9 and `tests/limits-*.test.mjs` unchanged while every harness is `none` (X13) |
+| Compat | the existing `aipex/tests/harness-contract.test.mjs` row 9 and `aipex/tests/limits-*.test.mjs` unchanged while every harness is `none` (X13) |
 
-The shared suite is added with the first reader, not before: while every harness is `none` it has nothing to run. Mutation checks, in a scratch copy: passing the full environment fails X6; defaulting a missing field fails X3 and X10; treating a bad middle line as skippable fails X9; letting a reader set `capacity` fails X1. Node 24 and 18, with the rest of `tests/`.
+The shared suite is added with the first reader, not before: while every harness is `none` it has nothing to run. Mutation checks, in a scratch copy: passing the full environment fails X6; defaulting a missing field fails X3 and X10; treating a bad middle line as skippable fails X9; letting a reader set `capacity` fails X1. Node 24 and 18, with the rest of `aipex/tests/`.
 
 ## 7. Open questions
 
@@ -199,10 +199,10 @@ Code half (to add to `PHASE2-CODE-CHANGES.md` as a later slice once approved; no
 
 | File | Change |
 |---|---|
-| `scripts/lib/harness-adapters.mjs` | `validateAdapter` checks the 3.1 fields and the fixtures folder; no harness changes from `none` in this slice |
-| `scripts/limits.mjs` | the probe also runs the shipped adapter reader when the user declares no command, with the allowlisted environment, size limits and the failure codes of 3.6 (`SOURCE_ABSENT` for a missing program, as `limits.mjs:186` already does) |
-| new `scripts/lib/usage-readers/` | one pure parser per verified format |
-| `scripts/lib/limits-i18n.mjs` | messages for `READER_PARTIAL`, `LIMITS_READER_ABSENT`, `LIMITS_READER_FORMAT` in en and pt |
-| `scripts/doctor.mjs` | the two `doctor` findings of 3.6 |
+| `aipex/scripts/lib/harness-adapters.mjs` | `validateAdapter` checks the 3.1 fields and the fixtures folder; no harness changes from `none` in this slice |
+| `aipex/scripts/limits.mjs` | the probe also runs the shipped adapter reader when the user declares no command, with the allowlisted environment, size limits and the failure codes of 3.6 (`SOURCE_ABSENT` for a missing program, as `limits.mjs:186` already does) |
+| new `aipex/scripts/lib/usage-readers/` | one pure parser per verified format |
+| `aipex/scripts/lib/limits-i18n.mjs` | messages for `READER_PARTIAL`, `LIMITS_READER_ABSENT`, `LIMITS_READER_FORMAT` in en and pt |
+| `aipex/scripts/doctor.mjs` | the two `doctor` findings of 3.6 |
 | `specs/012-config-management.md` §1.1, §8 | key `limits.readers.<harness>.enabled` (user only); the two doctor rows |
-| new `tests/usage-reader-contract.test.mjs`, `tests/fixtures/usage/<harness>/` | X1 to X15, added with the first reader |
+| new `aipex/tests/usage-reader-contract.test.mjs`, `aipex/tests/fixtures/usage/<harness>/` | X1 to X15, added with the first reader |

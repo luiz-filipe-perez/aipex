@@ -21,7 +21,7 @@ This keeps role, resolver, pair guard and installer behavior aligned.
 
 `findWorkspace` checks `AIPEX_WORKSPACE` first and accepts it only when it
 contains `.aipe/`; otherwise it climbs from `CLAUDE_PROJECT_DIR`, then from the
-current directory (`scripts/lib/common-workspace.mjs:8-25`). A missing workspace
+current directory (`aipex/scripts/lib/common-workspace.mjs:8-25`). A missing workspace
 returns `null`, not a created directory.
 
 `stateDir(ws)` is `<workspace>/.aipex/`. `userDir` is `AIPEX_HOME` when set,
@@ -29,7 +29,7 @@ otherwise the OS home plus `.aipex`, with Windows equivalent
 `%USERPROFILE%\\.aipex` (`common-workspace.mjs:35-40`). `readUserConfig` reads
 only user `config.json`; malformed or missing data becomes `{}`. It is the only
 source for executable `liveSessionsCommand` and `sessionIdEnv`. Planned (phase 2
-slice 0): `stateDir` and `userDir` move into `scripts/lib/paths.mjs`, and
+slice 0): `stateDir` and `userDir` move into `aipex/scripts/lib/paths.mjs`, and
 [Spec 015](015-state-paths-migration.md) owns the whole tree.
 
 `atomicWriteJson` creates parent directories, writes a PID/time temporary file,
@@ -38,7 +38,7 @@ renames it, and removes the temporary file on error (`common-workspace.mjs:52-62
 `common-i18n.mjs:2-10` chooses Portuguese when `AIPEX_LANG` or `LANG` starts
 with `pt`, otherwise English. `makeT` falls back to English, then the key.
 `pair-i18n.mjs:1-5` supplies the same `en`/`pt` choice for resolver and pair
-messages. The installer has its own table and `pickLang` at `install.mjs:21-52`.
+messages. The installer has its own table and `pickLang` at `aipex/install.mjs:21-52`.
 
 The documented environment variables are `AIPEX_LANG`, `AIPEX_SESSION_ID`,
 `AIPEX_WORKSPACE`, `AIPEX_PAIR_ANY` and `AIPEX_HOME` (`README.md:48-60`).
@@ -56,8 +56,8 @@ variables require listing in user `sessionIdEnv`.
 
 Tests cover explicit and ancestor workspace discovery, `AIPEX_WORKSPACE`,
 `CLAUDE_PROJECT_DIR`, user config safety, language fallback, session-ID
-precedence and non-workspace silence (`tests/role.test.mjs:77-109,133-185`;
-`tests/pair-guard.test.mjs:55-65`; `tests/resolve-specialist.test.mjs:88-100,193-198`).
+precedence and non-workspace silence (`aipex/tests/role.test.mjs:77-109,133-185`;
+`aipex/tests/pair-guard.test.mjs:55-65`; `aipex/tests/resolve-specialist.test.mjs:88-100,193-198`).
 
 ## 5. Gaps
 

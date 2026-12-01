@@ -20,7 +20,7 @@ staged only in part. The default group is `CLAUDE.md` and `AGENTS.md`; a custom
 ## 2. Contract
 
 `pair-guard.mjs` reads the repository root, staged paths and existing tracked
-paths, then calls `check` from `scripts/lib/pair-core.mjs:1-111`. A group only
+paths, then calls `check` from `aipex/scripts/lib/pair-core.mjs:1-111`. A group only
 applies when at least two members exist in HEAD, the index or staged set.
 Paths compare literally after backslash normalization, so nested same-name files
 do not count (`pair-core.mjs:30-50`).
@@ -34,11 +34,11 @@ localized stderr message with staged and missing files. `AIPEX_PAIR_ANY=1` or
 
 The executable invokes Git with `execFileSync`; if Git cannot be read, it emits
 a diagnostic and exits 0 so the guard cannot block because it is unavailable
-(`scripts/pair-guard.mjs:6-27`).
+(`aipex/scripts/pair-guard.mjs:6-27`).
 
 The code has no normal success output and no command-line flags. Language is
 selected by `AIPEX_LANG`, then `LANG`, using `en` as fallback
-(`scripts/lib/pair-i18n.mjs:1-5`).
+(`aipex/scripts/lib/pair-i18n.mjs:1-5`).
 
 ## 3. Limits
 
@@ -52,7 +52,7 @@ selected by `AIPEX_LANG`, then `LANG`, using `en` as fallback
 Tests cover pure half/full/empty decisions, path normalization, English and
 Portuguese messages, escape values, staging, removal, custom pairs, invalid
 config fallback, single-file repositories and non-Git directories
-(`tests/pair-guard.test.mjs:42-190`).
+(`aipex/tests/pair-guard.test.mjs:42-190`).
 
 ## 5. Gaps
 

@@ -16,11 +16,11 @@ Related: [008](008-installer.md) §2, §5 (runtime copy, the gap this closes), [
 
 ## 1. Problem
 
-Each install copies `scripts/`, `method/` and `package.json` into `~/.aipex/runtime/<version>/` (008 §2). A version bump makes a new folder and never removes the old one (008 §5, 021 "left out"). The only removal today is `--uninstall`, and it takes only the version being uninstalled (`install.mjs:143-153`). The folders therefore grow without limit. They cannot simply be deleted by age, because pointers name a specific `runtime/<version>/` path and the break is silent until something fires. Three kinds of pointer exist, and only one of them has a manifest:
+Each install copies `aipex/scripts/`, `aipex/method/` and `package.json` into `~/.aipex/runtime/<version>/` (008 §2). A version bump makes a new folder and never removes the old one (008 §5, 021 "left out"). The only removal today is `--uninstall`, and it takes only the version being uninstalled (`aipex/install.mjs:143-153`). The folders therefore grow without limit. They cannot simply be deleted by age, because pointers name a specific `runtime/<version>/` path and the break is silent until something fires. Three kinds of pointer exist, and only one of them has a manifest:
 
-- the managed block in `AGENTS.md`/`GEMINI.md` and the git pre-commit hook, written in **any** install target folder, with or without `.aipe/` (`install.mjs:405-416`);
-- the workspace `.aipex/manifest.json`, written **only** when `.aipe/` exists (`install.mjs:200`, `208-213`);
-- the `GUARD_LINE` that install only **prints** when `core.hooksPath` comes from global or system config (`install.mjs:270-281`); the person pastes it, AIPEx never sees where. It has no existence check, so a missing script makes every commit fail.
+- the managed block in `AGENTS.md`/`GEMINI.md` and the git pre-commit hook, written in **any** install target folder, with or without `.aipe/` (`aipex/install.mjs:405-416`);
+- the workspace `.aipex/manifest.json`, written **only** when `.aipe/` exists (`aipex/install.mjs:200`, `208-213`);
+- the `GUARD_LINE` that install only **prints** when `core.hooksPath` comes from global or system config (`aipex/install.mjs:270-281`); the person pastes it, AIPEx never sees where. It has no existence check, so a missing script makes every commit fail.
 
 The pre-commit hook file lives in the git common directory, so all worktrees of a repository share it.
 
@@ -29,7 +29,7 @@ The pre-commit hook file lives in the git common directory, so all worktrees of 
 1. **Never break a live pointer.** A version is removed only when AIPEx itself recorded it and recorded that nothing uses it now. A version AIPEx never saw is kept. When in doubt, keep.
 2. **Dry run first, by default.** The command lists what it would remove and removes nothing until asked with `--yes`.
 3. **Only what the installer wrote.** A folder is removed only when its runtime `manifest.json` (021 §3.3) is present and valid, and only the files that manifest lists go, as `--uninstall` already does. Unlisted files stay, and so does their folder. A folder without a manifest is reported and left.
-4. **One removal primitive.** Every removal is `removeListed` (`install.mjs:131-140`) once per version folder, with `~/.aipex/runtime/<version>/` as its only stop. Nothing recursive: `removeTreeGuarded` is not used (it would delete unlisted files, against principle 3). Before any removal, `lstat` (not `stat`) must show `~/.aipex`, `~/.aipex/runtime` and `~/.aipex/runtime/<version>` as real folders; a symlink at any of the three refuses that version. This check is needed because `removeListed` goes through `removeGuarded` and `assertContained` (`scripts/lib/safe-fs.mjs:40-43`, `scripts/lib/paths.mjs:99-107`), which resolve roots through realpath and so follow a link instead of refusing it. No new deletion code beyond the check.
+4. **One removal primitive.** Every removal is `removeListed` (`aipex/install.mjs:131-140`) once per version folder, with `~/.aipex/runtime/<version>/` as its only stop. Nothing recursive: `removeTreeGuarded` is not used (it would delete unlisted files, against principle 3). Before any removal, `lstat` (not `stat`) must show `~/.aipex`, `~/.aipex/runtime` and `~/.aipex/runtime/<version>` as real folders; a symlink at any of the three refuses that version. This check is needed because `removeListed` goes through `removeGuarded` and `assertContained` (`aipex/scripts/lib/safe-fs.mjs:40-43`, `aipex/scripts/lib/paths.mjs:99-107`), which resolve roots through realpath and so follow a link instead of refusing it. No new deletion code beyond the check.
 5. **No scanning of the disk for workspaces.** The command knows only the pins AIPEx itself recorded (3.2). It never walks the home folder, and it never reads the workspace list that AIPe keeps for itself (015 §1, Q6: that file belongs to AIPe).
 
 ## 3. Contract
@@ -46,7 +46,7 @@ The pre-commit hook file lives in the git common directory, so all worktrees of 
 | `--forget-guard <version>` | stop protecting a version for which a global-hook guard line was printed (3.2, item 5), after the person removed the line; needs `--yes` |
 | `--json` | the 012 §2.1 envelope, `command: "runtime gc"`, `data: {dryRun, candidates, removed, kept, skipped, unknown, stale}`; each entry has the version and the reason |
 
-The command runs from any folder; it needs no workspace. `aipex doctor` gains an info finding `RUNTIME_OLD` when more than `2 + P` versions exist, where `P` is the number of distinct pinned or guard-protected versions outside the 2 newest. It names the command and never removes anything (doctor is read-only, 012 §7.3, `scripts/doctor.mjs:2`).
+The command runs from any folder; it needs no workspace. `aipex doctor` gains an info finding `RUNTIME_OLD` when more than `2 + P` versions exist, where `P` is the number of distinct pinned or guard-protected versions outside the 2 newest. It names the command and never removes anything (doctor is read-only, 012 §7.3, `aipex/scripts/doctor.mjs:2`).
 
 ### 3.2 What counts as in use
 
@@ -113,7 +113,7 @@ A **candidate** is therefore a version that is known, has an empty pin list, is 
 
 ## 6. Test plan
 
-New `tests/runtime-gc.test.mjs`, in a temporary `AIPEX_HOME` and temporary workspaces, no real home. One case per G1 to G15. A sentinel file outside the runtime base must survive every case. Mutation checks, in a scratch copy: dropping the protected-version check fails G2 and G3; removing the `lstat` refusal fails G8; letting an unreadable or malformed pin file count as empty fails G6; treating `unknown` as removable fails G13; a gc that removes nothing fails G12; skipping the hash re-check fails G15. The suite runs under `node --test` on Node 24 and 18 with the rest of `tests/`.
+New `aipex/tests/runtime-gc.test.mjs`, in a temporary `AIPEX_HOME` and temporary workspaces, no real home. One case per G1 to G15. A sentinel file outside the runtime base must survive every case. Mutation checks, in a scratch copy: dropping the protected-version check fails G2 and G3; removing the `lstat` refusal fails G8; letting an unreadable or malformed pin file count as empty fails G6; treating `unknown` as removable fails G13; a gc that removes nothing fails G12; skipping the hash re-check fails G15. The suite runs under `node --test` on Node 24 and 18 with the rest of `aipex/tests/`.
 
 ## 7. Open questions
 
@@ -129,14 +129,14 @@ The second review (2026-11-25, a different model, read-only) approved this draft
 
 | # | Where | Note | Proposed fix |
 |---|---|---|---|
-| n1 | 3.2, 3.3 | Two installs at the same time both rewrite the pin file; one pin can be lost | Lock file under `state/` (like `state/.migrate.lock`, `scripts/lib/paths.mjs:25`) around every pin update and around each gc removal |
+| n1 | 3.2, 3.3 | Two installs at the same time both rewrite the pin file; one pin can be lost | Lock file under `state/` (like `state/.migrate.lock`, `aipex/scripts/lib/paths.mjs:25`) around every pin update and around each gc removal |
 | n2 | 3.1, 3.3 | When `--forget` and `--forget-guard` apply is unstated; gc's own write would change the hash and trip exit 9 | Apply them first, re-hash, then plan; the dry run lists them as `forgotten`; without `--yes` they are a preview only |
 | n3 | 3.1 | `RUNTIME_OLD` can fire while gc has nothing to remove | Fire exactly when the gc dry run has at least one candidate |
-| n4 | 3.4 | A newer pin-file schema exits 3 | Malformed: exit 3; newer schema: exit 8 `SCHEMA_NEWER` (as `scripts/route.mjs:139`, 012 §7.3) |
+| n4 | 3.4 | A newer pin-file schema exits 3 | Malformed: exit 3; newer schema: exit 8 `SCHEMA_NEWER` (as `aipex/scripts/route.mjs:139`, 012 §7.3) |
 | n5 | 4 | "Kept until that workspace reinstalls" is wrong: a reinstall never adopts the old version | Unknown versions are kept for good (until a future explicit adopt) |
-| n6 | 8 | `--uninstall` deletes `runtime/<v>` while other pins still name it (`install.mjs:143-153`, existing behavior) | Uninstall removes the runtime only when the pin list of `<v>` is empty after removing that workspace |
+| n6 | 8 | `--uninstall` deletes `runtime/<v>` while other pins still name it (`aipex/install.mjs:143-153`, existing behavior) | Uninstall removes the runtime only when the pin list of `<v>` is empty after removing that workspace |
 | n7 | G15 | No test seam for a write in the middle of a run | Injected `beforeRemove(version)` callback in the gc function |
-| n8 | G10 | Whether a `--dry-run` install writes `guard` is unstated (`install.mjs:280` prints the line on dry run) | No `guard` write on `--dry-run` |
+| n8 | G10 | Whether a `--dry-run` install writes `guard` is unstated (`aipex/install.mjs:280` prints the line on dry run) | No `guard` write on `--dry-run` |
 
 ## 8. Changes required elsewhere
 
@@ -150,10 +150,10 @@ Code half (to add to `PHASE2-CODE-CHANGES.md` as a later slice once approved; no
 
 | File | Change |
 |---|---|
-| `install.mjs` | write and move the pin (every target folder) and the `guard` entry in `state/runtime-pins.json`; remove the pin on `--uninstall`; export `removeListed`; wire the `runtime` subcommand next to `argv[0] === "doctor"` (`install.mjs:388`) |
-| `scripts/lib/paths.mjs` | add the `USER_ROWS` entry for `state/runtime-pins.json` (`tests/paths.test.mjs:34` fails when §3.2 and `USER_ROWS` differ) |
+| `aipex/install.mjs` | write and move the pin (every target folder) and the `guard` entry in `state/runtime-pins.json`; remove the pin on `--uninstall`; export `removeListed`; wire the `runtime` subcommand next to `argv[0] === "doctor"` (`aipex/install.mjs:388`) |
+| `aipex/scripts/lib/paths.mjs` | add the `USER_ROWS` entry for `state/runtime-pins.json` (`aipex/tests/paths.test.mjs:34` fails when §3.2 and `USER_ROWS` differ) |
 | `specs/015-state-paths-migration.md` §3.2 | add `state/runtime-pins.json` (`aipex/runtime-pins/1`) to the user tree table, in the same change as the `USER_ROWS` entry |
 | `specs/008-installer.md` §5 | replace the "not garbage-collected" gap with a pointer to this spec |
-| new `scripts/runtime-gc.mjs` and `tests/runtime-gc.test.mjs` | the command and G1 to G15 |
-| `scripts/doctor.mjs` | `RUNTIME_OLD` info finding |
+| new `aipex/scripts/runtime-gc.mjs` and `aipex/tests/runtime-gc.test.mjs` | the command and G1 to G15 |
+| `aipex/scripts/doctor.mjs` | `RUNTIME_OLD` info finding |
 | `README.md`, `README.pt-BR.md` | document `aipex runtime gc` next to the other commands |

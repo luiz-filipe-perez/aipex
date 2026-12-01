@@ -21,13 +21,13 @@ A coordinator's context fills and a new session must take over at any moment. To
 
 | Finding | Current state | Effect |
 |---|---|---|
-| C5. Wrong document | `method/handoff-template.md:1-12,16-64` is a screen handoff for a developer. It has no leader, superior, task or workers, which `method/leadership.md §8` requires | The successor has no single place that tells it who it is, who it answers to and who is still working |
-| C6. Script promises less than the method | `scripts/role.mjs:173-187` copies the record, sets `replaced_by` and re-points `superior`. It prints nothing, lists no workers, and has no notion of an adapter. `skills/leadership/SKILL.md` ("Hand-off and adoption") says it "adopts the workers" | The successor believes workers were adopted when only a local field changed; in Agentistics their parent is still the old id |
-| C8. Native order not written down | The measured working order (role, then task link, then group, adopt and notices, then role with retire) is in no method file; `method/leadership.md §7, §8` and `skills/leadership/SKILL.md` ("Hand-off and adoption") are silent on it and on the cross-repository case | Linking before the role is refused, retiring before the link is refused, and workers fall to "no leader" |
+| C5. Wrong document | `aipex/method/handoff-template.md:1-12,16-64` is a screen handoff for a developer. It has no leader, superior, task or workers, which `aipex/method/leadership.md §8` requires | The successor has no single place that tells it who it is, who it answers to and who is still working |
+| C6. Script promises less than the method | `aipex/scripts/role.mjs:173-187` copies the record, sets `replaced_by` and re-points `superior`. It prints nothing, lists no workers, and has no notion of an adapter. `aipex/skills/leadership/SKILL.md` ("Hand-off and adoption") says it "adopts the workers" | The successor believes workers were adopted when only a local field changed; in Agentistics their parent is still the old id |
+| C8. Native order not written down | The measured working order (role, then task link, then group, adopt and notices, then role with retire) is in no method file; `aipex/method/leadership.md §7, §8` and `aipex/skills/leadership/SKILL.md` ("Hand-off and adoption") are silent on it and on the cross-repository case | Linking before the role is refused, retiring before the link is refused, and workers fall to "no leader" |
 
 ## 2. Principles
 
-1. **One document everywhere; the step engine only with Agentistics (owner decision 2026-11-24).** The handoff document (3.1) and the method (`method/leadership-handoff.md`) work with and without Agentistics. The automated sequence and its step engine (plan, order, `--status`, `--ack`, resume) belong to the Agentistics adapter and exist only when Agentistics is present (3.5). Without Agentistics the successor reads the document and the method and takes over; nothing records or orders its steps, and nothing breaks.
+1. **One document everywhere; the step engine only with Agentistics (owner decision 2026-11-24).** The handoff document (3.1) and the method (`aipex/method/leadership-handoff.md`) work with and without Agentistics. The automated sequence and its step engine (plan, order, `--status`, `--ack`, resume) belong to the Agentistics adapter and exist only when Agentistics is present (3.5). Without Agentistics the successor reads the document and the method and takes over; nothing records or orders its steps, and nothing breaks.
 2. **The native handoff goes through Agentistics, so nothing runs over it (owner decision 2026-11-24).** With Agentistics present, the sequence runs only through the adapter; AIPEx core never runs a parallel one. AIPEx is ready to receive a handoff Agentistics performed on its own: the adapter reconciles the role registry and each step already done answers `already`.
 3. **The script never talks to the adapter.** `role.mjs` changes local files and prints what it changed. Whoever holds the adapter tools (the model through the skill, or the Spec 019 runner) executes adapter steps and reports each result back to the adapter's engine. No network from `role.mjs`. The only adapter binary it may start is the read-only liveness probe `agentop session ls --json` of Spec 019 §3.2, when no user `liveSessionsCommand` is set and `agentistics.mode` is not `off`; never a command that changes adapter state.
 4. **Source of truth per fact.** The AIPEx registry owns `role` (including `manager`), `superior`, `front`, `product`. The adapter owns liveness, real parent, task link and group. A divergence is reported, never silently corrected.
@@ -37,13 +37,13 @@ A coordinator's context fills and a new session must take over at any moment. To
 
 ## 3. Contract
 
-### 3.1 The handoff document (`method/leadership-handoff.md`)
+### 3.1 The handoff document (`aipex/method/leadership-handoff.md`)
 
 A new method file. It holds the rules below and a fill-in skeleton. One instance per front (and one for the management in arrangement B), committed, at `handoffs/<product>-<front>.md` (management: `<product>-management.md`) in the workspace state directory (Spec 015 §3.1). Its workspace-relative path is stored in the role record as `handoffDoc` (section 3.2).
 
 | Section | Content | Who writes, when |
 |---|---|---|
-| Header | product, front, arrangement (`A` or `B`), role of the holder, current holder session id, superior (session id, or `PE`), task id (or `none`), group (or `none`), updated at (ISO 8601), pointer to `method/leadership.md` §8 | holder, at every change |
+| Header | product, front, arrangement (`A` or `B`), role of the holder, current holder session id, superior (session id, or `PE`), task id (or `none`), group (or `none`), updated at (ISO 8601), pointer to `aipex/method/leadership.md` §8 | holder, at every change |
 | 1. State | at most 3 lines: done, in progress, blocked | holder, at every change |
 | 2. Next step | one line | holder |
 | 3. What bites first | up to 5 lines: the traps the successor would hit in its first hour | holder |
@@ -54,12 +54,12 @@ A new method file. It holds the rules below and a fill-in skeleton. One instance
 | 8. Pending adapter steps | with Agentistics only: step ids left open by an unavailable adapter (section 3.7) | successor, only when needed |
 
 Rules the method file states:
-- Keep it current after every state change and commit it then; the swap can arrive mid-task (`method/leadership.md §8`).
+- Keep it current after every state change and commit it then; the swap can arrive mid-task (`aipex/method/leadership.md §8`).
 - At most 80 lines. No secrets, no customer data, no transcript, no copied rule text: point to the method file instead.
 - Section 4 mirrors the registry: dispatching a long-lived worker includes `aipex-role set --session <worker> --role worker --superior <me>` so `inherit` can find it. The document is for people; the registry is what the script reads. Section 4 and the registry must agree; `inherit` lists registry subordinates and the successor reconciles any difference by hand.
-- Worker handoff is not this contract: an overrun worker is reopened by its leader with the same brief plus a done-list (`method/leadership.md §8`).
+- Worker handoff is not this contract: an overrun worker is reopened by its leader with the same brief plus a done-list (`aipex/method/leadership.md §8`).
 
-`method/handoff-template.md` keeps only the screen handoff (section 8).
+`aipex/method/handoff-template.md` keeps only the screen handoff (section 8).
 
 ### 3.2 Role record additions
 
@@ -79,7 +79,7 @@ Existing fields and validation stay as in Spec 004. A record without the new fie
 aipex-role inherit --session NEW --from OLD
 ```
 
-The core command has no step engine (owner decision 2026-11-24): no plan of steps, no `--transport`, no `--status`, no `--ack`. `--status` and `--ack` exist only on the adapter command of 3.5, and no command picks a transport; passed to the core command these flags exit 2 with `ADAPTER_ONLY` and a pointer to `method/leadership-handoff.md`. **First run** applies the local state changes and prints what it changed. **Rerun** reapplies nothing already applied and prints the same result.
+The core command has no step engine (owner decision 2026-11-24): no plan of steps, no `--transport`, no `--status`, no `--ack`. `--status` and `--ack` exist only on the adapter command of 3.5, and no command picks a transport; passed to the core command these flags exit 2 with `ADAPTER_ONLY` and a pointer to `aipex/method/leadership-handoff.md`. **First run** applies the local state changes and prints what it changed. **Rerun** reapplies nothing already applied and prints the same result.
 
 Local state changes (applied by the script before printing):
 
@@ -157,7 +157,7 @@ Adapter command `aipex agentistics handoff` (Agentistics only, 3.5): the same fi
 
 ### 3.5 Steps and order
 
-**Without Agentistics: the method, not an engine (owner decision 2026-11-24).** The successor runs the core `inherit`, reads the handoff document and follows `method/leadership-handoff.md` in this order. Nothing records, orders or checks these steps; they are the sessions' own acts:
+**Without Agentistics: the method, not an engine (owner decision 2026-11-24).** The successor runs the core `inherit`, reads the handoff document and follows `aipex/method/leadership-handoff.md` in this order. Nothing records, orders or checks these steps; they are the sessions' own acts:
 
 | # | Act | Who does it |
 |---|---|---|
@@ -217,7 +217,7 @@ Operations Spec 019 must implement, with a normalized result vocabulary:
 | Failure | State left | What happens next |
 |---|---|---|
 | Any adapter step returns `unavailable` | Core changes applied; adapter step stays `pending` with `attempts` + 1; warning `ADAPTER_PENDING` | The successor goes on by the method, writes the open step ids into section 8 of the document, and reruns `aipex agentistics handoff` when the adapter answers. `closeAllowed` falls back to the method's rule (`announce`, `clear`, every `notify:<id>` done) |
-| Non-tolerated code (`denied`, `no_such_task`, `error`) | Step `failed` | `--retry <stepId>` turns `failed` into `pending` once; a plain rerun changes nothing (A5). A second failure of the same step sets `needsApproval: { id: "HANDOFF_STUCK", summary }` and the successor sends `BLOCKED handoff: <step> <code> | tried: 2 | need: <decision>` (the two-try limit of `method/dispatch.md:41`) |
+| Non-tolerated code (`denied`, `no_such_task`, `error`) | Step `failed` | `--retry <stepId>` turns `failed` into `pending` once; a plain rerun changes nothing (A5). A second failure of the same step sets `needsApproval: { id: "HANDOFF_STUCK", summary }` and the successor sends `BLOCKED handoff: <step> <code> | tried: 2 | need: <decision>` (the two-try limit of `aipex/method/dispatch.md:41`) |
 | Session crash or reboot mid-sequence | `inherited.steps` holds every recorded result | The new holder (the same successor reopened, or a further successor) runs `aipex agentistics handoff` again and continues at `next`. A further successor inherits from NEW, not from OLD |
 | Result was executed but never acked | Step `pending` | The runner re-executes it; the operation is idempotent and returns `already`, which is tolerated |
 
@@ -231,7 +231,7 @@ Only with Agentistics: when the session's own record has `inherited.steps` writt
 
 ### 3.9 Durable handoff packet and limit-driven swaps
 
-When a session swaps due to a usage limit, context cap, account switch, harness/model change, or manual handover, `aipex handoff` persists a structured packet (`aipex/handoff-packet/1`) at `<ws>/.aipex/handoffs/<id>.json` (built via `wsPath(ws, 'handoffs')`, Spec 015 §3.1) and optionally renders `<id>.md` (<= 80 lines, matching `method/leadership-handoff.md`).
+When a session swaps due to a usage limit, context cap, account switch, harness/model change, or manual handover, `aipex handoff` persists a structured packet (`aipex/handoff-packet/1`) at `<ws>/.aipex/handoffs/<id>.json` (built via `wsPath(ws, 'handoffs')`, Spec 015 §3.1) and optionally renders `<id>.md` (<= 80 lines, matching `aipex/method/leadership-handoff.md`).
 
 - **Packet schema (`aipex/handoff-packet/1`):**
   - `id` (`^[A-Za-z0-9._-]{1,80}$`), `kind` (`manager|leader|worker|solo`), `reason` (`limit|context|account|harness|model|manual`), `status` (`open|claimed|resumed`), `createdAt`, `updatedAt`.
@@ -245,7 +245,7 @@ When a session swaps due to a usage limit, context cap, account switch, harness/
   - `save`: creates or updates a packet from flags or `--input <file|->`, captures git state and subordinates, and optionally writes `<id>.md` (`--render-md`).
   - `show`: reads `<id>.json` (`--id <slug> [--json]`).
   - `check`: inspects open/claimed packets (`[--id <slug>] [--product <p>] [--front <f>] [--role <r>] [--json]`) to report `claimable` and any active holder/claim for that scope (preventing duplicate failover).
-  - `claim` / `resume`: acquires the lockfile `<id>.lock` around packet updates (`scripts/handoff.mjs:100-109`) with the shared protocol of Spec 015 §4.3.1: exclusive create; a lock is stale only when its holder cannot be running: its pid is dead, or alive but with another start time or boot id than recorded (a reused pid); a live holder with the recorded start is never broken, however old; with no comparable start a live pid is stale after 10 minutes; another host or unreadable content falls back to 30 s, and a stale one is broken only under a guard tied to the exact instance observed, never by pathname; still held after 50 tries 40 ms apart exits 9 `CLAIM_LOCKED`. Claiming an unclaimed packet sets `to` and `status: 'claimed'`. Re-claiming by the same `target.session` is idempotent (exit 0). A distinct rival session exits 5 with `ALREADY_CLAIMED` and `needsApproval` set, leaving files untouched.
+  - `claim` / `resume`: acquires the lockfile `<id>.lock` around packet updates (`aipex/scripts/handoff.mjs:100-109`) with the shared protocol of Spec 015 §4.3.1: exclusive create; a lock is stale only when its holder cannot be running: its pid is dead, or alive but with another start time or boot id than recorded (a reused pid); a live holder with the recorded start is never broken, however old; with no comparable start a live pid is stale after 10 minutes; another host or unreadable content falls back to 30 s, and a stale one is broken only under a guard tied to the exact instance observed, never by pathname; still held after 50 tries 40 ms apart exits 9 `CLAIM_LOCKED`. Claiming an unclaimed packet sets `to` and `status: 'claimed'`. Re-claiming by the same `target.session` is idempotent (exit 0). A distinct rival session exits 5 with `ALREADY_CLAIMED` and `needsApproval` set, leaving files untouched.
 - **Resumption (`resume`):**
   - Claims atomically, checks git drift (`GIT_BRANCH_CHANGED`, `GIT_HEAD_MOVED`, `GIT_DIRTY`), and sets `status: 'resumed'`.
   - For `leader`/`manager` (unless `--no-inherit` or the predecessor is not in `roles/`): without Agentistics, runs core `role.mjs inherit --session <new> --from <from.session>`; with Agentistics, delegates to `aipex agentistics handoff --session <new> --from <from.session>` so the native step engine runs without duplication, preserves `task`/`subtask`/`group`/`leads`, and recommends `session.switchAccount` on limit swaps.
@@ -259,11 +259,11 @@ When a session swaps due to a usage limit, context cap, account switch, harness/
 - Handoff document at most 80 lines; `inherit` never reads its content, only checks that `handoffDoc` exists (warning `HANDOFF_DOC_MISSING`).
 - The adapter's plan JSON is for the runner and the model; it is never injected into context. Only the one line of section 3.8 is.
 - Manager and leader only. Worker continuation is out of scope (section 3.1).
-- Every write uses the atomic write of `scripts/lib/common-workspace.mjs:52-62`.
+- Every write uses the atomic write of `aipex/scripts/lib/common-workspace.mjs:52-62`.
 
 ## 5. Acceptance criteria
 
-- A1. `method/leadership-handoff.md` exists with sections 1 to 8 of 3.1 and the rules; `method/handoff-template.md` says, in its first lines, that it covers screens only.
+- A1. `aipex/method/leadership-handoff.md` exists with sections 1 to 8 of 3.1 and the rules; `aipex/method/handoff-template.md` says, in its first lines, that it covers screens only.
 - A2. Core `inherit` prints one JSON document in the Spec 012 envelope with `handoff`, `local[]` and `subordinates[]` and no `steps`; the adapter command adds `steps[]` kept separate from `local[]`; stdout is valid JSON on every exit code.
 - A3. Without Agentistics (owner decision 2026-11-24): core `inherit` applies the local changes of 3.3, lists every subordinate with its `live` flag, writes `inherited` as `{ from, at }` only, and `--transport`, `--status` or `--ack` exit 2 with `ADAPTER_ONLY`; `aipex agentistics handoff` exits 0 with `AGENTISTICS_ABSENT`, the core changes only and no steps.
 - A4. With Agentistics: the adapter steps appear exactly in the order `role`, `link`, `group`, `adopt:<id>`, `notify:<id>`, `retire`; `--ack` out of that order exits 2 with `OUT_OF_ORDER`.
@@ -276,15 +276,15 @@ When a session swaps due to a usage limit, context cap, account switch, harness/
 - A11. Core `inherit` first, then `aipex agentistics handoff` on the same pair once Agentistics is present, reports the core changes `unchanged` and appends the adapter steps as `pending`; a later run without Agentistics never removes them.
 - A12. During `inherit`, `role.mjs` starts no process other than the user `liveSessionsCommand` or, when that is unset and `agentistics.mode` is not `off`, `agentop session ls --json`; with `agentistics.mode: off` it starts no adapter binary.
 - A13. The SessionStart line of 3.8 appears only while an adapter handoff is incomplete, never without Agentistics.
-- A14. Existing tests `tests/role.test.mjs:46-60,152-161` still pass unchanged.
+- A14. Existing tests `aipex/tests/role.test.mjs:46-60,152-161` still pass unchanged.
 - A15. A handoff Agentistics already performed natively completes with every adapter step `already` and no state-changing call (owner decision 2026-11-24).
 
 ## 6. Test plan
 
 | Layer | Proof |
 |---|---|
-| Unit, core (`tests/role.test.mjs`, temp workspace as today; slice 2) | record fields and validation of `task` and `handoffDoc`; refusals and exits of 3.3 including `ADAPTER_ONLY`; JSON shape without steps; idempotent rerun (A5); `since` kept on rerun; 64-subordinate cap |
-| Integration, adapter (`tests/handoff.test.mjs`; slice 3) | a fake adapter in `tests/fixtures/` implements the five operations of 3.5 with scripted results, and a test driver loops: run `aipex agentistics handoff`, execute `next`, `--ack` the result, until `complete` or `needsApproval`; order guard, resets of F1 and F2, late Agentistics (A11) |
+| Unit, core (`aipex/tests/role.test.mjs`, temp workspace as today; slice 2) | record fields and validation of `task` and `handoffDoc`; refusals and exits of 3.3 including `ADAPTER_ONLY`; JSON shape without steps; idempotent rerun (A5); `since` kept on rerun; 64-subordinate cap |
+| Integration, adapter (`aipex/tests/handoff.test.mjs`; slice 3) | a fake adapter in `aipex/tests/fixtures/` implements the five operations of 3.5 with scripted results, and a test driver loops: run `aipex agentistics handoff`, execute `next`, `--ack` the result, until `complete` or `needsApproval`; order guard, resets of F1 and F2, late Agentistics (A11) |
 | Context | `context` fixture with complete, incomplete and absent adapter steps, and with core-only `inherited` (A13), under the Spec 014 ceiling |
 | Isolation | `inherit` with a `PATH` that contains a trap binary named like the adapter CLI; assert it never ran with `agentistics.mode: off`, and otherwise ran only with the arguments `session ls --json` (A12) |
 
@@ -312,7 +312,7 @@ Integration scenarios:
 All decided by author; owner may override, except 5 and 8 (owner decisions 2026-11-24).
 
 1. Where does handoff progress live? In the successor's role record (`inherited.steps`), not a new file: one record already identifies the handoff, and Spec 015 needs no new entry for it.
-2. Does `announce` precede the adapter steps? Yes. `method/leadership.md §8` says the successor announces at once, and the message needs no adapter.
+2. Does `announce` precede the adapter steps? Yes. `aipex/method/leadership.md §8` says the successor announces at once, and the message needs no adapter.
 3. How does `inherit` learn workers known only to the adapter? The runner registers them first (F7). The script stays adapter-free.
 4. JSON always, or only with `--json`? Always. `inherit` had no output, its callers are the model and the runner, and the Spec 012 envelope keeps one shape across AIPEx.
 5. Does the core keep a local step engine? No (owner decision 2026-11-24): steps, order and acks exist only in the adapter command, present only with Agentistics. Without it the method is the procedure and the core `inherit` only changes role records.
@@ -326,21 +326,21 @@ Consolidated on 2026-11-24: document rows below are applied; code rows are track
 
 | File and line | Change |
 |---|---|
-| `method/handoff-template.md:1-4` | After line 2 insert: `**Scope:** screens only. Passing a leader or manager role to a successor is `leadership-handoff.md`.` |
-| `method/leadership-handoff.md` (new) | Write it from section 3.1: rules, then the 8-section skeleton, at most 80 lines of skeleton |
-| `method/README.md:13` | Add row after it: `leadership-handoff.md` / What a leader or manager hands to its successor, and the order of the swap / When context fills or a role changes hands. Change row 13 "What it answers" to "What a screen handoff to the developer looks like (screens only)" |
-| `method/leadership.md §8` (D10) | Under the §8 title add: `The document and the step order live in `leadership-handoff.md`; `aipex-role inherit` only changes the role records; with Agentistics the adapter prints the plan and records each step.` Replace item 6 (line 85) "it takes over as their parent" with "it runs the adopt step for each (Agentistics) or notifies each through the handoff document (without Agentistics); a worker still pointing at the old parent is not adopted". Add item 9: `With Agentistics the order is: role leader, link to the task (no subtask), role leader with retire of the predecessor, group, adopt workers. A dead predecessor is normal (retire answers "not live").` |
-| `method/leadership.md §4` | "Write the hand-off of the front" becomes "Write the hand-off (`leadership-handoff.md`) of the front" |
-| `method/dispatch.md:45` | Append: `Leader or manager handoff: `leadership-handoff.md`.` |
-| `skills/leadership/SKILL.md` ("Hand-off and adoption") (D10) | Comment stays `# take over a role: copies it, re-points local subordinates`. Items 3-4: without Agentistics follow the method (announce, notify each live worker, predecessor closes after); with Agentistics the sequence goes through Agentistics only. The adapter command (`aipex agentistics handoff`, `--status`, `--ack`) is documented in `skills/agentistics/SKILL.md` when slice 3 ships, not here. Keep the body under the 120-line cap of Spec 014 |
-| `skills/dispatch/SKILL.md` (handoff checklist, ~line 40) | Add: `- [ ] long-lived worker registered: aipex-role set --session <worker> --role worker --superior <me>` |
-| `scripts/role.mjs:13` (D10) | `KNOWN` gains `task`, `handoff`; `--transport`, `--status`, `--ack` on `inherit` exit 2 `ADAPTER_ONLY` |
-| `scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 3.2 |
-| `scripts/role.mjs:173-187` (D10) | core `inherit` implements 3.3 only: refusals, idempotent local changes keeping `since`, `inherited: { from, at }`, JSON envelope with `local[]` and `subordinates[]`; no step engine |
+| `aipex/method/handoff-template.md:1-4` | After line 2 insert: `**Scope:** screens only. Passing a leader or manager role to a successor is `leadership-handoff.md`.` |
+| `aipex/method/leadership-handoff.md` (new) | Write it from section 3.1: rules, then the 8-section skeleton, at most 80 lines of skeleton |
+| `aipex/method/README.md:13` | Add row after it: `leadership-handoff.md` / What a leader or manager hands to its successor, and the order of the swap / When context fills or a role changes hands. Change row 13 "What it answers" to "What a screen handoff to the developer looks like (screens only)" |
+| `aipex/method/leadership.md §8` (D10) | Under the §8 title add: `The document and the step order live in `leadership-handoff.md`; `aipex-role inherit` only changes the role records; with Agentistics the adapter prints the plan and records each step.` Replace item 6 (line 85) "it takes over as their parent" with "it runs the adopt step for each (Agentistics) or notifies each through the handoff document (without Agentistics); a worker still pointing at the old parent is not adopted". Add item 9: `With Agentistics the order is: role leader, link to the task (no subtask), role leader with retire of the predecessor, group, adopt workers. A dead predecessor is normal (retire answers "not live").` |
+| `aipex/method/leadership.md §4` | "Write the hand-off of the front" becomes "Write the hand-off (`leadership-handoff.md`) of the front" |
+| `aipex/method/dispatch.md:45` | Append: `Leader or manager handoff: `leadership-handoff.md`.` |
+| `aipex/skills/leadership/SKILL.md` ("Hand-off and adoption") (D10) | Comment stays `# take over a role: copies it, re-points local subordinates`. Items 3-4: without Agentistics follow the method (announce, notify each live worker, predecessor closes after); with Agentistics the sequence goes through Agentistics only. The adapter command (`aipex agentistics handoff`, `--status`, `--ack`) is documented in `aipex/skills/agentistics/SKILL.md` when slice 3 ships, not here. Keep the body under the 120-line cap of Spec 014 |
+| `aipex/skills/dispatch/SKILL.md` (handoff checklist, ~line 40) | Add: `- [ ] long-lived worker registered: aipex-role set --session <worker> --role worker --superior <me>` |
+| `aipex/scripts/role.mjs:13` (D10) | `KNOWN` gains `task`, `handoff`; `--transport`, `--status`, `--ack` on `inherit` exit 2 `ADAPTER_ONLY` |
+| `aipex/scripts/role.mjs:158-165` | `set` accepts `--task` and `--handoff` with the validation of 3.2 |
+| `aipex/scripts/role.mjs:173-187` (D10) | core `inherit` implements 3.3 only: refusals, idempotent local changes keeping `since`, `inherited: { from, at }`, JSON envelope with `local[]` and `subordinates[]`; no step engine |
 | adapter command `aipex agentistics handoff` (D10, Spec 019, slice 3) | 3.5 to 3.7: plan, `--status`, `--ack`, order guard, resets of F1 and F2, two-try stuck rule, `inherited.steps`, late-Agentistics upgrade, `AGENTISTICS_ABSENT` |
-| `scripts/role.mjs:206-223` (D10, slice 3) | `buildContext` adds the line of 3.8, only from adapter steps |
+| `aipex/scripts/role.mjs:206-223` (D10, slice 3) | `buildContext` adds the line of 3.8, only from adapter steps |
 | `Spec 004 §2` | `inherit` row points to this spec; exit codes add 5. Its line citations are stale against the current file (for example `inherit` is `role.mjs:173-187`, not `184-196`) and should be refreshed in the same edit |
-| `specs/001-method.md:30` | Add a row for `method/leadership-handoff.md` (leader/manager handoff and swap order; read when handing over); mark `handoff-template.md` as screens only |
+| `specs/001-method.md:30` | Add a row for `aipex/method/leadership-handoff.md` (leader/manager handoff and swap order; read when handing over); mark `handoff-template.md` as screens only |
 | Spec 015 | List the committed handoff documents directory (proposed `handoffs/<product>-<front>.md` under the workspace state directory). No entry is needed for progress, which lives in role records |
 | Spec 019 (D10) | Implement the five operations and result vocabulary of 3.5, the step engine command `aipex agentistics handoff` behind the 019 detector, and the F7 reconcile before it |
 | `specs/README.md` | Add the row for 018 (leader applies) |

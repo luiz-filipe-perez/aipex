@@ -23,13 +23,13 @@ the role and resolver scripts.
 MIT license, author and repository. `.claude-plugin/marketplace.json:1-12`
 declares marketplace `aipex`, owner and local plugin source `./`.
 
-`hooks/hooks.json:1-15` registers `SessionStart` for `startup|resume|clear|compact`.
+`aipex/hooks/hooks.json:1-15` registers `SessionStart` for `startup|resume|clear|compact`.
 The command runs `node ${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs context --stdin`.
 The role script emits the `hookSpecificOutput` envelope or `{}` outside a
-discoverable `.aipe/` workspace (`scripts/role.mjs:215-237`).
+discoverable `.aipe/` workspace (`aipex/scripts/role.mjs:215-237`).
 
-`bin/aipex-role:1-2` imports `scripts/role.mjs`; `bin/aipex-resolve:1-2`
-imports `scripts/resolve-specialist.mjs`. Both are Node shebang shims and do
+`aipex/bin/aipex-role:1-2` imports `aipex/scripts/role.mjs`; `aipex/bin/aipex-resolve:1-2`
+imports `aipex/scripts/resolve-specialist.mjs`. Both are Node shebang shims and do
 not duplicate implementation.
 
 The hook has no arguments for a model, workspace or role. Workspace discovery,
@@ -41,7 +41,7 @@ common helpers.
 - The hook is Claude-specific; Codex and Gemini receive installer Markdown blocks. Other harnesses, their hooks and the degradation matrix: [Spec 020](020-harness-contract.md).
 - The hook must stay valid JSON and factual; missing role data is not an order.
 - `${CLAUDE_PLUGIN_ROOT}` is resolved by the harness, so a clone path is not embedded.
-- Role context is capped at 1,200 characters (Spec 014): `scripts/lib/context-budget.mjs` replaces an over-budget context with one explicit `OVER_BUDGET` line, never a cut text (Spec 021 §3.2, phase 2 slice 0).
+- Role context is capped at 1,200 characters (Spec 014): `aipex/scripts/lib/context-budget.mjs` replaces an over-budget context with one explicit `OVER_BUDGET` line, never a cut text (Spec 021 §3.2, phase 2 slice 0).
 
 ## 4. Acceptance criteria
 
@@ -55,7 +55,7 @@ common helpers.
 
 - No test invokes Claude's marketplace parser or simulates each SessionStart matcher.
 - The hook manifest has no explicit timeout or error policy; failure behavior is left to the harness.
-- The 1,200-character budget is enforced by `scripts/role.mjs context` and by `tests/budget.test.mjs` (Spec 021 §3.2).
+- The 1,200-character budget is enforced by `aipex/scripts/role.mjs context` and by `aipex/tests/budget.test.mjs` (Spec 021 §3.2).
 
 ## 6. Context cost
 

@@ -21,10 +21,10 @@ that remain authoritative.
 
 | Skill | Trigger and command | Governing method |
 |---|---|---|
-| `skills/operate-laws/SKILL.md:1-94` | `/operate`, coordination, dispatch, ledger or close | prototype, ceremony, closing |
-| `skills/leadership/SKILL.md:1-89` | opening, handoff, role/reporting or split fronts | `method/leadership.md` |
-| `skills/dispatch/SKILL.md:1-72` | before any subagent, worker or QA dispatch | `method/dispatch.md`, handoff template |
-| `skills/proportional-checks/SKILL.md:1-62` | before any change or uncertain verification | ceremony, verification, prototype |
+| `aipex/skills/operate-laws/SKILL.md:1-94` | `/operate`, coordination, dispatch, ledger or close | prototype, ceremony, closing |
+| `aipex/skills/leadership/SKILL.md:1-89` | opening, handoff, role/reporting or split fronts | `aipex/method/leadership.md` |
+| `aipex/skills/dispatch/SKILL.md:1-72` | before any subagent, worker or QA dispatch | `aipex/method/dispatch.md`, handoff template |
+| `aipex/skills/proportional-checks/SKILL.md:1-62` | before any change or uncertain verification | ceremony, verification, prototype |
 
 `operate-laws` announces itself, declares mode, keeps the coordinator from
 editing, applies the small-change carve-out, and requires evidence for
@@ -61,7 +61,7 @@ shim for role and specialist lookup; they do not implement those commands.
 
 - The repository does not ship the base `/operate` skill or a runtime trigger evaluator.
 - Skill instructions are not machine-validated against method files.
-- The model names for role agents live in `agents/*.md`; a skill cannot enforce harness behavior.
+- The model names for role agents live in `aipex/agents/*.md`; a skill cannot enforce harness behavior.
 
 ## 6. Context cost
 

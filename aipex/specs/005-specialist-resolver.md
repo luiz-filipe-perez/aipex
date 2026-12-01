@@ -20,35 +20,35 @@ dispatchable JSON result.
 
 ## 2. Contract
 
-CLI: `node scripts/resolve-specialist.mjs --check`, or
+CLI: `node aipex/scripts/resolve-specialist.mjs --check`, or
 `--repo REPO [--package PACKAGE] --role dev|dev-fullstack|qa|cortex`, or
 `--persona NAME [--repo REPO --package PACKAGE]`
-(`scripts/lib/resolve-core.mjs:563-592`). `--workspace`, `--registry` and
+(`aipex/scripts/lib/resolve-core.mjs:563-592`). `--workspace`, `--registry` and
 `--brain` override discovery. `dev` aliases `dev-fullstack`
-(`scripts/lib/resolve-core.mjs:9-10`).
+(`aipex/scripts/lib/resolve-core.mjs:9-10`).
 
 The brain has exactly one `context.coordinator`, at least one repo, and repo
 path plus package name/path/group fields. Paths are resolved with symlink-aware
 `realResolve`, confined to workspace/repo, and duplicate physical package paths
-are rejected (`scripts/lib/resolve-core.mjs:255-316,367-391`).
+are rejected (`aipex/scripts/lib/resolve-core.mjs:255-316,367-391`).
 
 The registry has exactly one matching coordinator and specialist records with
 unique names/routes. Specialist roles are `dev-fullstack` or `qa`; package names
 can resolve through a group alias, but aliases mapping to two canonical
-packages are invalid (`scripts/lib/resolve-core.mjs:433-508`).
+packages are invalid (`aipex/scripts/lib/resolve-core.mjs:433-508`).
 
 Each persona must live under `<repo>/.claude/skills/<slug>`, have a non-symlink
 `SKILL.md`, and match a non-symlink reference copy under
 `<workspace>/.aipe/personas/<repo>/<slug>`. Bytes must match; the result includes
-SHA-256 (`scripts/lib/resolve-core.mjs:398-429`).
+SHA-256 (`aipex/scripts/lib/resolve-core.mjs:398-429`).
 
 Output is one sorted JSON object with `schema: aipe.specialist-resolution/v1`,
 paths, persona, role, package/group, `dispatchable`, and optional
-`dispatch_blocker: PACKAGE_PATH_MISSING` (`scripts/lib/resolve-core.mjs:511-556`).
+`dispatch_blocker: PACKAGE_PATH_MISSING` (`aipex/scripts/lib/resolve-core.mjs:511-556`).
 
 Exit codes: 0 resolved or valid `--check`; 2 usage; 3 invalid registry/path or
 workspace; 4 no match/not found/scope mismatch; 5 ambiguous selection
-(`scripts/resolve-specialist.mjs:3-9`, `scripts/lib/resolve-core.mjs:594-685`).
+(`aipex/scripts/resolve-specialist.mjs:3-9`, `aipex/scripts/lib/resolve-core.mjs:594-685`).
 
 Role `cortex` ([Spec 023](023-cortex.md) §3.9). AIPEx never writes `.aipe/`, so Cortex personas live in the
 overlay registry `personas.cortex.yaml` in the workspace state tree (`.aipex/personas.cortex.yaml`), with the record
@@ -71,7 +71,7 @@ default; the one field added to schema `aipe.specialist-resolution/v1`). Exits a
 Tests cover the full matrix, `--check`, workspace discovery, reverse lookup,
 aliases, missing package dispatchability, role aliases, scope, ambiguity,
 selector errors, Portuguese messages, duplicate/invalid registries, symlinks,
-hashes, confinement and explicit files (`tests/resolve-specialist.test.mjs:63-196,200-486`).
+hashes, confinement and explicit files (`aipex/tests/resolve-specialist.test.mjs:63-196,200-486`).
 
 ## 5. Gaps
 

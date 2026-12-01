@@ -40,7 +40,7 @@ Related: [010](010-router.md) §3.3, §3.9, §6.1, §7 (kinds, ledger, ladder, d
 
 | Source | Fields used | Join |
 |---|---|---|
-| `decision` (010 §3.9) | `id`, `at`, `kind`, `class`, `effort`, `harness`, `rung`, `model`, `matchedRule` (silent variant), `unit`, `consult`, `prev` (the `previous` chain, written as `prev` at `scripts/route.mjs:113`; not in the 010 §3.9 table today, §9 adds it) | `outcome.id = decision.id` |
+| `decision` (010 §3.9) | `id`, `at`, `kind`, `class`, `effort`, `harness`, `rung`, `model`, `matchedRule` (silent variant), `unit`, `consult`, `prev` (the `previous` chain, written as `prev` at `aipex/scripts/route.mjs:113`; not in the 010 §3.9 table today, §9 adds it) | `outcome.id = decision.id` |
 | `outcome` | `result` (`ok`/`retry`/`failed`), `qa` (`pass`/`reject`), `cause` (new enum, §3.2.1), `tokens`, `minutes`, `cost`, `estimated` | |
 | `cortex.open`, `cortex.close` | `trigger`, `at`, usage | `decision.consult` and `unit` |
 
@@ -54,7 +54,7 @@ A routed unit is **failed** when its outcome has `result: failed`, or `result: r
 
 ### 3.2.1 Recording why a unit failed (new `outcome` field)
 
-Today no ledger line says why a unit failed. `decision.reason` is free text (010 §3.9, written by `scripts/route.mjs:109`, sliced to 500 chars) and `outcome` carries only `result` and `qa` (`scripts/route.mjs:231`), so a provider refusal looks like a plain `failed`. This spec adds one optional field to `outcome`: `cause`, an **enum** and nothing else: `blocked` (the harness or provider refused or was blocked), `rate-limited` (a usage or rate limit stopped the unit), `other` (the default when the field is absent). `aipex route outcome` gets `--cause blocked|rate-limited|other`; any other value exits 2 (usage). It is an enum so that no text, path or account can enter the ledger through it (010 §3.9 privacy rule). Old lines without `cause` read as `other`: the exclusion below applies only to units whose outcome says `blocked` or `rate-limited`, and a ledger that never records `cause` simply excludes nothing (recording discipline, §4). The change is listed in §9 as an amendment of 010 §3.9 and of the `outcome` writer and readers (`caps.spend`, the 017 `ledger` origin, `ledger-core.mjs:44`).
+Today no ledger line says why a unit failed. `decision.reason` is free text (010 §3.9, written by `aipex/scripts/route.mjs:109`, sliced to 500 chars) and `outcome` carries only `result` and `qa` (`aipex/scripts/route.mjs:231`), so a provider refusal looks like a plain `failed`. This spec adds one optional field to `outcome`: `cause`, an **enum** and nothing else: `blocked` (the harness or provider refused or was blocked), `rate-limited` (a usage or rate limit stopped the unit), `other` (the default when the field is absent). `aipex route outcome` gets `--cause blocked|rate-limited|other`; any other value exits 2 (usage). It is an enum so that no text, path or account can enter the ledger through it (010 §3.9 privacy rule). Old lines without `cause` read as `other`: the exclusion below applies only to units whose outcome says `blocked` or `rate-limited`, and a ledger that never records `cause` simply excludes nothing (recording discipline, §4). The change is listed in §9 as an amendment of 010 §3.9 and of the `outcome` writer and readers (`caps.spend`, the 017 `ledger` origin, `ledger-core.mjs:44`).
 
 ### 3.3 Learned floor rule (raise only)
 
@@ -95,7 +95,7 @@ Exits and the JSON envelope follow 012 §2.1 and §2.2. `propose` and `status` a
 
 ### 3.6 Modes and opt-in
 
-`policy.learning`: `enabled` (**default `false` in all presets**, a change from `enabled: true` in the 016 example and `scripts/lib/config-core.mjs:119`), `window` (**default `28d`, a change from `14d`** in the same two places; bounded 14d to 90d), `apply` (`propose` or `apply-notify`). Both default changes alter the `policy.learning` block copied by `route --why` and the effective fingerprint (016), hence A1 below.
+`policy.learning`: `enabled` (**default `false` in all presets**, a change from `enabled: true` in the 016 example and `aipex/scripts/lib/config-core.mjs:119`), `window` (**default `28d`, a change from `14d`** in the same two places; bounded 14d to 90d), `apply` (`propose` or `apply-notify`). Both default changes alter the `policy.learning` block copied by `route --why` and the effective fingerprint (016), hence A1 below.
 
 | State | Behavior |
 |---|---|
@@ -158,7 +158,7 @@ The output is a ready-to-review diff against the preset table of 010 §3.6 and 0
 ## 6. Test plan
 
 - Synthetic ledgers built in tests (no real data): borderline cells at `n = 19/20`, failure rate at 34/35%, Wilson bound at 19/20%, day count 4/5.
-- Pure core `scripts/lib/learn-core.mjs` (cells, rates, Wilson, floors, bands) with no fs, env or clock, like 028; the shell `scripts/learn.mjs` reads and writes.
+- Pure core `aipex/scripts/lib/learn-core.mjs` (cells, rates, Wilson, floors, bands) with no fs, env or clock, like 028; the shell `aipex/scripts/learn.mjs` reads and writes.
 - Property tests: floors never lower a class; never exceed one step; deterministic; order of ledger lines does not change the result.
 - Route integration: golden `--why` before and after, `enabled: false` regression (A1), override and gate cases (A6).
 - Replay test: a recorded anonymized fixture ledger of a few hundred lines, checked in, to pin proposals across refactors.
@@ -194,19 +194,19 @@ Procedure: ship `learn status`, `learn propose` and `learn cortex` first as pure
 
 | Target | Change |
 |---|---|
-| Spec 010 §3.9 | `outcome` gains the optional enum field `cause` (3.2.1) and `route outcome --cause`; the decision table names the `prev` field (written at `scripts/route.mjs:113`) |
+| Spec 010 §3.9 | `outcome` gains the optional enum field `cause` (3.2.1) and `route outcome --cause`; the decision table names the `prev` field (written at `aipex/scripts/route.mjs:113`) |
 | Spec 010 §7 | Replace "deferred" with a pointer to this spec; `route` reads `learnedFloors` as a seventh pure input (§3.4); add reason `LEARNED_FLOOR` to the pipeline of 3.3 after `policy.kinds` and the silent floor; §3.6 table: `learning.apply` row drops "(F4 deferred)" |
-| Spec 016 §3.2, example, and `scripts/lib/config-core.mjs:119` | `policy.learning.enabled` default `false`; `window` default `28d` (was `14d`), bounds 14d-90d; tighten-only rule; note the effect on `--why` and the fingerprint |
+| Spec 016 §3.2, example, and `aipex/scripts/lib/config-core.mjs:119` | `policy.learning.enabled` default `false`; `window` default `28d` (was `14d`), bounds 14d-90d; tighten-only rule; note the effect on `--why` and the fingerprint |
 | Spec 012 | Command rows for `aipex learn`; approval flow for `learn apply` (§4.3); schema keys `policy.learning.enabled/window/apply`; a row in the §1.2 tighten-only table for `policy.learning.enabled` and `apply`; exit code `LEARN_GATE` |
 | Spec 015 §3.1 | Add `.aipex/router/learned.json` (owner: shell, git-ignored) |
 | Spec 023 §3.8 and §7 Q3 | Pointer to §3.7 of this spec; bands stay provisional until adopted by amendment |
 | Spec 024 | Optional one line in `aipex status` (§7 Q8) |
 | `ROADMAP.md` | Move "F4 learning" from §2 to §1 once approved; keep the gate of §8 |
-| Code (tracked in `PHASE2-CODE-CHANGES.md` successor) | `scripts/learn.mjs`, `scripts/lib/learn-core.mjs`, `route-core.mjs` seventh input, `tests/learn.test.mjs` (paths become `aipex/scripts/...` in the fork, 029 §12) |
+| Code (tracked in `PHASE2-CODE-CHANGES.md` successor) | `aipex/scripts/learn.mjs`, `aipex/scripts/lib/learn-core.mjs`, `route-core.mjs` seventh input, `aipex/tests/learn.test.mjs` (paths become `aipex/scripts/...` in the fork, 029 §12) |
 
 ## 10. Implementation notes (phase 3, `phase3/impl-030`)
 
-Shipped behind the defaults of §3.6 (learning off) and the §3.5.1 gate: `scripts/learn.mjs`, `scripts/lib/learn-core.mjs`, `learn-io.mjs`, `learn-i18n.mjs`, the seventh input of `route` (`learnedFloors`), `--cause`, `router/learned.json`. No real learning is active: `learn apply` and `apply-notify` exit 3 (`LEARN_GATE`) until `learned.json` carries a `gate` date.
+Shipped behind the defaults of §3.6 (learning off) and the §3.5.1 gate: `aipex/scripts/learn.mjs`, `aipex/scripts/lib/learn-core.mjs`, `learn-io.mjs`, `learn-i18n.mjs`, the seventh input of `route` (`learnedFloors`), `--cause`, `router/learned.json`. No real learning is active: `learn apply` and `apply-notify` exit 3 (`LEARN_GATE`) until `learned.json` carries a `gate` date.
 
 Pending the owner (implemented as the proposed pattern, not decided):
 - §7 Q2: `enabled: false` and `window: 28d` are the new defaults (the golden effective fixtures changed accordingly).

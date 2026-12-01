@@ -22,46 +22,46 @@ Every always-loaded instruction consumes tokens in every session and subagent. A
 1. Every fixed context item has a written character cap and a failing test.
 2. Counts use Unicode JavaScript string length. Estimated tokens are `ceil(characters / 4)`; estimates are labelled as estimates.
 3. The fixed hook stays small; detailed method documents are read only when relevant.
-4. Ceremony is proportional to risk. See `method/proportional-ceremony.md:1`; this spec points to it instead of duplicating it.
+4. Ceremony is proportional to risk. See `aipex/method/proportional-ceremony.md:1`; this spec points to it instead of duplicating it.
 5. A subagent is used only for independent work whose expected benefit exceeds its fixed context cost. Choose the least costly capable model; future routing may automate this but is not required here.
 6. Read the required section, not an entire document; never paste into context text that a file already supplies.
 
 ## 3. Baseline measurement
 
-Measured on 2026-11-23 from the repository root. Commands: `node scripts/role.mjs context`; the same command from a temporary directory with no discoverable `.aipe/`; and a Node `fs.readFileSync` measurement. The hook measurement counts `hookSpecificOutput.additionalContext`, not its JSON wrapper.
+Measured on 2026-11-23 from the repository root. Commands: `node aipex/scripts/role.mjs context`; the same command from a temporary directory with no discoverable `.aipe/`; and a Node `fs.readFileSync` measurement. The hook measurement counts `hookSpecificOutput.additionalContext`, not its JSON wrapper.
 
 | Fixed item | Characters | Estimated tokens |
 |---|---:|---:|
 | SessionStart where an AIPe workspace is discoverable | 152 | 38 |
 | SessionStart outside a discoverable `.aipe/` workspace | 0 | 0 |
-| Installer `templates/AGENTS.fragment.md` block | 1,427 | 357 |
+| Installer `aipex/templates/AGENTS.fragment.md` block | 1,427 | 357 |
 
 | Always-loaded description | Characters |
 |---|---:|
-| `skills/dispatch/SKILL.md` | 257 |
-| `skills/leadership/SKILL.md` | 289 |
-| `skills/operate-laws/SKILL.md` | 285 |
-| `skills/proportional-checks/SKILL.md` | 285 |
-| `agents/interface-behavior.md` | 211 |
-| `agents/mirror-and-docs.md` | 167 |
-| `agents/sweep.md` | 141 |
-| `agents/visual-polish.md` | 222 |
+| `aipex/skills/dispatch/SKILL.md` | 257 |
+| `aipex/skills/leadership/SKILL.md` | 289 |
+| `aipex/skills/operate-laws/SKILL.md` | 285 |
+| `aipex/skills/proportional-checks/SKILL.md` | 285 |
+| `aipex/agents/interface-behavior.md` | 211 |
+| `aipex/agents/mirror-and-docs.md` | 167 |
+| `aipex/agents/sweep.md` | 141 |
+| `aipex/agents/visual-polish.md` | 222 |
 
 | Demand-loaded body | Characters | Lines |
 |---|---:|---:|
-| `skills/dispatch/SKILL.md` | 2,970 | 67 |
-| `skills/leadership/SKILL.md` | 3,320 | 77 |
-| `skills/operate-laws/SKILL.md` | 4,599 | 90 |
-| `skills/proportional-checks/SKILL.md` | 2,557 | 58 |
-| `method/README.md` | 1,482 | 18 |
-| `method/closing-a-front.md` | 2,480 | 36 |
-| `method/dispatch.md` | 4,421 | 66 |
-| `method/handoff-template.md` | 2,842 | 75 |
-| `method/leadership.md` | 6,918 | 91 |
-| `method/one-source-per-rule.md` | 2,001 | 37 |
-| `method/proportional-ceremony.md` | 3,415 | 60 |
-| `method/proportional-verification.md` | 1,980 | 28 |
-| `method/prototype-mode.md` | 4,831 | 83 |
+| `aipex/skills/dispatch/SKILL.md` | 2,970 | 67 |
+| `aipex/skills/leadership/SKILL.md` | 3,320 | 77 |
+| `aipex/skills/operate-laws/SKILL.md` | 4,599 | 90 |
+| `aipex/skills/proportional-checks/SKILL.md` | 2,557 | 58 |
+| `aipex/method/README.md` | 1,482 | 18 |
+| `aipex/method/closing-a-front.md` | 2,480 | 36 |
+| `aipex/method/dispatch.md` | 4,421 | 66 |
+| `aipex/method/handoff-template.md` | 2,842 | 75 |
+| `aipex/method/leadership.md` | 6,918 | 91 |
+| `aipex/method/one-source-per-rule.md` | 2,001 | 37 |
+| `aipex/method/proportional-ceremony.md` | 3,415 | 60 |
+| `aipex/method/proportional-verification.md` | 1,980 | 28 |
+| `aipex/method/prototype-mode.md` | 4,831 | 83 |
 
 The present hook baseline is comfortably below its ceiling, while the installer block is intentionally read once by the harness rather than copied into every task prompt.
 
@@ -69,13 +69,13 @@ The present hook baseline is comfortably below its ceiling, while the installer 
 
 ### 4.1 Budget test
 
-The next implementation slice adds `tests/budget.test.mjs`, using only `node:` modules, and wires it into `npm test`. It measures the paths in section 3 and fails with the item, actual count, ceiling, and excess. This specification adds no test code.
+The next implementation slice adds `aipex/tests/budget.test.mjs`, using only `node:` modules, and wires it into `npm test`. It measures the paths in section 3 and fails with the item, actual count, ceiling, and excess. This specification adds no test code.
 
-The test parses front matter and measures the `description` value separately from the Markdown body. It discovers `skills/*/SKILL.md`, `agents/*.md`, and `method/*.md` rather than maintaining a fragile hand-written list. A fixture covers both a workspace with `.aipe/` and a plain folder.
+The test parses front matter and measures the `description` value separately from the Markdown body. It discovers `aipex/skills/*/SKILL.md`, `aipex/agents/*.md`, and `aipex/method/*.md` rather than maintaining a fragile hand-written list. A fixture covers both a workspace with `.aipe/` and a plain folder.
 
 ### 4.2 SessionStart and adjustments
 
-`node scripts/role.mjs context` has a 1,200-character `additionalContext` ceiling, including active adjustments from Spec 013. The hook must emit valid, complete context or a clear over-budget result; it must never silently drop a rule. Over-budget result: the hook still prints valid JSON and exits 0, so the session starts; it keeps the base role context and replaces the adjustments with one line, `Adjustments not injected: <n> of <cap> characters. Run aipex adjust list --effective.` (only that line when the base context alone is over the ceiling), and writes the diagnostic to stderr; `tests/budget.test.mjs` fails on any shipped fixture that reaches it. The adjustment capacity is `min(1,000, 1,200 minus the emitted hook envelope)`, calculated after the envelope is built. No `.aipex/` directory adds zero adjustment characters.
+`node aipex/scripts/role.mjs context` has a 1,200-character `additionalContext` ceiling, including active adjustments from Spec 013. The hook must emit valid, complete context or a clear over-budget result; it must never silently drop a rule. Over-budget result: the hook still prints valid JSON and exits 0, so the session starts; it keeps the base role context and replaces the adjustments with one line, `Adjustments not injected: <n> of <cap> characters. Run aipex adjust list --effective.` (only that line when the base context alone is over the ceiling), and writes the diagnostic to stderr; `aipex/tests/budget.test.mjs` fails on any shipped fixture that reaches it. The adjustment capacity is `min(1,000, 1,200 minus the emitted hook envelope)`, calculated after the envelope is built. No `.aipex/` directory adds zero adjustment characters.
 
 ### 4.3 Economical skill behaviour
 
@@ -83,7 +83,7 @@ Skills must point to method files instead of reproducing them, request only the 
 
 ### 4.4 Budget visibility
 
-`aipex doctor --budget [--json]` (implemented; the measurement lives in `scripts/lib/budget-core.mjs`, shared with `tests/budget.test.mjs`). It reports fixed per-session cost item by item: SessionStart, injected adjustments, every skill/agent description, and the installer fragment, in characters and estimated tokens. It also reports each cap, status, measurement date, and the formula `ceil(chars / 4)`. It reads local files only and transmits no telemetry. Exit 4 when an item is over its cap. Injected adjustments (Spec 013) are listed at zero until that code ships.
+`aipex doctor --budget [--json]` (implemented; the measurement lives in `aipex/scripts/lib/budget-core.mjs`, shared with `aipex/tests/budget.test.mjs`). It reports fixed per-session cost item by item: SessionStart, injected adjustments, every skill/agent description, and the installer fragment, in characters and estimated tokens. It also reports each cap, status, measurement date, and the formula `ceil(chars / 4)`. It reads local files only and transmits no telemetry. Exit 4 when an item is over its cap. Injected adjustments (Spec 013) are listed at zero until that code ships.
 
 ## 5. Limits
 
@@ -92,18 +92,18 @@ Skills must point to method files instead of reproducing them, request only the 
 | SessionStart `additionalContext`, including adjustments | 1,200 characters | budget test and hook guard |
 | One skill or agent `description` | 300 characters | budget test |
 | All skill and agent descriptions combined (`descriptionsCombined`) | 3,000 characters | budget test and `doctor --budget` |
-| One skill body | 120 lines | budget test; overflow moves to `method/` |
+| One skill body | 120 lines | budget test; overflow moves to `aipex/method/` |
 | Managed `AGENTS.md` or `GEMINI.md` block | 40 lines | budget test |
 | Active adjustment rule | 160 characters | Spec 013 validation |
 | All injected active adjustments | 1,000 characters | Spec 013 validation and hook guard |
 
-Cortex ([Spec 023](023-cortex.md) §4): `agents/cortex.md` and every Cortex persona body stay under the same description and body caps, and the Cortex SessionStart line counts inside the 1,200 characters. It is injected only in a Cortex session.
+Cortex ([Spec 023](023-cortex.md) §4): `aipex/agents/cortex.md` and every Cortex persona body stay under the same description and body caps, and the Cortex SessionStart line counts inside the 1,200 characters. It is injected only in a Cortex session.
 
 Method documents deliberately have no body-line cap: they are demand-loaded. The 120-line cap covers only skills, whose bodies are liable to enter context often.
 
 ## 6. Acceptance criteria
 
-- A1. `npm test` runs `tests/budget.test.mjs` using only Node built-ins.
+- A1. `npm test` runs `aipex/tests/budget.test.mjs` using only Node built-ins.
 - A2. A description over 300 characters fails with path, actual, limit, and excess.
 - A3. A skill body over 120 lines fails with the same clear diagnostic; a method body of that length does not.
 - A4. A managed installer block over 40 lines fails; the test checks both rendered `AGENTS.md` and `GEMINI.md` output.
@@ -130,7 +130,7 @@ Method documents deliberately have no body-line cap: they are demand-loaded. The
 
 ### 8.1 Measured baseline and combined cap for Q2 (approved by the lead under the owner's delegation, 2026-11-25)
 
-Measured on 2026-11-25 from the repository root at commit ccd7e1f, with `node install.mjs doctor --budget --json` (`aipex/budget/1`, formula `ceil(chars / 4)`, estimated). Exit 0, every item `ok`. In the repository the command is `node install.mjs doctor`; `node scripts/doctor.mjs --budget --json` has no entry point, exits 0 and prints nothing. Only the numbers below come from that run; the sums are arithmetic on them.
+Measured on 2026-11-25 from the repository root at commit ccd7e1f, with `node aipex/install.mjs doctor --budget --json` (`aipex/budget/1`, formula `ceil(chars / 4)`, estimated). Exit 0, every item `ok`. In the repository the command is `node aipex/install.mjs doctor`; `node aipex/scripts/doctor.mjs --budget --json` has no entry point, exits 0 and prints nothing. Only the numbers below come from that run; the sums are arithmetic on them.
 
 | Fixed item | Characters | Estimated tokens | Cap |
 |---|---:|---:|---:|
@@ -153,7 +153,7 @@ Derived: skill descriptions 1,371 characters (five items), agent descriptions 95
 
 What this run does not measure: which harness actually loads which item. The tool measures the repository's fixed items; it does not launch a harness. The split below is therefore a statement of what to measure next, not a measurement: a per-harness baseline (Claude, Codex, Gemini, and each Tier 2 harness of Spec 020) needs one recorded session per harness, counting what that harness reports as injected, before the cap is made harness-specific.
 
-**Combined cap (approved, D4).** All skill and agent descriptions together: **3,000 characters** (750 estimated tokens), enforced by `tests/budget.test.mjs` and reported by `doctor --budget` as one extra item `descriptions (combined)`; exit 4 above it, like any other item. The item's `group` is `descriptionsCombined`: it must not match `/Description$/`, or the parity test (`tests/budget.test.mjs:197-200`) would read it as a description file. Its tokens are the ceil of the combined characters, `ceil(2,330 / 4) = 583`, not the sum of the per-item estimates (588). It sits in addition to the 300-character per-item cap.
+**Combined cap (approved, D4).** All skill and agent descriptions together: **3,000 characters** (750 estimated tokens), enforced by `aipex/tests/budget.test.mjs` and reported by `doctor --budget` as one extra item `descriptions (combined)`; exit 4 above it, like any other item. The item's `group` is `descriptionsCombined`: it must not match `/Description$/`, or the parity test (`aipex/tests/budget.test.mjs:197-200`) would read it as a description file. Its tokens are the ceil of the combined characters, `ceil(2,330 / 4) = 583`, not the sum of the per-item estimates (588). It sits in addition to the 300-character per-item cap.
 
 Headroom reasoning:
 1. 3,000 is exactly ten items at the per-item cap, so it equals the ceiling the existing rule already allows for today's ten descriptions; it adds no stricter limit on what exists and does not make any current description fail.
@@ -161,7 +161,7 @@ Headroom reasoning:
 3. The cap bites on item count, not on wording. An 11th description at 300 characters passes both caps (2,630), and so does a 12th (2,930); a 13th at full length (3,230) does not. That is the intended pressure: new roles must justify their always-loaded text, or shorten another.
 4. Tighter (for example 2,500) leaves 170 characters over today's 2,330, so the very next description longer than 170 characters fails and the owner would be pushed to raise it at once; looser (for example 4,000) is a number nothing measured supports (principle 1).
 
-**Approved decision (2026-11-25, lead under owner delegation):** the 3,000-character combined cap (`descriptionsCombined`, without counting Portuguese variants or the installer block) is approved and enforced in `scripts/lib/budget-core.mjs:11` (`CAP.descriptionsCombined = 3000`) and `tests/budget.test.mjs:49-61` (A9). Per-harness figures stay open until each harness has a recorded baseline.
+**Approved decision (2026-11-25, lead under owner delegation):** the 3,000-character combined cap (`descriptionsCombined`, without counting Portuguese variants or the installer block) is approved and enforced in `aipex/scripts/lib/budget-core.mjs:11` (`CAP.descriptionsCombined = 3000`) and `aipex/tests/budget.test.mjs:49-61` (A9). Per-harness figures stay open until each harness has a recorded baseline.
 
 Questions resolved by this decision:
 1. **Count Portuguese variants?** Approved (D4): no; descriptions are English in the repository, and SessionStart is already measured in both languages (worst case).

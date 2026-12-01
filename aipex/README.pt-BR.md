@@ -2,9 +2,8 @@
 
 # AIPEx (AIPE eXtended)
 
-Um complemento para o [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
-Ele é instalado sobre um workspace AIPe existente e sobrevive ao `aipe upgrade`.
-O AIPe é opcional: o AIPEx também instala e roda sozinho. Sem o AIPe, ele só não tem a pasta de política `.aipe/` para ler; com o AIPe presente, lê essa pasta e nunca escreve nela.
+O AIPEx é um derivado do [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer) e vive no fork que traz a árvore do próprio AIPe na raiz (veja [UPSTREAM.md](../UPSTREAM.md)). Ele se instala como complemento e sobrevive ao `aipe upgrade`.
+O AIPe é opcional: o AIPEx também instala e roda sozinho. Sem o AIPe, ele só não tem a pasta de política `.aipe/` para ler; com o AIPe presente, lê essa pasta e nunca escreve nela. O que o AIPe acrescenta quando presente: onboarding do workspace, jornadas, especialistas por repositório, o painel e o console web.
 
 > Status: versão inicial (0.1).
 

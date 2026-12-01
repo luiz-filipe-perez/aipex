@@ -30,7 +30,7 @@ Today AIPEx is a separate repository with 50 commits and no shared history with 
 
 "Derivation" is not yet true in the one sense Git can check: there is no common ancestor, no `upstream` remote, no way to ask "what did AIPe change since the version AIPEx was last compatible with". Without one, updates are copied by hand, a contribution back cannot be a normal pull request, and GitHub shows the repository as unrelated.
 
-Two stacks make this non-trivial. AIPe is TypeScript on Bun: one CLI (`src/cli.ts`, about 28 command folders under `src/`) compiled to standalone binaries, tests with `bun:test`, strict `tsc`, Preact dashboard, a release bot, version 1.19.0 at the time of reading. AIPEx is Node ESM (`>=18`, `node --test`), scripts under `scripts/`, method documents under `method/`, specs under `specs/`. Their root files overlap: `README.md`, `LICENSE`, `AGENTS.md`, `package.json`, `.claude-plugin/plugin.json`, `skills/`, `hooks/`, `scripts/`, `bin/`, `specs/`, `.gitignore`, `.github/`.
+Two stacks make this non-trivial. AIPe is TypeScript on Bun: one CLI (`src/cli.ts`, about 28 command folders under `src/`) compiled to standalone binaries, tests with `bun:test`, strict `tsc`, Preact dashboard, a release bot, version 1.19.0 at the time of reading. AIPEx is Node ESM (`>=18`, `node --test`), scripts under `aipex/scripts/`, method documents under `aipex/method/`, specs under `specs/`. Their root files overlap: `README.md`, `LICENSE`, `AGENTS.md`, `package.json`, `.claude-plugin/plugin.json`, `aipex/skills/`, `aipex/hooks/`, `aipex/scripts/`, `aipex/bin/`, `specs/`, `.gitignore`, `.github/`.
 
 ## 2. Principles and vocabulary
 
@@ -70,7 +70,7 @@ The fork keeps the AIPe tree at the repository root, byte-identical to the synce
     └── LICENSE           <- the mixed-authorship license that exists today
 ```
 
-Why a subfolder instead of mixing into the root: every colliding root path in section 1 would become a permanent merge conflict, and several (`skills/`, `hooks/hooks.json`, `.claude-plugin/plugin.json`) are files AIPe edits constantly. With the subfolder, a sync that touches only upstream paths cannot conflict with AIPEx work.
+Why a subfolder instead of mixing into the root: every colliding root path in section 1 would become a permanent merge conflict, and several (`aipex/skills/`, `aipex/hooks/hooks.json`, `.claude-plugin/plugin.json`) are files AIPe edits constantly. With the subfolder, a sync that touches only upstream paths cannot conflict with AIPEx work.
 
 How the plugin still installs: `aipex/.claude-plugin/marketplace.json` lists the plugin with `"source": "./"` relative to `aipex/`, and the install command points at that subfolder. Whether Claude Code's `plugin marketplace add` accepts a marketplace in a subfolder, or only at the repository root, is checked first (section 8 step 2, open question 1). If it needs the root, the fallback is a root-level `.claude-plugin/marketplace.json` that is the one allowed edit in 3.3 and whose only plugin entry has `"source": "./aipex"`.
 
@@ -81,7 +81,7 @@ Alternative B: keep two repositories and only add an `upstream` remote and a tra
 
 | Belongs to AIPe (do not edit) | Belongs to AIPEx |
 |---|---|
-| everything at the root at the synced commit: `src/`, `skills/` (`operate`, `review-delivery`, `handoff`, `hire-specialists`, `verify-before-done`, `tdd`, ...), `hooks/` (`session-start`, `session-end`), `bin/aipe`, `scripts/`, `kits/`, `docs/`, `.claude-plugin/plugin.json` (`aipe`), `package.json` and `bun.lock`, `CONTRIBUTING.md`, `RELEASING.md`, `CHANGELOG.md`, `HANDOFF.md`, `OPEN-DECISIONS.md`, `LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, root `README.md`, `AGENTS.md` | everything under `aipex/`; root `NOTICE`, `UPSTREAM.md`, `.github/README.md`; AIPEx-only workflows named with an `aipex-` prefix (3.3) |
+| everything at the root at the synced commit: `src/`, `aipex/skills/` (`operate`, `review-delivery`, `handoff`, `hire-specialists`, `verify-before-done`, `tdd`, ...), `aipex/hooks/` (`session-start`, `session-end`), `aipex/bin/aipe`, `aipex/scripts/`, `kits/`, `docs/`, `.claude-plugin/plugin.json` (`aipe`), `package.json` and `bun.lock`, `CONTRIBUTING.md`, `RELEASING.md`, `CHANGELOG.md`, `HANDOFF.md`, `OPEN-DECISIONS.md`, `LICENSE`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, root `README.md`, `AGENTS.md` | everything under `aipex/`; root `NOTICE`, `UPSTREAM.md`, `.github/README.md`; AIPEx-only workflows named with an `aipex-` prefix (3.3) |
 
 No AIPEx skill may reuse the name of an AIPe skill. Today they differ (`operate-laws`, `leadership`, `dispatch`, `proportional-checks` against `operate`, `handoff`, `hire-specialists`, ...), and a test in the AIPEx suite lists AIPe's skill folder names at the synced commit and fails on a collision (10, A6).
 
@@ -110,7 +110,7 @@ Everything else stays as upstream. If AIPEx needs a change in AIPe's code, that 
 - Author and committer lines of every commit are preserved; the `Co-Authored-By` trailers stay.
 - The old repository state is kept as an immutable tag `pre-fork-2026-11-26` and a bundle in `~/aipex-backup/` before anything is rewritten. The old SHAs remain reachable by that tag so specs and review notes that cite a SHA can be resolved.
 - Open branches and worktrees (27 branches, 26 worktrees at the time of writing, including `phase3/*`, `specs/*`, `qa/*`) are not rewritten silently. Rule: land or abandon each one first; a branch that cannot be landed is rebased with `git rebase --onto` onto the rewritten history by the owner's decision, one at a time (open question 4). Until then the migration does not start (R5).
-- Paths cited inside specs (`scripts/lib/paths.mjs:15`) are relative to the AIPEx tree and become `aipex/scripts/lib/paths.mjs:15`. The specs state at the top that paths are relative to `aipex/`; a bulk rewrite of cited paths is a later, separate change (open question 5).
+- Paths cited inside specs (`aipex/scripts/lib/paths.mjs:15`) are relative to the AIPEx tree and become `aipex/scripts/lib/paths.mjs:15`. The specs state at the top that paths are relative to `aipex/`; a bulk rewrite of cited paths is a later, separate change (open question 5).
 - `README.md` text that says "add-on installed on top of AIPe" is updated to say "derivation of AIPe that installs as an add-on" in the same change that applies the layout.
 
 ### 4.3 What does not change
@@ -138,7 +138,7 @@ Updates enter by **merge commit**, in a branch `sync/aipe-<tag>` and a pull requ
 
 - On each new AIPe tag `v*` (about as often as AIPe promotes `dev`; CONTRIBUTING.md says promotions are batched on purpose).
 - A scheduled, read-only job in the fork (`aipex-upstream-watch.yml`) compares `upstream/main` with `UPSTREAM.md` and opens an issue "AIPe <tag> available" with the list of changed paths. It does not merge. It runs on the fork's own schedule and sends nothing to AIPe.
-- Because AIPe's version is committed by its bot on `dev` and a single-source `plugin.json` is mirrored into four files, the merge brings those files too; the fork never runs `scripts/bump-version.ts` and `bun run version:check` is not part of AIPEx's gate (only AIPe's `ci.yml` runs it on the fork, as 3.3 item 2).
+- Because AIPe's version is committed by its bot on `dev` and a single-source `plugin.json` is mirrored into four files, the merge brings those files too; the fork never runs `aipex/scripts/bump-version.ts` and `bun run version:check` is not part of AIPEx's gate (only AIPe's `ci.yml` runs it on the fork, as 3.3 item 2).
 
 ### 5.4 Conflicts
 
@@ -157,7 +157,7 @@ One human file at the root, rewritten by the sync PR: last synced tag and commit
 ### 5.6 What a sync PR must prove
 
 1. AIPe's own gate on the fork: `bun install`, `bun run typecheck`, `bun test`, `bun run build:host`, boot smoke (its CI sequence in CONTRIBUTING.md).
-2. AIPEx's gate: `npm test` from `aipex/` on Node 18 and current (AGENTS.md), including `tests/budget.test.mjs` (014).
+2. AIPEx's gate: `npm test` from `aipex/` on Node 18 and current (AGENTS.md), including `aipex/tests/budget.test.mjs` (014).
 3. A **contract check** that reads the upstream tree and asserts what AIPEx depends on: the names of the skill folders (no collision, 3.2), the `aipe` binary name, the plugin name `aipe`, the hook names `session-start` and `session-end`, and the `.aipe/` folder files AIPEx reads (015 §3.3). A failed check blocks the merge and says which AIPe change broke which AIPEx assumption.
 
 ## 6. Coexistence with an installed AIPe
@@ -180,7 +180,7 @@ One human file at the root, rewritten by the sync PR: last synced tag and commit
 - CI sequence green locally: `bun install`, `bun run version:check`, `bun run typecheck`, `bun test`, `bun run build:host`, boot smoke;
 - evidence in the PR description (commands and output), per its PR template;
 - do not touch the version;
-- changes to `skills/*/SKILL.md` or personas: read `skills/authoring-rules/SKILL.md` first;
+- changes to `aipex/skills/*/SKILL.md` or personas: read `aipex/skills/authoring-rules/SKILL.md` first;
 - cross-repo concerns (the `agentop` binary, the marketplace plugin) are out of scope for a PR there.
 
 ### 7.2 What can go back, and what cannot
@@ -262,7 +262,7 @@ Each is a test or a command with a recorded result, run in a temporary HOME and 
 2. **Fork name and the old repository.** A real GitHub fork must be created from `blpsoares/aipe`; the existing `luiz-filipe-perez/aipex` is not a fork and cannot be converted. Options: (a) fork as `luiz-filipe-perez/aipex-fork`, make it the main repository later and archive the old one; (b) rename the old to `aipex-legacy` and name the fork `aipex`; (c) keep the old repository, add `upstream` remote only (alternative B of 3.1; no GitHub PRs to AIPe from this repo). Proposed: (b) after step 6 succeeds. Also: can the fork start private, or does the owner want it public from the start?
 3. **Rename the 026 term?** Proposed: in 026 and `specs/README.md`, call `.aipe/` the "policy folder" so "upstream" means only the Git remote. A small text change in a later PR.
 4. **Branches and worktrees (R5).** Which of the 27 branches are landed first? Proposed: the owner and lead list them; everything `phase3/*` already merged is simply deleted; `specs/*` drafts are landed before the rewrite.
-5. **Cited paths in specs.** Rewrite `scripts/...` to `aipex/scripts/...` in all specs, or only state the base at the top? Proposed: state the base only.
+5. **Cited paths in specs.** Rewrite `aipex/scripts/...` to `aipex/scripts/...` in all specs, or only state the base at the top? Proposed: state the base only.
 6. **Sync target.** `main` (released tags) as proposed, or also `dev` for early compatibility signals? Proposed: tags only; `dev` is fetched for contributions.
 7. **Which AIPEx pieces to offer back, and when** (7.2). Proposed: start with one small, generic item (the proportional-checks method text or a test helper), after a first real sync succeeds.
 8. **How to approach the maintainer.** Issue first, or a direct message? Is the maintainer aware of the fork? Proposed: the owner sends a short message before step 7, because creating a fork notifies the AIPe repository's owner and the owner's decision "AIPe may adopt things from AIPEx" is only real if the maintainer agrees.
@@ -277,7 +277,7 @@ All 43 reviewed items approved; 2 with caveats (below). Answers to section 11:
 2. **Name:** option (a): fork with a new name, make it the main repository later, archive the old one. Replaces the earlier proposal (b).
 3. **Policy folder term in 026:** approved.
 4. **Branches:** everything is done in the fork, starting at its v0; no branch is landed before.
-5. **Cited paths:** rewrite all specs (`scripts/...` becomes `aipex/scripts/...`). Replaces the earlier proposal.
+5. **Cited paths:** rewrite all specs (`aipex/scripts/...` becomes `aipex/scripts/...`). Replaces the earlier proposal.
 6. **Sync target:** tags only (recommended: stable signal, `dev` is only fetched for contributions).
 7. **Offer back:** one small generic item first (proportional-checks method text or a test helper) after the first real sync succeeds (recommended).
 8. **Maintainer:** the owner sends a short personal message before the fork becomes public, then an issue before the first PR (recommended; the fork stays unpublished until the owner says so).
@@ -290,3 +290,9 @@ Owner's standing constraint: the fork is created only when the owner says so; no
 
 - **README:** the owner asked whether AIPEx can be downloaded without AIPe. Today it is an add-on that works without `.aipe/` (optional upstream folder, 026) but is documented as installed on top of AIPe. Action: document a standalone install path and state in the README what AIPe adds when present.
 - **Spec 023 (Cortex):** amendment wanted. Leaders may use Cortex, not only the manager. When a manager exists, a leader asks the manager for authorization every time; with no manager, the decision is the user's, or the leader's own in autonomous mode. Compare CX3/CX4, which already let leaders call and ask the manager only beyond one live Cortex. Action: amend 023 (CX3, CX4).
+
+### 12.2 Done on the fork (2026-12-01)
+
+- History imported under `aipex/` with the local path removed (`/home/luizperez` became `/home/USER`), merged without conflict; `release.yml` and `dependabot.yml` neutralized (3.3 item 1); `main` fast-forwarded on the owner's yes.
+- Cited paths rewritten to `aipex/...` (item 5); `UPSTREAM.md`, `.github/README.md` and `aipex-ci.yml` added; README wording updated (12.1): AIPEx documents a standalone install and what AIPe adds.
+- Still open: the contract check of 5.6 item 3, the first real sync, the old repository rename.

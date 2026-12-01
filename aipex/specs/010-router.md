@@ -20,11 +20,11 @@ Related: [012](012-config-management.md) (layers, journal, approval, `aipex init
 
 ## 1. Problem
 
-Today the model of a worker is chosen by memory. The only rule is a table of four role agents with a fixed `model:` line (`agents/*.md:5-6`, `skills/dispatch/SKILL.md:11-25`) and the sentence "always pass the model explicitly" for other harnesses (`method/dispatch.md:22`). Three failures follow:
+Today the model of a worker is chosen by memory. The only rule is a table of four role agents with a fixed `model:` line (`aipex/agents/*.md:5-6`, `aipex/skills/dispatch/SKILL.md:11-25`) and the sentence "always pass the model explicitly" for other harnesses (`aipex/method/dispatch.md:22`). Three failures follow:
 
 | Failure | Effect |
 |---|---|
-| A dispatch without a model inherits the session's model or the harness default (`method/dispatch.md:4`) | The most expensive model does cheap work, silently |
+| A dispatch without a model inherits the session's model or the harness default (`aipex/method/dispatch.md:4`) | The most expensive model does cheap work, silently |
 | Cost order is assumed fixed | Prices change by date: on the Gemini 4 API, Argon becomes pricier than Neon from 2026-12-01. A stored ranking routes to the wrong model the day the price changes |
 | How an account is paid is guessed | The same harness is a flat subscription on one machine and per-token company money on another. A fixed "top model always asks" wastes an unused window on the first and is too loose on the second |
 
@@ -445,7 +445,7 @@ The ladder of a harness is its (rung, effort) pairs, ascending by class, then `c
 
 - With `escalation.preferCrossHarness`, before stepping inside the same harness, a preferred harness whose next-step candidate has band `clear` is taken (`CROSS_HARNESS_STEP`).
 - A step into a gated rung passes the gate; a step never skips `ask` or `approver`.
-- After `escalation.maxStepsUp` steps above the floor: exit 10 with `ESCALATION_EXHAUSTED`, the proposed `next`, and the method's rule (two attempts, then deliver as is and the owner decides, `skills/dispatch/SKILL.md:69-72`).
+- After `escalation.maxStepsUp` steps above the floor: exit 10 with `ESCALATION_EXHAUSTED`, the proposed `next`, and the method's rule (two attempts, then deliver as is and the owner decides, `aipex/skills/dispatch/SKILL.md:69-72`).
 - The decision fills `next` (the following step, or `null`).
 
 ### 6.2 QA on a different model
@@ -481,7 +481,7 @@ F1
 - A8. Same inputs produce the byte-identical decision (minus `id`); the ledger line carries the effective `fingerprint` and changes when any routing-relevant value changes.
 - A9. `route` runs with `fs`, `process.env` and the clock stubbed to throw (016 A2); no CLI flag accepts a path to configuration, accounts, catalog or limits.
 - A10. The guard refuses a subagent dispatch with no role agent and no model, and a shell launch of a catalog harness without its model flag; it allows both with an explicit model.
-- A11. The code contains no model name (grep over `scripts/`, catalog files excluded).
+- A11. The code contains no model name (grep over `aipex/scripts/`, catalog files excluded).
 - A12. A route preference toward a cheaper, equally gated candidate is `followed`; toward a costlier or gated one it is `ignored` (016 A10).
 
 F1b
@@ -515,7 +515,7 @@ F2 never-stop (owner decision 2026-11-25)
 |---|---|
 | Unit | classification table, class pipeline, profile shifts, effort adjust, cost blend and unit fallback, candidate steps, `LEADER_RESERVE` keeping the last candidate with `LEADER_RESERVE_LAST` (A24), total order, approval resolution, exit priority; pure, injected `now` |
 | Property | higher level never asks more; costlier billing never lightens; profile never lowers `silent`/`startsStrong`; QA never on the author's model; no exit-0 decision without a model; determinism over shuffled catalog and account order |
-| Golden | `aipex/route-decision/1` per kind × preset × billing kind, and the exit-12 question, in `tests/fixtures/router/` |
+| Golden | `aipex/route-decision/1` per kind × preset × billing kind, and the exit-12 question, in `aipex/tests/fixtures/router/` |
 | Catalog | every `catalog validate` id on a crafted file; the dated inversion fixture on both sides of the date |
 | Onboarding | answers files: subscription only, company API with approver, team pool, local plus free, mixed, the same harness answered as subscription and as company API in two user homes |
 | CLI integration | temp `AIPEX_HOME` and workspace; `route`, `approve`, `catalog validate`; JSON envelope, exits, ledger append, `--dry-run` writes nothing, layout 0 exits 8 |
@@ -560,9 +560,9 @@ The leader applies these in series. Line numbers as of 2026-11-24. Code rows bel
 | `specs/017-usage-limits.md:162` | "(router spec)" | "(Spec 010 §3.5: billing order across accounts, price only inside one account)" |
 | `specs/020-harness-contract.md` after §3.2.1 (`:63-66`) | none | new §3.2.2 "Launch template (for Spec 010)": each adapter declares `launch.command`, the model argument, `effort.how` (`arg`, `suffix`, `frontmatter`, `none`) and whether it has a pre-tool hook for the 010 guard; the shipped catalog copies these |
 | `specs/022-verification-release.md:68-69` | owner "010 (reserved)" | "[010](010-router.md): slice 5 F1, 6 F1b, 7 F2" and "[010](010-router.md) §6: slice 8 F3" |
-| `specs/PHASE2-CODE-CHANGES.md:39` | one router row | rows: new `scripts/lib/route-core.mjs` (pure `route`, classify, approval, cost) and `aipex route`, `route approve`, ledger (slice 5); `aipex catalog show\|validate` and shipped catalog data (5); guard hook in `hooks/hooks.json:2-15` plus the 020 degradation line (5); `aipex init` quick/full, `--answers`, `account add`, exit 12 (6); `ledgerSummary`, brakes, mix, caps, `route outcome` (7); ladder, `qa.suggested` (8); `tests/router.test.mjs`, `tests/fixtures/router/` (5-8) |
-| `skills/dispatch/SKILL.md:11-25` (document deferred until slice 5 ships, consolidator decision 8) | role table is the only choice | first line of §1: "Before any dispatch run `aipex route --kind <k>` and use only its JSON: 0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog, never the harness default." Keep the role table as the Claude launch target |
-| `method/dispatch.md:13-22` (same deferral) | class table by hand | pointer: "With the router installed the class comes from `aipex route` (Spec 010); this table is the reasoning behind it." |
+| `specs/PHASE2-CODE-CHANGES.md:39` | one router row | rows: new `aipex/scripts/lib/route-core.mjs` (pure `route`, classify, approval, cost) and `aipex route`, `route approve`, ledger (slice 5); `aipex catalog show\|validate` and shipped catalog data (5); guard hook in `aipex/hooks/hooks.json:2-15` plus the 020 degradation line (5); `aipex init` quick/full, `--answers`, `account add`, exit 12 (6); `ledgerSummary`, brakes, mix, caps, `route outcome` (7); ladder, `qa.suggested` (8); `aipex/tests/router.test.mjs`, `aipex/tests/fixtures/router/` (5-8) |
+| `aipex/skills/dispatch/SKILL.md:11-25` (document deferred until slice 5 ships, consolidator decision 8) | role table is the only choice | first line of §1: "Before any dispatch run `aipex route --kind <k>` and use only its JSON: 0 dispatch with `launch`; 10 ask in one line, then `route approve`; 11 open nothing new; 12 ask the billing question; 13 fix the catalog, never the harness default." Keep the role table as the Claude launch target |
+| `aipex/method/dispatch.md:13-22` (same deferral) | class table by hand | pointer: "With the router installed the class comes from `aipex route` (Spec 010); this table is the reasoning behind it." |
 | design note ROTEADOR-MODELOS.md (outside this repo), §1-§12 | generic router design | mark the generic sections superseded by Spec 010; keep only the machine-specific notes |
 
 Left out (ponytail): F4 thresholds, `catalog refresh` and `sync-upstream` details (owned by 012 and 015), per-account switching inside one harness at launch time (020 adapter detail), and generation of role agents per class and effort.

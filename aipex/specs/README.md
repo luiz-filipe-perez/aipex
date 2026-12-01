@@ -46,4 +46,4 @@ Code changes that specs 015-024 require are listed by phase 2 slice in
 The queue of work after phase 2 is in [ROADMAP.md](ROADMAP.md).
 
 Read each retroactive spec with its cited source files and tests. Spec 011
-is implemented (`scripts/spend.mjs`, `scripts/lib/spend-core.mjs`).
+is implemented (`aipex/scripts/spend.mjs`, `aipex/scripts/lib/spend-core.mjs`).

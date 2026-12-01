@@ -4,9 +4,8 @@ Português: [README.pt-BR.md](README.pt-BR.md)
 
 # AIPEx (AIPE eXtended)
 
-An add-on for [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer).
-It installs on top of an existing AIPe workspace and survives `aipe upgrade`.
-AIPe is optional: AIPEx also installs and runs on its own. Without AIPe it simply has no `.aipe/` policy folder to read; with AIPe present, it reads that folder and never writes to it.
+AIPEx is a derivative of [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer) and lives in the fork that carries AIPe's own tree at its root (see [UPSTREAM.md](../UPSTREAM.md)). It installs as an add-on and survives `aipe upgrade`.
+AIPe is optional: AIPEx also installs and runs on its own. Without AIPe it simply has no `.aipe/` policy folder to read; with AIPe present, it reads that folder and never writes to it. What AIPe adds when present: workspace onboarding, journeys, per-repo specialists, the dashboard and web console.
 
 > Status: early version (0.1).
 

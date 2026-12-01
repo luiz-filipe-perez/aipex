@@ -1,0 +1,25 @@
+name: aipex-ci
+
+# AIPEx's own suite (spec 029 §3.3, §5.6 item 2). AIPe's gate runs from ci.yml.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['aipex/**', '.github/workflows/aipex-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['18', 'lts/*']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+        working-directory: aipex

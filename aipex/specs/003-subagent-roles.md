@@ -21,21 +21,21 @@ shape, not by the current session default.
 
 | Role file | Use | Model/effort | Source |
 |---|---|---|---|
-| `agents/interface-behavior.md:1-18` | silent interface behavior, measurements, focus, events, unknown defects | `opus`, high | strongest |
-| `agents/visual-polish.md:1-16` | apply a decided color, spacing, alignment, font, radius or short copy | `sonnet`, medium | mid |
-| `agents/mirror-and-docs.md:1-16` | mirror a model, write docs, test tooling, listed text changes | `sonnet`, medium | mid |
-| `agents/sweep.md:1-15` | search, count, list and compare without writing | `haiku`, low | light |
-| `agents/cortex.md` | read-only advisor for one hard question; writes only inside `cortex/<id>/`; launched only through `aipex cortex open` ([Spec 023](023-cortex.md) §3.10) | no fixed `model:` (the launch passes the route's model) | router |
+| `aipex/agents/interface-behavior.md:1-18` | silent interface behavior, measurements, focus, events, unknown defects | `opus`, high | strongest |
+| `aipex/agents/visual-polish.md:1-16` | apply a decided color, spacing, alignment, font, radius or short copy | `sonnet`, medium | mid |
+| `aipex/agents/mirror-and-docs.md:1-16` | mirror a model, write docs, test tooling, listed text changes | `sonnet`, medium | mid |
+| `aipex/agents/sweep.md:1-15` | search, count, list and compare without writing | `haiku`, low | light |
+| `aipex/agents/cortex.md` | read-only advisor for one hard question; writes only inside `cortex/<id>/`; launched only through `aipex cortex open` ([Spec 023](023-cortex.md) §3.10) | no fixed `model:` (the launch passes the route's model) | router |
 
-The role is selected by `skills/dispatch/SKILL.md:9-29` and classes are defined
-in `method/dispatch.md:13-32`. Interface behavior is strongest because an error
+The role is selected by `aipex/skills/dispatch/SKILL.md:9-29` and classes are defined
+in `aipex/method/dispatch.md:13-32`. Interface behavior is strongest because an error
 can pass unnoticed. Visual polish, mirror/docs and ruler/tooling are mid.
 Sweeps are light. If no role is appropriate, the coordinator must not invent one.
 
 Each role declares allowed tools in front matter. All four prohibit commit,
 publishing, push, PR and nested subagents. Interface and visual roles limit
 themselves to one browser and close only their own PID; docs and sweep roles
-have shorter report caps (`agents/*.md`).
+have shorter report caps (`aipex/agents/*.md`).
 
 ## 3. Limits
 
@@ -47,7 +47,7 @@ have shorter report caps (`agents/*.md`).
 
 ## 4. Acceptance criteria
 
-- A dispatch maps the examples in `method/dispatch.md:15-32` to one role file.
+- A dispatch maps the examples in `aipex/method/dispatch.md:15-32` to one role file.
 - Role boundaries state what a worker does and what it must not do.
 - A docs task uses `mirror-and-docs`, a pure inventory uses `sweep`, and silent UI behavior uses `interface-behavior`.
 - The role file's `model:` and `effort:` values are visible to the dispatcher.
@@ -55,7 +55,7 @@ have shorter report caps (`agents/*.md`).
 
 ## 5. Gaps
 
-- No runtime script reads `agents/*.md` or enforces the declared model and effort.
+- No runtime script reads `aipex/agents/*.md` or enforces the declared model and effort.
 - Role files use Claude model labels, while the method only says other harnesses need an explicit model.
 - The workspace persona resolver is separate from these four local role files.
 

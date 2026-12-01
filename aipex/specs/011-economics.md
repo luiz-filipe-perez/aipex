@@ -1,6 +1,6 @@
 # Spec 011: Economics, comparable plans, spend view and pacing
 
-Status: implemented (2026-11-25; `scripts/lib/spend-core.mjs`, `scripts/spend.mjs`, `tests/spend.test.mjs`). Lead decision (D6): approved `referenceCost`, `useItOrLoseIt: false` in v1, `hardLimit` extension, and 50/80/100 alerts. Scope: what is missing after specs 010, 016, 017 and 023 so a person sees what AI use costs and spends the plans already paid for: a common unit across plans, a spend view from the ledger, pacing before a reset, a dollar ceiling for pay-per-use accounts, and reports. Read-only over existing data; it adds no routing rule except where §3.5 says so.
+Status: implemented (2026-11-25; `aipex/scripts/lib/spend-core.mjs`, `aipex/scripts/spend.mjs`, `aipex/tests/spend.test.mjs`). Lead decision (D6): approved `referenceCost`, `useItOrLoseIt: false` in v1, `hardLimit` extension, and 50/80/100 alerts. Scope: what is missing after specs 010, 016, 017 and 023 so a person sees what AI use costs and spends the plans already paid for: a common unit across plans, a spend view from the ledger, pacing before a reset, a dollar ceiling for pay-per-use accounts, and reports. Read-only over existing data; it adds no routing rule except where §3.5 says so.
 
 ## Index
 
@@ -69,7 +69,7 @@ Each row: `tokens`, `referenceCostByCurrency`, `minutes`, `tasks`, `retries` (li
 
 For each account window with `kind` `rolling` or `fixed` and a known reset time, from a `fresh` record:
 
-`idleTokens = max(0, remainingTokens − expectedUseTokens(untilReset))`. `capTokens` is the declared positive `limits.manualCaps[account.id][window.id]`; `remainingTokens = capTokens × remainingPct / 100`. `expectedUseTokens` is the mean of the account's `tokens` in `usageOf` ledger entries (`scripts/lib/ledger-core.mjs:31-50`) over the last 14 complete UTC days, multiplied by the fractional days until reset. Fewer than 3 distinct complete days with a ledger entry, no declared `capTokens`, no `remainingPct`, or a non-fresh record gives `idleTokens: null`. This is deliberately token-based: the ledger stores tokens and cost, not a historical capacity-unit series.
+`idleTokens = max(0, remainingTokens − expectedUseTokens(untilReset))`. `capTokens` is the declared positive `limits.manualCaps[account.id][window.id]`; `remainingTokens = capTokens × remainingPct / 100`. `expectedUseTokens` is the mean of the account's `tokens` in `usageOf` ledger entries (`aipex/scripts/lib/ledger-core.mjs:31-50`) over the last 14 complete UTC days, multiplied by the fractional days until reset. Fewer than 3 distinct complete days with a ledger entry, no declared `capTokens`, no `remainingPct`, or a non-fresh record gives `idleTokens: null`. This is deliberately token-based: the ledger stores tokens and cost, not a historical capacity-unit series.
 
 `aipex limits` and `aipex status` (024) add one line per account when `idleTokens ≥ 0.25 × capTokens` and the band is `clear`: `use-it`, with the reset time and the token amount. It is a line of output, never injected context ([014](014-token-budget.md)). A window of `kind` `credit`, `budget` or `none` never gets the line (nothing resets).
 
