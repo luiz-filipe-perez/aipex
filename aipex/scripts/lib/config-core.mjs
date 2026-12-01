@@ -70,6 +70,7 @@ const KEYS = [
   ['cortex.caps.perDayTokens', { t: 'int', min: 10000, tighten: 'lower' }],
   ['cortex.budget.tokens', { t: 'int', min: 1, max: 1200000, tighten: 'lower' }],
   ['cortex.budget.cost', { t: 'num', min: 0, layers: ['user'] }],
+  ['reports.enabled', { t: 'bool' }],
   ['value.enabled', { t: 'bool', layers: ['user'] }],
   ['value.minSample', { t: 'int', min: 10, layers: ['user'] }],
 ].map(([key, s]) => ({ key, segs: key.split('.'), layers: ALL, ...s }));
@@ -123,6 +124,7 @@ function defaults(preset) {
     limits: { sources: ['agentistics', 'cli', 'manual', 'ledger'], ttlMinutes: { agentistics: 15, cli: 15, manual: 60 }, paceTolerancePct: 10 },
     agentistics: { mode: 'auto' },
     hints: { agentistics: true, periodDays: 7 },
+    reports: { enabled: true },
     // Spec 023 §3.3, §3.7: the day ceiling is four times the per-consult budget.
     cortex: { approval: 'ask-first', caps: { perLeader: 1, perManager: 8, perDayTokens: 4 * p.cortex }, budget: { tokens: p.cortex, cost: null } },
   };
@@ -532,7 +534,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
 
   const effective = {
     schema: SCHEMA, builtAt: new Date(at).toISOString(), fingerprint: '', workspaceId, preset: finalPreset,
-    policy, limits: out.limits, agentistics: out.agentistics, hints: out.hints, cortex: out.cortex,
+    policy, limits: out.limits, agentistics: out.agentistics, hints: out.hints, reports: out.reports, cortex: out.cortex,
     ...(out.value ? { value: out.value } : {}),
     accounts,
     approvals: { approvers, allowances: allowances.sort((a, b) => (a.id < b.id ? -1 : 1)) },

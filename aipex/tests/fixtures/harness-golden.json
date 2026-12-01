@@ -2,12 +2,12 @@
   "claude": {
     "code": 0,
     "files": {
-      "ws/.aipex/.gitignore": "3cb38aafc5c5cd3015a9186d5cf187d289506d860783736f18ab014ee6352542",
+      "ws/.aipex/.gitignore": "325cefd31c152091579976f7c301ed39be8a26f0fcde994729dcdc989ee574ea",
       "ws/.aipex/.migrate/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
       "ws/.aipex/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "ws/.aipex/manifest.json": "72290ab67bd2ba652869f0f924af42e3c0920844ae37fbacd16657df33cf8eaa",
+      "ws/.aipex/manifest.json": "ecb1cbcd06ceea8818c78ffb615e2638f40677215a6dcc454aeb98d13bf2e2d3",
       "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
       "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
       "ws/AGENTS.md": "06ac51651893c2a10291dba22613e8092ce19b0594a4770a8286e0b58cd20ad6",
@@ -35,12 +35,12 @@
   "codex": {
     "code": 0,
     "files": {
-      "ws/.aipex/.gitignore": "3cb38aafc5c5cd3015a9186d5cf187d289506d860783736f18ab014ee6352542",
+      "ws/.aipex/.gitignore": "325cefd31c152091579976f7c301ed39be8a26f0fcde994729dcdc989ee574ea",
       "ws/.aipex/.migrate/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
       "ws/.aipex/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "ws/.aipex/manifest.json": "b519b992c907668d7c7856e817d218a645ae24d498fce8d5a8d9e6706b9b98d3",
+      "ws/.aipex/manifest.json": "4440e2a6edf368523d4aa62dc8412dfc773a1c9fc32cef1602d4e47877f43a7c",
       "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
       "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
       "ws/AGENTS.md": "48fc2baad688d43f7045cffd2911a5619f8667a3209b65dacaf5f9d0a8be3cd1",
@@ -65,12 +65,12 @@
   "gemini": {
     "code": 0,
     "files": {
-      "ws/.aipex/.gitignore": "3cb38aafc5c5cd3015a9186d5cf187d289506d860783736f18ab014ee6352542",
+      "ws/.aipex/.gitignore": "325cefd31c152091579976f7c301ed39be8a26f0fcde994729dcdc989ee574ea",
       "ws/.aipex/.migrate/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
       "ws/.aipex/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "ws/.aipex/manifest.json": "4c2588a3b18c35701ef4144c9879056286c0eafbf8316f360a3cda829ccf537e",
+      "ws/.aipex/manifest.json": "b67fb1e707b994990152fdc1a428581cec7cf38e5a57ac21acfcb80da6a6b2bd",
       "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
       "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
       "ws/AGENTS.md": "06ac51651893c2a10291dba22613e8092ce19b0594a4770a8286e0b58cd20ad6",
@@ -95,12 +95,12 @@
   "claude,codex,gemini": {
     "code": 0,
     "files": {
-      "ws/.aipex/.gitignore": "3cb38aafc5c5cd3015a9186d5cf187d289506d860783736f18ab014ee6352542",
+      "ws/.aipex/.gitignore": "325cefd31c152091579976f7c301ed39be8a26f0fcde994729dcdc989ee574ea",
       "ws/.aipex/.migrate/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/config.json": "14e6b9cda7fec2786ec2a6aac0bb2f9aceaf42a550dc33ff995e6d4009829aaf",
       "ws/.aipex/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "ws/.aipex/layout.json": "76fa11e141a20b23b392b4f87c6432e04898df6f4d8380a060587ee6741b7096",
-      "ws/.aipex/manifest.json": "b2fbeb6fc2b0c86fff28f811f215eaf27dbdf6bbafdb4d9429056a8c3c7b0e3a",
+      "ws/.aipex/manifest.json": "96598d3ccacb44c117650e2b457a4a22b7098c16bbd62a1ca830bf887a4df88e",
       "ws/.aipex/workspace.json": "6b91d35920e77c3006f764a4101222a7d320ac86b46985082e74282440a35561",
       "ws/.git/hooks/pre-commit": "964fc1865e326367daa336e735250b063ff72e5816f319cc7dbdf73d69eaa28d",
       "ws/AGENTS.md": "48fc2baad688d43f7045cffd2911a5619f8667a3209b65dacaf5f9d0a8be3cd1",
@@ -208,6 +208,7 @@
     "scripts/package.mjs",
     "scripts/pair-guard.mjs",
     "scripts/pause.mjs",
+    "scripts/report.mjs",
     "scripts/resolve-specialist.mjs",
     "scripts/role-assert.mjs",
     "scripts/role.mjs",

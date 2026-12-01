@@ -70,6 +70,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `cortex/<id>/` | 023 / `aipex cortex` | ignored | Per-consult state: `brief.md`, `report.md`, `drafts/`, `pending.json`, `baseline.json` (023 §3.5, §3.6, §3.11). |
 | `upstream/` | 010 / `aipex sync-upstream` | ignored | Proposed text for AIPe-owned policy files (3.6). |
 | `nay/` | 019 | ignored | `roster.json` (`aipex/nay-roster/1`) and `README.md` of 019 §3.5, written only while the Agentistics adapter is active (owner decision 2026-11-24). |
+| `reports/` | 034 / `aipex report` | ignored | Local problem-report drafts `<id>.md` and `<id>.json` (034 R2); redacted, never sent by AIPEx. |
 | `.gitignore` | 015 / installer | committed | The ignore list for the rows marked "ignored" (3.4). |
 | `.migrate/<id>/` | 015 / migrate | ignored | Per-run backup and report (section 4). |
 
@@ -110,7 +111,7 @@ Nothing else may be created. A top-level `roles/` is not part of the layout; if 
 
 ### 3.4 Ignore list
 
-The installer writes `.aipex/.gitignore` (a nested file, so the repository's root `.gitignore` is never edited) with exactly the rows marked "ignored" in 3.1: `adjustments.local.md`, `roles/`, `router/`, `cortex/`, `upstream/`, `nay/`, `.migrate/`. It uses a managed block, so user lines survive re-runs. Decided by author; owner may override.
+The installer writes `.aipex/.gitignore` (a nested file, so the repository's root `.gitignore` is never edited) with exactly the rows marked "ignored" in 3.1: `adjustments.local.md`, `roles/`, `router/`, `cortex/`, `upstream/`, `nay/`, `reports/`, `.migrate/`. It uses a managed block, so user lines survive re-runs. Decided by author; owner may override.
 
 ### 3.5 One file name, two layers
 

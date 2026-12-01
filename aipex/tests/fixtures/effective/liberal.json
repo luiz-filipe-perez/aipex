@@ -1,7 +1,7 @@
 {
   "schema": "aipex/effective/1",
   "builtAt": "2026-11-24T10:00:00.000Z",
-  "fingerprint": "sha256:72ce219ace25edb1ceae4a2a6bcddb28717c8e8bf30a795b641a0f10d10a359d",
+  "fingerprint": "sha256:2270bf9a66c01077918004e0eb6a5f513e0df76f1b41516288c80ac3c13e1551",
   "workspaceId": null,
   "preset": "liberal",
   "policy": {
@@ -99,6 +99,9 @@
   "hints": {
     "agentistics": true,
     "periodDays": 7
+  },
+  "reports": {
+    "enabled": true
   },
   "cortex": {
     "approval": "ask-first",

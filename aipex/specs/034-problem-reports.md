@@ -1,6 +1,6 @@
 # 034: problem reports (bugs, flow defects, friction)
 
-Status: draft, first slice implemented (2026-12-01). Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
+Status: draft, first and second slice implemented (2026-12-01). Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
 
 ## 1. Problem
 
@@ -30,6 +30,12 @@ Confidence is `certain`, `likely` or `suspected`.
 
 `scripts/lib/report-core.mjs`: `redact(text)` (partial, see R3 limits), `fingerprint(r)` (script basename, not its directory), `makeReport(input)`, with tests. No sending, no CLI yet.
 
-## 5. Not covered yet
+## 5. Second slice: CLI, skill, key
 
-The CLI (`aipex report draft|list|send`), the skill that triggers it, the Agentistics notice, the GitHub path, and the `reports.enabled` key in 016.
+- `scripts/report.mjs`: `aipex report draft|list|show|send`. `draft` writes `.aipex/reports/<id>.md` and `.json` (row in 015 §3.1, ignored by git) through `makeReport`; a repeated fingerprint is reported as a duplicate and not rewritten; exit 4 when `reports.enabled` is `false`. `show` and `send` redact again on output. `send` only prints the final text and the suggested `gh issue create --label bug --body-file ...`; it never runs it and never calls the network.
+- `skills/report/SKILL.md`: the R1 triggers by class and the rule to ask once, at the end of a delivery or at a check-in.
+- `reports.enabled` in 016 (any layer, default `true`).
+
+## 6. Not covered yet
+
+The Agentistics notice, the prefilled link when `gh` is absent, and improvements (R7).

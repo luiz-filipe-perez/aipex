@@ -92,6 +92,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
   "limits": { "sources": ["agentistics", "cli", "manual", "ledger"], "ttlMinutes": { "agentistics": 15, "cli": 15, "manual": 60 }, "paceTolerancePct": 10 },
   "agentistics": { "mode": "auto" },
   "hints": { "agentistics": true, "periodDays": 7 },
+  "reports": { "enabled": true },
   "accounts": [
     { "id": "sha256:…", "harness": "h-a", "label": "personal plan", "billing": "subscription", "plan": "plan-m",
       "capacity": { "units": 5, "source": "plan" }, "pool": false,
@@ -134,6 +135,7 @@ Schema id `aipex/effective/1`. Keys use the same dotted names as `aipex config g
 | `limits` | `sources`, `ttlMinutes`, `paceTolerancePct` of Spec 017 §3.7, merged with the tighten rules of 012 §1.2; read by `selectLimit` and `band`. Decided by consolidator; owner may override |
 | `agentistics.mode` | `auto`, `on`, `off`; default `auto`. Spec 019 §3.1 reads it from here. Tighten-only: a workspace may only set `off` (012 §1.2) |
 | no `nay` keys | Nay has no switch: she is present exactly when the Agentistics adapter is active, and each manager she opens needs the user's yes at that moment (Spec 019 §3.1, §3.5; owner decision 2026-11-24) |
+| `reports.enabled` | boolean default `true`; any layer. Only turns drafting on or off ([Spec 034](034-problem-reports.md) R6); nothing is ever sent without the owner's yes |
 | `hints.agentistics`, `hints.periodDays` | boolean default `true`; integer `7..365` default `7` (owner decision 2026-11-24). User layer only, so a workspace value is ignored with `WORKSPACE_LOOSENS`. Read by Spec 019 §3.6 |
 | `accounts[].billing` | `subscription`, `api-personal`, `api-company`, `free`, `local`, `unknown` |
 | `accounts[].plan`, `accounts[].capacity` | `plan`: an offer id of the plan catalog or `null`, a human fact like `billing`. `capacity`: resolved by the loader, `{ units, source }`: the plan's `capacityUnits` (`source: plan`), `1` for a declared spend cap or prepaid balance (`spendCap`, `credit`), else `1` with `source: none` and warning `CAPACITY_UNKNOWN` on a subscription. Never set from a usage source, plan label or env var. Read by Spec 017 §3.7 (owner decision 2026-11-24) |
