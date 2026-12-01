@@ -18,9 +18,9 @@ Confidence is `certain`, `likely` or `suspected`.
 
 ## 3. Rules
 
-- **R1 Triggers.** Known codes (`ROLE_MISMATCH`, `ROLE_UNVERIFIED`, `HANDOFF_STUCK`, `WORKER_PARENT_STALE`, `CATALOG_GAP`, doctor warnings), a step that failed twice, the user correcting something the method already covers, the agent noticing it bypassed a rule, or the user saying "this is an AIPEx problem". Errors of the user's project or of the harness do not count.
+- **R1 Triggers.** Known codes (`ROLE_MISMATCH` from the active `role assert` exit 3 only, not the passive session-start warning, 033 §3; `ROLE_UNVERIFIED`, `HANDOFF_STUCK`, `WORKER_PARENT_STALE`, `CATALOG_GAP`, doctor warnings), a step that failed twice, the user correcting something the method already covers, the agent noticing it bypassed a rule, or the user saying "this is an AIPEx problem". Errors of the user's project or of the harness do not count.
 - **R2 Draft only.** A report is written locally to `.aipex/reports/<id>.md` and `.json`. Nothing leaves the machine.
-- **R3 Redaction before anything is shown.** Home paths, user names, e-mails, tokens and keys, repository and company names, and anything under a workspace path are replaced by placeholders. The user always sees the final text.
+- **R3 Redaction before anything is shown.** Replaced by placeholders: home paths (`/home`, `/Users`, `/root`, `~/`, `C:\Users` in any case, `\\wsl.localhost`, `\\wsl$`; a quoted path may contain spaces), e-mails, tokens and keys (GitHub, `sk-`/`xox`, AWS, Google, GitLab, npm, JWT, `Bearer`) and the value of any `NAME=value` whose name contains key, secret, token, password, passwd, pwd or credential. Applied to command, summary, output, code and env fields. **Known limit:** the core does not know the workspace, so it cannot hide "anything under a workspace path"; it also does not detect user names, repository or company names, hostnames, URL credentials, or unquoted paths with spaces (the part after the space stays). The user always sees the final text, and the CLI slice must show it before any send.
 - **R4 Send only with the user's yes**, one report at a time: to the owner directly when the install knows the owner (Agentistics notice), otherwise as a GitHub issue (`gh issue create`, label `bug`; a prefilled link when `gh` is absent). Never automatic, never in away mode.
 - **R5 Low noise.** One report per distinct problem (fingerprint of class, code and command); `friction` and `suspected` stay drafts; the question is asked once, at the end of a delivery or a check-in, never in the middle of a task.
 - **R6 Off switch.** `reports.enabled` (default `true` for drafting, sending always asks).
@@ -28,7 +28,7 @@ Confidence is `certain`, `likely` or `suspected`.
 
 ## 4. First slice
 
-`scripts/lib/report-core.mjs`: `redact(text)`, `fingerprint(r)`, `makeReport(input)`, with tests. No sending, no CLI yet.
+`scripts/lib/report-core.mjs`: `redact(text)` (partial, see R3 limits), `fingerprint(r)` (script basename, not its directory), `makeReport(input)`, with tests. No sending, no CLI yet.
 
 ## 5. Not covered yet
 

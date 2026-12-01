@@ -18,7 +18,7 @@ Without Agentistics none of this applies and nothing breaks.
 - Declare, then verify (spec 033). Opening or handing over a session with a role: call
   `agentistics_session_role(ref=<session>, role=...)`, then read it back with
   `agentistics_session_role(ref=<session>)` and pipe the answer to
-  `aipex role assert --want leader|manager|worker`. Exit 3 (`ROLE_MISMATCH` or
+  `aipex role assert --want leader|manager|worker` (exit 2 is a usage error: fix the call, it is not a pass). Exit 3 (`ROLE_MISMATCH` or
   `ROLE_UNVERIFIED`) means stop and report it; retry the setter once. The words in the
   opening prompt are never proof of the role.
 - Manager: role `leader` in Agentistics plus `agentistics_session_leads(add=[front tasks])`.

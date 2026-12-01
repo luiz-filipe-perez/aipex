@@ -75,6 +75,8 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 
 ### 3.3 Implementing Spec 018 abstract handoff operations (C6, C8, D5)
 
+The `role` ack here comes from `changed: true`; the read-back verification is Spec [033](033-role-declare-verify.md) (skill side).
+
 This section implements the five abstract adapter operations required by [Spec 018 §3.5](018-leadership-handoff.md) in the exact measured order: `role` → `link` → `group` → `adopt:<id>` → `notify:<id>` → `retire`.
 
 The automated handoff is an Agentistics feature (owner decision 2026-11-24): the step engine that sequences these operations (command `aipex agentistics handoff`, with `--status` and `--ack`, `Spec 018 §3.5-3.7`) ships in this adapter, never in AIPEx core, and exists only while the adapter is active. AIPEx core keeps only the handoff document, the method and the minimal `inherit`. When Agentistics already performed a handoff natively, each operation answers `already` and the engine changes nothing, so AIPEx never runs over a native handoff.

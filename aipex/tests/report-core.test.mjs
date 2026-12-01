@@ -30,3 +30,25 @@ test('bad class or confidence throws', () => {
   assert.throws(() => makeReport({ cls: 'x', confidence: 'certain' }), RangeError);
   assert.throws(() => makeReport({ cls: 'hard', confidence: 'maybe' }), RangeError);
 });
+test('redact covers case, wsl$, ~, /root, quoted paths with spaces', () => {
+  for (const x of ['c:\\users\\ana\\x', '\\\\wsl$\\Ubuntu\\home\\ana', '~/proj/x', '/root/.ssh/id', 'C:/Users/ana/x']) {
+    assert.equal(redact(`see ${x} now`), 'see <path> now', x);
+  }
+  assert.equal(redact('"/home/ana/my dir/x" ok'), '"<path>" ok');
+  assert.equal(redact('a ~ b and /usr/root/x'), 'a ~ b and /usr/root/x');
+});
+test('redact covers cloud keys, bearer/JWT and KEY=value', () => {
+  const secrets = ['AKIAABCDEFGHIJKLMNOP', 'AIza' + 'a'.repeat(35), 'glpat-' + 'a'.repeat(20), 'npm_' + 'a'.repeat(30),
+    'eyJhbGciOi.eyJzdWIiOiIx.abc123', 'Authorization: Bearer abc.def-123456', 'password=hunter2', 'OPENAI_API_KEY=abc123def456', 'x_token="a b c"'];
+  for (const x of secrets) assert.doesNotMatch(redact(`log ${x} end`), /AKIA|AIza|glpat|npm_|eyJ|abc\.def|hunter2|abc123|a b c/, x);
+  assert.equal(redact('retries=3 key-value pair'), 'retries=3 key-value pair');
+});
+test('the draft redacts code and env too', () => {
+  const r = makeReport({ cls: 'hard', confidence: 'certain', code: 'X /home/ana/c', harness: '/home/ana/h', os: 'mail ana@corp.com', version: 'ghp_abcdefghij1234567890' });
+  assert.doesNotMatch(JSON.stringify(r), /ana|ghp_/);
+});
+test('fingerprint tells apart different scripts called by absolute path (N8)', () => {
+  const id = (command) => makeReport({ cls: 'hard', confidence: 'certain', command }).id;
+  assert.equal(id('node /home/ana/x.mjs'), id('node /opt/y/x.mjs'));
+  assert.notEqual(id('node /home/ana/x.mjs'), id('node /home/ana/y.mjs'));
+});

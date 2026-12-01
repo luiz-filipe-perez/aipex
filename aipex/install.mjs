@@ -10,6 +10,7 @@ import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./s
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { cli as configCli } from "./scripts/config.mjs";
 import { cli as limitsCli } from "./scripts/limits.mjs";
+import { cli as roleAssertCli } from "./scripts/role-assert.mjs";
 import { cli as doctorCli } from "./scripts/doctor.mjs";
 import { cli as hintsCli } from "./scripts/hints.mjs";
 import { cli as agentisticsCli } from "./scripts/agentistics.mjs";
@@ -396,6 +397,7 @@ export function run(argv, log = console.log) {
     else console.error("usage: aipex runtime gc [options]");
     return 2;
   }
+  if (argv[0] === "role" && argv[1] === "assert") return roleAssertCli(argv.slice(2), { log });
   if (argv[0] === "hints") return hintsCli(argv.slice(1), { log });
   if (argv[0] === "agentistics") return agentisticsCli(argv.slice(1), { log });
   if (argv[0] === "handoff") return handoffCli(argv.slice(1), { log });
