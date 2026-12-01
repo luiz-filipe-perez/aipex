@@ -26,6 +26,17 @@ A manager may open workers only for its own work (reading, reviewing a document)
 
 **Model of the coordinators (owner decision 2026-11-24).** Managers and leaders run on the strongest model: that is the method's default. Only when the user chooses multimodel leadership may a coordinator run on another model the user listed (`policy.leadership.mode: multimodel`, `specs/010-router.md` §4.4). Never switch to it on your own.
 
+### 2.0 Hygiene and coherence (leaders and managers)
+
+Besides delivering, every leader and manager keeps its own space in order and makes sure what it touches is coherent. This is part of the role, not a favor.
+
+- **Hygiene.** No stale worktrees, branches, temp folders, finished-but-open sessions, orphan tasks or dead notes left behind. Close what you opened; file what you started on its task; keep the hand-off file current.
+- **Organization.** Tasks, subtasks, groups and folders say what the work is and who owns it. One source per rule ([one-source-per-rule](one-source-per-rule.md)); no copy that can drift.
+- **Cohesion and coherence.** Specs, code, tests, docs, names and decisions agree with each other. When two disagree, fix one source and point the other at it, or record the conflict as an open decision. Never leave both.
+- **Leader:** owns this for its front, checks it before every handback and hand-off, and reports in one line what it cleaned or could not clean.
+- **Manager (B):** supervises the leaders on this. At each check-in it looks across fronts for the same signs (orphans, duplicates, drift between fronts, inconsistent naming or status) and tells the leader who owns the mess to fix it. It does not clean a front's files itself (it does not edit repos).
+- A cleanup that would delete or rewrite something you did not create is deferred and recorded for the PE, as always.
+
 ### 2.1 Nay (Agentistics only)
 
 Nay is an Agentistics feature: she exists only when Agentistics is present, with no switch of her own (owner decision 2026-11-24). Nay is parallel to the manager, never above it and never a mandatory step: the PE still talks to any session directly. In B she talks to the manager before front leaders; in A she may coordinate cross-front questions (quota, QA queue, merge order) without changing anyone's role or superior. She opens a manager session only when two or more live fronts contend and the user says yes to that opening; she asks every time, and without the yes she only suggests it. She never changes an existing session's role, never edits product repos, and never hides or delays a PE decision. Contract: `specs/019-agentistics-adapter.md` §3.5.
