@@ -51,7 +51,7 @@ jobs:
   # dev: decide and commit the next version. Never releases.
   # ──────────────────────────────────────────────────────────────────────────
   bump:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    if: github.repository == 'blpsoares/aipe' && github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
     concurrency:
       # Serialise dev bumps: two pushes at once would compute the same number.
@@ -249,7 +249,7 @@ jobs:
   # main: publish the release from the merge commit. Never writes to main.
   # ──────────────────────────────────────────────────────────────────────────
   release:
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: github.repository == 'blpsoares/aipe' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     concurrency:
       # Never two releases at once: the second would try to publish the same
