@@ -66,6 +66,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!r) { err('report: unknown report id'); return 3; }
   const text = redact(md(r)); // redact again: the file may have been edited by hand
   if (sub === 'show') { log(text.trimEnd()); return 0; }
+  writeGuarded(path.join(dir, `${r.id}.md`), text, roots); // the file --body-file points at is the text shown
   const title = redact(`[${r.cls}] ${r.code || r.summary.slice(0, 60)}`).replace(/["$`\\]/g, '');
   log(`${text.trimEnd()}\n\n# Not sent. The owner reads the text above and, with a yes, runs:\ngh issue create --label bug --title "${title}" --body-file ${path.relative(ws, path.join(dir, `${r.id}.md`))}`);
   return 0;

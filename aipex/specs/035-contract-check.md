@@ -18,14 +18,14 @@ Only these facts. Each row is an assumption AIPEx code or docs depend on; the ch
 | C4 | Hooks `session-start` and `session-end` exist and `/hooks/hooks.json` registers them under `SessionStart` and `SessionEnd` | `/hooks/` | AIPEx adds a hook next to them, never replaces (029 §6 item 4, 007) |
 | C5 | The `.aipe/` files AIPEx reads keep their names: `brain.yaml`, `personas.yaml`, `personas/`, `model-policy.yaml`, `execution-policy.yaml` | `/skills/make-workspace/` and `/src/` (templates or schema that create them) are searched for each name | 015 §3.3, 005, 026 |
 | C6 | Licence and notice files exist: `/LICENSE` present, `aipex/LICENSE` present, `/NOTICE` present | file existence | 029 A7 |
-| C7 | The only upstream files that differ from the synced tag are the 029 §3.3 edits listed in `UPSTREAM.md` | `git diff <last-synced-tag> -- . ':!aipex' ':!NOTICE' ':!UPSTREAM.md' ':!.github/README.md'` | 029 A2 |
+| C7 | The only upstream files that differ from the synced tag are the 029 §3.3 edits listed in `UPSTREAM.md` | `git diff <last-synced-tag> -- . ':!aipex' ':!NOTICE' ':!UPSTREAM.md' ':!.github/README.md' ':!.github/workflows/aipex-*'` | 029 A2 |
 
 C5 is a search for a name in text, not a schema parse: AIPEx never parses AIPe's templates. If AIPe stops mentioning a file name, the check fails and a human decides whether AIPEx's reader should change.
 
 ## 3. Rules
 
-- **R1 One script, one test.** `scripts/contract-check.mjs` exports `checkContract(treeRoot, opts)` returning `{ ok, failures: [{id, fact, expected, found, aipexSide}] }` and has a thin CLI (`node scripts/contract-check.mjs [--tree <dir>] [--json]`); `tests/contract.test.mjs` runs it. The result uses the Spec 012 envelope with `--json`. No dependency, Node built-ins only, like the rest of the package.
-- **R2 Read only.** The check opens files under the tree for reading; it writes nothing. It does not run `git` for C1 to C6. C7 is the only git use and is skipped (reported as `skipped`, not `ok`) when no tag is given or the repository has no history.
+- **R1 One script, one test.** `scripts/contract-check.mjs` exports `checkContract(treeRoot, opts)` returning `{ ok, failures: [{id, fact, expected, found, aipexSide}] }` and has a thin CLI (`node scripts/contract-check.mjs [--tree <dir>] [--tag <tag>] [--json]`); `tests/contract.test.mjs` runs it. The result uses the Spec 012 envelope with `--json`. No dependency, Node built-ins only, like the rest of the package.
+- **R2 Read only.** The check opens files under the tree for reading; it writes nothing. It does not run `git` for C1 to C6. `--tag` is the C7 base: `UPSTREAM.md`'s last synced tag in `npm test`, the **new** tag (after the merge) in the 036 sync PR. C7 is the only git use and is skipped (reported as `skipped`, not `ok`) when no tag is given or the repository has no history.
 - **R3 The expected list is data.** The facts of section 2 live in one table in `scripts/data/contract.json` (names only: skill folders of AIPEx are read from `aipex/skills/`, never copied). Adding a dependency to AIPEx means adding a row and a spec line here. No AIPe skill name is hard-coded in the script (029 §3.2: the test lists AIPe's folders at the synced commit).
 - **R4 A failure names both sides.** Each failure says which AIPe change broke which AIPEx assumption, for example `C1: AIPe skill folder "dispatch" collides with aipex/skills/dispatch`. The text is for a PR reviewer; English only, like the other scripts' machine messages.
 - **R5 Exit codes.** 0 all facts hold (skips allowed), 4 at least one fact failed, 3 the tree is unreadable (no `/skills`, no `plugin.json`), 2 usage error. Same numbers as the Spec 012 envelope where they exist.
@@ -38,7 +38,7 @@ Acceptance criterion A6 of 029 made concrete. Fixtures are built in a temp folde
 
 | # | Test |
 |---|---|
-| T1 | The real tree at `/` passes (C1 to C6). This is also the "passes at the synced commit" half of A6. |
+| T1 | The real tree at `/` passes (C1 to C6). Prerequisite: the root `/NOTICE` (029 §3, new file) is created before this test lands, or T1 is red from day one. This is also the "passes at the synced commit" half of A6. |
 | T2 | **A6** A synthetic upstream that adds a skill folder named `dispatch` fails C1 and the message names `dispatch`. |
 | T3 | Plugin renamed to `aipex` fails C2. |
 | T4 | Missing `bin/aipe` fails C3; a renamed hook file fails C4; a `hooks.json` without `SessionEnd` fails C4. |

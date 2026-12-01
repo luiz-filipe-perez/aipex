@@ -5,7 +5,7 @@ const CLASSES = new Set(['hard', 'flow', 'friction']);
 const CONF = new Set(['certain', 'likely', 'suspected']);
 // Order matters: secrets first, then e-mails, then paths. Known limit (spec 034 §4): names of
 // repositories, companies, hostnames and people are not detected; unquoted paths with spaces stop at the space.
-const HOME = String.raw`(?:\/home\/|\/Users\/|\/root\b|~\/|[A-Za-z]:[\\/]Users[\\/]|\\\\wsl(?:\.localhost|\$)\\)`;
+const HOME = String.raw`(?:\/home\/|\/Users\/|\/mnt\/[a-z]\/Users\/|\/root\b|~\/|[A-Za-z]:[\\/]Users[\\/]|\\\\wsl(?:\.localhost|\$)\\)`;
 const RULES = [
   [/\beyJ[\w-]{5,}\.[\w-]{5,}\.[\w-]*/g, '<token>'],
   [/\bBearer\s+[\w.~+/=-]{8,}/gi, 'Bearer <token>'],
@@ -15,10 +15,11 @@ const RULES = [
   [/\bAIza[\w-]{35}/g, '<token>'],
   [/\bglpat-[\w-]{20,}/g, '<token>'],
   [/\bnpm_[A-Za-z0-9]{20,}/g, '<token>'],
+  [/("[\w.-]*(?:key|secret|token|password|passwd|pwd|credential)[\w.-]*"\s*:\s*)("[^"]*")/gi, '$1"<secret>"'],
   [/\b([\w.-]*(?:key|secret|token|password|passwd|pwd|credential)[\w.-]*)=("[^"]*"|'[^']*'|[^\s'"`]+)/gi, '$1=<secret>'],
   [/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '<email>'],
   [new RegExp(`(["'\`])${HOME}[^\\n]*?\\1`, 'gi'), '$1<path>$1'],
-  [new RegExp(`(?<![\\w/.])${HOME}[^\\s'"\`]*`, 'gi'), '<path>'],
+  [new RegExp(`(?<![\\w.])${HOME}[^\\s'"\`]*`, 'gi'), '<path>'],
 ];
 
 export const redact = (text) => RULES.reduce((t, [re, to]) => t.replace(re, to), String(text ?? ''));

@@ -32,6 +32,8 @@ sequence goes through Agentistics only, never by a second, parallel route.
 | 7 | | `retire`: set the role again, retiring the predecessor (a dead predecessor is fine); Agentistics ends the old session after its current turn, within 10 minutes |
 | 8 | | `close`: done by `retire` |
 
+The `role` act only counts after you read the role back and it passes `aipex role assert` (spec 033); the engine's `--ack role` takes that read-back as `--readback`.
+
 Linking before the role is refused, and retiring before the link is refused. Retire comes last because it ends the old session. A worker whose parent
 could not be changed is told to address its handbacks to `<new>` explicitly. The predecessor closes
 only after every live subordinate was adopted or notified.

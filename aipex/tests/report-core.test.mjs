@@ -52,3 +52,8 @@ test('fingerprint tells apart different scripts called by absolute path (N8)', (
   assert.equal(id('node /home/ana/x.mjs'), id('node /opt/y/x.mjs'));
   assert.notEqual(id('node /home/ana/x.mjs'), id('node /home/ana/y.mjs'));
 });
+test('redacts /mnt/<drive>/Users, file:/// homes and JSON "password": "..." (QA N8)', () => {
+  const t = redact('a /mnt/c/Users/ana/x b file:///home/ana/x c {"password": "hunter2", "api_key":"k1"}');
+  assert.doesNotMatch(t, /ana|hunter2|k1/);
+  assert.match(t, /"password": "<secret>"/);
+});

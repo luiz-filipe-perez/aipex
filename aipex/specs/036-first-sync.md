@@ -57,7 +57,7 @@ The flow is mostly Git commands, so the tests run in a throwaway repository buil
 |---|---|
 | T1 | A fake upstream repo with tag `v1` and a fork cloned from it plus an `aipex/` folder: merging tag `v2` that touches only root files is conflict-free and leaves `aipex/` byte-identical. |
 | T2 | A `v2` that edits `release.yml` conflicts on the guard line only; the documented resolution (take upstream, re-apply guard) yields a file that passes T3. |
-| T3 | A check (in `scripts/`, reused by 035 C7) that the three 029 §3.3 edits are present in the merged tree; it fails if the guard is gone. |
+| T3 | A check (in `scripts/`, a separate check from 035 C7, which is a diff against the `UPSTREAM.md` list; both read that list) that the three 029 §3.3 edits are present in the merged tree; it fails if the guard is gone. |
 | T4 | The `UPSTREAM.md` parser reads the tag, commit and table; a commit that is not an ancestor fails (A5). |
 | T5 | A `v2` with a skill folder named like an AIPEx skill: merge is clean, gate 2 fails by 035 T2, which is the point (clean Git, broken contract). |
 | T6 | Rebase and squash are not offered by any script of this spec (nothing to test but the absence; grep in the test over the runbook helper). |

@@ -379,3 +379,13 @@ test('033: a verified read-back (also for already) lets role resolve; unverified
   assert.equal(ok.exit, 0, ok.text);
   assert.equal(step(ok, 'role').status, 'done');
 });
+
+test('033/N2: --ack role with a bad --code and no read-back is USAGE and costs no attempt', () => {
+  const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  h.run();
+  h.run('--ack', 'announce', '--result', 'ok');
+  assert.equal(h.run('--ack', 'role', '--result', 'ok', '--code', 'foo').exit, 2);
+  const st = h.run('--status');
+  assert.equal(step(st, 'role').status, 'pending');
+  assert.equal(step(st, 'role').attempts, 0);
+});

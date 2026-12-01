@@ -46,6 +46,16 @@ test('send prints text and the gh command, writes nothing else, re-redacts a han
   assert.doesNotMatch(t.out[1], /bob@/);
   assert.equal(fs.readdirSync(path.join(t.ws, '.aipex', 'reports')).length, 2);
 });
+test('send overwrites a hand-edited .md so the --body-file text is the redacted text shown (B1)', () => {
+  const t = setup(); t.run(...D);
+  const id = JSON.parse(t.out[0]).id;
+  const f = path.join(t.ws, '.aipex', 'reports', `${id}.md`);
+  fs.appendFileSync(f, 'leak ana@corp.com /home/ana/secret\n');
+  assert.equal(t.run('send', id), 0);
+  const body = fs.readFileSync(f, 'utf8');
+  assert.doesNotMatch(body, /ana@|\/home\/ana/);
+  assert.equal(body.trimEnd(), t.out[1].split('\n\n# Not sent')[0]);
+});
 test('bad class, no workspace and reports.enabled=false are refused', () => {
   const t = setup();
   assert.equal(t.run('draft', '--class', 'x', '--confidence', 'certain'), 2);

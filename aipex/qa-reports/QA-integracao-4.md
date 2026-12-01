@@ -160,3 +160,16 @@ e dentro do motor, o `role` não resolve sem uma leitura verificada, e não ache
 F1, F2 e degradação intactos). O B1 é pequeno, mas é o único caminho de envio, e hoje o que o dono lê não é o que
 o `gh` mandaria. O B2 é só texto, mas a 018 é a spec dona do motor e hoje descreve a verificação como fora dele. N1,
 N7 e os vazamentos da N8 valem corrigir junto, porque cada um é uma linha.
+
+## Resolvido
+
+Suíte depois das correções: 779 testes, 0 falhas.
+
+- **B1** `report send` grava o texto redigido no `.md` antes de imprimir; o `--body-file` aponta para o que foi exibido. Teste novo edita o `.md` à mão e compara o arquivo com o texto mostrado.
+- **B2** 018 (linha do §3.5, sinopse e regras de `--readback`/saída 3/`USAGE` no §3.6), célula da 019:86 movida para a 3ª coluna, linha no `method/leadership-handoff.md`.
+- **N1** a 018 diz para ler `warnings[].id`, não o número 3; (não mudei o número do código).
+- **N2** `--result ok --code <inválido>` agora dá `USAGE` antes do role check e não consome tentativa (teste novo).
+- **N7** skills `report` e `agentistics`: só o exit 3 de `aipex role assert` dispara relatório, não o `ROLE_MISMATCH` passivo.
+- **N8** redação de `/mnt/<letra>/Users`, `file:///home` e JSON `"password": "..."` (teste novo; R3 da 034 atualizada). Continuam fora: `password: x` em YAML, `--password x`, `Cookie`/`Basic`, espaço em volta do `=`.
+- **N13–N16 (só spec)** 035 T1 cita o pré-requisito `/NOTICE`; C7 aceita `.github/workflows/aipex-*`; `--tag` entra no CLI da 035 com a base explicada; 036 T3 deixa de se dizer "reused by C7".
+- **Não tratado** N3 (testes extras), N4, N5, N6, N9–N12, ponteiro do README da 034.

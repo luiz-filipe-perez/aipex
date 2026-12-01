@@ -9,7 +9,7 @@ Spec 034. A report is a local draft until the owner says yes.
 
 ## Triggers (R1)
 
-- `hard`: a known code (`ROLE_MISMATCH`, `ROLE_UNVERIFIED`, `HANDOFF_STUCK`, `WORKER_PARENT_STALE`, `CATALOG_GAP`, a doctor warning) or a step that failed twice.
+- `hard`: a known code (`ROLE_MISMATCH` only from `aipex role assert` exit 3, never from the passive session-start warning; `ROLE_UNVERIFIED`, `HANDOFF_STUCK`, `WORKER_PARENT_STALE`, `CATALOG_GAP`, a doctor warning) or a step that failed twice.
 - `flow`: nothing crashed but the outcome is wrong (a leader that opened as a worker, a stale parent after a handoff), or the owner corrects something the method already covers, or you noticed you bypassed a rule.
 - `friction`: it works but is bad to use (the same instruction repeated, a rule nobody follows).
 - Also when the owner says "this is an AIPEx problem". Errors of the owner's project or of the harness do not count.

@@ -157,7 +157,7 @@ Adapter command `aipex agentistics handoff` (Agentistics only, 3.5): the same fi
 
 ### 3.5 Steps and order
 
-Spec [033](033-role-declare-verify.md) adds the read-back check of `role` in the `agentistics` skill, outside this engine.
+Spec [033](033-role-declare-verify.md) §3: the engine refuses to resolve `role` without a verified read-back (`--readback`, §3.6); the `agentistics` skill only has to fetch and pass it.
 
 **Without Agentistics: the method, not an engine (owner decision 2026-11-24).** The successor runs the core `inherit`, reads the handoff document and follows `aipex/method/leadership-handoff.md` in this order. Nothing records, orders or checks these steps; they are the sessions' own acts:
 
@@ -168,7 +168,7 @@ Spec [033](033-role-declare-verify.md) adds the read-back check of `role` in the
 | 3 | notify each live subordinate | successor: "the leader is now `<new>`; hand back to me" (from `subordinates[]` of the core output and section 4 of the document) |
 | 4 | close | predecessor ends its session after the notices; in arrangement A the PE may also close it |
 
-**With Agentistics: the adapter's step engine.** Command `aipex agentistics handoff --session NEW --from OLD [--status | --ack <stepId> --result ok|failed [--code <code>] | --retry <stepId>]`, shipped in the adapter (Spec 019 §3.3) and present only when Agentistics is detected. It first runs the core `inherit` (idempotent), then prints the plan. **Rerun** prints the same plan with current statuses. **`--status`** is read-only and is what the predecessor runs to learn whether it may close. **`--ack`** records one step result and prints the updated plan. When Agentistics is not detected it applies only the core changes, lists no steps, exits 0 and warns `AGENTISTICS_ABSENT` with a pointer to the method: it degrades, never breaks.
+**With Agentistics: the adapter's step engine.** Command `aipex agentistics handoff --session NEW --from OLD [--status | --ack <stepId> --result ok|failed [--code <code>] [--readback '<json>'] | --retry <stepId>]`, shipped in the adapter (Spec 019 §3.3) and present only when Agentistics is detected. It first runs the core `inherit` (idempotent), then prints the plan. **Rerun** prints the same plan with current statuses. **`--status`** is read-only and is what the predecessor runs to learn whether it may close. **`--ack`** records one step result and prints the updated plan. When Agentistics is not detected it applies only the core changes, lists no steps, exits 0 and warns `AGENTISTICS_ABSENT` with a pointer to the method: it degrades, never breaks.
 
 If Agentistics performed the handoff itself, each adapter step answers `already` and the plan completes without any second change: AIPEx never runs a parallel sequence over a native one (owner decision 2026-11-24).
 
@@ -186,7 +186,7 @@ Steps 3 to 8 are the measured order of decision D5 (`retire` last, measured 2026
 | 8 | `retire` | adapter | `session.setRole(session=NEW, role, retirePredecessor=OLD)`: moves the leader role off OLD and ends OLD's session after its current turn, within 10 minutes (measured 2026-11-24) | `link`, `clear`, every `notify:<id>` | `already`, `not_live` |
 | 9 | `close` | close | done by `retire` (with Agentistics the predecessor needs no act of its own once `--status` shows `closeAllowed: true`, §7 Q7); the successor acks it `done`, or it is `tolerated` when `retire` was `not_live` | `retire` | |
 
-Unknown step on `--ack`, or a step whose predecessors are not done: exit 2 with `UNKNOWN_STEP` or `OUT_OF_ORDER`.
+Unknown step on `--ack`, or a step whose predecessors are not done: exit 2 with `UNKNOWN_STEP` or `OUT_OF_ORDER`. `--ack role --result ok` (or a tolerated `already`) needs `--readback '<agentistics_session_role JSON>'` that passes `role assert` ([033](033-role-declare-verify.md) §3); otherwise the step becomes `failed` and the command exits 3 with warning `ROLE_MISMATCH` or `ROLE_UNVERIFIED` (`--retry role` once). Exit 3 also means `NO_WORKSPACE`: read `warnings[].id`, not the number. Misuse (`--result ok` with a bad `--code`) exits 2 `USAGE` before the role check and costs no attempt. `--readback` on another step is ignored; without `--ack` it is `USAGE`.
 
 Details fixed with the slice 3 code (2026-11-24): an `--ack` on a step that is not `pending`, or a `--retry` on one that is not `failed`, records nothing and warns `STEP_NOT_PENDING` or `STEP_NOT_FAILED`; a second `--retry` of the same step exits 5 with `HANDOFF_STUCK`; `--status` writes nothing and needs an earlier run on the pair, otherwise exit 4 `HANDOFF_NOT_STARTED`; `--result ok` takes `--code ok` or `already` only. Every invocation except `--status` first runs the core `inherit`.
 

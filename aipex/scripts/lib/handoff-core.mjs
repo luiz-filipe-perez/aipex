@@ -115,6 +115,7 @@ export function ack(steps, id, result, code, now, readback) {
   if (!s) throw new StepError('UNKNOWN_STEP', `unknown step: ${id}`);
   if (s.status !== 'pending') return [{ id: 'STEP_NOT_PENDING', message: `${id} is already ${s.status}; nothing recorded` }];
   if (!ready(s, steps)) throw new StepError('OUT_OF_ORDER', `${id} waits for ${s.after.filter((a) => !RESOLVED.has(byId(steps, a).status)).join(', ')}`);
+  if (result === 'ok' && code && !OK_CODES.has(code)) throw new StepError('USAGE', `--result ok takes --code ok or already, not ${code}`); // before the role check: misuse costs no attempt
   const attempts = s.attempts + 1;
   // Spec 033: `role` only resolves after a verified read-back; the prompt or the setter's answer is never proof.
   if (id === 'role' && (result === 'ok' || (s.tolerate || []).includes(code))) {
@@ -125,7 +126,6 @@ export function ack(steps, id, result, code, now, readback) {
     }
   }
   if (result === 'ok') {
-    if (code && !OK_CODES.has(code)) throw new StepError('USAGE', `--result ok takes --code ok or already, not ${code}`);
     stamp(s, now, { status: 'done', code: code || 'ok', attempts });
   } else if (code === 'unavailable') {
     stamp(s, now, { code, attempts });

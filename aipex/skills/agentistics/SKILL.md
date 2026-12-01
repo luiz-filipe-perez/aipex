@@ -26,7 +26,7 @@ Without Agentistics none of this applies and nothing breaks.
   A worker in another repository: open it without `--task`, then `agentistics_task_session`.
 - Groups: call `agentistics_session_groups` first and reuse `<Product>/<Front>`.
 - Never mark `done`; only the owner does.
-- A `ROLE_MISMATCH` line at session start means the label lacks `[ LEADER ]`: report it, change nothing.
+- A `ROLE_MISMATCH` line at session start means the label lacks `[ LEADER ]`: change nothing, and do not file a report: only `aipex role assert` exit 3 is a reportable role failure.
 
 ## Leader or manager handoff
 
