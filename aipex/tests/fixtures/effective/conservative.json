@@ -1,0 +1,146 @@
+{
+  "schema": "aipex/effective/1",
+  "builtAt": "2026-11-24T10:00:00.000Z",
+  "fingerprint": "sha256:244bb699bf76b86e6feaaffe2d590c762a9e640c7f0843399b107ffe37736590",
+  "workspaceId": null,
+  "preset": "conservative",
+  "policy": {
+    "kinds": {},
+    "harnesses": {
+      "prefer": {},
+      "disabled": []
+    },
+    "mix": {},
+    "caps": {
+      "spend": {},
+      "parallel": {
+        "max": 2
+      }
+    },
+    "profile": "frugal",
+    "permissiveness": {
+      "subscription": 1,
+      "api-personal": 1,
+      "api-company": 0,
+      "free": 1,
+      "local": 1
+    },
+    "gates": {
+      "human": [],
+      "reason": [],
+      "notify": []
+    },
+    "neverUse": [],
+    "pause": false,
+    "brakes": [
+      {
+        "window": "binding",
+        "reserveUnits": 0.4,
+        "action": "limit",
+        "maxFronts": 1
+      },
+      {
+        "window": "binding",
+        "reserveUnits": 0.25,
+        "action": "minimum",
+        "maxFronts": 1
+      },
+      {
+        "window": "any",
+        "pace": "over",
+        "action": "downshift"
+      },
+      {
+        "blocked": true,
+        "action": "excludeHarness"
+      }
+    ],
+    "escalation": {
+      "afterFailures": 2,
+      "maxStepsUp": 1,
+      "preferCrossHarness": true
+    },
+    "qa": {
+      "differentModel": true,
+      "preferDifferentHarness": true,
+      "depth": "silent"
+    },
+    "learning": {
+      "enabled": false,
+      "window": "28d",
+      "apply": "propose"
+    },
+    "economics": {
+      "useItOrLoseIt": false
+    },
+    "leadership": {
+      "mode": "strongest",
+      "harness": null,
+      "harnesses": []
+    }
+  },
+  "limits": {
+    "sources": [
+      "agentistics",
+      "cli",
+      "manual",
+      "ledger"
+    ],
+    "ttlMinutes": {
+      "agentistics": 15,
+      "cli": 15,
+      "manual": 60
+    },
+    "paceTolerancePct": 10
+  },
+  "agentistics": {
+    "mode": "auto"
+  },
+  "hints": {
+    "agentistics": true,
+    "periodDays": 7
+  },
+  "cortex": {
+    "approval": "ask-first",
+    "caps": {
+      "perLeader": 1,
+      "perManager": 8,
+      "perDayTokens": 600000
+    },
+    "budget": {
+      "tokens": 150000,
+      "cost": null
+    }
+  },
+  "accounts": [],
+  "approvals": {
+    "approvers": {},
+    "allowances": []
+  },
+  "overrides": {
+    "active": [],
+    "freeze": {
+      "rungs": [],
+      "classes": [],
+      "harnesses": []
+    }
+  },
+  "preferences": [],
+  "provenance": {
+    "policy.preset": {
+      "layer": "user",
+      "file": "~/.aipex/policy.json",
+      "line": null,
+      "env": null,
+      "overrideId": null,
+      "overrode": [
+        {
+          "layer": "default",
+          "value": "conservative"
+        }
+      ],
+      "ignored": []
+    }
+  },
+  "warnings": []
+}

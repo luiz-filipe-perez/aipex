@@ -1,0 +1,12 @@
+{
+  "name": "aipex",
+  "description": "AIPEx (AIPE eXtended): an add-on for AIPe with roles, leadership, dispatch and proportional-check methods.",
+  "owner": { "name": "Luiz Filipe Perez" },
+  "plugins": [
+    {
+      "name": "aipex",
+      "source": "./",
+      "description": "AIPEx (AIPE eXtended): an add-on for AIPe with roles, leadership, dispatch and proportional-check methods."
+    }
+  ]
+}

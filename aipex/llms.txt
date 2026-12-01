@@ -1,0 +1,45 @@
+# AIPEx
+
+AIPEx is an MIT-licensed AIPe add-on that provides method documents, role
+context, specialist resolution, commit-pair protection and a multi-harness
+installer.
+
+AIPEx works with or without Agentistics. Agentistics-only features (automated
+leadership handoff, Nay) exist only when it is present; without it AIPEx keeps
+the handoff document and the method (specs 018 and 019).
+
+Commands: `node install.mjs` installs (`--harness claude,codex,gemini|auto`, `--dry-run`, `--uninstall`, `--uninstall --purge`);
+`aipex migrate` moves state to layout 1 (spec 015); `aipex config show --effective --json`
+prints the effective configuration object `aipex/effective/1` (spec 016); `aipex agentistics handoff`
+runs the leadership handoff steps when Agentistics is present (specs 018, 019); `aipex hints off` turns off the occasional Agentistics tip (spec 019); `aipex limits` and `aipex doctor` read and report usage limits (spec 017); `aipex route` (with brakes, mix, spend caps, the escalation ladder `--prev`/`--last-failure` and QA on another model), `aipex route approve`, `aipex route outcome` and `aipex catalog show|validate` pick the model for a worker and refuse a dispatch without one (spec 010); `aipex cortex open|approve|close|adopt|prune|status|hire` runs a read-only heavy-reasoning consult for a leader or manager, with caps, approvals, a daily token ceiling and ledger lines (spec 023); `aipex init` and `aipex account add` ask how each account is paid and store it in the user folder (spec 010 §4); the SessionStart
+context is capped at 1,200 characters (spec 014).
+
+## Documentation
+
+- [README](README.md): installation, environment and repository overview
+- [Agent instructions](AGENTS.md): entry point for AI sessions and tests
+- [Specification index](specs/README.md): all current and planned specs
+- [Spec 001: Method](specs/001-method.md)
+- [Spec 002: Skills](specs/002-skills.md)
+- [Spec 003: Subagent roles](specs/003-subagent-roles.md)
+- [Spec 004: Role registry](specs/004-role-registry.md)
+- [Spec 005: Specialist resolver](specs/005-specialist-resolver.md)
+- [Spec 006: Pair guard](specs/006-pair-guard.md)
+- [Spec 007: Plugin and hooks](specs/007-plugin-and-hooks.md)
+- [Spec 008: Installer](specs/008-installer.md)
+- [Spec 009: Workspace and i18n](specs/009-workspace-and-i18n.md)
+- [Spec 010: Model router](specs/010-router.md)
+- [Spec 012: Configuration management](specs/012-config-management.md)
+- [Spec 013: Project adjustments](specs/013-project-adjustments.md)
+- [Spec 014: Token budget](specs/014-token-budget.md)
+- [Spec 015: State paths and migration](specs/015-state-paths-migration.md)
+- [Spec 016: Effective configuration](specs/016-effective-config.md)
+- [Spec 017: Usage limits](specs/017-usage-limits.md)
+- [Spec 018: Leadership handoff](specs/018-leadership-handoff.md)
+- [Spec 019: Agentistics adapter](specs/019-agentistics-adapter.md)
+- [Spec 020: Harness contract](specs/020-harness-contract.md)
+- [Spec 021: Phase 1 compatibility and budget](specs/021-phase1-compat-budget.md)
+- [Spec 022: Verification and release](specs/022-verification-release.md)
+- [Spec 023: Cortex, on-demand heavy-reasoning worker](specs/023-cortex.md)
+
+Role registry: `aipex-role set|get|inherit|roster|context` (roles manager, leader, worker, cortex); `inherit` prints one JSON envelope.

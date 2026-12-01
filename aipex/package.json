@@ -1,0 +1,16 @@
+{
+  "name": "aipex",
+  "version": "0.1.0",
+  "description": "AIPEx (AIPE eXtended): an add-on for AIPe with roles, leadership, dispatch and proportional-check methods.",
+  "private": false,
+  "license": "MIT",
+  "author": "Luiz Filipe Perez",
+  "repository": "github:luiz-filipe-perez/aipex",
+  "engines": { "node": ">=18" },
+  "bin": {
+    "aipex": "install.mjs",
+    "aipex-role": "bin/aipex-role",
+    "aipex-resolve": "bin/aipex-resolve"
+  },
+  "scripts": { "test": "node --test", "e2e": "node tests/e2e-disposable.mjs" }
+}

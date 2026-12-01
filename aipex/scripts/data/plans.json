@@ -1,0 +1,19 @@
+{
+  "schema": "aipex/plans/1",
+  "updated": "2026-11-24",
+  "note": "Plan facts shown at onboarding (Spec 010 §4.1); never preselected. capacityUnits is the plan's size in units of that harness's base plan, as the provider publishes it. checkedAt null means not yet checked against the provider page.",
+  "harnesses": {
+    "claude": {
+      "offers": [
+        { "id": "claude-pro", "label": "Pro monthly plan with a 5-hour window", "billing": "subscription", "windows": ["5h", "week"], "capacityUnits": 1, "source": "provider plans page", "checkedAt": null },
+        { "id": "claude-max-5x", "label": "Max plan, 5 times Pro usage", "billing": "subscription", "windows": ["5h", "week"], "capacityUnits": 5, "source": "provider plans page", "checkedAt": null },
+        { "id": "claude-max-20x", "label": "Max plan, 20 times Pro usage", "billing": "subscription", "windows": ["5h", "week"], "capacityUnits": 20, "source": "provider plans page", "checkedAt": null }
+      ]
+    },
+    "codex": {
+      "offers": [
+        { "id": "codex-plus", "label": "Plus monthly plan with a 5-hour window", "billing": "subscription", "windows": ["5h", "week"], "capacityUnits": 1, "source": "provider plans page", "checkedAt": null }
+      ]
+    }
+  }
+}

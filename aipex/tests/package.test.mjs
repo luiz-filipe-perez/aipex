@@ -1,0 +1,282 @@
+// Spec 032 v1 (Gemini channel): `aipex package gemini|all`. Invented fixtures; temp dirs only; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  parseFrontMatter, filterFrontMatter, quoteFrontMatterValues, geminiManifest, versionProblems, unsafePath, privacyFindings,
+  compatNote, GEMINI_FIELDS,
+} from '../scripts/lib/package-core.mjs';
+import { cli, checkGemini } from '../scripts/package.mjs';
+import { packageMessage, PACKAGE_CODES } from '../scripts/lib/package-i18n.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = (p = 'aipex-pkg-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
+const w = (root, rel, text) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+
+/** A small invented source tree in the current (pre-fork) layout. */
+function fixture({ version = '1.2.3', pkgVersion = version } = {}) {
+  const d = tmp('aipex-src-');
+  w(d, '.claude-plugin/plugin.json', JSON.stringify({ name: 'demo-addon', version, description: 'Demo add-on.', author: { name: 'Ada Example' }, license: 'MIT', repository: 'https://example.invalid/ada/demo' }));
+  w(d, 'package.json', JSON.stringify({ name: 'demo-addon', version: pkgVersion }));
+  w(d, 'skills/alpha/SKILL.md', '---\nname: alpha\ndescription: Alpha skill.\neffort: low\n---\nBody A.\n');
+  w(d, 'agents/scout.md', '---\nname: scout\ndescription: Looks around.\ntools: Read, Grep\nmodel: haiku\neffort: low\n---\nScout body.\n');
+  w(d, 'templates/AGENTS.fragment.md', '## Demo\n\nRuntime at {{RUNTIME}}.\n- rule one\n');
+  w(d, 'method/README.md', '# Methods\n');
+  w(d, 'schemas/x.json', '{}\n');
+  w(d, 'scripts/role.mjs', 'export const x = 1;\n');
+  w(d, 'bin/demo-role', '#!/usr/bin/env node\n');
+  return d;
+}
+const run = (argv, env = {}) => {
+  const out = []; const err = [];
+  const code = cli(argv, { log: (s) => out.push(s), err: (s) => err.push(s), env: { AIPEX_LANG: 'en', ...env } });
+  return { code, out: out.join('\n'), err: err.join('\n') };
+};
+const tree = (dir) => {
+  const o = {};
+  const walk = (d) => { for (const n of fs.readdirSync(d).sort()) { const f = path.join(d, n); fs.statSync(f).isDirectory() ? walk(f) : (o[path.relative(dir, f)] = fs.readFileSync(f, 'utf8')); } };
+  walk(dir); return o;
+};
+
+test('core: front matter filtering keeps only allowed fields, body untouched', () => {
+  const t = '---\nname: a\ndescription: d\neffort: low\nmodel: haiku\n---\nbody\n';
+  assert.deepEqual(parseFrontMatter(t).keys, ['name', 'description', 'effort', 'model']);
+  assert.equal(filterFrontMatter(t, ['name', 'description']), '---\nname: a\ndescription: d\n---\nbody\n');
+  assert.equal(filterFrontMatter('no front matter\n', ['name']), 'no front matter\n');
+});
+
+test('core: values YAML cannot parse unquoted are re-emitted as JSON strings', () => {
+  const t = '---\nname: a\ndescription: Read-only. No model: the dispatch picks it # now\n---\nbody: x\n';
+  assert.equal(quoteFrontMatterValues(t), '---\nname: a\ndescription: "Read-only. No model: the dispatch picks it # now"\n---\nbody: x\n');
+  assert.equal(quoteFrontMatterValues('---\nname: a\ndescription: plain words\n---\n'), '---\nname: a\ndescription: plain words\n---\n');
+});
+
+test('core: manifest takes name and version from the source, states nothing else', () => {
+  const m = geminiManifest({ name: 'x', version: '1.0.0', description: 'D' }, 'AIPe compat: none (pre-fork)');
+  assert.deepEqual(Object.keys(m).sort(), ['contextFileName', 'description', 'name', 'version']);
+  assert.equal(m.version, '1.0.0'); assert.equal(m.contextFileName, 'GEMINI.md');
+  assert.match(m.description, /AIPe compat: none \(pre-fork\)/);
+});
+
+test('core: version problems name the field (P2)', () => {
+  assert.deepEqual(versionProblems({ plugin: '1.0.0', pkg: '1.0.0', manifest: '1.0.0' }), []);
+  assert.deepEqual(versionProblems({ plugin: '1.0.0', pkg: '1.0.1', manifest: '1.0.0' }).map((p) => p.field), ['package.json version']);
+  assert.deepEqual(versionProblems({ plugin: '1.0.0', pkg: '1.0.0', manifest: '2.0.0' }).map((p) => p.field), ['manifest version']);
+  assert.ok(versionProblems({ plugin: undefined, pkg: '1.0.0' }).length > 0);
+});
+
+test('core: unsafe paths (P4)', () => {
+  for (const p of ['../x', 'a/../../x', '/etc/passwd', 'C:\\x', '']) assert.equal(unsafePath(p), true, p);
+  for (const p of ['GEMINI.md', 'agents/a.md', 'a/b/c.json']) assert.equal(unsafePath(p), false, p);
+});
+
+test('core: compat note is two-phase (3.6)', () => {
+  assert.equal(compatNote(null, { postFork: false }).note, 'AIPe compat: none (pre-fork)');
+  assert.equal(compatNote(null, { postFork: true }).error, true);
+  assert.equal(compatNote('x\nAIPEx 0.1.0 tested against AIPe 2.4.1\n', { postFork: true }).note, 'AIPe compat: 2.4.1');
+  assert.equal(compatNote('nothing here', { postFork: true }).error, true);
+});
+
+test('core: privacy search flags paths, emails, deny terms; allows only the two named fields (P6)', () => {
+  const meta = { author: 'Ada Example', repository: 'https://example.invalid/ada/demo' };
+  const clean = { 'a.md': 'plain text', 'm.json': JSON.stringify({ author: { name: 'Ada Example' }, repository: meta.repository }) };
+  assert.deepEqual(privacyFindings(clean, meta), []);
+  const bad = privacyFindings({ 'a.md': 'see /home/someone/x', 'b.md': 'mail me a@b.example', 'c.md': 'C:\\Users\\x', 'd.md': 'Ada Example wrote this', 'e.md': 'ACME-Corp', 'f.md': 'https://example.invalid/ada/demo' }, { ...meta, deny: ['acme-corp'] });
+  assert.deepEqual(bad.map((b) => b.file).sort(), ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md']);
+});
+
+test('i18n: every code has en and pt with no literal placeholder', () => {
+  assert.ok(PACKAGE_CODES.length >= 8);
+  for (const c of PACKAGE_CODES) {
+    const m = packageMessage(c, {});
+    for (const l of ['message_en', 'message_pt']) { assert.ok(m[l], `${c} ${l}`); assert.doesNotMatch(m[l], /\{\w+\}/, `${c} ${l}`); }
+  }
+});
+
+test('build: writes dist/gemini from the sources, filters front matter, renders the block (P1)', () => {
+  const src = fixture(); const out = tmp();
+  const r = run(['package', 'gemini', '--source', src, '--out', out]);
+  assert.equal(r.code, 0, r.err + r.out);
+  const g = path.join(out, 'gemini');
+  const man = JSON.parse(fs.readFileSync(path.join(g, 'gemini-extension.json'), 'utf8'));
+  assert.equal(man.name, 'demo-addon'); assert.equal(man.version, '1.2.3'); assert.equal(man.contextFileName, 'GEMINI.md');
+  const ctx = fs.readFileSync(path.join(g, 'GEMINI.md'), 'utf8');
+  assert.match(ctx, /## Demo/); assert.doesNotMatch(ctx, /\{\{RUNTIME\}\}/);
+  assert.equal(fs.readFileSync(path.join(g, 'agents/scout.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\n---\nScout body.\n');
+  assert.equal(fs.readFileSync(path.join(g, 'skills/alpha/SKILL.md'), 'utf8'), '---\nname: alpha\ndescription: Alpha skill.\n---\nBody A.\n');
+  for (const f of ['scripts/role.mjs', 'bin/demo-role', 'method/README.md', 'schemas/x.json']) assert.ok(fs.existsSync(path.join(g, f)), f);
+  assert.ok(!fs.existsSync(path.join(g, '.claude-plugin')));
+  assert.deepEqual(checkGemini(g, { name: 'demo-addon', version: '1.2.3' }), []);
+});
+
+test('build: second run is byte-identical and `all` builds only channels with an adapter (P1)', () => {
+  const src = fixture(); const a = tmp(); const b = tmp();
+  assert.equal(run(['package', 'all', '--source', src, '--out', a]).code, 0);
+  assert.equal(run(['package', 'all', '--source', src, '--out', b]).code, 0);
+  assert.deepEqual(tree(a), tree(b));
+  assert.deepEqual(fs.readdirSync(a), ['gemini']);
+  const mt = fs.statSync(path.join(a, 'gemini/GEMINI.md')).mtimeMs;
+  assert.equal(mt, fs.statSync(path.join(b, 'gemini/GEMINI.md')).mtimeMs);
+});
+
+test('build: rebuilding replaces the previous package (no stale files)', () => {
+  const src = fixture(); const out = tmp();
+  run(['package', 'gemini', '--source', src, '--out', out]);
+  fs.rmSync(path.join(src, 'agents/scout.md'));
+  run(['package', 'gemini', '--source', src, '--out', out]);
+  assert.ok(!fs.existsSync(path.join(out, 'gemini/agents/scout.md')));
+});
+
+test('adapter gate: cursor and copilot exit 3 naming spec 031 (principle 8)', () => {
+  const src = fixture(); const out = tmp();
+  for (const ch of ['cursor', 'copilot']) {
+    const r = run(['package', ch, '--source', src, '--out', out]);
+    assert.equal(r.code, 3); assert.match(r.err, /031/);
+  }
+  assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('usage: unknown channel or none exits 2', () => {
+  assert.equal(run(['package']).code, 2);
+  assert.equal(run(['package', 'nope']).code, 2);
+  assert.equal(run(['package', 'gemini', '--bogus']).code, 2);
+});
+
+test('version gate: plugin.json vs package.json mismatch exits 3 and names the field (P2)', () => {
+  const src = fixture({ version: '1.2.3', pkgVersion: '1.2.4' }); const out = tmp();
+  const r = run(['package', 'gemini', '--source', src, '--out', out]);
+  assert.equal(r.code, 3); assert.match(r.err, /package\.json version/);
+  assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('upstream gate: pre-fork note, post-fork requires UPSTREAM.md (3.6)', () => {
+  const src = fixture(); const out = tmp();
+  assert.equal(run(['package', 'gemini', '--source', src, '--out', out]).code, 0);
+  assert.match(JSON.parse(fs.readFileSync(path.join(out, 'gemini/gemini-extension.json'), 'utf8')).description, /AIPe compat: none \(pre-fork\)/);
+  assert.equal(run(['package', 'gemini', '--source', src, '--out', out, '--post-fork']).code, 3);
+  const up = path.join(tmp(), 'UPSTREAM.md'); fs.writeFileSync(up, 'AIPEx 1.2.3 tested against AIPe 9.8.7\n');
+  const r = run(['package', 'gemini', '--source', src, '--out', out, '--post-fork', '--upstream', up]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(JSON.parse(fs.readFileSync(path.join(out, 'gemini/gemini-extension.json'), 'utf8')).description, /AIPe compat: 9\.8\.7/);
+});
+
+test('source root is configurable by flag and by AIPEX_PACKAGE_SOURCE; fork layout aipex/ works', () => {
+  const root = tmp('aipex-fork-'); const src = fixture();
+  fs.cpSync(src, path.join(root, 'aipex'), { recursive: true });
+  const o1 = tmp(); const o2 = tmp();
+  assert.equal(run(['package', 'gemini', '--source', path.join(root, 'aipex'), '--out', o1]).code, 0);
+  assert.equal(run(['package', 'gemini', '--out', o2], { AIPEX_PACKAGE_SOURCE: path.join(root, 'aipex') }).code, 0);
+  assert.deepEqual(tree(o1), tree(o2));
+  assert.equal(run(['package', 'gemini', '--source', path.join(root, 'missing'), '--out', tmp()]).code, 3);
+});
+
+test('--check builds into a temp dir, leaves nothing, reports problems (P3, P4)', () => {
+  const src = fixture(); const out = tmp();
+  const r = run(['package', 'gemini', '--check', '--source', src, '--out', out]);
+  assert.equal(r.code, 0, r.err); assert.deepEqual(fs.readdirSync(out), []);
+  // a skill named like an AIPe skill collides (K7, P3)
+  const r2 = run(['package', 'gemini', '--check', '--source', src, '--out', out, '--aipe-skills', 'alpha,beta']);
+  assert.equal(r2.code, 3); assert.match(r2.err, /alpha/);
+});
+
+test('checkGemini mutations on a built package (P3, P4, K7, size)', () => {
+  const src = fixture(); const out = tmp(); run(['package', 'gemini', '--source', src, '--out', out]);
+  const g = path.join(out, 'gemini'); const meta = { name: 'demo-addon', version: '1.2.3' };
+  const mutate = (fn) => { const c = tmp(); fs.cpSync(g, c, { recursive: true }); fn(c); return checkGemini(c, meta).map((p) => p.code); };
+  assert.deepEqual(mutate(() => {}), []);
+  assert.ok(mutate((c) => fs.rmSync(path.join(c, 'GEMINI.md'))).includes('PKG_MISSING_FILE')); // manifest names a missing file
+  assert.ok(mutate((c) => w(c, 'agents/scout.md', '---\nname: scout\ndescription: d\neffort: low\n---\nb\n')).includes('PKG_FRONTMATTER'));
+  assert.ok(mutate((c) => w(c, 'skills/alpha/SKILL.md', '---\nname: alpha\n---\nb\n')).includes('PKG_FRONTMATTER')); // description missing
+  assert.ok(mutate((c) => w(c, 'agents/scout.md', '---\nname: scout\ndescription: No model: x\n---\nb\n')).includes('PKG_FRONTMATTER')); // YAML-unsafe
+  const m = (c, o) => w(c, 'gemini-extension.json', JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(g, 'gemini-extension.json'), 'utf8')), ...o }));
+  assert.ok(mutate((c) => m(c, { contextFileName: '../GEMINI.md' })).includes('PKG_PATH_ESCAPE'));
+  assert.ok(mutate((c) => m(c, { version: '9.9.9' })).includes('PKG_VERSION'));
+  assert.ok(mutate((c) => m(c, { author: { name: 'x' } })).includes('PKG_MANIFEST'));
+  assert.ok(mutate((c) => w(c, 'gemini-extension.json', '{nope')).includes('PKG_MANIFEST'));
+  assert.ok(mutate((c) => fs.writeFileSync(path.join(c, 'blob.bin'), Buffer.alloc(2.1 * 1024 * 1024))).includes('PKG_SIZE'));
+  assert.ok(mutate((c) => fs.writeFileSync(path.join(c, 'x.png'), Buffer.from([0x89, 0x50, 0, 1, 2]))).includes('PKG_BINARY'));
+  assert.ok(mutate((c) => fs.symlinkSync('/etc/hosts', path.join(c, 'link'))).includes('PKG_PATH_ESCAPE'));
+  assert.ok(mutate((c) => fs.writeFileSync(path.join(c, 'GEMINI.md'), 'x\n'.repeat(80))).includes('PKG_CONTEXT_BUDGET'));
+});
+
+test('privacy: a planted home path in a source file fails the build (P6)', () => {
+  const src = fixture(); w(src, 'method/README.md', '# M\nsee /home/someone/private\n');
+  const out = tmp();
+  const r = run(['package', 'gemini', '--source', src, '--out', out]);
+  assert.equal(r.code, 3); assert.match(r.err, /method\/README\.md/);
+});
+
+test('privacy: author and repository values anywhere in the package fail (principle 6)', () => {
+  const src = fixture(); w(src, 'method/README.md', '# M\nWritten by Ada Example\n');
+  assert.equal(run(['package', 'gemini', '--source', src, '--out', tmp()]).code, 3);
+});
+
+test('hygiene: a build leaves the source untouched and .gitignore matches dist/ (P7)', () => {
+  const src = fixture(); const before = tree(src); const out = tmp();
+  run(['package', 'all', '--source', src, '--out', out]);
+  assert.deepEqual(tree(src), before);
+  const gi = fs.readFileSync(path.join(REPO, '.gitignore'), 'utf8').split('\n');
+  assert.ok(gi.includes('dist/'));
+});
+
+test('real repo: package gemini --check passes, build is deterministic, source checkout unchanged', () => {
+  const o1 = tmp(); const o2 = tmp();
+  const r = run(['package', 'gemini', '--source', REPO, '--out', o1]);
+  assert.equal(r.code, 0, r.err + r.out);
+  assert.equal(run(['package', 'gemini', '--source', REPO, '--out', o2]).code, 0);
+  assert.deepEqual(tree(o1), tree(o2));
+  const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+  const man = JSON.parse(fs.readFileSync(path.join(o1, 'gemini/gemini-extension.json'), 'utf8'));
+  assert.equal(man.version, pkg.version);
+  assert.ok(Object.keys(man).every((k) => GEMINI_FIELDS.includes(k)));
+  assert.equal(run(['package', 'gemini', '--check', '--source', REPO, '--json']).code, 0);
+});
+
+test('K4: GEMINI.md carries the same managed block text the installer renders', async () => {
+  const { renderFragment } = await import('../install.mjs');
+  const o = tmp(); run(['package', 'gemini', '--source', REPO, '--out', o]);
+  const ctx = fs.readFileSync(path.join(o, 'gemini/GEMINI.md'), 'utf8');
+  const frag = fs.readFileSync(path.join(REPO, 'templates/AGENTS.fragment.md'), 'utf8').split('{{RUNTIME}}');
+  for (const part of frag) assert.ok(ctx.includes(part.trim()), 'fragment part missing');
+  assert.ok(renderFragment().length > 0);
+});
+
+test('smoke: --smoke is offline, in a temp HOME, and records passed or skipped with a reason (P9, K5)', () => {
+  const out = tmp(); const home = tmp('aipex-smokehome-');
+  const r = run(['package', 'gemini', '--source', REPO, '--out', out, '--smoke', '--json'], { PATH: process.env.PATH, HOME: home });
+  assert.equal(r.code, 0, r.err + r.out);
+  const j = JSON.parse(r.out);
+  const s = j.data.smoke.gemini;
+  assert.ok(['passed', 'skipped'].includes(s.status), JSON.stringify(s));
+  if (s.status === 'skipped') assert.ok(s.reason);
+});
+
+test('smoke: with no gemini CLI on PATH it is skipped, not passed', () => {
+  const out = tmp();
+  const r = run(['package', 'gemini', '--source', REPO, '--out', out, '--smoke', '--json'], { PATH: tmp('aipex-nopath-') });
+  assert.equal(r.code, 0);
+  const s = JSON.parse(r.out).data.smoke.gemini;
+  assert.equal(s.status, 'skipped'); assert.match(s.reason, /not found|CLI/i);
+});
+
+test('dispatcher: `node install.mjs package --check` reaches the command', () => {
+  const r = spawnSync(process.execPath, [path.join(REPO, 'install.mjs'), 'package', 'gemini', '--check', '--json'], { encoding: 'utf8', env: { ...process.env, AIPEX_LANG: 'en' } });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(JSON.parse(r.stdout).command, 'package');
+});
+
+test('fix: a source symlink is reported as PKG_SYMLINK_DROPPED and --out replacement is announced', () => {
+  const src = fixture(); const out = tmp('aipex-out-');
+  fs.symlinkSync(path.join(src, 'method/README.md'), path.join(src, 'method/link.md'));
+  const r1 = run(['gemini', '--source', src, '--out', out, '--json']);
+  assert.equal(r1.code, 0, r1.err);
+  const j = JSON.parse(r1.out);
+  assert.ok(j.warnings.some((x) => x.id === 'PKG_SYMLINK_DROPPED' && /link\.md/.test(x.message_en)));
+  assert.ok(!fs.existsSync(path.join(out, 'gemini/method/link.md')));
+  const r2 = run(['gemini', '--source', src, '--out', out]);
+  assert.match(r2.out, /previous .* deleted and replaced/);
+});

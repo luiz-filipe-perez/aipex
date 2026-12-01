@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "aipex/effective/1",
+  "title": "AIPEx effective configuration",
+  "description_en": "The object built in memory from the configuration layers (Spec 016). Output only, never stored.",
+  "description_pt": "O objeto montado em memória a partir das camadas de configuração (Spec 016). Só saída, nunca gravado.",
+  "type": "object",
+  "required": ["schema", "builtAt", "fingerprint", "workspaceId", "preset", "policy", "limits", "agentistics", "hints", "cortex", "accounts", "approvals", "overrides", "preferences", "provenance", "warnings"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "aipex/effective/1" },
+    "builtAt": { "type": "string" },
+    "fingerprint": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "workspaceId": { "type": ["string", "null"] },
+    "preset": { "enum": ["conservative", "moderate", "liberal"] },
+    "policy": {
+      "type": "object",
+      "required": ["profile", "permissiveness", "kinds", "harnesses", "gates", "neverUse", "mix", "caps", "pause", "brakes", "escalation", "qa", "learning", "economics", "leadership"],
+      "additionalProperties": false,
+      "properties": {
+        "profile": { "enum": ["frugal", "balanced", "max-quality", "custom"] },
+        "permissiveness": {
+          "type": "object",
+          "required": ["subscription", "api-personal", "api-company", "free", "local"],
+          "additionalProperties": false,
+          "properties": {
+            "subscription": { "$ref": "#/$defs/level" }, "api-personal": { "$ref": "#/$defs/level" },
+            "api-company": { "$ref": "#/$defs/level" }, "free": { "$ref": "#/$defs/level" }, "local": { "$ref": "#/$defs/level" }
+          }
+        },
+        "kinds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false,
+            "properties": { "class": { "enum": ["fast", "standard", "reasoning", "frontier"] }, "effort": { "enum": ["low", "medium", "high", "max"] } }
+          }
+        },
+        "harnesses": {
+          "type": "object", "required": ["prefer", "disabled"], "additionalProperties": false,
+          "properties": {
+            "prefer": { "type": "object", "additionalProperties": { "$ref": "#/$defs/strings" } },
+            "disabled": { "$ref": "#/$defs/strings" }
+          }
+        },
+        "gates": {
+          "type": "object", "required": ["human", "reason", "notify"], "additionalProperties": false,
+          "properties": { "human": { "$ref": "#/$defs/gates" }, "reason": { "$ref": "#/$defs/gates" }, "notify": { "$ref": "#/$defs/gates" } }
+        },
+        "neverUse": { "$ref": "#/$defs/gates" },
+        "mix": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "targets": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0, "maximum": 100 } },
+              "tolerance": { "type": "number", "minimum": 0, "maximum": 100 },
+              "window": { "type": "string" },
+              "measure": { "enum": ["cost", "tokens"] }
+            }
+          }
+        },
+        "caps": {
+          "type": "object", "required": ["parallel", "spend"], "additionalProperties": false,
+          "properties": {
+            "parallel": {
+              "type": "object", "required": ["max"], "additionalProperties": false,
+              "properties": { "max": { "type": "integer", "minimum": 1 }, "withBrowser": { "type": "integer", "minimum": 0 } }
+            },
+            "spend": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": "number", "minimum": 0 } } }
+          }
+        },
+        "pause": { "type": "boolean" },
+        "brakes": { "type": "array", "items": { "$ref": "#/$defs/brake" } },
+        "escalation": {
+          "type": "object", "required": ["afterFailures", "maxStepsUp", "preferCrossHarness"], "additionalProperties": false,
+          "properties": {
+            "afterFailures": { "type": "integer", "minimum": 1 }, "maxStepsUp": { "type": "integer", "minimum": 0 },
+            "preferCrossHarness": { "type": "boolean" }
+          }
+        },
+        "qa": {
+          "type": "object", "required": ["differentModel", "preferDifferentHarness", "depth"], "additionalProperties": false,
+          "properties": {
+            "differentModel": { "const": true }, "preferDifferentHarness": { "type": "boolean" },
+            "depth": { "enum": ["silent", "risk", "all-non-visual"] }
+          }
+        },
+        "learning": {
+          "type": "object", "required": ["enabled", "window", "apply"], "additionalProperties": false,
+          "properties": { "enabled": { "type": "boolean" }, "window": { "type": "string" }, "apply": { "enum": ["propose", "apply-notify"] } }
+        },
+        "economics": {
+          "type": "object", "required": ["useItOrLoseIt"], "additionalProperties": false,
+          "properties": { "useItOrLoseIt": { "type": "boolean" } }
+        },
+        "leadership": {
+          "type": "object", "required": ["mode", "harness", "harnesses"], "additionalProperties": false,
+          "properties": {
+            "mode": { "enum": ["strongest", "multimodel"] }, "harness": { "type": ["string", "null"] },
+            "harnesses": { "$ref": "#/$defs/strings" }
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object", "required": ["sources", "ttlMinutes", "paceTolerancePct"], "additionalProperties": false,
+      "properties": {
+        "sources": { "type": "array", "items": { "enum": ["agentistics", "cli", "manual", "ledger"] } },
+        "ttlMinutes": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "agentistics": { "type": "number", "minimum": 1 }, "cli": { "type": "number", "minimum": 1 }, "manual": { "type": "number", "minimum": 1 } }
+        },
+        "paceTolerancePct": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "agentistics": {
+      "type": "object", "required": ["mode"], "additionalProperties": false,
+      "properties": { "mode": { "enum": ["auto", "on", "off"] } }
+    },
+    "hints": {
+      "type": "object", "required": ["agentistics", "periodDays"], "additionalProperties": false,
+      "properties": { "agentistics": { "type": "boolean" }, "periodDays": { "type": "integer", "minimum": 7, "maximum": 365 } }
+    },
+    "cortex": {
+      "type": "object", "required": ["approval", "caps", "budget"], "additionalProperties": false,
+      "description_en": "Spec 023 §3.3, §3.7. Caps and budget tokens are lowered only by the workspace; approval is only ask-first there.",
+      "description_pt": "Spec 023 §3.3, §3.7. Tetos e tokens de orçamento o workspace só abaixa; aprovação lá é só ask-first.",
+      "properties": {
+        "approval": { "enum": ["ask-first", "leader-choice"], "x-layers": ["user", "workspace", "session"], "x-risk": "raises-permissiveness" },
+        "caps": {
+          "type": "object", "required": ["perLeader", "perManager", "perDayTokens"], "additionalProperties": false,
+          "properties": {
+            "perLeader": { "type": "integer", "minimum": 1, "maximum": 3, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "perManager": { "type": "integer", "minimum": 1, "maximum": 16, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "perDayTokens": { "type": "integer", "minimum": 10000, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" }
+          }
+        },
+        "budget": {
+          "type": "object", "required": ["tokens", "cost"], "additionalProperties": false,
+          "properties": {
+            "tokens": { "type": "integer", "minimum": 1, "maximum": 1200000, "x-layers": ["user", "workspace", "session"], "x-risk": "raises-spend" },
+            "cost": { "type": ["number", "null"], "minimum": 0, "x-layers": ["user"], "x-risk": "raises-spend" }
+          }
+        }
+      }
+    },
+    "accounts": { "type": "array", "items": { "$ref": "#/$defs/account" } },
+    "approvals": {
+      "type": "object", "required": ["approvers", "allowances"], "additionalProperties": false,
+      "properties": {
+        "approvers": {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              { "const": "self" },
+              { "type": "object", "required": ["label"], "additionalProperties": false, "properties": { "label": { "type": "string" } } }
+            ]
+          }
+        },
+        "allowances": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "target", "kinds", "expiresAt"], "additionalProperties": false,
+            "properties": { "id": { "type": "string" }, "target": { "$ref": "#/$defs/gate" }, "kinds": { "$ref": "#/$defs/strings" }, "expiresAt": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "overrides": {
+      "type": "object", "required": ["active", "freeze"], "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["id", "keys", "expiresAt", "raises"], "additionalProperties": false,
+            "properties": { "id": { "type": "string" }, "keys": { "$ref": "#/$defs/strings" }, "expiresAt": { "type": "string" }, "raises": { "type": "boolean" } }
+          }
+        },
+        "freeze": {
+          "type": "object", "required": ["rungs", "classes", "harnesses"], "additionalProperties": false,
+          "properties": { "rungs": { "$ref": "#/$defs/strings" }, "classes": { "$ref": "#/$defs/strings" }, "harnesses": { "$ref": "#/$defs/strings" } }
+        }
+      }
+    },
+    "preferences": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "source", "rule", "route"],
+        "properties": {
+          "id": { "type": "string" }, "source": { "enum": ["local", "team"] }, "rule": { "type": "string" },
+          "route": { "type": ["object", "null"] }
+        }
+      }
+    },
+    "x-unknown": { "type": "object" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "required": ["layer", "file", "line", "overrode", "ignored"], "additionalProperties": false,
+        "properties": {
+          "layer": { "$ref": "#/$defs/layer" }, "file": { "type": ["string", "null"] }, "line": { "type": ["integer", "null"] },
+          "env": { "type": ["string", "null"] }, "overrideId": { "type": ["string", "null"] },
+          "overrode": { "type": "array", "items": { "$ref": "#/$defs/layerValue" } },
+          "ignored": { "type": "array", "items": { "$ref": "#/$defs/layerValue" } }
+        }
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "key"], "additionalProperties": false,
+        "properties": { "id": { "type": "string", "pattern": "^[A-Z_]+$" }, "key": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "level": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "gate": { "type": "string", "pattern": "^(?:(?:\\*|[A-Za-z0-9][\\w.-]*):)?[A-Za-z0-9][\\w.-]*$" },
+    "gates": { "type": "array", "items": { "$ref": "#/$defs/gate" } },
+    "layer": { "enum": ["default", "user", "workspace", "session"] },
+    "layerValue": {
+      "type": "object", "required": ["layer", "value"], "additionalProperties": false,
+      "properties": { "layer": { "$ref": "#/$defs/layer" }, "value": {} }
+    },
+    "brake": {
+      "type": "object", "required": ["action"], "additionalProperties": false,
+      "properties": {
+        "window": { "type": "string" }, "blocked": { "type": "boolean" },
+        "action": { "enum": ["limit", "minimum", "downshift", "excludeHarness"] },
+        "reserveUnits": { "type": "number", "minimum": 0 }, "maxFronts": { "type": "integer", "minimum": 0 },
+        "pace": { "type": "string" }
+      }
+    },
+    "account": {
+      "type": "object",
+      "required": ["id", "harness", "label", "billing", "plan", "capacity", "pool", "windows", "hardLimit", "approver", "answeredAt", "answeredBy"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" }, "harness": { "type": "string" }, "label": { "type": "string" },
+        "billing": { "enum": ["subscription", "api-personal", "api-company", "free", "local", "unknown"] },
+        "plan": { "type": ["string", "null"] },
+        "capacity": {
+          "type": "object", "required": ["units", "source"], "additionalProperties": false,
+          "properties": { "units": { "type": "number", "minimum": 0 }, "source": { "enum": ["plan", "spendCap", "credit", "none"] } }
+        },
+        "pool": { "type": "boolean" }, "windows": { "$ref": "#/$defs/strings" },
+        "hardLimit": { "type": ["object", "null"] }, "approver": { "type": ["string", "null"] },
+        "answeredAt": { "type": ["string", "null"] }, "answeredBy": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

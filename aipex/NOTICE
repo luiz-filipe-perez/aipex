@@ -1,0 +1,12 @@
+AIPEx
+Mixed authorship: derivative work built on top of AIPe.
+
+Base: AIPe (AI Product Engineer), https://github.com/blpsoares/aipe
+  Copyright (c) 2026 blpsoares, MIT License.
+
+AIPEx additions (router, token budget, Cortex, leadership handoff, status,
+runtime gc, spend, usage readers, value ledger, and related specs):
+  Copyright (c) 2026 Luiz Filipe Perez, MIT License.
+
+AIPe stays the official base. Both projects share the MIT license so either can
+adopt the other's improvements.

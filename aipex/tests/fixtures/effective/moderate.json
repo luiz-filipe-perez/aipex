@@ -1,0 +1,131 @@
+{
+  "schema": "aipex/effective/1",
+  "builtAt": "2026-11-24T10:00:00.000Z",
+  "fingerprint": "sha256:c426f8deb2e5ad90d02acb28533fc338b9d8c5df8551fad19a680cfa6bc0ba87",
+  "workspaceId": null,
+  "preset": "moderate",
+  "policy": {
+    "kinds": {},
+    "harnesses": {
+      "prefer": {},
+      "disabled": []
+    },
+    "mix": {},
+    "caps": {
+      "spend": {},
+      "parallel": {
+        "max": 3
+      }
+    },
+    "profile": "balanced",
+    "permissiveness": {
+      "subscription": 2,
+      "api-personal": 1,
+      "api-company": 1,
+      "free": 2,
+      "local": 2
+    },
+    "gates": {
+      "human": [],
+      "reason": [],
+      "notify": []
+    },
+    "neverUse": [],
+    "pause": false,
+    "brakes": [
+      {
+        "window": "binding",
+        "reserveUnits": 0.3,
+        "action": "limit",
+        "maxFronts": 2
+      },
+      {
+        "window": "binding",
+        "reserveUnits": 0.15,
+        "action": "minimum",
+        "maxFronts": 1
+      },
+      {
+        "window": "any",
+        "pace": "over",
+        "action": "downshift"
+      },
+      {
+        "blocked": true,
+        "action": "excludeHarness"
+      }
+    ],
+    "escalation": {
+      "afterFailures": 2,
+      "maxStepsUp": 2,
+      "preferCrossHarness": true
+    },
+    "qa": {
+      "differentModel": true,
+      "preferDifferentHarness": true,
+      "depth": "risk"
+    },
+    "learning": {
+      "enabled": false,
+      "window": "28d",
+      "apply": "propose"
+    },
+    "economics": {
+      "useItOrLoseIt": false
+    },
+    "leadership": {
+      "mode": "strongest",
+      "harness": null,
+      "harnesses": []
+    }
+  },
+  "limits": {
+    "sources": [
+      "agentistics",
+      "cli",
+      "manual",
+      "ledger"
+    ],
+    "ttlMinutes": {
+      "agentistics": 15,
+      "cli": 15,
+      "manual": 60
+    },
+    "paceTolerancePct": 10
+  },
+  "agentistics": {
+    "mode": "auto"
+  },
+  "hints": {
+    "agentistics": true,
+    "periodDays": 7
+  },
+  "cortex": {
+    "approval": "ask-first",
+    "caps": {
+      "perLeader": 1,
+      "perManager": 8,
+      "perDayTokens": 1200000
+    },
+    "budget": {
+      "tokens": 300000,
+      "cost": null
+    }
+  },
+  "accounts": [],
+  "approvals": {
+    "approvers": {},
+    "allowances": []
+  },
+  "overrides": {
+    "active": [],
+    "freeze": {
+      "rungs": [],
+      "classes": [],
+      "harnesses": []
+    }
+  },
+  "preferences": [],
+  "provenance": {},
+  "warnings": []
+}

@@ -1,0 +1,251 @@
+{
+  "schema": "aipex/effective/1",
+  "builtAt": "2026-11-24T10:00:00.000Z",
+  "fingerprint": "sha256:311d338bc8d7b520bf57c76213dc8e19193f56e318d7229ca7c80a52d3a34bb1",
+  "workspaceId": null,
+  "preset": "moderate",
+  "policy": {
+    "kinds": {},
+    "harnesses": {
+      "prefer": {},
+      "disabled": []
+    },
+    "mix": {},
+    "caps": {
+      "spend": {},
+      "parallel": {
+        "max": 3
+      }
+    },
+    "profile": "balanced",
+    "permissiveness": {
+      "subscription": 2,
+      "api-personal": 1,
+      "api-company": 1,
+      "free": 2,
+      "local": 2
+    },
+    "gates": {
+      "human": [],
+      "reason": [],
+      "notify": []
+    },
+    "neverUse": [],
+    "pause": false,
+    "brakes": [
+      {
+        "window": "binding",
+        "reserveUnits": 0.3,
+        "action": "limit",
+        "maxFronts": 2
+      },
+      {
+        "window": "binding",
+        "reserveUnits": 0.15,
+        "action": "minimum",
+        "maxFronts": 1
+      },
+      {
+        "window": "any",
+        "pace": "over",
+        "action": "downshift"
+      },
+      {
+        "blocked": true,
+        "action": "excludeHarness"
+      }
+    ],
+    "escalation": {
+      "afterFailures": 2,
+      "maxStepsUp": 2,
+      "preferCrossHarness": true
+    },
+    "qa": {
+      "differentModel": true,
+      "preferDifferentHarness": true,
+      "depth": "risk"
+    },
+    "learning": {
+      "enabled": false,
+      "window": "28d",
+      "apply": "propose"
+    },
+    "economics": {
+      "useItOrLoseIt": false
+    },
+    "leadership": {
+      "mode": "strongest",
+      "harness": null,
+      "harnesses": []
+    }
+  },
+  "limits": {
+    "sources": [
+      "agentistics",
+      "cli",
+      "manual",
+      "ledger"
+    ],
+    "ttlMinutes": {
+      "agentistics": 15,
+      "cli": 15,
+      "manual": 60
+    },
+    "paceTolerancePct": 10
+  },
+  "agentistics": {
+    "mode": "auto"
+  },
+  "hints": {
+    "agentistics": true,
+    "periodDays": 7
+  },
+  "cortex": {
+    "approval": "ask-first",
+    "caps": {
+      "perLeader": 1,
+      "perManager": 8,
+      "perDayTokens": 1200000
+    },
+    "budget": {
+      "tokens": 300000,
+      "cost": null
+    }
+  },
+  "accounts": [
+    {
+      "id": "sha256:e74b2a08a5a6eb0ab2a1da19d7f21f2fe6e7d3633ae78c9977dd501a54b00908",
+      "harness": "h-a",
+      "label": "subscription account",
+      "billing": "subscription",
+      "plan": "plan-m",
+      "capacity": {
+        "units": 5,
+        "source": "plan"
+      },
+      "pool": false,
+      "windows": [
+        "5h",
+        "week"
+      ],
+      "hardLimit": null,
+      "approver": "me",
+      "answeredAt": "2026-11-20",
+      "answeredBy": "human"
+    },
+    {
+      "id": "sha256:a0a2190b4e333418b270c35b11df2e5c291aaab36106de412514e7c3ce1249a7",
+      "harness": "h-b",
+      "label": "api-personal account",
+      "billing": "api-personal",
+      "plan": null,
+      "capacity": {
+        "units": 1,
+        "source": "spendCap"
+      },
+      "pool": false,
+      "windows": [],
+      "hardLimit": {
+        "per": "month",
+        "amount": 200,
+        "currency": "usd"
+      },
+      "approver": "me",
+      "answeredAt": "2026-11-20",
+      "answeredBy": "human"
+    },
+    {
+      "id": "sha256:f363bf26d01b3867c1b928b88279d0cfb7721f6369b2943efc24c8a972d80458",
+      "harness": "h-b",
+      "label": "api-company account",
+      "billing": "api-company",
+      "plan": null,
+      "capacity": {
+        "units": 1,
+        "source": "none"
+      },
+      "pool": true,
+      "windows": [],
+      "hardLimit": null,
+      "approver": "owner",
+      "answeredAt": "2026-11-20",
+      "answeredBy": "human"
+    },
+    {
+      "id": "sha256:f34ee4c5ff17505bb5c384179c0f830ebc1209b55dde094a54210c4f90ff3093",
+      "harness": "h-c",
+      "label": "free account",
+      "billing": "free",
+      "plan": null,
+      "capacity": {
+        "units": 1,
+        "source": "none"
+      },
+      "pool": false,
+      "windows": [],
+      "hardLimit": null,
+      "approver": "me",
+      "answeredAt": "2026-11-20",
+      "answeredBy": "human"
+    },
+    {
+      "id": "sha256:523ea4d01d2aa35612703d6c8dae6f7a8cdafa93e3287fb77b399d63cf25ce25",
+      "harness": "h-d",
+      "label": "local account",
+      "billing": "local",
+      "plan": null,
+      "capacity": {
+        "units": 1,
+        "source": "none"
+      },
+      "pool": false,
+      "windows": [],
+      "hardLimit": null,
+      "approver": "me",
+      "answeredAt": "2026-11-20",
+      "answeredBy": "human"
+    },
+    {
+      "id": "sha256:076a216dbf3279958e4a608376065dbbe65822422142989adb47a6b1a20118de",
+      "harness": "h-c",
+      "label": "unpaid account",
+      "billing": "unknown",
+      "plan": null,
+      "capacity": {
+        "units": 1,
+        "source": "none"
+      },
+      "pool": false,
+      "windows": [],
+      "hardLimit": null,
+      "approver": "me",
+      "answeredAt": "2026-11-20",
+      "answeredBy": "human"
+    }
+  ],
+  "approvals": {
+    "approvers": {
+      "me": "self",
+      "owner": {
+        "label": "budget owner"
+      }
+    },
+    "allowances": []
+  },
+  "overrides": {
+    "active": [],
+    "freeze": {
+      "rungs": [],
+      "classes": [],
+      "harnesses": []
+    }
+  },
+  "preferences": [],
+  "provenance": {},
+  "warnings": [
+    {
+      "id": "BILLING_UNKNOWN",
+      "key": "accounts[5].billing"
+    }
+  ]
+}
