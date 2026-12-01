@@ -6,7 +6,7 @@ This repository is a fork of [blpsoares/aipe](https://github.com/blpsoares/aipe)
 |---|---|
 | Last synced AIPe tag | v1.19.0 |
 | Last synced AIPe commit | `ba0c7f4` (upstream `main`, 2026-11-30) |
-| Compatibility | AIPEx 0.1.0 tested against AIPe 1.19.0 (`aipex/` suite passes; contract check not yet automated) |
+| Compatibility | AIPEx 0.1.0 tested against AIPe 1.19.0 (`aipex/` suite passes; contract check: `aipex/scripts/contract-check.mjs`, run by `npm test`) |
 | Sync rule | merge upstream **tags** only, never rebase (029 §5) |
 
 ## Edits to upstream files (029 §3.3)

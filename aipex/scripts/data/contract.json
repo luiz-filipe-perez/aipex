@@ -1,0 +1,19 @@
+{
+  "facts": [
+    { "id": "C1", "fact": "no AIPEx skill folder name equals an AIPe skill folder name" },
+    { "id": "C2", "fact": "the AIPe plugin name is aipe and differs from the AIPEx plugin name" },
+    { "id": "C3", "fact": "bin/aipe exists" },
+    { "id": "C4", "fact": "hooks session-start and session-end exist and hooks.json registers them" },
+    { "id": "C5", "fact": "the .aipe/ file names AIPEx reads are still mentioned by AIPe" },
+    { "id": "C6", "fact": "LICENSE, aipex/LICENSE and NOTICE exist" },
+    { "id": "C7", "fact": "only the UPSTREAM.md edits differ from the synced tag" }
+  ],
+  "plugin": "aipe",
+  "aipexPlugin": "aipex",
+  "binary": "bin/aipe",
+  "hooks": { "SessionStart": "session-start", "SessionEnd": "session-end" },
+  "aipeNames": ["brain.yaml", "personas.yaml", "personas/", "model-policy.yaml", "execution-policy.yaml"],
+  "aipeNameDirs": ["skills/make-workspace", "src"],
+  "licenceFiles": ["LICENSE", "aipex/LICENSE", "NOTICE"],
+  "c7Excludes": ["aipex", "NOTICE", "UPSTREAM.md", ".github/README.md", ".github/workflows/aipex-*"]
+}

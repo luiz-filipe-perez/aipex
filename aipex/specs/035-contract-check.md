@@ -1,6 +1,6 @@
 # 035: contract check against the AIPe tree
 
-Status: draft. Related: [029](029-fork-of-aipe.md) §3.2, §5.4, §5.6 item 3, §10 A6, [015](015-state-paths-migration.md) §3.3, [026](026-sync-upstream.md), [036](036-first-sync.md). Paths are relative to `aipex/` unless they start with `/` (the repository root, which holds the AIPe tree). Spec only; nothing here is coded yet.
+Status: implemented (`scripts/contract-check.mjs`, `tests/contract.test.mjs`). Related: [029](029-fork-of-aipe.md) §3.2, §5.4, §5.6 item 3, §10 A6, [015](015-state-paths-migration.md) §3.3, [026](026-sync-upstream.md), [036](036-first-sync.md). Paths are relative to `aipex/` unless they start with `/` (the repository root, which holds the AIPe tree).
 
 ## 1. Problem
 
@@ -56,9 +56,11 @@ Acceptance criterion A6 of 029 made concrete. Fixtures are built in a temp folde
 - A `dev` branch or an untagged commit as target: the check works on any tree, but the flow of 036 syncs tags only.
 - Windows paths (the `win32` gate is deferred, [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md)).
 
-## 6. Open questions
+## 6. Decisions (formerly open questions)
 
-1. **C5 depth.** Name search in text is cheap and can pass by accident (a name in a comment). Proposed: accept it now; tighten only if a false pass is seen.
-2. **C7 baseline.** The last synced tag is read from `UPSTREAM.md` (a table cell) or from a `git tag`? Proposed: parse the cell, and fail if it does not name a tag that exists locally; 036 §3 makes the tag exist.
-3. **Fail or warn on unknown new AIPe skill names?** Proposed: only a collision fails; a new non-colliding skill is listed as `info` so the sync PR shows it.
-4. **Where the list of AIPEx dependencies grows.** Proposed: any spec that makes AIPEx read a new AIPe path must add a row to section 2 in the same change (specs-first, AGENTS.md).
+1. **C5 depth.** Name search in text, as proposed.
+2. **C7 baseline.** The tag and the list of allowed edits are both parsed from `UPSTREAM.md` (tag cell, backticked files in the edits table); no copy in `contract.json`. A tag that does not exist locally fails C7, except in a shallow or history-less clone, where C7 is `skipped` (CI `checkout` fetches no tags). The CLI only uses `--tag`; `tests/contract.test.mjs` T1 passes the tag from `UPSTREAM.md`.
+3. **Unknown new AIPe skills.** Only a collision fails; no `info` list (without a baseline there is no "new" to show).
+4. **Growth of the list.** As proposed: a spec that makes AIPEx read a new AIPe path adds a row here and in `contract.json` in the same change (T9 keeps the ids in step).
+5. **`aipex-ci.yml`** is not changed: it already runs `npm test`, which runs this check (R6). The 036 sync flow adds `--tag <new-tag>`.
+6. **T1 prerequisite.** Root `NOTICE` created (copy of `aipex/NOTICE`; 029 §3 lists it as a new root file).
