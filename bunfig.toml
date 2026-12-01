@@ -3,3 +3,7 @@
 # see test-setup.ts. Without it, running the tests mutates the developer's own
 # machine state.
 preload = ["./test-setup.ts"]
+
+# Fork edit (AIPEx, spec 029 3.3): aipex/ has its own Node test suite (node --test),
+# which bun must not pick up. Recorded in UPSTREAM.md.
+pathIgnorePatterns = ["aipex/**"]

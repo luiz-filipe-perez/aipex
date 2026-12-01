@@ -15,6 +15,7 @@ This repository is a fork of [blpsoares/aipe](https://github.com/blpsoares/aipe)
 |---|---|---|
 | `.github/workflows/release.yml` | both jobs gated by `github.repository == 'blpsoares/aipe'` | the fork must never publish releases or binaries under AIPe's identity |
 | `.github/dependabot.yml` | `open-pull-requests-limit: 0` | no bot PRs on the fork |
+| `bunfig.toml` | `[test] pathIgnorePatterns = ["aipex/**"]` | `bun test` must not run AIPEx's Node test files; AIPEx's suite runs from `aipex-ci.yml` |
 
 ## Temporary patches carried
 
