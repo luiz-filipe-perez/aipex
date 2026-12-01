@@ -39,6 +39,8 @@ desired future design. Specs marked `draft` describe planned phase 2 work.
 | [032](032-marketplace-packaging.md) | marketplace packaging for Cursor, Copilot and Gemini extensions (`aipex package`) | draft |
 | [033](033-role-declare-verify.md) | declare the session role at open and verify it by read-back (`aipex role assert`) | implemented (core, CLI, tests, `agentistics` skill wiring); QA by another model pending |
 | [034](034-problem-reports.md) | problem reports (bug, flow defect, friction): redacted local draft, sent only with the owner's yes | draft, first slice (redaction and draft core) |
+| [035](035-contract-check.md) | contract check: what AIPEx reads from the AIPe tree and how the test fails (029 §5.6 item 3, A6) | draft |
+| [036](036-first-sync.md) | first sync of an AIPe tag: runbook, `UPSTREAM.md`, PR flow, what it proves (029 §5, §8 step 12) | draft |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in
