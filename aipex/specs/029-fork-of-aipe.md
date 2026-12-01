@@ -293,6 +293,6 @@ Owner's standing constraint: the fork is created only when the owner says so; no
 
 ### 12.2 Done on the fork (2026-12-01)
 
-- History imported under `aipex/` with the local path removed (`/home/luizperez` became `/home/USER`), merged without conflict; `release.yml` and `dependabot.yml` neutralized (3.3 item 1); `main` fast-forwarded on the owner's yes.
+- History imported under `aipex/` with the local path removed (replaced by a placeholder), merged without conflict; `release.yml` and `dependabot.yml` neutralized (3.3 item 1); `main` fast-forwarded on the owner's yes.
 - Cited paths rewritten to `aipex/...` (item 5); `UPSTREAM.md`, `.github/README.md` and `aipex-ci.yml` added; README wording updated (12.1): AIPEx documents a standalone install and what AIPe adds.
 - Still open: the contract check of 5.6 item 3, the first real sync, the old repository rename.
