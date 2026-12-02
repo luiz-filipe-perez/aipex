@@ -1,6 +1,6 @@
 # 034: problem reports (bugs, flow defects, friction)
 
-Status: partial: first and second slice implemented (2026-12-01: redaction, draft core, CLI, skill); §6 items pending (audited 2026-12-02). Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
+Status: implemented (2026-12-02: redaction, draft core, CLI, skill, third slice §6). Sending stays with the owner by design. Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
 
 ## 1. Problem
 
@@ -36,6 +36,9 @@ Confidence is `certain`, `likely` or `suspected`.
 - `skills/report/SKILL.md`: the R1 triggers by class and the rule to ask once, at the end of a delivery or at a check-in.
 - `reports.enabled` in 016 (any layer, default `true`).
 
-## 6. Not covered yet
+## 6. Third slice
 
-The Agentistics notice, the prefilled link when `gh` is absent, and improvements (R7).
+- **Owner notice.** In a managed Agentistics session (`AGENTOP_MANAGED_ID` set) `draft` of a reportable problem returns `notice` (id, class, how to read it; never the body). The model passes it to `agentistics_session_notify`. Informative only: not a question, never blocks, and no process or network is started by AIPEx.
+- **Prefilled link.** `send` also prints `<repository>/issues/new?labels=...&title=...&body=...` (repository from `.claude-plugin/plugin.json`, body redacted and capped at 4000 characters). Nothing is sent until the owner opens it and submits.
+- **R7.** `draft --kind enhancement` (default `bug`): own id, label `enhancement` in the `gh` command and the link.
+- **Triggers** in `skills/report/SKILL.md` follow R1 by class (done in slice 2) plus the notice and `--kind` steps.

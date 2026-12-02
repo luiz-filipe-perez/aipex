@@ -9,13 +9,21 @@ import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { makeReport, redact } from './lib/report-core.mjs';
 
 const USAGE = [
-  'usage: aipex report draft --class hard|flow|friction --confidence certain|likely|suspected [--code C] [--command CMD] [--summary S] [--output O] [--json]',
+  'usage: aipex report draft --class hard|flow|friction --confidence certain|likely|suspected [--code C] [--command CMD] [--summary S] [--output O] [--kind bug|enhancement] [--json]',
   '       aipex report list [--json]',
   '       aipex report show <id>',
-  '       aipex report send <id>   (prints the redacted text and the gh command; sends nothing)',
+  '       aipex report send <id>   (prints the redacted text, the gh command and a prefilled issue link; sends nothing)',
 ].join('\n');
-const FLAGS = { class: 'cls', confidence: 'confidence', code: 'code', command: 'command', summary: 'summary', output: 'output' };
+const FLAGS = { kind: 'kind', class: 'cls', confidence: 'confidence', code: 'code', command: 'command', summary: 'summary', output: 'output' };
 const ID = /^[0-9a-f]{12}$/;
+
+const REPO = JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).repository;
+// 034 §3 R4: informative owner notice for the Agentistics adapter (the model calls agentistics_session_notify with it).
+// Only the id, class and a command; never the report body. It is not a question and never blocks.
+const notice = (r, env) => env.AGENTOP_MANAGED_ID
+  ? `AIPEx drafted a ${r.kind || 'bug'} report ${r.id} (${r.cls}); nothing was sent. Read it with: aipex report show ${r.id}` : null;
+// Prefilled GitHub issue link: opening it sends nothing; the owner presses submit. Body capped to keep the URL usable.
+const issueLink = (r, title, body) => `${REPO}/issues/new?labels=${r.kind === 'enhancement' ? 'enhancement' : 'bug'}&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body.slice(0, 4000))}`;
 
 const md = (r) => [
   `# [${r.cls}] ${r.code || 'AIPEx problem'}`, '',
@@ -49,7 +57,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (old) { log(json ? JSON.stringify({ ...old, duplicate: true }) : `report ${r.id} already drafted`); return 0; }
     writeGuarded(path.join(dir, `${r.id}.json`), `${JSON.stringify(r, null, 2)}\n`, roots);
     writeGuarded(path.join(dir, `${r.id}.md`), md(r), roots);
-    log(json ? JSON.stringify(r) : `report ${r.id} drafted${r.askToSend ? '; ask the owner once whether to send it (aipex report send)' : '; stays a draft'}`);
+    const n = r.askToSend ? notice(r, env) : null;
+    log(json ? JSON.stringify({ ...r, notice: n }) : `${n ? `notice: ${n}\n` : ''}report ${r.id} drafted${r.askToSend ? '; ask the owner once whether to send it (aipex report send)' : '; stays a draft'}`);
     return 0;
   }
 
@@ -68,7 +77,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (sub === 'show') { log(text.trimEnd()); return 0; }
   writeGuarded(path.join(dir, `${r.id}.md`), text, roots); // the file --body-file points at is the text shown
   const title = redact(`[${r.cls}] ${r.code || r.summary.slice(0, 60)}`).replace(/["$`\\]/g, '');
-  log(`${text.trimEnd()}\n\n# Not sent. The owner reads the text above and, with a yes, runs:\ngh issue create --label bug --title "${title}" --body-file ${path.relative(ws, path.join(dir, `${r.id}.md`))}`);
+  const n = notice(r, env);
+  log(`${text.trimEnd()}\n\n# Not sent. The owner reads the text above and, with a yes, runs:\ngh issue create --label ${r.kind === 'enhancement' ? 'enhancement' : 'bug'} --title "${title}" --body-file ${path.relative(ws, path.join(dir, `${r.id}.md`))}\n# Without gh: open this prefilled link (nothing is sent until the owner submits):\n${issueLink(r, title, text)}${n ? `\n# Agentistics notice (informative): ${n}` : ''}`);
   return 0;
 }
 
