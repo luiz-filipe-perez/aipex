@@ -424,10 +424,12 @@ function cmdContext(argv) {
   }
   // 012 §5: one line per active override, with its end.
   try {
-    for (const o of activeOverrides({ workspace: ws })) {
+    const ovs = activeOverrides({ workspace: ws });
+    for (const o of ovs.slice(0, 5)) {
       const what = [...Object.entries(o.set || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`), ...Object.entries(o.freeze || {}).filter(([, v]) => v.length).map(([k, v]) => `freeze ${k} ${v.join(',')}`), ...(o.allow ? [`allow ${o.allow.target}`] : [])].join(', ');
       lines.push(T('ctxOverride', { id: o.id, what, until: new Date(o.expiresAt).toString().slice(0, 21), by: T(o.createdBy === 'ai' ? 'ctxByAi' : 'ctxByYou') }));
     }
+    if (ovs.length > 5) lines.push(`+${ovs.length - 5} more (aipex config overrides)`); // N27: never let the list sink the context
   } catch {}
   // 013 §4: active adjustments (id + rule only) get min(1,000, 1,200 minus the envelope) characters.
   const envelope = lines.join('\n');

@@ -1,6 +1,6 @@
 ---
 name: leadership
-description: Use when a session is opened, handed over or asked who it reports to; when work splits into several fronts; when a leader or manager hands off; or when you need to send a message to another session. Covers arrangements A and B, who talks to whom, adopting live workers and message formats.
+description: Use when a session is opened, handed over or asked who it reports to; when work splits into fronts; on a leader or manager handoff; or before messaging another session. Covers arrangements A and B, who talks to whom, adopting workers, message formats.
 ---
 
 # leadership

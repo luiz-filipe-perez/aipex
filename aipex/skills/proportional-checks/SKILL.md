@@ -1,6 +1,6 @@
 ---
 name: proportional-checks
-description: Use before starting any change, to decide how much ceremony it deserves (spec, QA gate, measurement, documents) and which verification applies. Trigger it when the PE asks for an adjustment, a fix, a feature or a prototype, and whenever you are unsure whether the heavy path is needed.
+description: Use before starting any change, to decide how much ceremony it deserves (spec, QA gate, measurement, docs) and which verification applies. Trigger it on any request for an adjustment, fix, feature or prototype, or when unsure the heavy path is needed.
 ---
 
 # proportional-checks

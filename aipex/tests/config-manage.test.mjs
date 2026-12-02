@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { world, readJson, tree, readAll, tokenOf, NOW } from './onboard-fixture.mjs';
+import { world, readJson, tree, readAll, tokenOf } from './onboard-fixture.mjs';
+// Pruning and expiry read the real clock (N22, N26), so this file's fixed "now" is the real one, to the second.
+const NOW = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString();
 import { cli, parseUntil } from '../scripts/config-cmd.mjs';
 import { loadEffectiveConfig, KEY_PATTERNS, nowMs } from '../scripts/lib/config-core.mjs';
 import { KEY_DOCS } from '../scripts/lib/config-keys.mjs';
@@ -15,7 +17,7 @@ import { acquireLock } from '../scripts/lib/safe-fs.mjs';
 import { acct } from './fixtures/router/fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const mk = (files = {}, env = {}) => world({ files: { 'user:accounts': { accounts: [acct('h-a', 'subscription')] }, ...files }, env });
+const mk = (files = {}, env = {}) => world({ files: { 'user:accounts': { accounts: [acct('h-a', 'subscription')] }, ...files }, env: { AIPEX_NOW: NOW, ...env } });
 function run(s, argv, { input, env, terminal = true } = {}) {
   const out = []; const errs = [];
   const writer = terminal ? () => (t) => s.terminal.push(t) : () => null;
@@ -170,6 +172,9 @@ test('--expires: active until its end, reads write nothing, the next write journ
   assert.equal(tree(s.root), before);
   assert.equal(overrides(s).length, 1);
   set(s, 'hints.agentistics', 'false', [], { env: later(121 * 60e3) });
+  assert.equal(overrides(s).length, 1, 'a test clock never prunes (N26)');
+  const f = userPath(s.env, 'overrides'); const j = readJson(f); j.overrides[0].expiresAt = '2020-01-01T00:00:00Z'; fs.writeFileSync(f, JSON.stringify(j));
+  set(s, 'hints.agentistics', 'true');
   assert.equal(overrides(s).length, 0);
   assert.ok(journal(s).some((e) => e.actor.kind === 'expiry'));
 });
@@ -690,4 +695,37 @@ test('N23/N25: pruning waits for the writers\' lock, and a busy lock says anothe
   } finally { release(); }
   assert.equal(set(s, 'policy.caps.parallel.max', '1').code, 0);
   assert.equal(overrides(s).length, 0);
+});
+
+// ---- QA 012 r6
+
+test('B8: a draft swapped for a symlink to the real workspace (or under a swapped ancestor) leaves its override orphaned, never applied there', () => {
+  const s = mk();
+  const d = scratch(s, { 'policy.json': { caps: { parallel: { max: 1 } } } });
+  { const r0 = set(s, 'policy.caps.parallel.max', '1', [...raise5, '--workspace', d]); assert.equal(r0.code, 0, r0.errs + r0.out); }
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env: s.env, now: NOW }).ok, true);
+  fs.rmSync(d, { recursive: true }); fs.symlinkSync(s.ws, d);
+  const r = loadEffectiveConfig({ workspace: s.ws, env: s.env, now: NOW });
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.equal(r.effective.overrides.active.length, 0);
+  fs.unlinkSync(d); // draft gone
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env: s.env, now: NOW }).effective.overrides.active.length, 0);
+  // ancestor swapped
+  const sub = path.join(s.root, 'anc', 'scratch'); fs.mkdirSync(path.join(sub, '.aipe'), { recursive: true });
+  fs.writeFileSync(path.join(sub, '.aipe', 'policy.json'), '{}');
+  assert.equal(set(s, 'policy.caps.parallel.max', '2', [...raise5, '--workspace', sub]).code, 0);
+  fs.renameSync(path.join(s.root, 'anc'), path.join(s.root, 'anc-old')); fs.symlinkSync(s.ws, path.join(s.root, 'anc'));
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env: s.env, now: NOW }).effective.overrides.active.length, 0);
+});
+
+test('N27: SessionStart lists at most 5 overrides and says how many more', () => {
+  const s = mk();
+  const ws = [];
+  for (let i = 1; i <= 7; i++) ws.push({ id: `ov-${i}`, workspace: null, set: { 'policy.caps.parallel.max': 2 }, freeze: null, allow: null, createdAt: NOW, expiresAt: new Date(Date.parse(NOW) + 864e5 * 400).toISOString(), why: 'x', createdBy: 'ai', approvedBy: 'none-needed' });
+  fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
+  fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: ws }));
+  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'scripts', 'role.mjs'), 'context'], { cwd: s.ws, env: { ...process.env, ...s.env }, encoding: 'utf8' });
+  const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.equal((text.match(/ov-\d/g) || []).length, 5, text);
+  assert.match(text, /\+2 more/);
 });

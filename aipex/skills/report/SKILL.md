@@ -1,6 +1,6 @@
 ---
 name: report
-description: Use when an AIPEx command, hook or skill failed (hard), its flow gave a wrong outcome (flow), or it is bad to use (friction); and once at the end of a delivery to ask whether to send drafted reports. Drafts a redacted local report with aipex report; never sends by itself.
+description: Use when an AIPEx command, hook or skill failed (hard), its flow gave a wrong outcome (flow), or it is bad to use (friction); and once at the end of a delivery to ask whether to send drafted reports. Drafts a redacted local report with aipex report; never sends it.
 ---
 
 # report

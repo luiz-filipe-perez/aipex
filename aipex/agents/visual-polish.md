@@ -1,6 +1,6 @@
 ---
 name: visual-polish
-description: Applies a measurement that is already decided to the interface. Colour, thickness, spacing, alignment, font, radius, short copy. The dispatch brings the before and after values; nothing is investigated here, it is applied.
+description: Applies a measurement that is already decided to the interface. Colour, thickness, spacing, alignment, font, radius, short copy. The dispatch brings the before and after values; nothing is investigated.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: sonnet
 effort: medium

@@ -319,7 +319,7 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
 function pruneLocked(ctx) {
   const release = acquireLock(`${userPath(ctx.env, 'overrides')}.lock`, [userDir(ctx.env)]);
   if (!release) return;
-  try { pruneExpiredOverrides({ env: ctx.env, now: ctx.now }); } finally { release(); }
+  try { pruneExpiredOverrides({ env: ctx.env }); } finally { release(); }
 }
 
 const overridesFile = (ctx) => {
@@ -421,7 +421,7 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   } finally { release(); }
 
   function commitOverrides() {
-  pruneExpiredOverrides({ env: ctx.env, now: ctx.now });
+  pruneExpiredOverrides({ env: ctx.env });
   if (!same(live(ctx, overridesFile(ctx).list), current)) throw new Fail('CONFIG_CONCURRENT');
   const change = newChangeId(ctx.now);
   const keep = (o) => (o.approvedBy === 'human' ? 'human' : g.approvedBy); // a yes once given is never downgraded

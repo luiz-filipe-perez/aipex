@@ -501,7 +501,7 @@ export function scopeOf(workspace) {
   let id = null;
   const dir = workspace ? real(workspace) : null;
   if (dir) try { const w = JSON.parse(fs.readFileSync(wsPath(dir, 'workspace'), 'utf8')); if (typeof w.id === 'string') id = w.id; } catch {}
-  return { id, dir, name: dir, has: (w) => w == null || (dir !== null && typeof w === 'string' && real(w) === dir) };
+  return { id, dir, name: dir, has: (w) => w == null || (dir !== null && typeof w === 'string' && w === dir && real(w) === w) }; // literal path; a record whose path now resolves elsewhere (swapped for a symlink) is an orphan (B8)
 }
 
 function build(preset, { workspace, env, at, live = at, includeUser = true, includeSession = true, overlay }) {
@@ -609,7 +609,7 @@ export function activeOverrides({ workspace = null, env = process.env, now } = {
  * override (journal first, 012 §3), then the file without them. Returns the removed ids.
  */
 export function pruneExpiredOverrides({ env = process.env, now } = {}) {
-  const at = nowMs(now, env);
+  const at = nowMs(now, {}); // the real clock: AIPEX_NOW never expires anything early (N26)
   const file = userPath(env, 'overrides');
   let j;
   try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; }

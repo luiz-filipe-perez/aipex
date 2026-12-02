@@ -1,6 +1,6 @@
 ---
 name: dispatch
-description: Use before dispatching any subagent, worker or QA session. Covers picking the role agent, the model class, the handoff checklist, the parallelism ceiling and keeping QA on a different model from the dev. Trigger it every time you are about to delegate work.
+description: Use before dispatching any subagent, worker or QA session. Covers the role agent, model class, handoff checklist, parallelism ceiling and QA on a different model from the dev. Trigger it on every delegation.
 ---
 
 # dispatch
