@@ -6,6 +6,8 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
+- `aipex report send <id> --issue` (spec 034 §7): opens an issue in the fork through `gh`, only after the owner reads the text on the terminal and approves it with a single-use token; redacted again and refused if a suspicious pattern remains; safe queue (text and manual command) when `gh` is missing or not signed in.
+
 Nothing yet.
 
 ## [0.2.0] - 2026-12-02

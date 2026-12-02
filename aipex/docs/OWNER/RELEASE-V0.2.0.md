@@ -22,7 +22,7 @@ Fonte dos fatos: [STATUS-AUDIT](../../specs/STATUS-AUDIT.md), [ROADMAP](../../sp
 - `aipex undo` não reverte ajustes (013): ele imprime o comando inverso.
 - Nenhum medidor de uso real: todo harness está em `usage: none` (027, 031). Cursor, Copilot e Kimi (alfa) precisam das suas contas.
 - Publicação em marketplaces não existe (032). A primeira sincronização real com o AIPe não foi feita (036).
-- **Não testado no Windows.** O plugin do Claude (`claude plugin validate`) não foi revalidado na árvore atual.
+- **Não testado no Windows.**
 
 ## 2. Checklist dos gates (G1 a G6)
 
@@ -40,7 +40,7 @@ Resultado esperado hoje: nenhum `FAIL`; G3, G4 e G6 aparecem como `OWNER`/`SKIPP
 | G1 suíte | passou (1024 testes, Node 24 e 18) | repetir no commit final, depois de subir a versão | `cd aipex && agentop run --rm -- npm test` (exit 0). Para Node 18: ponha o Node 18 primeiro no `PATH` e rode o mesmo |
 | G2 E2E descartável | passou | repetir no commit final | `node aipex/tests/e2e-disposable.mjs` (ou o `release-check`) |
 | G3 Windows | **seu**: não rodou; o job `windows` do CI só dá sinal (`continue-on-error`) | você decide: basta o aviso no README ("não testado no Windows") ou exige uma execução real | ver o job no GitHub: `gh run list --workflow aipex-ci.yml` |
-| G4 manifesto do plugin | não rodou aqui (sem `claude` no `PATH` do sandbox); último resultado bom é de 2026-11-25 | rodar onde o `claude` existe | `cd aipex && claude plugin validate .` |
+| G4 manifesto do plugin | **passou** em 2026-12-02 (`claude plugin validate .` em `aipex/`, avisos informativos) | nada; repetir no commit final | `cd aipex && claude plugin validate .` |
 | G5a a G5e higiene | passou (contrato, sincronização, instalação, `git diff --check`, privacidade da árvore e do histórico do fork) | repetir no commit final | `node aipex/scripts/release-check.mjs` |
 | G5 lista de nomes de empresa | **seu**: a lista privada fica fora do repositório | rodar a varredura com a sua lista antes de publicar | seu script/lista privada (não está no repositório) |
 | G5f versões iguais | **WARN**: README fala em v0.2.0, `package.json` e `plugin.json` dizem 0.1.0 | subir os dois para 0.2.0 (ver seção 3, passo 1). Decisão em [DECISOES](DECISOES.md) item 5 | `node aipex/scripts/release-check.mjs` deve mostrar `PASS G5f` |
@@ -55,12 +55,18 @@ Resultado esperado hoje: nenhum `FAIL`; G3, G4 e G6 aparecem como `OWNER`/`SKIPP
 | G1 suíte | **verde**: 1053 testes, Node 24 e Node 18 (sob `agentop run`) |
 | G2 E2E descartável | **verde** |
 | G3 Windows | **do dono**: não rodou. O README já declara "testada apenas em Linux" |
-| G4 `claude plugin validate .` | **pulado** (sem `claude` no `PATH` do sandbox). Rodar onde ele existe |
+| G4 `claude plugin validate .` | **passou** em 2026-12-02 (rodado em `aipex/`, com avisos informativos) |
 | G5a contrato, G5b sincronização | **verde** |
 | G5c saída golden do instalador | **verde** (golden regenerado: só mudou a versão no caminho do runtime e nos hashes) |
 | G5d `git diff --check`, G5e privacidade da árvore | **verde** |
-| G5f versões iguais | **verde**: `package.json`, `plugin.json` e READMEs em 0.2.0. Falta só conferir o histórico e a lista de nomes de empresa (dono) |
+| G5f versões iguais | **verde**: `package.json`, `plugin.json` e READMEs em 0.2.0. Varredura de nomes de empresa feita pelo líder em 2026-12-02 (abaixo). A lista privada completa continua sendo do dono |
 | G6 QA independente + aprovação + tag | **do dono**: o seu "sim" quando G3, G4 e G5 (nomes) fecharem |
+
+### Atualização de 2026-12-02 (G4 e nomes de empresa)
+
+- **G4:** `claude plugin validate .` rodado em `aipex/` agora: **passou**, com avisos informativos.
+- **Nomes de empresa (G5):** varredura feita pelo líder em 2026-12-02 sobre a árvore e o histórico próprios, com os nomes de empresa do dono (não repetidos aqui). Só aparecem como fixture falsa em `aipex/tests/release-check.test.mjs`. Os commits do histórico que citam isso são do AIPe (upstream), não do fork. A lista privada completa do dono continua sendo do dono.
+- **Falta só o G3 (Windows)**, que é do dono, mais o "sim" do G6.
 
 **Tag, só quando G3, G4 e a varredura de nomes de empresa estiverem resolvidos** (o PE ou o líder roda; nada disso foi executado):
 

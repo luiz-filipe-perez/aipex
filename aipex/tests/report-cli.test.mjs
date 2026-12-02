@@ -10,6 +10,7 @@ function setup() {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rep-'));
   fs.mkdirSync(path.join(ws, '.aipe'));
   const env = { ...process.env, AIPEX_WORKSPACE: ws, AIPEX_HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rep-h-')), HOME: ws };
+  delete env.AGENTOP_MANAGED_ID; // do not inherit the managed-session marker from the environment
   const out = []; const errs = [];
   const run = (...a) => { const code = cli(a, { log: (s) => out.push(s), err: (s) => errs.push(s), env }); return code; };
   return { ws, env, out, errs, run };

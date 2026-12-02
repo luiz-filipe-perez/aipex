@@ -2,9 +2,13 @@
 // `send` only prints the redacted text and the suggested `gh issue create` command.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { wsPath, stateDir } from './lib/paths.mjs';
-import { writeGuarded } from './lib/safe-fs.mjs';
+import { writeGuarded, openTerminal } from './lib/safe-fs.mjs';
+import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { makeReport, redact } from './lib/report-core.mjs';
 
@@ -13,6 +17,7 @@ const USAGE = [
   '       aipex report list [--json]',
   '       aipex report show <id>',
   '       aipex report send <id>   (prints the redacted text, the gh command and a prefilled issue link; sends nothing)',
+  '       aipex report send <id> --issue   (opens an issue in the fork with gh, only after you read the text and approve it at a terminal; spec 034 §7)',
 ].join('\n');
 const FLAGS = { kind: 'kind', class: 'cls', confidence: 'confidence', code: 'code', command: 'command', summary: 'summary', output: 'output' };
 const ID = /^[0-9a-f]{12}$/;
@@ -53,7 +58,62 @@ const md = (r) => [
   ...(r.output ? ['```', r.output, '```'] : []),
 ].join('\n').trim() + '\n';
 
-export function cli(argv, { log = console.log, err = console.error, env = process.env } = {}) {
+// ---- spec 034 §7: `send --issue`. The only path that leaves the machine; gated by a human yes, redaction and a suspicious check.
+export const ISSUE_REPO = 'luiz-filipe-perez/aipex-fork';
+// Section headings of .github/ISSUE_TEMPLATE/{bug_report,feature_request}.md (a test compares them with the files).
+export const SECTIONS = { bug: ['What happened', 'Expected behavior', 'Steps to reproduce', 'Command output', 'Environment', 'Additional context'], enhancement: ['Problem', 'Proposed solution', 'Alternatives considered', 'Additional context'] };
+const NP = 'Not provided.';
+const version = () => { try { return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version; } catch { return 'unknown'; } };
+// User text in the body: no pings, no HTML, no issue links, no early fence close.
+const safeText = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/@/g, '&#64;').replace(/</g, '&lt;').replace(/#(?=\d)/g, '&#35;').replace(/`{3,}/g, '` ` `');
+const SUSPICIOUS = [/\/home\//i, /\/Users\//i, /[A-Za-z]:[\\/]Users/i, /\\\\wsl/i, /\/root\b/, /(?<![\w.])~\//, /[\w.+-]+@[\w-]+\.[\w.-]+/, /\w+:\/\/[^\s/@]+:[^\s/@]*@/, /[A-Za-z0-9]{32,}/];
+const URL_CRED = /\w+:\/\/[^\s/@]+:[^\s/@]*@/;
+export function issueBody(r) {
+  const kind = r.kind === 'enhancement' ? 'enhancement' : 'bug';
+  const text = redact(md(r));
+  // URL credentials are tested on the raw text too: redaction turns the password into <email> but leaves the user name.
+  const bad = SUSPICIOUS.some((re) => re.test(text)) || redact(text) !== text || URL_CRED.test(md(r));
+  const f = (x) => safeText(redact(x));
+  const fence = (x) => (x ? `\`\`\`\n${f(x)}\n\`\`\`` : NP);
+  const meta = `Class: ${f(r.cls)}; confidence: ${f(r.confidence)}; code: ${f(r.code) || 'none'}. AIPEx ${version()} on ${os.platform()}.`;
+  const code = r.command || r.output ? fence([r.command && `$ ${r.command}`, r.output].filter(Boolean).join('\n')) : NP;
+  const env = Object.values(r.env || {}).filter(Boolean).map(f).join(', ');
+  const vals = kind === 'bug' ? [f(r.summary) || NP, NP, NP, code, env || meta, env ? meta : NP] : [f(r.summary) || NP, NP, NP, `${meta}\n\n${code}`];
+  const body = SECTIONS[kind].map((h, i) => `## ${h}\n\n${vals[i]}`).join('\n\n') + '\n';
+  return { kind, bad, body };
+}
+const ghOk = (env) => { const x = spawnSync('gh', ['auth', 'status'], { env, encoding: 'utf8', timeout: 20000 }); return !x.error && x.status === 0; };
+function sendIssue(r, ctx) {
+  const { env, ws, dir, roots, log, err, title, terminal } = ctx;
+  const cfg = loadEffectiveConfig({ workspace: ws, env });
+  if (cfg.ok && cfg.effective.reports.enabled === false) { err('report: reports.enabled is false'); return 4; }
+  const { kind, bad, body } = issueBody(r);
+  if (bad) { err('report: the text still looks like it holds a path, address, token or long key after redaction. Nothing was sent; edit the draft and try again.'); return 7; }
+  const file = path.join(dir, `${r.id}.issue.md`);
+  writeGuarded(file, body, roots);
+  const rel = path.relative(ws, file);
+  const t = title.slice(0, 120);
+  const manual = `gh issue create --repo ${ISSUE_REPO} --label ${kind} --title "${t}" --body-file ${rel}`;
+  if (!ghOk(env)) { log(`${body.trimEnd()}\n\n# Queued, not sent: gh is missing or not signed in. After you read the text above, run:\n${manual}`); return 6; }
+  const changeId = `rep-${r.id}`;
+  const bind = crypto.createHash('sha256').update(JSON.stringify([ISSUE_REPO, kind, t, body])).digest('hex');
+  const token = env.AIPEX_HUMAN_APPROVAL;
+  if (!token) {
+    const show = terminal && terminal(); // the owner reads the exact text on the terminal itself, not only in what the model relays
+    if (show) show(`\n--- issue for ${ISSUE_REPO} (${kind}): ${t}\n${body}---\n`);
+    const issued = issueApproval(changeId, { env, bind, ...(terminal ? { terminal } : {}) });
+    if (!issued.ok) { err('report: sending needs your yes at a terminal; there is none here, so nothing was sent. Run aipex report send --issue yourself in a terminal.'); return 5; }
+    log(`${body.trimEnd()}\n\n# Not sent. Title: ${t}\n# Repository: ${ISSUE_REPO}, label ${kind}. If you read the text above and say yes, run again with AIPEX_HUMAN_APPROVAL set to the token printed in your terminal.`);
+    return 0;
+  }
+  if (!checkApproval(changeId, token, { env, bind }) || !consumeApproval(changeId, token, { env, bind })) { err('report: the approval token is not valid for this exact text. Nothing was sent.'); return 5; }
+  const x = spawnSync('gh', ['issue', 'create', '--repo', ISSUE_REPO, '--label', kind, '--title', t, '--body-file', file], { env, encoding: 'utf8', timeout: 60000 });
+  if (x.error || x.status !== 0) { err(`report: gh failed: ${redact(`${x.stderr || x.error?.message || ''}`).trim()}`); return 1; }
+  log(`issue opened: ${redact(x.stdout).trim()}`);
+  return 0;
+}
+
+export function cli(argv, { log = console.log, err = console.error, env = process.env, terminal = openTerminal } = {}) {
   const [sub, ...rest] = argv;
   const json = rest.includes('--json');
   const ws = findWorkspace(env);
@@ -97,8 +157,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!r) { err('report: unknown report id'); return 3; }
   const text = redact(md(r)); // redact again: the file may have been edited by hand
   if (sub === 'show') { log(text.trimEnd()); return 0; }
-  writeGuarded(path.join(dir, `${r.id}.md`), text, roots); // the file --body-file points at is the text shown
   const title = redact(`[${r.cls}] ${r.code || r.summary.slice(0, 60)}`).replace(/["$`\\!]/g, '').replace(/\s+/g, ' ');
+  if (rest.includes('--issue')) return sendIssue(r, { env, ws, dir, roots, log, err, title, terminal });
+  writeGuarded(path.join(dir, `${r.id}.md`), text, roots); // the file --body-file points at is the text shown
   const n = notice(r, id, env);
   const link = issueLink(r, title, text);
   log(`${text.trimEnd()}\n\n# Not sent. The owner reads the text above and, with a yes, runs:\ngh issue create --label ${r.kind === 'enhancement' ? 'enhancement' : 'bug'} --title "${title}" --body-file ${path.relative(ws, path.join(dir, `${r.id}.md`))}${link ? `\n# Without gh: open this prefilled link (nothing is sent until the owner submits):\n${link}` : ''}${n ? `\n# Agentistics notice (informative): ${n}` : ''}`);

@@ -67,6 +67,7 @@ How to read the score: **value** to the user (1-5) x **cost** (1 cheap - 5 dear)
 - **Evidence:** spec 034; DOGFOOD F7 (empty summary column); PE request (problem reports).
 - **Spec sketch:** 034: add a `--issue` path behind the approval gate, scrub check before send.
 - **Hours:** 8. **Risk 3:** outward-facing, so always confirmed.
+- **Status:** built 2026-12-02 on spec 034 §7 (`report send <id> --issue`).
 
 ## 3. Medium: worth doing after the cheap ones
 

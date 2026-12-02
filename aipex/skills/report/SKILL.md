@@ -22,4 +22,6 @@ Spec 034. A report is a local draft until the owner says yes.
 3. Ask **once**, at the end of the delivery or at a check-in: "I drafted N AIPEx problem report(s). Want to see and send them?" Never in away or autonomous mode, and never twice for the same id.
 4. On yes: `aipex report show <id>` so the owner reads the final redacted text, then `aipex report send <id>`, which prints the `gh issue create` command. Run it only after the owner confirms that text. No `gh`: give the prefilled link `send` prints (nothing is sent until the owner submits it); if no link is printed, give the text for a manual issue.
 
-`reports.enabled: false` turns drafting off.
+5. Optional, only when the owner asks to open it as an issue: `aipex report send <id> --issue`. It prints the exact text and puts a one-time token on the owner's terminal; the owner reads it and re-runs the command with `AIPEX_HUMAN_APPROVAL` set. Never read, guess or pass that token yourself. No terminal (away mode) means exit 5 and nothing is sent; `gh` missing or not signed in means exit 6 (text and manual command printed). Spec 034 §7.
+
+`reports.enabled: false` turns drafting and sending off.
