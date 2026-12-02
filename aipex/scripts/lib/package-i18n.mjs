@@ -19,7 +19,7 @@ const M = {
   PKG_BUILT: ['Built {detail}.', 'Gerado {detail}.'],
   PKG_BUILT_REPLACED: ['Built {detail} (the previous <out>/<channel> folder was deleted and replaced).', 'Gerado {detail} (a pasta <out>/<canal> anterior foi apagada e substituída).'],
   PKG_SYMLINK_DROPPED: ['{file} is a symlink in a source folder and was left out of the package.', '{file} é um link simbólico numa pasta-fonte e ficou fora do pacote.'],
-  PKG_CHECKED: ['Checked {detail}: no problem.', 'Conferido {detail}: sem problemas.'],
+  PKG_CHECKED: ['Checked {detail}: built from the source in a scratch folder and checked (structure, links, sizes, privacy); nothing was written to dist/. No problem.', 'Conferido {detail}: montado a partir da fonte numa pasta temporária e verificado (estrutura, links, tamanhos, privacidade); nada foi escrito em dist/. Sem problemas.'],
 };
 export const PACKAGE_CODES = Object.freeze(Object.keys(M));
 

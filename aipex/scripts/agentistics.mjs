@@ -114,7 +114,7 @@ export function cli(argv, { log = console.log, err: errOut = console.error, env 
     const se = e instanceof StepError ? e : new StepError('ERROR', e.message, 1);
     errOut(`agentistics: ${se.message}`);
     const needs = se.exit === 5 ? { id: se.id, summary: se.message, raisesSpend: false, raisesPermissiveness: false } : null;
-    print({ errors: [err(se.id, se.message, se.id === 'USAGE' ? USAGE : '')], needsApproval: needs });
+    print({ errors: [err(se.id, se.message)], needsApproval: needs });
     return se.exit;
   }
 }

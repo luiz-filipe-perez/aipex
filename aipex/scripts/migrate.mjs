@@ -141,7 +141,7 @@ function treesOf(ws, env) {
 }
 
 /** Layout of a tree: 0 when layout.json is absent, -1 when unreadable. */
-function layoutOf(file) {
+export function layoutOf(file) {
   const b = rd(file);
   if (b === null) return 0;
   const j = parse(b);

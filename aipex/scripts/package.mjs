@@ -247,7 +247,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       for (const p of probs) { const { code, ...vars } = p; E(code, vars); }
       if (errors.length) return done(3);
       if (o.smoke) smoke[ch] = smokePackage(ch, stage, meta, env);
-      if (o.check) summary.push(packageMessage('PKG_CHECKED', { detail: `dist/${ch}` })[`message_${lang}`]);
+      if (o.check) summary.push(packageMessage('PKG_CHECKED', { detail: ch })[`message_${lang}`]);
       else {
         const dest = path.join(outRoot, ch);
         const replaced = fs.existsSync(dest);

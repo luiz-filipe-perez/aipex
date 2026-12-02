@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
-import { lang as envLang } from './lib/common-i18n.mjs';
+import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT, NO_TERMINAL_EN, NO_TERMINAL_PT } from './lib/common-i18n.mjs';
 import { userPath, wsPath, stateDir } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
@@ -41,14 +41,14 @@ const TEXT = {
     'Nenhum workspace AIPe aqui: o registro não tem onde ficar. Use --dry-run para só ver a decisão.'],
   EFFECTIVE_INVALID: ['The configuration does not validate; see errors.', 'A configuração não valida; veja os erros.'],
   CAT_JSON: ['The user catalog file is not valid JSON.', 'O arquivo de catálogo do usuário não é um JSON válido.'],
-  LAYOUT_OLD: ['Run `aipex migrate` first.', 'Rode `aipex migrate` antes.'],
+  LAYOUT_OLD: [LAYOUT_OLD_EN, LAYOUT_OLD_PT],
   ROUTE_UNKNOWN_ID: ['No decision with this id in this workspace ledger.', 'Nenhuma decisão com esse id no registro deste workspace.'],
   NOTHING_TO_APPROVE: ['This decision needs no approval (a missing reason is fixed by routing again with --reason).',
     'Esta decisão não precisa de aprovação (falta de motivo se resolve roteando de novo com --reason).'],
   QUOTE_REQUIRED: ['--quote carries the person\'s own words.', '--quote traz as palavras da própria pessoa.'],
   APPROVAL_TOKEN_SENT: ['This decision needs its approver. A single-use token was written to the terminal; run again with AIPEX_HUMAN_APPROVAL=<token>.',
     'Esta decisão precisa de quem aprova. Um token de uso único foi escrito no terminal; rode de novo com AIPEX_HUMAN_APPROVAL=<token>.'],
-  NO_TERMINAL: ['This decision needs its approver at an interactive terminal; none is attached.', 'Esta decisão precisa de quem aprova num terminal interativo; não há nenhum.'],
+  NO_TERMINAL: [NO_TERMINAL_EN, NO_TERMINAL_PT],
   OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (it waited, or an order of the owner stopped it), so it has no outcome.', 'Esta decisão não despachou nada (esperou, ou uma ordem do dono parou), então não tem resultado.'],
   BRAKE: ['Wait: nothing opens now, and the work is not refused. Keep the unit queued and route it again when a front frees or at the reset.',
     'Espere: nada abre agora, e o trabalho não foi recusado. Mantenha a unidade na fila e roteie de novo quando uma frente liberar ou no reinício.'],

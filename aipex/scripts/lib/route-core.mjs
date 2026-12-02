@@ -28,11 +28,12 @@ const KIND = {
 export const KINDS = Object.keys(KIND);
 const READING = new Set(['sweep', 'probe', 'qa', 'review']);
 
+export const FAILURES = ['qa-reject', 'self-report-stuck', 'tests-red-after-fix', 'wrong-scope', 'rate-limited'];
 const MSG = {
   LEADERSHIP_NOT_ROUTED: ['Leadership is not routed: coordinators are opened by the owner.', 'Liderança não é roteada: coordenadores são abertos pelo dono.'],
   USAGE: ['Give --kind or --signals.', 'Passe --kind ou --signals.'],
   KIND_UNKNOWN: [`Unknown kind. Valid kinds: ${KINDS.join(', ')}.`, `Tipo desconhecido. Tipos válidos: ${KINDS.join(', ')}.`],
-  SIGNAL_UNKNOWN: ['Unknown signal or size.', 'Sinal ou tamanho desconhecido.'],
+  SIGNAL_UNKNOWN: [`Unknown signal or size. Valid signals: ${SIGNALS.join(', ')}. Sizes: small, medium, large.`, `Sinal ou tamanho desconhecido. Sinais válidos: ${SIGNALS.join(', ')}. Tamanhos: small, medium, large.`],
   AUTHOR_REQUIRED: ['qa and review need --author-model and --author-harness.', 'qa e review precisam de --author-model e --author-harness.'],
   REASON_SHORT: ['A reason has at least 15 characters.', 'Um motivo tem pelo menos 15 caracteres.'],
   EFFECTIVE_VERSION: ['The router accepts only aipex/effective/1.', 'O roteador aceita só aipex/effective/1.'],
@@ -41,14 +42,13 @@ const MSG = {
   NO_CANDIDATE: ['No candidate is left; skipped[] says why.', 'Não sobrou candidato; skipped[] diz por quê.'],
   QA_NO_OTHER_MODEL: ['No candidate runs on another model or family than the author: QA never runs on the same model.',
     'Nenhum candidato roda em outro modelo ou família que não o do autor: o QA nunca roda no mesmo modelo.'],
-  FAILURE_UNKNOWN: ['Unknown --last-failure.', '--last-failure desconhecido.'],
+  FAILURE_UNKNOWN: [`Unknown --last-failure. Valid values: ${FAILURES.join(', ')}.`, `--last-failure desconhecido. Valores válidos: ${FAILURES.join(', ')}.`],
   ATTEMPT_INVALID: ['--attempt is a whole number from 1.', '--attempt é um número inteiro a partir de 1.'],
   PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing, so there is no step to climb from.', 'A decisão anterior não despachou nada, então não há degrau de onde subir.'],
   OWNER_PAUSE: ['You paused AIPEx (policy.pause): nothing new opens until you lift it.', 'Você pausou o AIPEx (policy.pause): nada novo abre até você liberar.'],
 };
 // 010 §6.1 and skills/dispatch section 6: what an exhausted ladder hands to the owner.
 const RULE = ['Two attempts, then deliver as is and the owner decides.', 'Duas tentativas, depois entregue como está e o dono decide.'];
-export const FAILURES = ['qa-reject', 'self-report-stuck', 'tests-red-after-fix', 'wrong-scope', 'rate-limited'];
 const fail = (exit, id, extra = {}) => ({ exit, error: { id, message_en: MSG[id][0], message_pt: MSG[id][1], ...extra } });
 
 /** 010 §3.3: the kind, the row that matched, and whether the silent variant or startsStrong applies. */

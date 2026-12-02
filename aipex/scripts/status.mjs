@@ -19,6 +19,7 @@ import { readRoleRecord, allRoleRecords, resolveSessionId } from './lib/role-io.
 import { probeAgentop, liveFromSessions, detect } from './lib/agentistics-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { stMessages, stText } from './lib/status-i18n.mjs';
+import { layoutOf } from './migrate.mjs';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const DOCTOR_ALLOWLIST = new Set([
@@ -30,7 +31,7 @@ const DOCTOR_ALLOWLIST = new Set([
 ]);
 
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-const readLayoutNum = (f) => { const j = readJson(f); return j && Number.isInteger(j.layout) ? j.layout : 0; };
+const readLayoutNum = (f) => Math.max(0, layoutOf(f)); // 039 R1: the one reader the gated commands use
 const fmtNum = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
 function parseArgs(argv) {
@@ -132,7 +133,7 @@ function computeVerdict({ config, limits, layout, doctor, agentistics }) {
   return 'ok';
 }
 
-function formatHuman(data, lang) {
+function formatHuman(data, lang, wsFlag = null) {
   const L = (id, vars) => stText(id, lang, vars);
   const label = (id) => L(id);
   const lines = [];
@@ -229,7 +230,7 @@ function formatHuman(data, lang) {
 
   // 038 R1: one next step. Display only: the verdict and every gate are untouched.
   const unset = [data.limits, data.router, data.config].some((x) => x.state === 'absent');
-  if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: 'aipex migrate' }));
+  if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: wsFlag ? `aipex migrate --workspace ${wsFlag}` : 'aipex migrate' }));
   else if (unset) lines.push(L('ST_NEXT', { cmd: 'aipex init' }));
 
   return lines;
@@ -376,7 +377,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
 
     if (o.json) emit(true, data, warnings, []);
     else {
-      const lines = formatHuman(data, lang);
+      const lines = formatHuman(data, lang, o.workspace);
       if (o.quiet) log(lines[0]);
       else {
         for (const l of lines) log(l);

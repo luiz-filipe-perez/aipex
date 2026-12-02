@@ -27,7 +27,7 @@ const M = {
   ADJ_DUPLICATE: ['an adjustments file has a duplicate id or rule; nothing was written', 'um arquivo de ajustes tem id ou regra duplicada; nada foi escrito'],
   ADJ_RULE_LENGTH: [`a rule must be one sentence of 1 to ${MAX_RULE} characters`, `a regra deve ser uma frase de 1 a ${MAX_RULE} caracteres`],
   ADJ_RULE_INVISIBLE: ['a rule, why, asked-by, quote or route cannot hold invisible or control characters (a line break, or U+FE0F after an emoji); remove them and try again', 'regra, why, asked-by, quote ou route não podem ter caracteres invisíveis ou de controle (quebra de linha, ou U+FE0F depois de emoji); remova e tente de novo'],
-  ADJ_UNKNOWN: ['no such adjustment id', 'id de ajuste inexistente'],
+  ADJ_UNKNOWN: ['no such adjustment id (see `aipex adjust list`)', 'id de ajuste inexistente (veja `aipex adjust list`)'],
   ADJ_REFUSE_SECRET: ['refused: the rule has secret-shaped, personal or confidential text. Say what to do without the value (nothing written)', 'recusado: a regra tem texto parecido com segredo ou pessoal. Diga o que fazer sem o valor (nada escrito)'],
   ADJ_REFUSE_COMMAND: ['refused: an adjustment is a rule, not a command. Describe the habit in words and run any command by hand (nothing written)', 'recusado: ajuste é regra, não comando. Descreva o hábito em palavras e rode o comando à mão (nada escrito)'],
   ADJ_REFUSE_BOUNDARY: ['refused: a rule cannot write outside the repository or skip a human approval. Keep it inside the project (nothing written)', 'recusado: regra não pode escrever fora do repositório nem pular aprovação humana (nada escrito)'],
@@ -200,7 +200,8 @@ const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
   const changeId = `adj-${op}-${sha(JSON.stringify([op, target && target.id, to, hash])).slice(0, 12)}`;
   const summary = `${op} ${target ? target.id : ''} (${writeSource}): ${to || from}`;
   // 040 R2: say which rule asked for the yes, not only that one is needed
-  const yes = () => { const why = toSource === 'team' || source === 'team' ? 'it touches the team file' : hint ? `the rule is ${hint}` : 'it is someone else\'s item or an approval'; const e = err('NEEDS_YES'); return { ...e, message_en: `${e.message_en} Reason: ${why}.`, message_pt: `${e.message_pt} Motivo: ${why}.` }; };
+  const WHY_PT = { 'free text': 'texto livre', 'git, verification or other people': 'git, verificação ou outras pessoas' };
+  const yes = () => { const team = toSource === 'team' || source === 'team'; const en = team ? 'it touches the team file' : hint ? `the rule is ${hint}` : 'it is someone else\'s item or an approval'; const pt = team ? 'mexe no arquivo do time' : hint ? `a regra é ${WHY_PT[hint]}` : 'é o item de outra pessoa ou uma aprovação'; const e = err('NEEDS_YES'); return { ...e, message_en: `${e.message_en} Reason: ${en}.`, message_pt: `${e.message_pt} Motivo: ${pt}.` }; };
   if (o.dryRun) {
     let issued = false;
     if (needs) { const r = issueApproval(changeId, { env, now: at, bind: `adjust:${hash}`, ...(terminal ? { terminal } : {}) }); if (!r.ok) return fail(5, yes()); issued = true; }

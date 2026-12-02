@@ -1,6 +1,6 @@
 // `aipex catalog show|validate [--json] [--lang en|pt]` (Spec 010 §3.2, §3.4). Read-only. `validate` exits 3
 // on an error (Spec 012 §2.2), 0 with warnings only. The catalog is the shipped data merged with the person's edits.
-import { lang as envLang } from './lib/common-i18n.mjs';
+import { lang as envLang, NO_TERMINAL_EN, NO_TERMINAL_PT } from './lib/common-i18n.mjs';
 import { loadCatalog, validateCatalog } from './lib/catalog.mjs';
 import { costKeys } from './lib/limits-core.mjs';
 import { nowMs, loadEffectiveConfig } from './lib/config-core.mjs';
@@ -36,7 +36,7 @@ Object.assign(TEXT, {
   REVIEW_STALE: ['The catalog changed since this review was made; run refresh --review again.', 'O catálogo mudou desde esta revisão; rode refresh --review de novo.'],
   APPROVAL_REQUIRED: ['A new model needs a human approval token: run apply --dry-run, then set AIPEX_HUMAN_APPROVAL.', 'Um modelo novo precisa de token de aprovação humana: rode apply --dry-run e defina AIPEX_HUMAN_APPROVAL.'],
   APPROVAL_INVALID: ['The approval token is not valid for this review.', 'O token de aprovação não vale para esta revisão.'],
-  NO_TERMINAL: ['No terminal to send the approval token to.', 'Sem terminal para enviar o token de aprovação.'],
+  NO_TERMINAL: [NO_TERMINAL_EN, NO_TERMINAL_PT],
   CONFIG_CONCURRENT: ['A config file changed while applying; retry.', 'Um arquivo de config mudou durante a aplicação; tente de novo.'],
   CONFIG_INVALID: ['The configuration did not validate after the change; it was rolled back.', 'A configuração não validou depois da mudança; foi desfeita.'],
   ONLY_UNKNOWN: ['--only names a change that is not in the review.', '--only cita uma mudança que não está na revisão.'],

@@ -1,5 +1,6 @@
 // Spec 010 §4.2 questions and Spec 012 §7.2 style messages for onboarding, en and pt. Short, plain words.
 // Prompts never carry a default for how an account is paid (Spec 010 §4.2, 012 A33).
+import { NO_TERMINAL_EN, NO_TERMINAL_PT } from './common-i18n.mjs';
 const M = {
   // questions
   QUICK_INTRO: ['Quick setup: one question per assistant account.', 'Configuração rápida: uma pergunta por conta de assistente.'],
@@ -49,7 +50,7 @@ const M = {
   TOKEN_SENT: ['A single-use token was written to your terminal. Run the same command without --dry-run, with AIPEX_HUMAN_APPROVAL=<token>.', 'Um token de uso único foi escrito no seu terminal. Rode o mesmo comando sem --dry-run, com AIPEX_HUMAN_APPROVAL=<token>.'],
   // errors
   USAGE: ['usage: aipex init [--full] [--only <section>] [--edit] [--answers <file>] [--dry-run] [--harness <h>] [--json] [--lang en|pt]', 'uso: aipex init [--full] [--only <seção>] [--edit] [--answers <arquivo>] [--dry-run] [--harness <h>] [--json] [--lang en|pt]'],
-  NO_TERMINAL: ['This needs a person at a terminal, or --answers with an approval token.', 'Isto precisa de uma pessoa num terminal, ou --answers com um token de aprovação.'],
+  NO_TERMINAL: [`${NO_TERMINAL_EN} Or give --answers with an approval token.`, `${NO_TERMINAL_PT} Ou passe --answers com um token de aprovação.`],
   NO_ANSWER: ['No answer was given, so nothing was written.', 'Nenhuma resposta foi dada, então nada foi gravado.'],
   NOT_CONFIRMED: ['Not confirmed, so nothing was written.', 'Não confirmado, então nada foi gravado.'],
   APPROVAL_REQUIRED: ['These answers need a human yes. Run with --dry-run at a terminal to get a token.', 'Estas respostas precisam do sim de uma pessoa. Rode com --dry-run num terminal para receber um token.'],
@@ -81,7 +82,7 @@ const M = {
   RESUME_DONE: ['AIPEx is running again (change {id}).', 'O AIPEx voltou a trabalhar (mudança {id}).'],
   PAUSE_ALREADY: ['AIPEx is already paused. Nothing was changed.', 'O AIPEx já está pausado. Nada foi mudado.'],
   RESUME_ALREADY: ['AIPEx is not paused. Nothing was changed.', 'O AIPEx não está pausado. Nada foi mudado.'],
-  OWNER_ORDER_REQUIRED: ['Only the owner pauses or resumes AIPEx. Run this at a terminal and answer yes, or use --dry-run for a token.', 'Só o dono pausa ou retoma o AIPEx. Rode isto num terminal e responda sim, ou use --dry-run para receber um token.'],
+  OWNER_ORDER_REQUIRED: [`${NO_TERMINAL_EN} Only the owner pauses or resumes AIPEx: answer yes there, or use --dry-run there for a token.`, `${NO_TERMINAL_PT} Só o dono pausa ou retoma o AIPEx: responda sim lá, ou use --dry-run lá para receber um token.`],
   OWNER_ORDER_INVALID: ['The approval token is not valid for this order.', 'O token de aprovação não vale para esta ordem.'],
 };
 

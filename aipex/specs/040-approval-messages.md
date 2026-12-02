@@ -1,6 +1,6 @@
 # 040: approval gates explain themselves and work from scripts
 
-Status: partial (2026-12-02): R1 for `config`, R2 for `adjust` implemented; R3 partly (§5). QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F11, F12. Code: `scripts/config-cmd.mjs` (`gate`), `scripts/adjust.mjs` (`yes`). Tests: `tests/ux-037-041.test.mjs`.
+Status: round 2 (2026-12-02): R1, R2 implemented; **R3 implemented** (one wording, §5); N1 and N6 of the QA closed (§2 R4, R5). QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F11, F12. Code: `scripts/config-cmd.mjs` (`gate`), `scripts/adjust.mjs` (`yes`). Tests: `tests/ux-037-041.test.mjs`.
 
 ## 1. Problem
 
@@ -13,6 +13,10 @@ A gated `config ... --dry-run` with no terminal printed a vague line and exited 
 - **R1** A gated `config set/unset/profile ... --dry-run`: with a terminal, the summary and the token note, exit 0 (as before). Without one: the summary plus `Approval needs a terminal: ... no token was issued. Run this dry run in a terminal of your own.`, exit **5** (was 0), `tokenIssued: false`.
 - **R2** `adjust` `NEEDS_YES` ends with `Reason: <why>.`: `it touches the team file`, `the rule is free text` / `git, verification or other people`, or `it is someone else's item or an approval`. `NOT_CONFIRMED` is unchanged.
 
+- **R3 (round 2) One wording.** `config` (dry run), `pause`/`resume`, `init`, `catalog`, `account` and `route` say the same first sentence when there is no terminal: `Approval needs a terminal: this needs your yes, and no terminal is attached, so no token was issued. Run it in a terminal of your own.` (pt equivalent). Error **ids** do not change (`NO_TERMINAL`, `OWNER_ORDER_REQUIRED`), so tests and scripts keep matching; only the text is shared, from one constant (`NO_TERMINAL_TEXT` in `lib/common-i18n.mjs`). `init` and `account` may add a second sentence about `--answers`. Exit codes stay 5.
+- **R4 (QA N1) JSON and skill.** With `--json`, a gated dry run with no terminal puts the reason in `warnings[0]` (`id: NO_TERMINAL`) and keeps `ok:true` (the dry run itself worked), `needsApproval` as before. `skills/config-chat/SKILL.md` says: exit 5 means stop and ask the person; it is not a failure.
+- **R5 (QA N6)** `NEEDS_YES` in pt carries the reason in pt (`Motivo: ...`).
+
 ## 3. Output and codes
 
 Exit 5 is the existing "needs approval" code of 012. JSON: `needsApproval` already carried the change id; `errors[0].message_*` carry the reason.
@@ -21,11 +25,13 @@ Exit 5 is the existing "needs approval" code of 012. JSON: `needsApproval` alrea
 
 - **A1** `config set policy.permissiveness 3 --dry-run` with no terminal: exit 5, output contains `Approval needs a terminal`, no token stored.
 - **A2** With a terminal the same command still exits 0 and issues a token (existing test `the token from a dry run is single use...`).
+- **A4** The six commands print the same first sentence (test greps the constant); `config ... --dry-run --json` without a terminal has `warnings[0].id === NO_TERMINAL`; pt `NEEDS_YES` has no English reason; the skill mentions exit 5.
 - **A3** `adjust add "<free text>"` without terminal or answers: exit 5, error ends `Reason: the rule is free text.`
 
 ## 5. Deferred
 
-- **R3** one wording for `config`, `adjust`, `pause`, `init`, `catalog`, `account`: `init`, `catalog` and `account` already exit 5 with `NO_TERMINAL`; unifying the text is a rename of tested error ids, left for the QA round.
+- **R3** done in round 2 without renaming ids (see §2).
+- **Pending the owner's decision:** `init --dry-run` without a terminal and `init --answers-template` (038 R2). Not decided here: `init` is an approval gate.
 - Open question (013): whether a closed `--kind` with a templated rule may skip the yes. Unchanged: it already may; nothing new is allowed.
 
 ## 6. Out of scope

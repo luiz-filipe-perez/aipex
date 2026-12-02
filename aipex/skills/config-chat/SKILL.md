@@ -16,7 +16,8 @@ run a command that writes them, and never set `NODE_TEST_CONTEXT` or fake a term
    effect in one to three sentences, whether it is temporary, and what it costs or risks.
 4. Decide from `needsApproval`:
    - `null` (it only lowers spend or permissiveness, or is neutral): apply it and announce it in one line.
-   - not `null`: **stop and ask**. A yes in chat is not enough for the CLI: the person runs the same command in their
+   - not `null`, or exit code **5** (a gated dry run with no terminal; `warnings[0].id` is `NO_TERMINAL`): this is not a
+     failure and not a retry. **Stop and ask**. A yes in chat is not enough for the CLI: the person runs the same command in their
      own terminal (it asks them), or, when the dry run wrote a token to their terminal, they give it to you and you run
      that exact command with `AIPEX_HUMAN_APPROVAL=<token>`. Never read a token from anywhere else.
 5. Apply: the same command without `--dry-run`, with `--yes`.

@@ -4,6 +4,12 @@ export function lang(env = process.env) {
   return /^pt/i.test(v) ? 'pt' : 'en';
 }
 
+// 039 R3 and 040 R3: one text, used by every command that says it.
+export const LAYOUT_OLD_EN = 'The state layout is old. Run `aipex migrate --workspace <dir>` first (add --dry-run to preview).';
+export const LAYOUT_OLD_PT = 'O layout do estado está antigo. Rode `aipex migrate --workspace <dir>` antes (com --dry-run para ver antes).';
+export const NO_TERMINAL_EN = 'Approval needs a terminal: this needs your yes, and no terminal is attached, so no token was issued. Run it in a terminal of your own.';
+export const NO_TERMINAL_PT = 'A aprovação precisa de um terminal: isto precisa do seu sim e não há terminal, então nenhum token foi emitido. Rode num terminal seu.';
+
 export function makeT(tables, env = process.env) {
   const l = lang(env);
   return (key, vars = {}) => {

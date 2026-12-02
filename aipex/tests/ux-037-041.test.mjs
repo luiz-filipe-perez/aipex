@@ -39,7 +39,7 @@ test('037 R3: release-check and a bare role are routed', () => {
 });
 test('037 R4: global flags may come before the command; status accepts --workspace', () => {
   assert.deepEqual(hoistGlobals(['--lang', 'pt', 'status']), ['status', '--lang', 'pt']);
-  assert.deepEqual(hoistGlobals(['--workspace', '/x', '--lang', 'en', 'doctor', '--json']), ['doctor', '--workspace', '/x', '--lang', 'en', '--json']);
+  assert.deepEqual(hoistGlobals(['--workspace', '/x', '--lang', 'en', 'doctor', '--json']), ['doctor', '--json', '--workspace', '/x', '--lang', 'en']);
   assert.deepEqual(hoistGlobals(['--workspace', '/x', '--dry-run']), ['--workspace', '/x', '--dry-run']); // installer flags untouched
   const s = setup({ 'ws:layout': { layout: 1 } });
   const r = cap(statusCli, ['--workspace', s.ws, '--no-probe', '--json'], s.env);

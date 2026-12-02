@@ -27,8 +27,8 @@ const T = {
     'Coleta de lixo do runtime aplicada:',
   ],
   LAYOUT_OLD: [
-    'User layout migration required. Run `aipex migrate` first.',
-    'Migração do layout do usuário necessária. Rode `aipex migrate` antes.',
+    'User layout migration required. Run `aipex migrate --layer user` first.',
+    'Migração do layout do usuário necessária. Rode `aipex migrate --layer user` antes.',
   ],
   PIN_FILE_CHANGED: [
     'Pin file changed during garbage collection; stopped.',

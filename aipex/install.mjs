@@ -53,7 +53,7 @@ const T = {
     wrote: "wrote", removed: "removed block from", unchanged: "unchanged", deleted: "deleted",
     noAipe: "AIPe workspace not found (no .aipe/ here); only the plugin and AGENTS.md/GEMINI.md blocks are handled.",
     noGit: "not a git repository; pair guard hook skipped.",
-    dry: "[dry-run]", done: "Done.", donePending: "Done, but the plugin step is pending: run the claude commands above.", noWs: "workspace folder not found", unknownHarness: "unknown harness",
+    dry: "[dry-run]", done: "Done.", donePending: "Done, but the plugin step is pending: run the claude commands above.", noWs: "workspace folder not found", nextMigrate: "Next: aipex migrate --workspace", unknownHarness: "unknown harness",
     cfg: "created config", run: "running", runtime: "copied runtime to",
     hookOutside: "core.hooksPath points outside this repository ({dir}); left untouched. To enable the pair guard, add this line to your pre-commit hook yourself:",
     hookForeign: "the existing pre-commit hook is not a shell script; left untouched.",
@@ -71,7 +71,7 @@ const T = {
     wrote: "gravado", removed: "bloco removido de", unchanged: "sem mudanca", deleted: "apagado",
     noAipe: "Workspace do AIPe nao encontrado (sem .aipe/ aqui); so o plugin e os blocos de AGENTS.md/GEMINI.md sao tratados.",
     noGit: "nao e um repositorio git; gancho do pair guard ignorado.",
-    dry: "[simulacao]", done: "Pronto.", donePending: "Pronto, mas o passo do plugin esta pendente: rode os comandos claude acima.", noWs: "pasta do workspace nao encontrada", unknownHarness: "harness desconhecido",
+    dry: "[simulacao]", done: "Pronto.", donePending: "Pronto, mas o passo do plugin esta pendente: rode os comandos claude acima.", noWs: "pasta do workspace nao encontrada", nextMigrate: "Proximo passo: aipex migrate --workspace", unknownHarness: "harness desconhecido",
     cfg: "config criada", run: "executando", runtime: "runtime copiado para",
     hookOutside: "core.hooksPath aponta para fora deste repositorio ({dir}); nao foi tocado. Para ligar o pair guard, ponha voce mesmo esta linha no seu hook pre-commit:",
     hookForeign: "o hook pre-commit existente nao e um script shell; nao foi tocado.",
@@ -202,7 +202,7 @@ export function applyLayout(ws, opts, msg) {
   }
   const code = migrateLayers({ ws: isWs ? ws : null, layers: isWs ? ["workspace", "user"] : ["user"],
     dry: opts.dry, lang: pickLang(opts.lang), log: opts.log });
-  if (code) opts.code = code;
+  if (code) { opts.code = code; opts.log(`${msg.nextMigrate} ${ws}`); } // 038 R6: the layout step did not finish; say the command
   if (!isWs) return;
   const gi = wsPath(ws, "gitignore");
   const cur = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : "";
@@ -411,6 +411,7 @@ export const COMMANDS = {
   pause: "pause AIPEx rules (resume undoes it)",
   catalog: "model catalog", spend: "spend ledger", value: "net value ledger", learn: "learned floors", cortex: "heavy-reasoning worker",
   handoff: "leadership handoff", hints: "Agentistics hints on|off", agentistics: "Agentistics adapter", runtime: "runtime gc",
+  ...Object.fromEntries(MANAGE.map((c) => [c, `configuration: \`aipex ${c}\` (see config)`])),
   "sync-upstream": "proposed upstream policy files", package: "build marketplace packages: gemini|cursor|copilot|all",
 };
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
@@ -419,12 +420,16 @@ export const helpText = () => ["usage: aipex [--lang en|pt] [--workspace <dir>] 
 export function hoistGlobals(argv) {
   let i = 0;
   while (["--lang", "--workspace"].includes(argv[i]) && argv[i + 1] !== undefined) i += 2;
-  return i && argv[i] && Object.hasOwn(COMMANDS, argv[i]) ? [argv[i], ...argv.slice(0, i), ...argv.slice(i + 1)] : argv;
+  // 041 R9: the flags go after the whole command path, so `--lang pt adjust list` is `adjust list --lang pt`.
+  return i && argv[i] && Object.hasOwn(COMMANDS, argv[i]) ? [...argv.slice(i), ...argv.slice(0, i)] : argv;
 }
 
 export function run(argv, log = console.log) {
   if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") { log(helpText()); return 0; }
   argv = hoistGlobals(argv);
+  const wi = argv.indexOf("--workspace"); // 038 R7: a --workspace folder that does not exist is a usage error for every command
+  if (wi >= 0 && argv[wi + 1] !== undefined && Object.hasOwn(COMMANDS, argv[0]) && !fs.existsSync(path.resolve(argv[wi + 1])))
+    throw new UsageError(`${T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)].noWs}: ${path.resolve(argv[wi + 1])}`);
   if (argv[0] === "release-check") return releaseCheckCli(argv.slice(1), { log });
   if (argv[0] === "role" && argv[1] !== "assert") { console.error("usage: aipex role assert --want leader|manager|worker [--json] < readback.json"); return 2; }
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
@@ -457,7 +462,8 @@ export function run(argv, log = console.log) {
   if (argv[0] === "value") return valueCli(argv.slice(1), { log });
   if (argv[0] === "learn") return learnCli(argv.slice(1), { log });
   if (argv[0] && !argv[0].startsWith("-")) {
-    const near = Object.keys(COMMANDS).filter((c) => lev(c, argv[0]) <= 2 || c.startsWith(argv[0]));
+    if (argv[0] === "install") throw new UsageError("unknown command: install. Installing is the default: run `aipex` with no command (aipex --workspace <dir> --harness claude).");
+    const near = Object.keys(COMMANDS).filter((c) => c !== "install" && (lev(c, argv[0]) <= 2 || c.startsWith(argv[0])));
     throw new UsageError(`unknown command: ${argv[0]}.${near.length ? ` Did you mean: ${near.join(", ")}?` : ""} Run \`aipex --help\` for the list.`);
   }
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
