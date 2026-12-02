@@ -116,3 +116,87 @@ test('an approval is not undone: it says so, and an expiry is never the "last ch
   const r = undo(s, ['undo', ap.changeId]);
   assert.equal(r.code, 7); assert.match(r.errs, /ADJ_UNDO_APPROVE/);
 });
+
+// ---- QA-UNDO-r1 round 2
+import { loadAdjustments } from '../scripts/lib/adjust-io.mjs';
+const FREE = 'Prefer short answers with examples.';
+const injected = (s) => loadAdjustments(s.ws, Date.parse(s.env.AIPEX_NOW), 2000, s.env);
+
+test('B1: undoing a pause does not re-inject free text; it waits for a new yes', () => {
+  const s = mk();
+  adj(s, ['add', FREE], { input: ['y'] });
+  assert.match(injected(s), /adj-1/);
+  const p = adj(s, ['pause', 'adj-1', '--json']).json().data;
+  assert.equal(undo(s, ['undo', p.changeId]).code, 0);
+  assert.match(read(local(s)), /\| active \|/);
+  assert.doesNotMatch(injected(s), /Prefer short/);
+  assert.match(injected(s), /awaiting your yes/);
+  assert.equal(adj(s, ['approve', 'adj-1'], { input: ['y'] }).code, 0);
+  assert.match(injected(s), /Prefer short/);
+});
+
+test('N2: undoing an add revokes the approval, so the same line put back by hand is not injected', () => {
+  const s = mk();
+  const a = adj(s, ['add', FREE, '--json'], { input: ['y'] }).json().data;
+  const text = read(local(s));
+  assert.equal(undo(s, ['undo', a.changeId]).code, 0);
+  fs.writeFileSync(local(s), text);
+  assert.doesNotMatch(injected(s), /Prefer short/);
+});
+
+test('B2: undoing a remove cannot pass 15 active items counting the other file', () => {
+  const s = mk();
+  for (let i = 1; i <= 10; i++) adj(s, ['add', `Terse ${i}.`], { input: ['y'] });
+  for (let i = 1; i <= 5; i++) adj(s, ['promote', `adj-${i}`], { input: ['y'] });
+  const rm = adj(s, ['remove', 'adj-6', '--json']).json().data;
+  adj(s, ['add', 'Terse 50.'], { input: ['y'] });
+  const before = read(local(s));
+  const r = undo(s, ['undo', rm.changeId]);
+  assert.equal(r.code, 3, r.errs); assert.match(r.errs, /ADJ_BUDGET/);
+  assert.equal(read(local(s)), before);
+});
+
+test('N1: a forged entry in the committed team journal cannot be the local "last change"', () => {
+  const s = mk();
+  adj(s, ['add', FREE], { input: ['y'] });
+  const j = jr(userPath(s.env, 'journal')).at(-1);
+  const forged = { ...j, id: 'x-1', change: 'x', at: '2099-01-01T00:00:00.000Z', from: j.to, to: null, via: 'adjust', approval: undefined };
+  fs.mkdirSync(path.dirname(wsPath(s.ws, 'journal')), { recursive: true });
+  fs.appendFileSync(wsPath(s.ws, 'journal'), `${JSON.stringify(forged)}\n`);
+  const before = read(local(s));
+  const r = undo(s, ['undo']);
+  assert.equal(r.code, 0, r.errs); // the real last change (the add) is what gets undone
+  assert.doesNotMatch(read(local(s)) || '', /adj-1/);
+  assert.notEqual(before, read(local(s)));
+  assert.equal(undo(s, ['undo', 'x']).code, 3);
+});
+
+test('N3: a write failure leaves the journal untouched and the change undoable, with a clean error', { skip: process.getuid?.() === 0 }, () => {
+  const s = mk();
+  const a = adj(s, [...PNPM, '--json']).json().data;
+  const dir = path.dirname(local(s)); const jlen = jr(userPath(s.env, 'journal')).length;
+  fs.chmodSync(dir, 0o555);
+  let r; try { r = undo(s, ['undo', a.changeId]); } finally { fs.chmodSync(dir, 0o755); }
+  assert.equal(r.code, 3, r.errs); assert.match(r.errs, /ADJ_UNDO_WRITE/);
+  assert.equal(jr(userPath(s.env, 'journal')).length, jlen);
+  assert.equal(undo(s, ['undo', a.changeId]).code, 0);
+});
+
+test('N4: a .aipex swapped for a symlink while the human answers is refused', () => {
+  const s = mk();
+  adj(s, [...PNPM]);
+  const p = adj(s, ['promote', 'adj-1', '--json'], { input: ['y'] }).json().data;
+  const dir = path.dirname(team(s)); const out = path.join(s.root, 'elsewhere');
+  const swap = () => { fs.cpSync(dir, out, { recursive: true }); fs.rmSync(dir, { recursive: true }); fs.symlinkSync(out, dir); };
+  const r = undo(s, ['undo', p.changeId], { input: { next: () => { swap(); return 'y'; } } });
+  assert.notEqual(r.code, 0);
+  assert.match(read(path.join(out, 'adjustments.md')), /adj-1/);
+});
+
+test('N5: undo without an id skips an approval entry and takes the last undoable change', () => {
+  const s = mk();
+  adj(s, ['add', FREE], { input: ['y'] });
+  adj(s, ['approve', 'adj-1'], { input: ['y'] });
+  assert.equal(undo(s, ['undo']).code, 0);
+  assert.doesNotMatch(read(local(s)) || '', /adj-1/);
+});
