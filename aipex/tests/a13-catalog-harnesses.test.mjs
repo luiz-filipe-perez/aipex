@@ -14,7 +14,7 @@ const cap = (fn, argv, env) => {
   const code = fn(argv, { log: (x) => out.push(x), err: (x) => errs.push(x), env });
   return { code, out: out.join('\n'), errs: errs.join('\n'), json: () => JSON.parse(out.join('\n')) };
 };
-const NEXT = 'Next: aipex catalog refresh --review';
+const NEXT = 'Next: set "model" on the empty rows of catalog.json in your AIPEx user folder, then run: aipex catalog validate';
 const gaps = (s) => cap(doctor, ['--json'], s.env).json().data.findings.filter((f) => f.id === 'CATALOG_GAP');
 
 test('R-A: shipped rows: every codex and gemini row has a model and verified:false; cursor, copilot, kimi stay null', () => {
@@ -56,6 +56,21 @@ test('R-C: a user catalog that nulls a codex model: route 13, doctor warns, init
   assert.ok(g.length > 0 && g.every((f) => f.severity === 'warn'));
   assert.equal(cap(status, ['--no-probe'], s.env).out.trim().split('\n').pop(), NEXT);
   assert.equal(cap(doctor, ['--quiet'], s.env).code, 4);
+  // N6: the Next line is human output only
+  const ij = runInit(s, ['--json'], { input: ['1', 'y'] });
+  assert.ok(!ij.out.includes('catalog validate'));
+  const id = runInit(s, ['--dry-run'], { input: ['1', 'y'] });
+  assert.ok(!id.out.includes('catalog validate'));
+});
+
+test('N1: only codex with policy docs=frontier (no frontier rung): CATALOG_GAP is warn, route exits 13 with the catalog message', () => {
+  const s = world({ detect: ['codex'], files: { ...REAL, 'user:policy': { kinds: { docs: { class: 'frontier' } } } } });
+  runInit(s, [], { input: ['1', 'y'] });
+  const g = gaps(s);
+  assert.ok(g.some((f) => f.severity === 'warn'));
+  const r = cap(route, ['--kind', 'docs', '--dry-run', '--json'], s.env);
+  assert.equal(r.code, 13);
+  assert.ok(!r.out.includes('takes a model argument'));
 });
 
 test('R-D: only cursor (no model argument): CATALOG_GAP is an info note, doctor exits 0 for it, no catalog Next', () => {
@@ -67,6 +82,9 @@ test('R-D: only cursor (no model argument): CATALOG_GAP is an info note, doctor 
   assert.ok(!cap(status, ['--no-probe'], s.env).out.includes(NEXT));
   const i2 = runInit(s, ['--dry-run'], { input: ['1', 'y'] });
   assert.ok(!i2.out.includes(NEXT));
+  const r = cap(route, ['--kind', 'docs', '--dry-run', '--json'], s.env); // N2: the message says the harness takes no model
+  assert.equal(r.code, 13);
+  assert.ok(r.out.includes('takes a model argument'));
   const warns = cap(doctor, ['--json'], s.env).json().data.findings.filter((f) => f.severity === 'warn' && f.id === 'CATALOG_GAP');
   assert.deepEqual(warns, []);
 });

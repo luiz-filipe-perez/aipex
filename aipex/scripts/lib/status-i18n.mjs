@@ -14,6 +14,7 @@ const M = {
   ST_LABEL_DOCTOR: ['Doctor', 'Diagnóstico'],
   ST_LABEL_AGENTISTICS: ['Agentistics', 'Agentistics'],
 
+  ST_CATALOG_FILL: ['set "model" on the empty rows of catalog.json in your AIPEx user folder, then run: aipex catalog validate', 'preencha "model" nas linhas vazias do catalog.json na sua pasta de usuário do AIPEx e rode: aipex catalog validate'],
   ST_NEXT: ['Next: {cmd}', 'Próximo passo: {cmd}'],
   ST_VERDICT_OK: ['ok', 'ok'],
   ST_VERDICT_ATTENTION: ['attention', 'atenção'],

@@ -134,7 +134,6 @@ function computeVerdict({ config, limits, layout, doctor, agentistics }) {
   return 'ok';
 }
 
-export const CATALOG_FILL = 'aipex catalog refresh --review';
 function formatHuman(data, lang, wsFlag = null) {
   const L = (id, vars) => stText(id, lang, vars);
   const label = (id) => L(id);
@@ -235,7 +234,7 @@ function formatHuman(data, lang, wsFlag = null) {
   if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: wsFlag ? `aipex migrate --workspace ${wsFlag}` : 'aipex migrate' }));
   else if (lay.newer) lines.push(L('ST_NEXT', { cmd: L('ST_UPDATE_AIPEX') }));
   else if (unset) lines.push(L('ST_NEXT', { cmd: 'aipex init' }));
-  if (data.config.catalogGapFixable) lines.push(L('ST_NEXT', { cmd: CATALOG_FILL }));
+  if (data.config.catalogGapFixable) lines.push(L('ST_NEXT', { cmd: L('ST_CATALOG_FILL') }));
 
   return lines;
 }

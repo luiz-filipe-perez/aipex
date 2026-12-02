@@ -39,6 +39,8 @@ const MSG = {
   EFFECTIVE_VERSION: ['The router accepts only aipex/effective/1.', 'O roteador aceita só aipex/effective/1.'],
   CATALOG_GAP: ['No enabled harness has a rung of this class with a model: fix the catalog, never the harness default.',
     'Nenhum assistente habilitado tem um degrau desta classe com modelo: corrija o catálogo, nunca o padrão do assistente.'],
+  CATALOG_GAP_NOARG: ['No enabled harness takes a model argument (expected for cursor, copilot, kimi): route through one that does (claude, codex, gemini).',
+    'Nenhum assistente habilitado recebe argumento de modelo (esperado para cursor, copilot, kimi): roteie por um que receba (claude, codex, gemini).'],
   NO_CANDIDATE: ['No candidate is left; skipped[] says why.', 'Não sobrou candidato; skipped[] diz por quê.'],
   QA_NO_OTHER_MODEL: ['No candidate runs on another model or family than the author: QA never runs on the same model.',
     'Nenhum candidato roda em outro modelo ou família que não o do autor: o QA nunca roda no mesmo modelo.'],
@@ -49,7 +51,7 @@ const MSG = {
 };
 // 010 §6.1 and skills/dispatch section 6: what an exhausted ladder hands to the owner.
 const RULE = ['Two attempts, then deliver as is and the owner decides.', 'Duas tentativas, depois entregue como está e o dono decide.'];
-const fail = (exit, id, extra = {}) => ({ exit, error: { id, message_en: MSG[id][0], message_pt: MSG[id][1], ...extra } });
+const fail = (exit, id, extra = {}, msg = id) => ({ exit, error: { id, message_en: MSG[msg][0], message_pt: MSG[msg][1], ...extra } });
 
 /** 010 §3.3: the kind, the row that matched, and whether the silent variant or startsStrong applies. */
 export function classify({ kind, signals = [], size } = {}) {
@@ -131,16 +133,19 @@ export function catalogGaps(effective, catalog) {
 }
 
 /**
- * A13: true when a gap can be filled from the catalog: an enabled harness whose launch has a model argument has a
- * rung with no model. A gap behind harnesses with no model argument (Spec 020 §3.2) is expected and unfixable.
+ * A13: true when a gap can be filled by the user: some enabled harness has a model argument (Spec 020 §3.2), so a catalog
+ * row (user catalog, ~/.aipex/catalog.json) can name its model. A gap behind harnesses with no model argument is expected.
+ * Same answer for every gap: the class does not change who can fill it.
  */
 export function catalogGapFixable(effective, catalog) {
   if (!catalogGaps(effective, catalog).length) return false;
-  const off = disabledHarnesses(effective);
-  const enabled = new Set(effective.accounts.map((a) => a.harness).filter((h) => !off.has(h)));
-  const hasFlag = (h) => { const L = ((catalog.harnesses || {})[h] || {}).launch; return !!(L && Array.isArray(L.model) && L.model.length); };
-  return (catalog.rungs || []).some((r) => enabled.has(r.harness) && usable(r) && !r.model && hasFlag(r.harness));
+  return enabledTakeModel(effective, catalog);
 }
+const enabledTakeModel = (effective, catalog) => {
+  const off = disabledHarnesses(effective);
+  const hasFlag = (h) => { const L = ((catalog.harnesses || {})[h] || {}).launch; return !!(L && Array.isArray(L.model) && L.model.length); };
+  return effective.accounts.some((a) => !off.has(a.harness) && hasFlag(a.harness));
+};
 
 /** The kind's static floor class after `policy.kinds` and the silent floor, before any profile shift (030 §3.3); `owner` when `policy.kinds` sets it. */
 export function staticFloorOf(kind, silent, effective) {
@@ -431,7 +436,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null, 
     const offH = disabledHarnesses(effective);
     const enabled = new Set(accounts.map((a) => a.harness).filter((h) => !offH.has(h)));
     const gap = enabled.size > 0 && !rungs.some((r) => usable(r) && r.class === cls && r.model && enabled.has(r.harness));
-    if (gap) return fail(13, 'CATALOG_GAP', { class: cls, skipped });
+    if (gap) return fail(13, 'CATALOG_GAP', { class: cls, skipped }, enabledTakeModel(effective, catalog) ? 'CATALOG_GAP' : 'CATALOG_GAP_NOARG');
     if (sameModelEmptied) return fail(13, 'QA_NO_OTHER_MODEL', { class: cls, skipped });
     if (pending.length) return { exit: 12, question: question(pending[0].account) };
     return fail(13, 'NO_CANDIDATE', { class: cls, skipped });

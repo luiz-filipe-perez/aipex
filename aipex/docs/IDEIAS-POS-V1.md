@@ -28,6 +28,7 @@ How to read the score: **value** to the user (1-5) x **cost** (1 cheap - 5 dear)
 ### 1. A13: catalog for every harness
 - **Problem:** after a correct `init` with only Codex (or Gemini, Cursor, Copilot, Kimi), `aipex route` exits 13 (`CATALOG_GAP`, `MODEL_NULL`) and `doctor` warns three times. The shipped catalog only has Claude models, so the first real command fails for most non-Claude users.
 - **What:** ship a model row per harness (marked `verified: false` where no one checked it live), have `init` fill the row for the assistant the user named, and end `init`/`status` with the one command that fills a gap. Also make `CATALOG_GAP` an expected note, not a warning, right after `init`.
+- **Done differently (A13):** `init` does not write a row in the user catalog. A user row beats the shipped one, so it would freeze a model name that goes stale and block later fixes of the shipped catalog; it would also widen what the `init` approval covers (today only `policy` and `accounts`). The shipped `verified: false` row is the fill. The "fill a gap" step points to the user catalog (`aipex catalog validate`), since `catalog refresh --review` fills nothing.
 - **Evidence:** [ATRITOS](ATRITOS.md) A13; [clean install](OWNER/INSTALACAO-LIMPA.md) step 8 (Codex only, exit 13).
 - **Spec sketch:** amend 010 §catalog and 038: `init` writes catalog rows for the chosen harness; `route` never exits 13 on a catalog that `init` produced.
 - **Hours:** 6. **Risk:** model names go stale; mitigated by `aipex catalog refresh`.
