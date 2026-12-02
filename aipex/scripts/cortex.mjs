@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
-import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT } from './lib/common-i18n.mjs';
+import { lang as envLang } from './lib/common-i18n.mjs';
 import { wsPath, stateDir, wsDisplay, inside } from './lib/paths.mjs';
 import { writeGuarded, removeGuarded, removeTreeGuarded, acquireLock } from './lib/safe-fs.mjs';
 import { nowMs, CORTEX_ROLE } from './lib/config-core.mjs';
@@ -50,7 +50,6 @@ const EFFORTS = ['low', 'medium', 'high', 'max'];
 const TEXT = {
   USAGE: [USAGE, USAGE],
   NO_WORKSPACE: ['No AIPe workspace here.', 'Nenhum workspace AIPe aqui.'],
-  LAYOUT_OLD: [LAYOUT_OLD_EN, LAYOUT_OLD_PT],
   NO_SESSION: ['No session id: pass --session or set AIPEX_SESSION_ID.', 'Sem id de sessão: passe --session ou defina AIPEX_SESSION_ID.'],
   CORTEX_COORDINATOR_ONLY: ['Only a leader or a manager can call a {term}. Ask your leader: CORTEX? <question> | why: <trigger>.',
     'Só um leader ou um manager chama o {term}. Peça ao seu leader: CORTEX? <pergunta> | why: <gatilho>.'],

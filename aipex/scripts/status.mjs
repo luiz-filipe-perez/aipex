@@ -127,7 +127,7 @@ function buildAgentisticsSection({ mode, env, ws, noProbe, probe, timeoutMs }) {
 function computeVerdict({ config, limits, layout, doctor, agentistics }) {
   const bands = (limits.accounts || []).map((a) => a.band);
   if (config.state === 'unavailable' || config.pause || bands.includes('blocked') || doctor.counts.error > 0) return 'blocked';
-  if (bands.includes('limit') || bands.includes('minimum') || doctor.counts.warn > 0 || layout.migrationPending || agentistics.reason === 'AGENTISTICS_UNAVAILABLE') {
+  if (bands.includes('limit') || bands.includes('minimum') || doctor.counts.warn > 0 || layout.migrationPending || layout.newer || agentistics.reason === 'AGENTISTICS_UNAVAILABLE') {
     return 'attention';
   }
   return 'ok';
@@ -212,7 +212,7 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // Layout
   const lay = data.layout;
-  lines.push(`${label('ST_LABEL_LAYOUT')}: ${lay.migrationPending ? L('ST_LAYOUT_PENDING', { ws: lay.workspace ?? '-', user: lay.user }) : L('ST_LAYOUT_CURRENT')}`);
+  lines.push(`${label('ST_LABEL_LAYOUT')}: ${lay.migrationPending ? L('ST_LAYOUT_PENDING', { ws: lay.workspace ?? '-', user: lay.user }) : lay.newer ? L('ST_LAYOUT_NEWER') : L('ST_LAYOUT_CURRENT')}`);
 
   // Doctor
   const doc = data.doctor;
@@ -231,6 +231,7 @@ function formatHuman(data, lang, wsFlag = null) {
   // 038 R1: one next step. Display only: the verdict and every gate are untouched.
   const unset = [data.limits, data.router, data.config].some((x) => x.state === 'absent');
   if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: wsFlag ? `aipex migrate --workspace ${wsFlag}` : 'aipex migrate' }));
+  else if (lay.newer) lines.push(L('ST_NEXT', { cmd: L('ST_UPDATE_AIPEX') }));
   else if (unset) lines.push(L('ST_NEXT', { cmd: 'aipex init' }));
 
   return lines;
@@ -369,6 +370,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       workspace: wsLayout,
       user: userLayout,
       migrationPending: (ws !== null && wsLayout < 1) || userLayout < 1,
+      newer: wsLayout > 1 || userLayout > 1, // 039 R1: a newer layout is not current; the gated commands refuse it with exit 3
       legacyPathPresent: infos.some((f) => f.id === 'LEGACY_PATH_PRESENT'),
     };
 

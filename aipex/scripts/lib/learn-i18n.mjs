@@ -1,10 +1,11 @@
-import { LAYOUT_OLD_EN, LAYOUT_OLD_PT } from './common-i18n.mjs';
+import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from './common-i18n.mjs';
 // Messages for `aipex learn` (Spec 030), en and pt. Ids, enums and counts only; no free text from the ledger is ever echoed.
 const M = {
   LEARN_USAGE: ['Invalid arguments for `aipex learn`.', 'Argumentos inválidos para `aipex learn`.'],
   NO_WORKSPACE: ['No AIPe workspace here: the ledger lives in a workspace.', 'Nenhum workspace AIPe aqui: o registro vive em um workspace.'],
   EFFECTIVE_INVALID: ['The configuration does not validate; see errors.', 'A configuração não valida; veja os erros.'],
   LAYOUT_OLD: [LAYOUT_OLD_EN, LAYOUT_OLD_PT],
+  LAYOUT_NEWER: [LAYOUT_NEWER_EN, LAYOUT_NEWER_PT],
   LEARN_GATE: ['Applying learned floors waits for real data (Spec 030 §8): no floor can be activated until that gate is recorded.',
     'Aplicar pisos aprendidos espera dados reais (Spec 030 §8): nenhum piso pode ser ativado até esse portão ser registrado.'],
   LEARN_OFF: ['Learning is off (policy.learning.enabled is false): this is a report only, nothing was written.',

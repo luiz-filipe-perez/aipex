@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { cli as gcCli } from '../scripts/runtime-gc.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
 import { run as installRun } from '../install.mjs';
-import { userDir, userPath, runtimeDir } from '../scripts/lib/paths.mjs';
+import { userDir, userPath, runtimeDir, legacyUserDir } from '../scripts/lib/paths.mjs';
 import { writeGuarded } from '../scripts/lib/safe-fs.mjs';
 import { readPins, writePins, PIN_SCHEMA } from '../scripts/lib/runtime-pins.mjs';
 
@@ -415,4 +415,12 @@ test('usage errors: bad --keep or unknown flag exits 2 with 012 envelope on --js
     assert.equal(r.json.ok, false);
     assert.equal(r.json.errors[0].id, 'USAGE');
   }
+});
+
+test('G16: with a legacy user dir and no layout, gc stops with exit 8 and names `--layer user` (QA-UX-r2 N3)', () => {
+  const w = setupWorld();
+  fs.mkdirSync(legacyUserDir(w.env), { recursive: true });
+  const r = runGc(['--keep', '1'], w.env, { runningVersion: '0.9.0' });
+  assert.equal(r.code, 8);
+  assert.match(r.err.join('\n'), /aipex migrate --layer user/);
 });

@@ -1,7 +1,8 @@
-import { LAYOUT_OLD_EN, LAYOUT_OLD_PT } from './common-i18n.mjs';
+import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from './common-i18n.mjs';
 // Spec 012 §7.2 message catalog for the configuration library, en and pt. Never prints a value.
 const M = {
   LAYOUT_OLD: [LAYOUT_OLD_EN, LAYOUT_OLD_PT],
+  LAYOUT_NEWER: [LAYOUT_NEWER_EN, LAYOUT_NEWER_PT],
   VAL_ENUM: ['`{key}` has a value that is not one of its allowed options.', '`{key}` tem um valor fora das opções permitidas.'],
   VAL_RANGE: ['`{key}` is outside its allowed range.', '`{key}` está fora da faixa permitida.'],
   HARDLIMIT_NO_CURRENCY: ['`{key}` is missing: without a currency the hardLimit is NOT enforced (no spend ceiling).', '`{key}` falta: sem moeda o hardLimit NÃO é aplicado (não há teto de gasto).'],

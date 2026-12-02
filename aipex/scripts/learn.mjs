@@ -116,7 +116,7 @@ function proposeCmd(o, env, lang) {
   const lines = [];
   let floors = a.stored;
   if (c.L.enabled) {
-    try { requireLayout1(wsPath(c.ws, 'layout')); } catch (x) { throw new Exit(x.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
+    try { requireLayout1(wsPath(c.ws, 'layout')); } catch (x) { throw new Exit(x.code === 3 ? 3 : 8, x.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
     const gate = !!gateOf(c.learned.file);
     const keep = floors.filter((f) => f.status === 'active' || f.status === 'lapsed');
     const next = [];
@@ -141,7 +141,7 @@ function applyCmd(o, env, lang) {
   const c = context(o, env);
   if (!gateOf(c.learned.file)) throw new Exit(3, 'LEARN_GATE'); // 030 §3.5.1: refused and nothing written until the §8 gate is recorded
   if (!o.quote || !String(o.quote).trim()) throw new Exit(2, 'QUOTE_REQUIRED');
-  try { requireLayout1(wsPath(c.ws, 'layout')); } catch (x) { throw new Exit(x.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
+  try { requireLayout1(wsPath(c.ws, 'layout')); } catch (x) { throw new Exit(x.code === 3 ? 3 : 8, x.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
   const floors = reconcileFloors(stored(c.learned.file), { catalog: c.catalog, now: c.now });
   const f = floors.find((x) => x.id === o.id && x.status === 'proposed');
   if (!f) throw new Exit(2, 'LEARN_UNKNOWN_FLOOR');
@@ -155,7 +155,7 @@ function forgetCmd(o, env) {
   const floors = stored(c.learned.file);
   if (o.id && !floors.some((f) => f.id === o.id)) throw new Exit(2, 'LEARN_UNKNOWN_FLOOR');
   if (c.learned.file || c.learned.warning) {
-    try { requireLayout1(wsPath(c.ws, 'layout')); } catch (x) { throw new Exit(x.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
+    try { requireLayout1(wsPath(c.ws, 'layout')); } catch (x) { throw new Exit(x.code === 3 ? 3 : 8, x.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
     const next = o.id ? floors.map((f) => (f.id === o.id ? { ...f, status: 'lapsed', lapse: 'FORGOTTEN' } : f)) : [];
     writeLearned(c.ws, fileOf(c.learned.file, next)); // the ledger itself is never touched
   }

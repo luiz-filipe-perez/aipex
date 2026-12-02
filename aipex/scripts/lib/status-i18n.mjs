@@ -53,6 +53,9 @@ const M = {
   ST_LAYOUT_CURRENT: ['current, no migration pending', 'atual, sem migração pendente'],
   ST_LAYOUT_PENDING: ['migration pending (ws {ws}, user {user})', 'migração pendente (ws {ws}, usuário {user})'],
 
+  ST_LAYOUT_NEWER: ['written by a newer AIPEx, update AIPEx', 'escrito por um AIPEx mais novo, atualize o AIPEx'],
+  ST_UPDATE_AIPEX: ['update AIPEx (do not run migrate)', 'atualize o AIPEx (não rode migrate)'],
+
   ST_DOCTOR_LINE: ['{errors} errors, {warns} warnings{ids}, run aipex doctor', '{errors} erros, {warns} avisos{ids}, rode aipex doctor'],
   ST_DOCTOR_CLEAN: ['0 errors, 0 warnings', '0 erros, 0 avisos'],
 

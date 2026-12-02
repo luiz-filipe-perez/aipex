@@ -88,7 +88,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const ws = o.workspace || findWorkspace(env);
     if (!ws) throw new Exit(2, 'USAGE', { detail: '--workspace' });
     if (!fs.existsSync(stateDir(ws))) throw new Exit(2, 'NO_STATE_DIR');
-    try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
+    try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, e.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
 
     const nowIso = new Date(nowMs(undefined, env)).toISOString();
     const eff = loadEffectiveConfig({ workspace: ws, env, now: nowIso });

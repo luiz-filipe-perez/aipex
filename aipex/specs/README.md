@@ -43,7 +43,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [036](036-first-sync.md) | first sync of an AIPe tag: runbook, `UPSTREAM.md`, PR flow, what it proves (029 §5, §8 step 12) | implemented (runbook and check; the merge itself is not done) |
 | [037](037-cli-discoverability.md) | one entry point, help, routed commands | implemented (2026-12-02; no PATH shim, help prints the command line and an alias) |
 | [038](038-onboarding-next-step.md) | next step, empty states, init dry run, purge | partial: next line, empty states, workspace check, pending line, purge note; init dry run deferred |
-| [039](039-layout-consistency.md) | status and layout-gated commands agree | draft |
+| [039](039-layout-consistency.md) | status and layout-gated commands agree | implemented (R1 to R4; a newer layout is `attention` in status and `LAYOUT_NEWER` exit 3 in the gated commands) |
 | [040](040-approval-messages.md) | approval gates explain themselves | partial: `config` gated dry run exits 5 without a terminal, `adjust` names the reason; unified wording deferred |
 | [041](041-error-usability.md) | errors name the problem and the way out | partial: missing flags named, kinds listed, `account list` pointer, G4 skipped when the tool is missing; rest deferred |
 | [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |

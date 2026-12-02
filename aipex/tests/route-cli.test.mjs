@@ -8,6 +8,7 @@ import { setup } from './config-fixture.mjs';
 import { cli } from '../scripts/route.mjs';
 import { run as aipex } from '../install.mjs';
 import { wsPath, userPath } from '../scripts/lib/paths.mjs';
+import { NO_TERMINAL_EN } from '../scripts/lib/common-i18n.mjs';
 import { CATALOG, NOW, acct } from './fixtures/router/fixture.mjs';
 
 function env0({ accounts = [acct('h-a', 'subscription')], policy, approvers, layout = true, files = {} } = {}) {
@@ -97,6 +98,16 @@ test('route approve: ask is approved by the quoted words, once; unknown id, no q
   assert.equal(run(s, ['approve', '--id', id]).code, 2);
   const ok = run(s, ['--kind', 'docs', '--json']).json().data.id;
   assert.equal(run(s, ['approve', '--id', ok, '--quote', 'sure', '--json']).json().errors[0].id, 'NOTHING_TO_APPROVE');
+});
+
+test('route approve: with no terminal the first sentence is the shared NO_TERMINAL text and no token exists (QA-UX-r2 N2)', () => {
+  const s = env0({ accounts: [acct('h-a', 'api-company', { approver: 'flagship' })], approvers: { flagship: { label: 'budget owner' } },
+    policy: { kinds: { design: { class: 'frontier' } } } });
+  const id = run(s, ['--kind', 'design', '--json']).json().data.id;
+  const r = run(s, ['approve', '--id', id, '--quote', 'ok'], { terminal: () => null });
+  assert.equal(r.code, 5);
+  assert.ok(r.errs.includes('NO_TERMINAL: ' + NO_TERMINAL_EN), r.errs);
+  assert.ok(!ledger(s).some((l) => l.t === 'approval'));
 });
 
 test('route approve: approver needs the terminal token for that decision; the token never reaches stdout', () => {

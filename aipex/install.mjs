@@ -427,6 +427,8 @@ export function hoistGlobals(argv) {
 export function run(argv, log = console.log) {
   if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") { log(helpText()); return 0; }
   argv = hoistGlobals(argv);
+  // QA-UX-r2 N4: the check and the parsers must read the same value, so a repeated --workspace is refused
+  if (Object.hasOwn(COMMANDS, argv[0]) && argv.filter((x) => x === "--workspace").length > 1) throw new UsageError("--workspace given more than once: give it once");
   const wi = argv.indexOf("--workspace"); // 038 R7: a --workspace folder that does not exist is a usage error for every command
   if (wi >= 0 && argv[wi + 1] !== undefined && Object.hasOwn(COMMANDS, argv[0]) && !fs.existsSync(path.resolve(argv[wi + 1])))
     throw new UsageError(`${T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)].noWs}: ${path.resolve(argv[wi + 1])}`);

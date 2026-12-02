@@ -1,6 +1,6 @@
 # Spec 022: Verification matrix and release criteria
 
-Status: partial (gates 1, 2, 4, 6 recorded passing; 3 deferred, 5 failing in the record; `v0.2.0` not tagged); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: single verification matrix across commands, harnesses, environments, and failure modes, plus Phase 2 slice gates and release criteria. Each row links to its owner specification; this spec defines the release bar, not individual feature contracts.
+Status: partial (re-recorded 2026-12-02 in [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md): G1 1024 tests passing on Node 24 and 18, G2 and G5a to G5e pass in `release-check`, fork history scanned clean; G3 Windows, G5f version text, the company-name list and G6 are the owner's; G4 not re-run here; `v0.2.0` not tagged); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: single verification matrix across commands, harnesses, environments, and failure modes, plus Phase 2 slice gates and release criteria. Each row links to its owner specification; this spec defines the release bar, not individual feature contracts.
 
 ## Index
 

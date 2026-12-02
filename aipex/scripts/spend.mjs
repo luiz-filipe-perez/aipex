@@ -109,7 +109,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (o.lang) lang = o.lang;
     const ws = findWorkspace(env);
     if (!ws) throw new Exit(2, 'NO_WORKSPACE');
-    try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
+    try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, e.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
 
     const nowN = nowMs(undefined, env);
     const nowIso = new Date(nowN).toISOString();

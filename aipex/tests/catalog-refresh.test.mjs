@@ -10,6 +10,7 @@ import { setup } from './config-fixture.mjs';
 import { cli } from '../scripts/catalog.mjs';
 import { defaultReader } from '../scripts/lib/catalog-refresh.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
+import { NO_TERMINAL_EN } from '../scripts/lib/common-i18n.mjs';
 import { loadCatalog } from '../scripts/lib/catalog.mjs';
 
 const NOW = '2026-11-24T10:00:00Z';
@@ -116,6 +117,16 @@ test('apply: refused without approval when a new model is in it (exit 5, needsAp
   const bad = run(['apply', id, '--json'], { ...env, AIPEX_HUMAN_APPROVAL: 'not-a-token' }, { read: reader() });
   assert.equal(bad.code, 5);
   assert.equal(bad.json().errors[0].id, 'APPROVAL_INVALID');
+});
+
+test('apply --dry-run with no terminal: exit 5, the shared NO_TERMINAL text, nothing written (QA-UX-r2 N2)', () => {
+  const { env } = world();
+  const id = review(env);
+  const r = run(['apply', id, '--dry-run', '--json'], env, { read: reader(), terminal: () => null });
+  assert.equal(r.code, 5);
+  assert.equal(r.json().errors[0].id, 'NO_TERMINAL');
+  assert.equal(r.json().errors[0].message_en, NO_TERMINAL_EN);
+  assert.equal(read(userPath(env, 'catalog')), null);
 });
 
 test('apply: with the terminal token it writes the user catalog through the journal, snapshot kept, policy untouched', () => {

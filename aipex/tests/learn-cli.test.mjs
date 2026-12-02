@@ -222,6 +222,18 @@ test('A15: propose writes nothing on layout 0 and exits 8; route is not broken',
   assert.equal(run(route, s, ['--kind', 'docs', '--dry-run', '--json']).code, 0);
 });
 
+test('A15b: propose on layout 0 says LAYOUT_OLD with the command; a newer layout says LAYOUT_NEWER, exit 3 (QA-UX-r2 N3)', () => {
+  const old = env0({ learning: ON, layout: false });
+  seedRaise(old);
+  assert.match(run(learn, old, ['propose']).errs, /LAYOUT_OLD: .*aipex migrate --workspace/s);
+  const newer = env0({ learning: ON, layout: false, files: { 'ws:layout': { layout: 2 } } });
+  seedRaise(newer);
+  const r = run(learn, newer, ['propose']);
+  assert.equal(r.code, 3);
+  assert.match(r.errs, /LAYOUT_NEWER: .*newer AIPEx/s);
+  assert.doesNotMatch(r.errs, /LAYOUT_OLD/);
+});
+
 test('A7: route outcome --cause records the enum, rejects anything else with exit 2 and echoes no free text', () => {
   const s = env0();
   const id = run(route, s, ['--kind', 'docs', '--json']).json().data.id;

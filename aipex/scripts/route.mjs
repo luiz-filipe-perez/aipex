@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
-import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT, NO_TERMINAL_EN, NO_TERMINAL_PT } from './lib/common-i18n.mjs';
+import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, NO_TERMINAL_EN, NO_TERMINAL_PT } from './lib/common-i18n.mjs';
 import { userPath, wsPath, stateDir } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
@@ -42,6 +42,7 @@ const TEXT = {
   EFFECTIVE_INVALID: ['The configuration does not validate; see errors.', 'A configuração não valida; veja os erros.'],
   CAT_JSON: ['The user catalog file is not valid JSON.', 'O arquivo de catálogo do usuário não é um JSON válido.'],
   LAYOUT_OLD: [LAYOUT_OLD_EN, LAYOUT_OLD_PT],
+  LAYOUT_NEWER: [LAYOUT_NEWER_EN, LAYOUT_NEWER_PT],
   ROUTE_UNKNOWN_ID: ['No decision with this id in this workspace ledger.', 'Nenhuma decisão com esse id no registro deste workspace.'],
   NOTHING_TO_APPROVE: ['This decision needs no approval (a missing reason is fixed by routing again with --reason).',
     'Esta decisão não precisa de aprovação (falta de motivo se resolve roteando de novo com --reason).'],
@@ -100,7 +101,7 @@ const ledgerOf = (ws) => { try { return parseLedger(fs.readFileSync(wsPath(ws, '
 
 export function ledgerWritable(ws) {
   if (!ws) throw new Exit(2, 'NO_WORKSPACE');
-  try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, 'LAYOUT_OLD'); }
+  try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, e.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
 }
 export const append = (ws, line) => writeGuarded(wsPath(ws, 'ledger'), `${JSON.stringify(line)}\n`, [stateDir(ws)], { append: true });
 
