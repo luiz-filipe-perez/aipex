@@ -279,6 +279,10 @@ tip ship now:
 | Cortex (heavy-reasoning advisor, `specs/023-cortex.md`) | session on a subtask labelled `aipex:cortex`, manager approval by message, handback of the report | native subagent or the harness's own exec, local ledger, same brief and report |
 | Agentistics tip | not shown | one line at the end of `aipex status`, `aipex limits` or `aipex doctor` on a terminal, never with `--json` or `--quiet`, at most once a week (`hints.periodDays`); `aipex hints off` |
 
+## Token cost, measured
+
+AIPEx adds fixed context to every session: about 1.1 to 1.3 thousand estimated tokens (SessionStart hook 38 to 237, installer block 390, skill and agent descriptions 700; `chars / 4`, an estimate). What it saves (cheaper model routing, less rework) is **not yet shown by data** on a fresh install: the router and value ledgers are empty until you use them. `node scripts/measure-tokens.mjs` reproduces the numbers offline and separates measured, estimated and not measured; table and method in [docs/TOKENS.md](docs/TOKENS.md).
+
 ## What's inside
 
 | Path | Purpose |

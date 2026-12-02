@@ -211,6 +211,7 @@
     "scripts/lib/value-core.mjs",
     "scripts/lib/value-i18n.mjs",
     "scripts/limits.mjs",
+    "scripts/measure-tokens.mjs",
     "scripts/migrate.mjs",
     "scripts/package.mjs",
     "scripts/pair-guard.mjs",
