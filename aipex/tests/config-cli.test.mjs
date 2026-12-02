@@ -15,7 +15,7 @@ const SCHEMA = JSON.parse(fs.readFileSync(path.join(ROOT, 'schemas', 'effective.
 const NOW = '2026-11-24T10:00:00Z';
 
 function aipex(s, args) {
-  const env = { PATH: process.env.PATH, ...s.env, AIPEX_NOW: NOW };
+  const env = { PATH: process.env.PATH, ...s.env, AIPEX_NOW: NOW, NODE_TEST_CONTEXT: '1' }; // the fake clock only exists under the test runner (N17)
   const r = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), ...args], { env, encoding: 'utf8' });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }

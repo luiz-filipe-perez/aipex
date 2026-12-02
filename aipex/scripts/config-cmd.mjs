@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay } from './lib/paths.mjs';
-import { writeGuarded } from './lib/safe-fs.mjs';
-import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
+import { writeGuarded, acquireLock } from './lib/safe-fs.mjs';
+import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange } from './lib/config-write.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -178,7 +178,7 @@ const needsYes = (j, effective, layer) => j.raises || layer === 'workspace' || (
 
 function effectSentence(rows, j, until) {
   const parts = rows.map((r) => `${r.key}: ${JSON.stringify(r.from)} -> ${JSON.stringify(r.to)}`).join('; ') || 'no change in the effective configuration';
-  const what = j.raises ? (j.blind ? 'changes a key whose direction AIPEx cannot tell, so it counts as a raise' : j.raisesSpend ? 'raises spend' : 'raises permissiveness') : j.lowers ? 'lowers spend or permissiveness' : 'is neutral';
+  const what = j.refused ? 'would be refused by the loader without your yes: it counts as a raise against your files' : j.raises ? (j.blind ? 'changes a key whose direction AIPEx cannot tell, so it counts as a raise' : j.raisesSpend ? 'raises spend' : 'raises permissiveness') : j.lowers ? 'lowers spend or permissiveness' : 'is neutral';
   return `${parts}. It ${what}${until ? `, temporary until ${until}` : ''}.`;
 }
 
@@ -187,7 +187,7 @@ function effectSentence(rows, j, until) {
 function newCtx(o, io) {
   const env = io.env;
   const lang = o.lang || envLang(env);
-  const now = env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT ? nowMs(undefined, env) : Date.now(); // the gate's clock is the real one outside the test runner, like approvals.mjs (N14)
+  const now = nowMs(undefined, env); // AIPEX_NOW only under the test runner, like approvals.mjs (N14, N16)
   const workspace = o.workspace ? path.resolve(o.workspace) : findWorkspace(env);
   return { ...io, o, env, lang, now, workspace, warnings: [] };
 }
@@ -282,8 +282,14 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
     ctx.warnings.push(...w.warnings.filter((x) => x.id === 'WORKSPACE_LOOSENS').map((x) => ({ ...x, message: messages(x.id, x.key)[`message_${ctx.lang}`] })));
   }
   // an active override may not survive the new value (a saving that makes it raise): say so before writing
-  const was = new Set(load(ctx, { workspace: ctx.workspace }).errors.map((e) => `${e.id}|${e.key}`));
-  const clash = load(ctx, { workspace: ctx.workspace, overlay }).errors.filter((e) => !was.has(`${e.id}|${e.key}`));
+  // in every place an override reaches: this workspace, outside any, and each workspace an override is scoped to (B6)
+  const places = new Set([ctx.workspace, null]);
+  if (layer === 'user') for (const o of overridesFile(ctx).list) if (typeof o.workspace === 'string' && path.isAbsolute(o.workspace) && fs.existsSync(o.workspace)) places.add(o.workspace);
+  const clash = [];
+  for (const place of places) {
+    const was = new Set(load(ctx, { workspace: place }).errors.map((e) => `${e.id}|${e.key}`));
+    clash.push(...load(ctx, { workspace: place, overlay }).errors.filter((e) => !was.has(`${e.id}|${e.key}`) && !clash.some((c) => c.id === e.id && c.key === e.key)));
+  }
   if (clash.length) return out(ctx, null, clash.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]} (aipex overrides cancel ${e.key})`), 3, null, clash);
   const rows = compare(before.effective, after.effective);
   const judged = judge(rows);
@@ -315,7 +321,8 @@ const overridesFile = (ctx) => {
 };
 const overridesBody = (list) => `${JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: list }, null, 2)}\n`;
 const live = (ctx, list) => list.filter((o) => Date.parse(o.expiresAt) > ctx.now);
-const workspaceId = (ctx) => { try { const w = JSON.parse(readText(wsPath(ctx.workspace, 'workspace'))); return typeof w.id === 'string' ? w.id : null; } catch { return null; } };
+/** The scope a new override gets: the workspace id, else its resolved path, else global (null) (B6). */
+const scopeName = (ctx) => (ctx.workspace ? scopeOf(ctx.workspace).name : null);
 
 function readJournal(ctx) {
   const files = [userPath(ctx.env, 'journal'), ...(ctx.workspace ? [wsPath(ctx.workspace, 'journal')] : [])];
@@ -357,9 +364,11 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   }
   const file = userPath(ctx.env, 'overrides');
   // an override is only judged where it applies: elsewhere its effect would read as nothing
-  const here = workspaceId(ctx);
-  const away = changes.find((c) => ((c.from || c.to)?.workspace ?? null) !== here);
+  const here = scopeName(ctx);
+  // taking a global one away (it only lowers) is allowed from anywhere
+  const away = changes.find((c) => ((c.from || c.to)?.workspace ?? null) !== here && !(c.to === null && c.from?.workspace == null));
   if (away) throw new Fail('OTHER_WORKSPACE', away.key);
+  const removeOnly = edits.every((e) => e.to === null); // cancelling only lowers, so it never waits on the loader being whole (B6)
   const edited = new Set(edits.map((e) => e.id));
   const asLoaded = next.map((o) => (edited.has(o.id) && o.approvedBy !== 'human' ? { ...o, approvedBy: 'none-needed' } : o));
   const before = simOverrides(ctx, current);
@@ -369,32 +378,42 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   const loaded = simOverrides(ctx, asLoaded);
   const unapproved = loaded.errors.some((e) => e.id === 'OVERRIDE_UNAPPROVED' && edited.has(e.key) && !known.has(`${e.id}|${e.key}`));
   const bad = [...after.errors, ...loaded.errors.filter((e) => !(e.id === 'OVERRIDE_UNAPPROVED' && edited.has(e.key)))].filter((e) => !known.has(`${e.id}|${e.key}`));
-  if (bad.length || !before.effective || !after.effective) {
+  const whole = before.effective && after.effective;
+  if (!removeOnly && (bad.length || !whole)) {
     const es = bad.length ? bad : before.errors.length ? before.errors : after.errors;
     return out(ctx, null, es.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), 3, null, es);
   }
-  const rows = compare(before.effective, after.effective);
+  const rows = whole ? compare(before.effective, after.effective) : [];
   // each edited record is also judged alone, against the files with no override at all: another one covering it must not make it look neutral (B4)
-  const bare0 = simOverrides(ctx, [], true);
+  const bare0 = removeOnly ? { effective: null } : simOverrides(ctx, [], true);
   const shortened = (e) => { const f = changes.find((c) => c.key === `overrides.${e.id}`)?.from; return f && e.to && Date.parse(e.to.expiresAt) < Date.parse(f.expiresAt) && same({ ...f, expiresAt: 0, approvedBy: 0 }, { ...e.to, expiresAt: 0, approvedBy: 0 }); };
   const alone = edits.some((e) => e.to && !shortened(e) && (e.to.allow || !bare0.effective || (() => { const s = simOverrides(ctx, [e.to], true); return !s.effective || judge(compare(bare0.effective, s.effective)).raises; })()));
   // taking an override away (or shortening it) returns a key to the files' value: that lowers, whatever the key's direction
   const removal = edits.every((e) => e.to === null || shortened(e));
   if (removal && bare0.effective) for (const r of rows) if (r.dir > 0 && same(r.to, flatEffective(bare0.effective).get(r.key)) && direction(r.key, r.to, r.from) > 0) r.dir = -1;
   const judged = judge(rows);
-  if (forceRaise || alone || unapproved) { judged.raises = true; judged.raisesSpend = true; }
-  const span = Math.max(0, ...edits.filter((e) => e.to).map((e) => Date.parse(e.to.expiresAt) - ctx.now));
-  if (span > (judged.raises ? 7 : 30) * UNIT.d) throw new Fail('EXPIRES_TOO_LONG');
+  const global = !removeOnly && edits.some((e) => e.to && e.to.workspace == null); // applies in every workspace: only with a yes (B6)
+  if (forceRaise || alone || unapproved) { judged.raises = true; judged.raisesSpend = true; if (!forceRaise && !alone) judged.refused = true; }
+  // the longest reach is measured on the real clock as well, so an injected clock cannot stretch it (N16)
+  const span = Math.max(0, ...edits.filter((e) => e.to).map((e) => Date.parse(e.to.expiresAt) - Math.min(ctx.now, Date.now())));
+  if (span > (judged.raises || global ? 7 : 30) * UNIT.d) throw new Fail('EXPIRES_TOO_LONG');
   const diff = changes.map((c) => ({ layer: 'session', key: c.key, from: c.from, to: c.to }));
-  const effect = effectSentence(rows, judged, expiresAt);
+  const effect = effectSentence(rows, judged, expiresAt) + (global ? ' It is global (every workspace), so it needs your yes.' : '');
   const data = { changed: false, changeId: null, diff, effect, temporary: true, expiresAt, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
-  const need = needsYes(judged, before.effective, 'session');
+  const need = needsYes(judged, before.effective || { accounts: [], policy: { permissiveness: {} } }, 'session') || global;
   const g = gate(ctx, { op, bind: JSON.stringify(current), need, judged, data, summary: effect, scope: here || ctx.workspace || null });
   if ('done' in g) return g.done;
+  const roots = [userDir(ctx.env)];
+  const release = acquireLock(`${file}.lock`, roots); // one writer at a time: check, write and post-check are one step (N19)
+  if (!release) throw new Fail('CONFIG_CONCURRENT');
+  try {
+    return commitOverrides();
+  } finally { release(); }
+
+  function commitOverrides() {
   pruneExpiredOverrides({ env: ctx.env, now: ctx.now });
   if (!same(live(ctx, overridesFile(ctx).list), current)) throw new Fail('CONFIG_CONCURRENT');
   const change = newChangeId(ctx.now);
-  const roots = [userDir(ctx.env)];
   const keep = (o) => (o.approvedBy === 'human' ? 'human' : g.approvedBy); // a yes once given is never downgraded
   const lines = changes.map((c, i) => JSON.stringify({
     schema: 'aipex/journal/1', id: `${change}-${i + 1}`, change, at: new Date(ctx.now).toISOString(), layer: 'session', key: c.key, from: c.from,
@@ -403,18 +422,20 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   }));
   const touched = new Set(edits.map((e) => e.id));
   const original = readText(file);
-  writeGuarded(file, overridesBody(next.map((o) => (touched.has(o.id) ? { ...o, approvedBy: keep(o) } : o))), roots);
+  const body = overridesBody(next.map((o) => (touched.has(o.id) ? { ...o, approvedBy: keep(o) } : o)));
+  writeGuarded(file, body, roots);
   // the real loader, nothing simulated: whatever it newly refuses is undone and nothing is journaled (B5)
   const seen = new Set(before.errors.map((e) => `${e.id}|${e.key}`));
   const real = loadEffectiveConfig({ workspace: ctx.workspace, env: bare(ctx.env), now: ctx.now });
   const fresh = real.ok ? [] : real.errors.filter((e) => !seen.has(`${e.id}|${e.key}`));
   if (fresh.length) {
-    writeGuarded(file, original ?? overridesBody([]), roots);
+    if (readText(file) === body) writeGuarded(file, original ?? overridesBody([]), roots); // only our own write is undone (N19)
     return out(ctx, null, fresh.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), 3, null, fresh);
   }
   writeGuarded(userPath(ctx.env, 'journal'), `${lines.join('\n')}\n`, roots, { append: true });
   const ids = edits.map((e) => e.id).join(', ');
   return out(ctx, { ...data, changed: true, changeId: change, overrideId: edits[0].id }, [effect, `${change} applied (${ids}). Undo: aipex undo ${change}`]);
+  }
 }
 
 function newOverride(ctx, { set = {}, freeze = null, allow = null, until, op }) {
@@ -424,7 +445,7 @@ function newOverride(ctx, { set = {}, freeze = null, allow = null, until, op }) 
   const id = nextOverrideId(ctx, overridesFile(ctx).list);
   const why = ctx.o.why || '';
   const record = {
-    id, workspace: workspaceId(ctx), set, freeze: freeze && { rungs: [], classes: [], harnesses: [], ...freeze }, allow,
+    id, workspace: scopeName(ctx), set, freeze: freeze && { rungs: [], classes: [], harnesses: [], ...freeze }, allow,
     createdAt: new Date(ctx.now).toISOString(), expiresAt, why, createdBy: ctx.o.via === 'skill' ? 'ai' : 'human', approvedBy: 'none-needed',
   };
   // the token binds the order and the words of --expires, not the clock of this run
@@ -508,7 +529,7 @@ function undoCmd(ctx, [wanted, ...extra]) {
   const reverted = new Set(journal.map((e) => e.revertOf).filter(Boolean));
   const open = journal.filter((e) => !e.revertOf && !reverted.has(group(e)) && !['expiry', 'migration'].includes(e.actor?.kind));
   // without an id: the last change that is this workspace's (overrides of another workspace are not ours to undo)
-  const here = workspaceId(ctx);
+  const here = scopeName(ctx);
   const mine = open.filter((e) => e.layer !== 'session' || ((e.to || e.from)?.workspace ?? null) === here);
   const id = wanted || (mine.length ? group(mine.at(-1)) : null);
   const entries = open.filter((e) => group(e) === id);

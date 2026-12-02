@@ -8,9 +8,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { world, readJson, tree, readAll, tokenOf, NOW } from './onboard-fixture.mjs';
 import { cli, parseUntil } from '../scripts/config-cmd.mjs';
-import { loadEffectiveConfig, KEY_PATTERNS } from '../scripts/lib/config-core.mjs';
+import { loadEffectiveConfig, KEY_PATTERNS, nowMs } from '../scripts/lib/config-core.mjs';
 import { KEY_DOCS } from '../scripts/lib/config-keys.mjs';
-import { userPath, wsPath } from '../scripts/lib/paths.mjs';
+import { userPath, wsPath, userDir } from '../scripts/lib/paths.mjs';
+import { acquireLock } from '../scripts/lib/safe-fs.mjs';
 import { acct } from './fixtures/router/fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -461,18 +462,131 @@ test('B5: an override neutral by effect but a raise to the loader needs a yes an
   }
 });
 
-test('B5 parity: whatever the gate lets in without a yes, the loader loads, with and without a workspace', () => {
+const other = (s) => { const d = path.join(s.root, 'ws2'); fs.mkdirSync(path.join(d, '.aipe'), { recursive: true }); return d; };
+const outside = (s) => ({ AIPEX_WORKSPACE: path.join(s.root, 'none'), CLAUDE_PROJECT_DIR: s.root }); // no workspace: the global scope
+const everywhere = (s) => [s.ws, null, other(s)].map((workspace) => loadEffectiveConfig({ workspace, env: s.env }));
+
+test('B5 parity (B6): whatever the gate lets in without a yes, the loader loads in every scope, with a workspace of its own policy', () => {
   const cases = [['policy.escalation.maxStepsUp', '5'], ['policy.economics.useItOrLoseIt', 'true'], ['policy.mix.h-a.tolerance', '50'], ['policy.escalation.afterFailures', '1'],
     ['policy.leadership.mode', 'multimodel'], ['policy.leadership.harness', 'h-b'], ['policy.harnesses.disabled', '[]'], ['policy.gates.human', '[]'], ['policy.permissiveness', '3'],
-    ['policy.caps.parallel.max', '2'], ['policy.profile', 'frugal'], ['policy.preset', 'conservative']];
-  for (const files of [{}, { 'user:policy': { harnesses: { disabled: ['h-b'] }, gates: { human: ['*:frontier'] }, escalation: { maxStepsUp: 5 } } }]) {
+    ['policy.caps.parallel.max', '3'], ['policy.profile', 'balanced'], ['policy.preset', 'conservative'], ['policy.harnesses.prefer.coding', '["h-b"]'], ['policy.gates.notify', '["*:frontier"]']];
+  const wsPolicy = { harnesses: { disabled: ['h-b'] }, gates: { human: ['*:frontier'] }, escalation: { maxStepsUp: 5, afterFailures: 1 }, caps: { parallel: { max: 2 } }, profile: 'frugal', economics: { useItOrLoseIt: true }, mix: { 'h-a': { tolerance: 50 } } };
+  let gated = 0;
+  for (const [place, where] of [['inside', {}], ['outside', null]]) {
     for (const [key, value] of cases) {
-      const s = mk(files);
-      const r = set(s, key, value, ['--expires', '1h', '--via', 'skill', '--why', 'tune']);
-      assert.ok(loads(s).every((x) => x.ok), `${key}=${value} exit ${r.code}: ${JSON.stringify(loads(s).map((x) => x.errors))}`);
-      if (r.code === 0) assert.ok(overrides(s).every((o) => o.approvedBy !== 'human' || true));
+      const s = mk({ 'ws:policy': wsPolicy, 'ws:workspace': { schema: 'aipex/workspace/1', id: 'ws-p' } });
+      const r = set(s, key, value, ['--expires', '29d', '--via', 'skill', '--why', 'tune'], { env: where === null ? outside(s) : where });
+      const all = everywhere(s);
+      assert.ok(all.every((x) => x.ok), `${place} ${key}=${value} exit ${r.code}: ${JSON.stringify(all.map((x) => x.errors))}`);
+      if (r.code === 0) assert.ok(overrides(s).every((o) => o.approvedBy === 'none-needed' && (place === 'inside' ? o.workspace === 'ws-p' : false)), `${place} ${key}: a no-yes override is scoped to its workspace`);
+      else { gated += 1; assert.equal(overrides(s).length, 0, `${place} ${key} wrote nothing`); }
     }
   }
+  assert.ok(gated >= cases.length, 'every global one waited for the person');
+});
+
+test('B6: with no workspace id the override is scoped by the resolved path and only applies there', () => {
+  const s = mk({ 'ws:policy': { escalation: { maxStepsUp: 5 } } });
+  const r = set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '29d', '--via', 'skill', '--why', 'x']);
+  assert.equal(r.code, 0, r.errs);
+  assert.equal(overrides(s)[0].workspace, path.resolve(s.ws));
+  const [here, none, ws2] = everywhere(s);
+  assert.ok(here.ok && none.ok && ws2.ok);
+  assert.equal(here.effective.overrides.active.length, 1);
+  assert.deepEqual([none.effective.overrides.active.length, ws2.effective.overrides.active.length], [0, 0]);
+});
+
+test('B6: a scratch workspace the AI points at scopes the override to itself and cannot lock the real one', () => {
+  const s = mk();
+  const draft = path.join(s.root, 'draft');
+  fs.mkdirSync(path.join(draft, '.aipe'), { recursive: true });
+  fs.writeFileSync(path.join(draft, '.aipe', 'policy.json'), JSON.stringify({ caps: { parallel: { max: 1 } } }));
+  const r = set(s, 'policy.caps.parallel.max', '1', ['--expires', '29d', '--via', 'skill', '--why', 'x', '--workspace', draft]);
+  assert.equal(r.code, 0, r.errs);
+  assert.equal(overrides(s)[0].workspace, path.resolve(draft));
+  assert.ok(everywhere(s).every((x) => x.ok));
+  assert.equal(eff(s).policy.caps.parallel.max, 3, 'the real workspace is untouched');
+});
+
+test('B6: a global override (outside any workspace) only with a yes, and it never locks a workspace that hardened the key', () => {
+  for (const [key, value, wsPolicy] of [['policy.caps.parallel.max', '3', { caps: { parallel: { max: 2 } } }], ['policy.harnesses.disabled', '[]', { harnesses: { disabled: ['h-b'] } }], ['policy.profile', 'balanced', { profile: 'frugal' }]]) {
+    const s = mk({ 'ws:policy': wsPolicy });
+    assert.equal(set(s, key, value, ['--expires', '3d', '--via', 'skill', '--why', 'x'], { env: outside(s) }).code, 5, key);
+    assert.equal(set(s, key, value, ['--expires', '29d', '--via', 'skill', '--why', 'x'], { env: outside(s) }).code, 3, key);
+    assert.equal(overrides(s).length, 0, key);
+    assert.equal(set(s, key, value, ['--expires', '3d'], { env: outside(s), input: ['y'] }).code, 0, key);
+    assert.equal(overrides(s)[0].workspace, null, key);
+    assert.ok(everywhere(s).every((x) => x.ok), key);
+  }
+  const s = mk();
+  assert.equal(set(s, 'policy.caps.parallel.max', '1', ['--expires', '29d', '--via', 'skill', '--why', 'x'], { env: outside(s) }).code, 3, 'even a saving, when global');
+});
+
+test('B6: cancel is always possible, even when the loader already refuses the record', () => {
+  const s = mk({ 'ws:policy': { escalation: { maxStepsUp: 5 } } });
+  const rec = (id, workspace) => ({ id, workspace, set: { 'policy.escalation.maxStepsUp': 5 }, freeze: null, allow: null, createdAt: NOW, expiresAt: new Date(Date.parse(NOW) + 3 * 864e5).toISOString(), why: 'x', createdBy: 'ai', approvedBy: 'none-needed' });
+  const put = (list) => fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: list }));
+  fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
+  put([rec('ov-1', path.resolve(s.ws))]);
+  fs.writeFileSync(wsPath(s.ws, 'policy'), JSON.stringify({ escalation: { maxStepsUp: 1 } })); // the workspace hardened afterwards
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env: s.env }).ok, false);
+  const c = run(s, ['overrides', 'cancel', 'ov-1']);
+  assert.equal(c.code, 0, c.out + c.errs);
+  assert.equal(overrides(s).length, 0);
+  assert.ok(loadEffectiveConfig({ workspace: s.ws, env: s.env }).ok);
+  put([rec('ov-2', null)]); // a global one cancels from inside a workspace too
+  assert.equal(run(s, ['overrides', 'cancel', 'ov-2']).code, 0);
+  assert.equal(overrides(s).length, 0);
+});
+
+test('B6: hardening a key in the user layer is refused while an override of another workspace would then lock it', () => {
+  const s = mk();
+  const ws2 = other(s);
+  assert.equal(set(s, 'policy.caps.parallel.max', '3', ['--expires', '29d', '--via', 'skill', '--why', 'x', '--workspace', ws2]).code, 0);
+  const r = set(s, 'policy.caps.parallel.max', '2');
+  assert.equal(r.code, 3, r.out + r.errs);
+  assert.match(r.errs + r.out, /OVERRIDE_UNAPPROVED/);
+  assert.equal(policy(s)?.caps?.parallel?.max, undefined);
+  assert.ok(everywhere(s).every((x) => x.ok));
+});
+
+test('N15: a refusal because the loader would refuse says so and does not claim "no change ... raises spend"', () => {
+  const s = mk();
+  const r = set(s, 'policy.leadership.mode', 'multimodel', ['--expires', '3d', '--via', 'skill', '--why', 'x']);
+  assert.equal(r.code, 5);
+  assert.match(r.out + r.errs, /would be refused by the loader without your yes/);
+  assert.doesNotMatch(r.out + r.errs, /no change in the effective configuration. It raises spend/);
+});
+
+test('N16: an injected clock cannot stretch the reach of an override past what the real one allows', () => {
+  const s = mk();
+  const r = set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '7d'], { input: ['y'], env: { NODE_TEST_CONTEXT: '1', ...later(300 * 864e5) } });
+  assert.equal(r.code, 3, r.out + r.errs);
+  assert.equal(overrides(s).length, 0);
+});
+
+test('N17: AIPEX_NOW moves no clock outside the test runner (the loader, route and the rest)', () => {
+  const saved = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try {
+    const t = nowMs(undefined, { AIPEX_NOW: '2020-01-01T00:00:00Z' });
+    assert.ok(Math.abs(t - Date.now()) < 5000);
+    assert.equal(nowMs(undefined, { AIPEX_NOW: '2020-01-01T00:00:00Z', NODE_TEST_CONTEXT: '1' }), Date.parse('2020-01-01T00:00:00Z'));
+  } finally { process.env.NODE_TEST_CONTEXT = saved; }
+});
+
+test('N19: a second writer waits on the lock and fails closed; the first one finishes alone', () => {
+  const s = mk();
+  const lock = `${userPath(s.env, 'overrides')}.lock`;
+  const release = acquireLock(lock, [userDir(s.env)]);
+  assert.ok(release);
+  const r = set(s, 'policy.caps.parallel.max', '1', ['--expires', '1h']);
+  assert.equal(r.code, 9, r.out + r.errs);
+  assert.match(r.errs + r.out, /CONFIG_CONCURRENT/);
+  assert.equal(overrides(s).length, 0);
+  release();
+  assert.equal(set(s, 'policy.caps.parallel.max', '1', ['--expires', '1h']).code, 0);
+  assert.equal(fs.existsSync(lock), false, 'the lock is released');
 });
 
 test('B5: the guard fails closed on an invalid configuration with a known account', async () => {

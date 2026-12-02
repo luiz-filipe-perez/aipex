@@ -1,6 +1,7 @@
 // Spec 012 library: reads the configuration layers and builds the Spec 016 effective object.
 // Pure apart from reading the layer files that Spec 015 locates. No network, no subprocess.
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
@@ -482,11 +483,23 @@ function deepFreeze(o) {
   return o;
 }
 
+/** `AIPEX_NOW` only exists under the test runner (like approvals.mjs); in production the clock is the real one (N16, N17). */
 export const nowMs = (now, env) => {
-  const v = now ?? env.AIPEX_NOW;
+  const v = now ?? (env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT ? env.AIPEX_NOW : undefined);
   const t = v === undefined ? Date.now() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v);
   return Number.isFinite(t) ? t : Date.now();
 };
+
+/**
+ * Where an override lives (B6): `null` is global and applies everywhere; otherwise it names a workspace, by the id
+ * of its `.aipe/workspace.json` or, when there is none, by its resolved path. Gate and loader share this.
+ */
+export function scopeOf(workspace) {
+  let id = null;
+  const dir = workspace ? path.resolve(workspace) : null;
+  if (dir) try { const w = JSON.parse(fs.readFileSync(wsPath(dir, 'workspace'), 'utf8')); if (typeof w.id === 'string') id = w.id; } catch {}
+  return { id, dir, name: id || dir, has: (w) => w == null || (dir !== null && (w === dir || (id !== null && w === id))) };
+}
 
 function build(preset, { workspace, env, at, includeUser = true, includeSession = true, overlay }) {
   const ctx = newCtx(overlay);
@@ -506,10 +519,8 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
     for (const [file, flat] of byFile) m.apply({ name, flat, file });
   }
 
-  let workspaceId = null;
-  if (workspace) {
-    try { const w = JSON.parse(fs.readFileSync(wsPath(workspace, 'workspace'), 'utf8')); if (typeof w.id === 'string') workspaceId = w.id; } catch {}
-  }
+  const scope = scopeOf(workspace);
+  const workspaceId = scope.id;
 
   const accountsFile = includeSession ? (readLayer(userPath(env, 'accounts'), userDisplay('accounts'), ctx) || {}) : {};
   const plans = includeSession ? mergePlans(readLayer(userPath(env, 'plans'), userDisplay('plans'), ctx)) : { harnesses: {} }; // shipped offers, user wins per harness
@@ -522,7 +533,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
   if (includeSession) {
     m.freezeBase();
     for (const o of readOverrides(env, userDisplay('overrides'), ctx)) {
-      if ((o.workspace ?? null) !== workspaceId) continue;
+      if (!scope.has(o.workspace)) continue;
       const exp = Date.parse(o.expiresAt);
       if (!(exp > at)) continue;
       const set = isObj(o.set) ? Object.entries(o.set) : [];
@@ -587,9 +598,8 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
 /** 012 §5 visibility: one entry per override of this workspace that is still active. Reads only. */
 export function activeOverrides({ workspace = null, env = process.env, now } = {}) {
   const at = nowMs(now, env);
-  let id = null;
-  if (workspace) try { const w = JSON.parse(fs.readFileSync(wsPath(workspace, 'workspace'), 'utf8')); if (typeof w.id === 'string') id = w.id; } catch {}
-  return readOverrides(env, userDisplay('overrides'), newCtx()).filter((o) => (o.workspace ?? null) === id && Date.parse(o.expiresAt) > at);
+  const scope = scopeOf(workspace);
+  return readOverrides(env, userDisplay('overrides'), newCtx()).filter((o) => scope.has(o.workspace) && Date.parse(o.expiresAt) > at);
 }
 
 /**
