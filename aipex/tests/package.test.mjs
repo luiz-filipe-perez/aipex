@@ -515,7 +515,7 @@ test('QA-032 r3 N4: escaped Windows paths, percent-encoded e-mail, double spaces
   assert.ok(hits({ 'a.js': 'x = "C:\\\\Users\\\\ana\\\\x"' }) > 0);
   assert.ok(hits({ 'a.md': 'mail ana%40corp.example' }) > 0);
   assert.ok(privacyFindings({ 'a.md': 'by Luiz   Filipe  Perez' }, { author: 'Luiz Filipe Perez' }).length > 0);
-  assert.ok(privacyFindings({ 'method/luizperez-notes.md': 'clean' }, { deny: ['luizperez'] }).length > 0);
+  assert.ok(privacyFindings({ 'method/carlos-notes.md': 'clean' }, { deny: ['carlos'] }).length > 0);
   assert.ok(privacyFindings({ 'method/Luiz Filipe Perez.md': 'clean' }, { author: 'Luiz Filipe Perez' }).length > 0);
   assert.equal(hits({ 'a.md': 'nothing 100% private' }), 0);
 });
