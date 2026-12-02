@@ -82,6 +82,8 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 5. **Hygiene & privacy:** `git diff --check` is clean, paired docs (`CLAUDE.md`/`AGENTS.md`) pass pair-guard, and tree + `git log -p --all` grep shows zero company names, client data, credentials, or local user paths.
 6. **Independent QA:** sign-off by a different model/harness than the author, plus owner approval.
 
+`node scripts/release-check.mjs [--suite] [--json]` runs the gates that work offline (e2e, contract, sync, golden, `git diff --check`, privacy of tracked files, versions across `package.json`/`plugin.json`/`marketplace.json`/README) and prints one report; gates 3 and 6 print `OWNER` (pending the owner). It never tags, releases or publishes; exit 4 means a gate failed.
+
 ## 4. Limits
 
 - Verification scripts MUST NOT require network access, live paid API keys, or a real Agentistics server; external CLIs and MCPs are stubbed in automated tests.

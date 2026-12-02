@@ -6,6 +6,7 @@
     {
       "name": "aipex",
       "source": "./",
+      "icon": "assets/icon.png",
       "description": "AIPEx (AIPE eXtended): an add-on for AIPe with roles, leadership, dispatch and proportional-check methods."
     }
   ]

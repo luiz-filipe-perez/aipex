@@ -215,6 +215,7 @@
     "scripts/package.mjs",
     "scripts/pair-guard.mjs",
     "scripts/pause.mjs",
+    "scripts/release-check.mjs",
     "scripts/report.mjs",
     "scripts/resolve-specialist.mjs",
     "scripts/role-assert.mjs",
