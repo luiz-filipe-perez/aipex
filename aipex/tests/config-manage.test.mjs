@@ -724,7 +724,7 @@ test('N27: SessionStart lists at most 5 overrides and says how many more', () =>
   for (let i = 1; i <= 7; i++) ws.push({ id: `ov-${i}`, workspace: null, set: { 'policy.caps.parallel.max': 2 }, freeze: null, allow: null, createdAt: NOW, expiresAt: new Date(Date.parse(NOW) + 864e5 * 400).toISOString(), why: 'x', createdBy: 'ai', approvedBy: 'none-needed' });
   fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
   fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: ws }));
-  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'scripts', 'role.mjs'), 'context'], { cwd: s.ws, env: { ...process.env, ...s.env }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/role.mjs', import.meta.url)), 'context'], { cwd: s.ws, env: { ...process.env, ...s.env }, encoding: 'utf8' });
   const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   assert.equal((text.match(/ov-\d/g) || []).length, 5, text);
   assert.match(text, /\+2 more/);
