@@ -59,9 +59,9 @@ that asks for an explicit `--harness`; it never falls back to `claude`.
 **Shim on PATH (amendment, idea #2 of [IDEIAS-POS-V1](../docs/IDEIAS-POS-V1.md)).** `--install` is an explicit
 opt-in flag (the default run stays as above and writes no shim; `--install` with `--uninstall` is a `UsageError`).
 With it, after the normal install, the installer writes one POSIX shell file `<bin>/aipex`, mode 0755, where
-`<bin>` is `$AIPEX_BIN_DIR` if set, else `$HOME/.local/bin` (created if missing). The shim is `#!/bin/sh`, carries
-the marker line `# aipex-shim`, and runs `exec node '<this install.mjs, real path>' "$@"` (the path single-quoted,
-so spaces and quotes are safe); if that file is gone it prints `aipex: <path> not found; run the installer again` to
+`<bin>` is `$AIPEX_BIN_DIR` if set, else `$HOME/.local/bin` (created if missing; `AIPEX_BIN_DIR` must be absolute and `HOME` must be set, else `--install` is a `UsageError` before anything is written; `--uninstall` without them just skips the shim). Filesystem errors on the shim log `shim: <file> <code>` and exit 0. The shim is `#!/bin/sh`, carries
+the marker line `# aipex-shim` as its exact 2nd line (a file is ours only if it starts with the whole generated prefix, so a wrapper that merely mentions the marker is left alone), and runs `exec node '<this install.mjs, real path>' "$@"` (the path single-quoted
+in the shim body, which is safe for any path; but today `install.mjs` itself does not start from a folder whose path has a space, quote or `%`, see ATRITOS A15); if that file is gone it prints `aipex: <path> not found; run the installer again` to
 stderr and exits 127. Then it logs `shim: <file>` and `PATH: ok` or `PATH: missing`. `ok` means `<bin>` is an entry of
 `$PATH` (compared after resolving to real paths; empty or relative entries never match). When missing it prints the one line
 to add, `export PATH="<bin>:$PATH"` (with `$HOME` in place of the home folder when `<bin>` is under it), and

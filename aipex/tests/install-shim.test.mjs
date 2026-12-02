@@ -95,3 +95,47 @@ test("no shell profile is touched, and --install with --uninstall is a usage err
   const r = spawnSync("node", [INSTALL, "--install", "--uninstall", "--workspace", s.ws], { encoding: "utf8", env: { ...process.env, ...s.env } });
   assert.equal(r.status, 2);
 });
+
+test("QA r1 B1: only a generated shim is ours; a wrapper with the marker elsewhere is never deleted or overwritten", () => {
+  const s = sandbox();
+  fs.mkdirSync(s.binDir, { recursive: true });
+  const mine = '#!/bin/sh\n# my wrapper (was: # aipex-shim)\nexec /opt/x "$@"\n';
+  fs.writeFileSync(s.shim, mine);
+  assert.match(s.go(["--install"], "/usr/bin").out, /not an AIPEx shim/);
+  assert.equal(fs.readFileSync(s.shim, "utf8"), mine);
+  assert.equal(s.go(["--uninstall"], "/usr/bin").code, 0);
+  assert.equal(fs.readFileSync(s.shim, "utf8"), mine);
+});
+
+test("QA r1 B2: --uninstall without HOME exits 0; --install without HOME or with a relative bin dir fails before writing", () => {
+  const s = sandbox();
+  const base = { PATH: process.env.PATH, AIPEX_HOME: path.join(s.home, ".aipex"), AIPEX_LANG: "en" };
+  const cli = (env, args) => spawnSync(process.execPath, [INSTALL, "--workspace", s.ws, "--harness", "codex", ...args], { encoding: "utf8", env });
+  assert.equal(cli(base, ["--install"]).status, 2);
+  assert.ok(!fs.existsSync(path.join(s.ws, "AGENTS.md")) && !fs.existsSync(path.join(s.home, ".aipex")), "nothing written");
+  assert.equal(cli({ ...base, HOME: s.home, AIPEX_BIN_DIR: "relbin" }, ["--install"]).status, 2);
+  assert.equal(cli({ ...base, HOME: "" }, ["--uninstall"]).status, 0);
+});
+
+test("QA r1 N1/N4: broken bin dir warns and exits 0; a non-executable shim of ours is fixed", () => {
+  const s = sandbox();
+  fs.mkdirSync(s.home, { recursive: true });
+  fs.writeFileSync(s.binDir, "a file, not a dir");
+  const r = s.go(["--install"], "/usr/bin");
+  assert.equal(r.code, 0);
+  assert.match(r.out, /shim: .*ENOTDIR|shim: .*EEXIST/);
+  fs.rmSync(s.binDir);
+  s.go(["--install"], "/usr/bin");
+  fs.chmodSync(s.shim, 0o644);
+  assert.match(s.go(["--install"], "/usr/bin").out, /shim: wrote/);
+  assert.ok(fs.statSync(s.shim).mode & 0o100);
+});
+
+test("QA r1 N2/N3/N5: HOME with trailing slash, escaped export line, dry-run uninstall text", () => {
+  const s = sandbox('b"i$x`y');
+  s.env.HOME = s.home + "/";
+  const out = s.go(["--install"], "/usr/bin").out;
+  assert.ok(out.includes('export PATH="$HOME/b\\"i\\$x\\`y:$PATH"'), out);
+  const d = s.go(["--uninstall", "--dry-run"], "/usr/bin").out;
+  assert.match(d, /\[dry-run\] shim: deleted/);
+});
