@@ -46,6 +46,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [039](039-layout-consistency.md) | status and layout-gated commands agree | implemented (R1 to R4; a newer layout is `attention` in status and `LAYOUT_NEWER` exit 3 in the gated commands) |
 | [040](040-approval-messages.md) | approval gates explain themselves | partial: `config` gated dry run exits 5 without a terminal, `adjust` names the reason; unified wording deferred |
 | [041](041-error-usability.md) | errors name the problem and the way out | partial: missing flags named, kinds listed, `account list` pointer, G4 skipped when the tool is missing; rest deferred |
+| [042](042-standalone.md) | AIPEx works without Agentistics | implemented |
 | [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 

@@ -94,8 +94,6 @@ Right after `init`, `LIMITS_STALE` / `CAPACITY_UNKNOWN` warnings (and `doctor` e
 
 ```bash
 aipex route --kind docs --dry-run                       # picks harness, model and effort; writes nothing
-aipex-role set --role worker --session my-session       # session roles
-aipex-role get --session my-session
 aipex config show --effective                           # the configuration in force
 ```
 
@@ -113,7 +111,7 @@ Removes only what was added. Your answers in `~/.aipex/` stay; `--uninstall --pu
 
 | You see | Do |
 |---|---|
-| `unknown option: --help` | There is no global `--help`; a wrong option prints that command's usage. Commands are listed in the [README](../README.md). |
+| `unknown option: ...` | A wrong option prints that command's usage. `aipex --help` lists every command; see also the [README](../README.md). |
 | `claude CLI not found` | Install Claude Code, or run the two printed commands later. |
 | `LAYOUT_OLD` | `aipex migrate` in the project. |
 | `NO_TERMINAL` | Run `aipex init` in a terminal. |
@@ -123,4 +121,4 @@ Removes only what was added. Your answers in `~/.aipex/` stay; `--uninstall --pu
 
 ## 11. Tested on
 
-**Tested on: 2026-12-02, Linux (Ubuntu 24.04 on WSL2), Node v24.16.0.** Not tested on macOS or Windows. Every step ran from a fresh clone in a throwaway environment. Not tested for real: `claude plugin marketplace add/install` (needs the account and GitHub; only the dry run was seen). What broke or confused, and the product defects behind it: [ATRITOS.md](ATRITOS.md) (Portuguese).
+**Tested on: 2026-12-02, Linux (Ubuntu 24.04 on WSL2), Node v18.20.8 and v24.16.0.** Not tested on macOS or Windows. Every step ran from a fresh clone in a throwaway environment. Not tested for real: `claude plugin marketplace add/install` (needs the account and GitHub; only the dry run was seen). What broke or confused, and the product defects behind it: [ATRITOS.md](ATRITOS.md) (Portuguese).

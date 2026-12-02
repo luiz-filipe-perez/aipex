@@ -1,5 +1,7 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg"><img src="assets/logo.svg" alt="AIPEx" height="56"></picture></p>
 
+English: [README.md](README.md)
+
 # AIPEx (AIPE eXtended)
 
 O AIPEx é um derivado do [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer) e vive no fork que traz a árvore do próprio AIPe na raiz (veja [UPSTREAM.md](../UPSTREAM.md)). Ele se instala como complemento e sobrevive ao `aipe upgrade`.
@@ -31,6 +33,8 @@ O inglês é a base. Documentos e mensagens podem ser adicionados em outros idio
 Pontos de entrada da documentação: [AGENTS.md](AGENTS.md) e [specs/README.md](specs/README.md).
 
 ## Instalação
+
+Sem `aipex` no seu PATH? O instalador não cria um. Rode `node <pasta>/install.mjs --help` para ver a lista de comandos e a linha exata para rodar ou criar um alias (`aipex --help` depois do alias). Checagem antes de um release: `aipex release-check`.
 
 **Primeira vez?** Siga o [guia de instalação e primeiro uso](docs/GUIA-INICIO.md) (English: [Getting started](docs/GETTING-STARTED.md)).
 
@@ -189,7 +193,7 @@ classe abaixo, metade do orçamento, uma ativa). `aipex cortex close --id <id> [
 própria consulta (`CORTEX_SELF_APPROVE`). O `close` recusa mais de 3 rascunhos (`CORTEX_DRAFTS_LIMIT`).
 `aipex cortex adopt --id <id> --draft <nome> --to <caminho>` copia um rascunho para um caminho novo no workspace (o commit é seu).
 `aipex cortex prune --older-than <dias> [--dry-run]` apaga as pastas de consultas fechadas há tanto tempo, nunca uma ativa ou pendente.
-Codex e Gemini vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
+Codex e Gemini vêm com modelos; Cursor, Copilot e Kimi vêm com `model: null`, então para eles `aipex doctor` acusa `CATALOG_GAP` e `aipex route` sai com 13 até você preencher os modelos em `~/.aipex/catalog.json`.
 
 ### Primeira execução
 
@@ -288,8 +292,8 @@ O AIPEx soma contexto fixo a cada sessão: cerca de 1,1 a 1,3 mil tokens estimad
 | Caminho | Finalidade |
 |---|---|
 | `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
-| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) |
-| `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat |
+| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) e um guard `PreToolUse` que recusa despacho ou lançamento de harness sem modelo explícito (`specs/010-router.md` §3.10) |
+| `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat, adjust-chat, agentistics |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado), mais `cortex` (consultor só de leitura para uma pergunta difícil, sem modelo fixo) |
 | `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |

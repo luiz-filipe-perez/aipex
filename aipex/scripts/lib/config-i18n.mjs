@@ -28,7 +28,7 @@ VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor
   LEADERSHIP_EMPTY: ['Multimodel leadership has no harness listed, so leadership stays on the strongest model.', 'A liderança multimodelo não lista nenhum harness, então a liderança fica no modelo mais forte.'],
   UPSTREAM_ABSENT: ['No upstream policy folder or file was found; proposals were generated from AIPEx configuration.', 'Nenhuma pasta ou arquivo de política upstream foi encontrado; as propostas foram geradas a partir da configuração do AIPEx.'],
   UPSTREAM_UNREADABLE: ['An upstream policy file or folder cannot be read or resolves outside the workspace.', 'Um arquivo ou pasta de política upstream não pode ser lido ou aponta para fora do workspace.'],
-  NO_STATE_DIR: ['This folder has no AIPEx state directory. Run `aipex install` or `aipex migrate` first.', 'Esta pasta não tem diretório de estado do AIPEx. Rode `aipex install` ou `aipex migrate` primeiro.'],
+  NO_STATE_DIR: ['This folder has no AIPEx state directory. Run `aipex` with no command (that installs) or `aipex migrate` first.', 'Esta pasta não tem diretório de estado do AIPEx. Rode `aipex` sem comando (isso instala) ou `aipex migrate` primeiro.'],
 };
 
 // Spec 023 §3.1: the one place the Cortex label lives (`term.cortex`); a rename changes these two strings.

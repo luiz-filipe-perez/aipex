@@ -122,14 +122,9 @@ Logo após o `init` é esperado ver avisos `LIMITS_STALE` e `CAPACITY_UNKNOWN` (
 aipex route --kind docs --dry-run
 ```
 
-Resposta de exemplo (conta do Claude): `docs -> claude sonnet medium (claude-mid, standard), approval none`. Só o Claude tem modelos no catálogo que acompanha o AIPEx; com **só** Codex, Gemini, Cursor, Copilot ou Kimi o `route` termina com `CATALOG_GAP` e código 13 (`MODEL_NULL`), e o `aipex doctor` avisa `CATALOG_GAP`. Isso é o esperado até alguém preencher o catálogo (`aipex catalog show|validate`, [README](../README.pt-BR.md)); não é falha da instalação. Os tipos (`--kind`) aceitos: `hard-bug`, `design`, `merge`, `spec-impl`, `polish`, `mechanical`, `docs`, `sweep`, `probe`, `qa`, `review`. Detalhes: [specs/010-router.md](../specs/010-router.md).
+Resposta de exemplo (conta do Claude): `docs -> claude sonnet medium (claude-mid, standard), approval none`. O catálogo que acompanha o AIPEx traz modelos para Claude, Codex e Gemini; com **só** Cursor, Copilot ou Kimi o `route` termina com `CATALOG_GAP` e código 13 (`MODEL_NULL`), e o `aipex doctor` avisa `CATALOG_GAP`. Isso é o esperado até alguém preencher o catálogo (`aipex catalog show|validate`, [README](../README.pt-BR.md)); não é falha da instalação. Os tipos (`--kind`) aceitos: `hard-bug`, `design`, `merge`, `spec-impl`, `polish`, `mechanical`, `docs`, `sweep`, `probe`, `qa`, `review`. Detalhes: [specs/010-router.md](../specs/010-router.md).
 
-**Ver e mudar papéis de sessão:**
-
-```bash
-aipex-role set --role worker --session minha-sessao
-aipex-role get --session minha-sessao
-```
+**Papéis de sessão** (`aipex-role set|get`) só funcionam em uma pasta com `.aipe/` (o AIPe é opcional); sem ela o comando sai com código 3.
 
 **Ler o método** que seus assistentes seguem: [method/README.md](../method/README.md). O bloco no `AGENTS.md` já aponta para ele.
 
@@ -149,7 +144,7 @@ Remove só o que foi adicionado: os blocos gerenciados (um `AGENTS.md` que só t
 
 | O que aparece | O que fazer |
 |---|---|
-| `aipex: unknown option: --help` | Não existe `--help` geral. Uma opção errada (por exemplo `aipex init --x`) imprime o uso daquele comando. A lista de comandos está no [README](../README.pt-BR.md). |
+| `aipex: unknown option: ...` | Uma opção errada (por exemplo `aipex init --x`) imprime o uso daquele comando. `aipex --help` lista todos os comandos; veja também o [README](../README.pt-BR.md). |
 | `claude CLI not found. Run these commands yourself` | Instale o Claude Code ou rode os dois comandos impressos depois. |
 | `LAYOUT_OLD: Run aipex migrate first` | `aipex migrate` na pasta do projeto ([passo 5](#5-preparar-a-pasta-de-trabalho)). |
 | `NO_TERMINAL` no `init` | Rode `aipex init` direto num terminal. |

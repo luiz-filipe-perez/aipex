@@ -22,6 +22,6 @@ Verified 2026-12-02 inside `agentop run --rm`, `PATH` without `agentop`, no `AGE
 | package | same | same | ok (0) |
 | hints off | same | same | ok (0) |
 
-Without `.aipe/`: handoff, report, adjust and spend answer `NO_WORKSPACE` (3). That is the AIPe requirement, not Agentistics.
+Without `.aipe/`: handoff, report, adjust and spend answer `NO_WORKSPACE` (3 for handoff, 2 for spend and learn). That is the AIPe requirement, not Agentistics.
 
 An `agentop` that exits non-zero or hangs is read as absent after at most 5 s.
