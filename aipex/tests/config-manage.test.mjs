@@ -386,3 +386,60 @@ test('N5: undo without an id skips an override that belongs to another workspace
   assert.equal(policy(s)?.caps?.parallel?.max, undefined);
   assert.equal(overrides(s).length, 1);
 });
+
+// ---- QA-012 round 2 fixes
+
+test('B4: a shadowed override is judged against the files alone: create and extend need a yes and stop at 7 days', () => {
+  for (const [key, value] of [['policy.escalation.maxStepsUp', '5'], ['policy.economics.useItOrLoseIt', 'true']]) {
+    const s = mk();
+    assert.equal(set(s, key, value, ['--expires', '1h'], { input: ['y'] }).code, 0, key);
+    // a copy covered by ov-1: no yes, no 29 days
+    assert.equal(set(s, key, value, ['--expires', '29d', '--via', 'skill', '--why', 'keep']).code, 3, key); // past the 7 days of a raise
+    assert.equal(set(s, key, value, ['--expires', '3d', '--via', 'skill', '--why', 'keep']).code, 5, key); // and no yes
+    assert.equal(overrides(s).length, 1, key);
+    // a short one needs the yes too
+    assert.equal(set(s, key, value, ['--expires', '2h'], { input: ['y'] }).code, 0, key);
+    assert.equal(overrides(s)[1].approvedBy, 'human');
+    // extend of the shadowed one
+    assert.equal(run(s, ['overrides', 'extend', 'ov-2', '3d']).code, 5, key);
+    assert.equal(run(s, ['overrides', 'extend', 'ov-2', '29d'], { input: ['y'] }).code, 3, key);
+  }
+});
+
+test('B4: the loader refuses a none-needed override that raises over the files once the one covering it is gone', () => {
+  const s = mk();
+  set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '1h'], { input: ['y'] });
+  const base = overrides(s)[0];
+  fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: [base, { ...base, id: 'ov-2', approvedBy: 'none-needed', expiresAt: new Date(Date.parse(NOW) + 29 * 864e5).toISOString() }] }));
+  const gone = loadEffectiveConfig({ workspace: s.ws, env: { ...s.env, ...later(2 * 3600e3) } });
+  assert.ok(gone.errors.some((e) => e.id === 'OVERRIDE_UNAPPROVED' && e.key === 'ov-2'));
+  const same = loadEffectiveConfig({ workspace: s.ws, env: { ...s.env, ...later(60e3) } });
+  assert.ok(same.errors.some((e) => e.id === 'OVERRIDE_UNAPPROVED' && e.key === 'ov-2'), 'judged against the files, not the other override');
+});
+
+test('B4: an override equal to the user layer is neutral; lowering the base under it is refused', () => {
+  const s = mk();
+  assert.equal(set(s, 'policy.escalation.maxStepsUp', '5', [], { input: ['y'] }).code, 0);
+  assert.equal(set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '29d', '--via', 'skill', '--why', 'same']).code, 0);
+  assert.equal(overrides(s)[0].approvedBy, 'none-needed');
+  const r = set(s, 'policy.escalation.maxStepsUp', '1', [], { input: ['y'] });
+  assert.equal(r.code, 3, r.errs);
+  assert.equal(policy(s).escalation.maxStepsUp, 5);
+});
+
+test('N11: a covered override cannot exist any more, so cancelling the approved one leaves the loader whole', () => {
+  const s = mk();
+  set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '1h'], { input: ['y'] });
+  set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '2h'], { input: ['y'] }); // the copy needs its own yes (B4)
+  assert.equal(run(s, ['overrides', 'cancel', 'ov-1']).code, 0);
+  const r = loadEffectiveConfig({ workspace: s.ws, env: s.env });
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.effective.policy.escalation.maxStepsUp, 5);
+});
+
+test('N12: the usage line names `aipex explain`, and `config explain` is a usage error', () => {
+  const s = mk();
+  const r = run(s, ['config', 'explain', 'policy.profile']);
+  assert.equal(r.code, 2);
+  assert.match(r.out + r.errs, /aipex explain <key>/);
+});

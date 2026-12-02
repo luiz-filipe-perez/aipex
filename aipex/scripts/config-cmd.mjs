@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
-import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, keySpec, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
+import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange } from './lib/config-write.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -21,7 +21,7 @@ const LAYERS = ['default', 'user', 'workspace', 'session'];
 
 // [exit code, en, pt]
 const M = {
-  USAGE: [2, 'Usage: aipex config set <key> <value> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | explain <key> | history | undo [id] | profile list|use|diff|create | export [--out f] | overrides list|cancel <id>|extend <id> <duration>', 'Uso: aipex config set <chave> <valor> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | explain <chave> | history | undo [id] | profile list|use|diff|create | export [--out f] | overrides list|cancel <id>|extend <id> <duração>'],
+  USAGE: [2, 'Usage: aipex config set <key> <value> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <key> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duration>', 'Uso: aipex config set <chave> <valor> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <chave> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duração>'],
   UNKNOWN_KEY: [6, '`{key}` is not a setting.{hint}', '`{key}` não é uma configuração.{hint}'],
   UNKNOWN_PROFILE: [6, '`{key}` is not a profile.', '`{key}` não é um perfil.'],
   UNKNOWN_CHANGE: [6, 'There is no change `{key}` to undo.', 'Não há a mudança `{key}` para desfazer.'],
@@ -137,32 +137,7 @@ function flatEffective(e) {
   return out;
 }
 
-const brakeId = (b) => `${b.blocked === true ? 'blocked' : b.window}|${b.action}`;
-/** +1 raises, -1 lowers, 0 neutral. Fails closed: a direction nobody can tell counts as raising. */
-function direction(key, from, to) {
-  const spec = specFor(key);
-  const risk = docFor(key)?.[0];
-  if (!spec || risk === 'neutral') return 0;
-  if (Array.isArray(to) || Array.isArray(from)) {
-    const a = from || []; const b = to || [];
-    if (key === 'policy.brakes') {
-      const looser = a.some((x) => { const y = b.find((z) => brakeId(z) === brakeId(x)); return !y || y.reserveUnits < x.reserveUnits || y.maxFronts > x.maxFronts || ('maxFronts' in x && !('maxFronts' in y)); });
-      return looser ? 1 : -1;
-    }
-    const added = b.some((x) => !a.includes(x)); const removed = a.some((x) => !b.includes(x));
-    if (spec.union || key === 'policy.harnesses.disabled') return removed ? 1 : -1;
-    if (key === 'limits.sources') return added ? 1 : -1;
-    return 1;
-  }
-  if (key.startsWith('policy.caps.')) return to === undefined || (from !== undefined && to > from) ? 1 : -1;
-  if (spec.tighten && key !== 'policy.qa.depth' && from !== undefined && to !== undefined && from !== null && to !== null) {
-    const t = spec.tighten;
-    if (Array.isArray(t)) return t.indexOf(to) > t.indexOf(from) ? 1 : -1;
-    if (t === 'lower') return to > from ? 1 : -1;
-    if (t === 'off') return to === 'off' ? -1 : 1;
-  }
-  return 1;
-}
+const direction = (key, from, to) => directionOf(key, specFor(key), docFor(key)?.[0], from, to);
 
 /** The differences between two effective objects, freezes and allowances included. */
 function compare(before, after) {
@@ -394,7 +369,10 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   }
   const rows = compare(before.effective, after.effective);
   const judged = judge(rows);
-  if (forceRaise) { judged.raises = true; judged.raisesSpend = true; }
+  // each edited record is also judged alone, against the files with no override at all: another one covering it must not make it look neutral (B4)
+  const bare0 = simOverrides(ctx, []);
+  const alone = edits.some((e) => e.to && (e.to.allow || !bare0.effective || (() => { const s = simOverrides(ctx, [e.to]); return !s.effective || judge(compare(bare0.effective, s.effective)).raises; })()));
+  if (forceRaise || alone) { judged.raises = true; judged.raisesSpend = true; }
   const span = Math.max(0, ...edits.filter((e) => e.to).map((e) => Date.parse(e.to.expiresAt) - ctx.now));
   if (span > (judged.raises ? 7 : 30) * UNIT.d) throw new Fail('EXPIRES_TOO_LONG');
   const diff = changes.map((c) => ({ layer: 'session', key: c.key, from: c.from, to: c.to }));

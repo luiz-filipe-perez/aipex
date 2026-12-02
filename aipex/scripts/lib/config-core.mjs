@@ -6,6 +6,7 @@ import { userDir, userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
 import { messages } from './config-i18n.mjs';
 import { mergePlans } from './catalog.mjs';
+import { KEY_DOCS } from './config-keys.mjs';
 
 export const SCHEMA = 'aipex/effective/1';
 export const PRESETS = ['conservative', 'moderate', 'liberal'];
@@ -254,12 +255,37 @@ function fileLayer(name, policyFile, configFile, display, ctx) {
 // ---- merge (012 §1.3) with tighten-only (012 §1.2)
 
 const brakeId = (b) => `${b.blocked === true ? 'blocked' : b.window}|${b.action}`;
+
+/** +1 raises, -1 lowers, 0 neutral. Fails closed: a direction nobody can tell counts as raising. One rule for the gate and the loader. */
+export function directionOf(key, spec, risk, from, to) {
+  if (!spec || risk === 'neutral') return 0;
+  if (Array.isArray(to) || Array.isArray(from)) {
+    const a = from || []; const b = to || [];
+    if (key === 'policy.brakes') {
+      const loose = a.some((x) => { const y = b.find((z) => brakeId(z) === brakeId(x)); return !y || y.reserveUnits < x.reserveUnits || y.maxFronts > x.maxFronts || ('maxFronts' in x && !('maxFronts' in y)); });
+      return loose ? 1 : -1;
+    }
+    const added = b.some((x) => !a.includes(x)); const removed = a.some((x) => !b.includes(x));
+    if (spec.union || key === 'policy.harnesses.disabled') return removed ? 1 : -1;
+    if (key === 'limits.sources') return added ? 1 : -1;
+    return 1;
+  }
+  if (key.startsWith('policy.caps.')) return to === undefined || (from !== undefined && to > from) ? 1 : -1;
+  if (spec.tighten && key !== 'policy.qa.depth' && from !== undefined && to !== undefined && from !== null && to !== null) {
+    const t = spec.tighten;
+    if (Array.isArray(t)) return t.indexOf(to) > t.indexOf(from) ? 1 : -1;
+    if (t === 'lower') return to > from ? 1 : -1;
+    if (t === 'off') return to === 'off' ? -1 : 1;
+  }
+  return 1;
+}
 const BRAKE_TIGHTEN = { reserveUnits: 'higher', maxFronts: 'lower' };
 
 function merger(ctx) {
   const values = new Map(); // key -> { value, layer, file, env, overrideId }
   const overrode = new Map(); // key -> [{ layer, value }], most recent first
   const ignored = new Map(); // key -> [{ layer, value }]
+  let base = null; // the values of the file layers, before any override: what an override is judged against
   const floor = new Map(); // the workspace layer's own values: session values without a human yes never loosen them
   const loose = (layer, key, value) => {
     ctx.warn('WORKSPACE_LOOSENS', key);
@@ -311,23 +337,25 @@ function merger(ctx) {
     if (name === 'workspace') for (const [k, v] of flat) floor.set(k, v);
   }
 
-  /** Would `flat` loosen the current values? Used to tell whether an override raises (decision 5 of the plan). */
+  /** Would `flat` raise spend or permission over the file layers? The same rule as the gate (`directionOf`); earlier overrides never shield a later one. */
   function raises(flat) {
+    const ref = base || values;
     for (const [key, v] of flat) {
       const spec = specOf(key.split('.'));
-      const cur = values.get(key);
-      if (!spec || !cur) continue;
+      const cur = ref.get(key);
+      if (!spec) continue;
       if (key === 'policy.brakes') {
         for (const b of v) {
-          const r = cur.value.find((x) => brakeId(x) === brakeId(b));
+          const r = cur && cur.value.find((x) => brakeId(x) === brakeId(b));
           if (r && Object.entries(BRAKE_TIGHTEN).some(([f, c]) => f in b && f in r && looser(c, b[f], r[f]))) return true;
         }
-      } else if (spec.tighten && cur.value !== null && looser(spec.tighten, v, cur.value)) return true;
+      } else if (directionOf(key, spec, KEY_DOCS[spec.key]?.[0], cur ? cur.value : undefined, v) > 0 && !(cur && same(cur.value, v))) return true;
     }
     return false;
   }
+  const freezeBase = () => { base = new Map([...values].map(([k, x]) => [k, { ...x, value: clone(x.value) }])); };
 
-  return { apply, raises, values, overrode, ignored };
+  return { apply, raises, freezeBase, values, overrode, ignored };
 }
 
 function setPath(obj, segs, v) {
@@ -492,6 +520,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
   const freeze = { rungs: [], classes: [], harnesses: [] };
   const allowances = [];
   if (includeSession) {
+    m.freezeBase();
     for (const o of readOverrides(env, userDisplay('overrides'), ctx)) {
       if ((o.workspace ?? null) !== workspaceId) continue;
       const exp = Date.parse(o.expiresAt);
