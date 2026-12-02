@@ -15,7 +15,7 @@ Fonte dos fatos: [STATUS-AUDIT](../../specs/STATUS-AUDIT.md), [ROADMAP](../../sp
 - Aprendizado por resultados (`aipex learn`) e livro de valor líquido (`aipex value`): **desligados por padrão**.
 - Pacotes offline para Gemini, Cursor (alfa) e Copilot (alfa) (`aipex package`).
 - Trabalho de fork: `UPSTREAM.md`, verificação de contrato com o AIPe, vigia diário de versão nova do AIPe, relatórios de problema (`aipex report`, só imprime).
-- 1024 testes automáticos passando (Node 24 e Node 18).
+- 1053 testes automáticos passando (Node 24 e Node 18).
 
 **O que ainda é parcial (dito com honestidade)**
 - Configuração (012): faltam `config edit`, `reset --all-state`, achados de configuração no `doctor` e `undo` de conta e catálogo.

@@ -111,7 +111,7 @@ Contexto: o AIPEx pode **aprender com o que já aconteceu**: se um tipo de taref
 
 ## 8. Já são seus, sem spec nova
 
-- **G3 Windows:** basta o aviso "não testado no Windows" (o README já traz) ou você exige uma execução real? Recomendo o aviso para o v0.2.0 e a execução em v0.2.1 (o README já diz isso).
+- **G3 Windows:** basta o aviso "não testado no Windows" (o README já traz) ou você exige uma execução real? Recomendo o aviso para o v0.2.0 e a execução em uma versão posterior (o README já diz isso).
 - **Lista privada de nomes de empresa:** rodar a varredura antes de publicar. Recomendo rodar antes de tornar o fork público.
 - **Tornar o fork público:** só depois da mensagem ao Bryan ([MENSAGEM-BRYAN](MENSAGEM-BRYAN.md)). Sua regra de 2026-11-26: nada é criado ou publicado antes do seu sim.
 - **Conferir o plugin (G4):** rodar `claude plugin validate .` onde o `claude` existe.
