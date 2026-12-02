@@ -39,11 +39,11 @@ Checked and found consistent (no change): paths of every file owner in 015 again
 |---|---|---|---|
 | P1 | `package.json`, `.claude-plugin/plugin.json` (`repository`, `homepage`) vs 029 | Both name `luiz-filipe-perez/aipex`; the fork lives elsewhere and 029 §8 step 10 (rename or archive the old repository) is pending | Product and naming call, and a code change |
 | P2 | 012 §7.1 | Says schemas ship in `aipex/schemas/*.schema.json` with `x-layers`/`x-risk` for every file; only `answers` and `effective` exist | The spec is `partial` for this reason (STATUS-AUDIT); the choice is to build them or to cut the claim |
-| P3 | 015 §3.4, `IGNORED` in `migrate.mjs:12` | `.migrate.lock` and `handoffs/<id>.lock` are transient but covered by no ignore row (`.migrate/` does not match `.migrate.lock`); a leaked lock would be committed | A code change to the ignore block, or a promise that locks never survive a run |
+| P3 | 015 §3.4, `IGNORED` in `migrate.mjs:12` | **Resolved 2026-12-02.** `.migrate.lock` and `handoffs/*.lock` are now in the ignore block (test with `git check-ignore`) | None |
 | P4 | 030 §10 Q8 | The "Learned floors: n waiting / n active" line is not printed by `aipex status` | 024 owns the format; owner's call |
 | P5 | 022 §3.4, RELEASE-0.2.0-GATES, `package.json` | Gates are recorded for `v0.2.0` while `package.json`, `plugin.json` and UPSTREAM.md say 0.1.0 | Which version the first tag carries, and when |
 | P6 | 021 M14 | `.claude-plugin/marketplace.json` has no `icon` (only `plugin.json` has) | Spec says nothing technical requires it; the owner may accept or ask |
-| P7 | 013 A7 / 012 | `aipex undo` is spec 012's and unbuilt, so 013 prints an inverse command or "pending" | Build order between 012 and 013 |
+| P7 | 013 A7 / 012 | **Resolved 2026-12-02.** `aipex undo` exists (`config-cmd.mjs`) but returns `UNDO_UNSUPPORTED` (exit 7) for `adjustments.*`; the hint of `adjust.mjs` now names the real inverse `aipex adjust` command | Whether 012 undo should also revert adjustments |
 | P8 | 018 §3.5 vs `handoff-core.mjs:115,117,150` | Spec says unknown or out-of-order `--ack` exits 2; the code raises `StepError` and the exit comes through the CLI wrapper, which this pass did not trace | Needs a test run to confirm; no wording changed |
 | P9 | many specs | Line-number citations (`009:27-29`, `role.mjs:71,93`, `agentistics-core.mjs:93`, `014:92` ...) drift with every edit | Not a divergence today for the spots sampled; a rule of "cite the symbol, not the line" would be a method decision (AGENTS.md says cite `file:line`) |
 

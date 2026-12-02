@@ -91,9 +91,14 @@ export function quoteFrontMatterValues(text) {
     if (!k) { lines.push(line); continue; }
     if (IDENT_KEYS.includes(k[1])) {
       // QA-032-r3 N1: `>-`, `|` or a continuation line becomes one JSON string on one line, never broken YAML
-      const cont = []; while (n + 1 < src.length && /^\s+\S/.test(src[n + 1])) cont.push(src[++n].trim());
+      // blank lines inside the block (a `|` paragraph break) are skipped, never end it (QA r5 N1)
+      const cont = []; const more = () => { let j = n + 1; while (j < src.length && !src[j].trim()) j++; return j < src.length && /^\s+\S/.test(src[j]) ? j : -1; };
+      for (let j = more(); j > 0; j = more()) { cont.push(src[j].trim()); n = j; }
       if (!cont.length) { lines.push(quotedOk(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`); continue; }
-      lines.push(`${k[1]}: ${JSON.stringify([k[2].replace(/^[|>][+-]?\d*$/, ''), ...cont].filter(Boolean).join(' '))}`); continue;
+      // a quoted value broken over two lines: the outer quotes go, the one-line JSON string is the only emitted form
+      const head = k[2].replace(/^[|>](?:[+-]?\d*|\d+[+-])$/, '');
+      const joined = [head, ...cont].filter(Boolean).join(' ').replace(/^(["'])([\s\S]*)\1$/, '$2');
+      lines.push(`${k[1]}: ${JSON.stringify(joined)}`); continue;
     }
     lines.push(/^["'[{|>]/.test(k[2]) || !yamlUnsafe(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`);
   }
@@ -167,7 +172,8 @@ export function privacyFindings(files, { author, repository, deny = [] } = {}) {
       try { const o = JSON.parse(raw); if (o && typeof o === 'object') { delete o.author; delete o.repository; text = JSON.stringify(o); } } catch { /* scanned as text */ }
     }
     // QA-032-r3 N4: also look at the text with percent-escapes decoded once and spaces folded, and at the file name for terms
-    let dec = text; try { dec = decodeURIComponent(text); } catch { /* not percent-encoded */ }
+    // a stray `%` ("50%") must not switch decoding off for the whole file (QA r5 N2): decode only the valid escape runs
+    const dec = text.replace(/(?:%[0-9A-Fa-f]{2})+/g, (r) => { try { return decodeURIComponent(r); } catch { return r; } });
     for (const [re, label] of PATTERNS) if (re.test(text) || re.test(dec) || re.test(file)) out.push({ file, detail: label });
     const fold = (x) => x.toLowerCase().replace(/\s+/g, ' ');
     const hay = [fold(text), fold(dec), fold(file)];
@@ -212,6 +218,7 @@ export function checkPackageFiles(channel, { files, links = [], bytes = {} }, me
       if (extra.length) add('PKG_FRONTMATTER', { file: f, detail: `field ${extra.join(', ')} not allowed` });
       let prevIdent = false;
       for (const l of fm.head.split('\n').slice(1, -2)) {
+        if (!l.trim()) continue; // a blank line does not end a block scalar (QA r5 N1)
         if (prevIdent && /^\s+\S/.test(l)) { add('PKG_FRONTMATTER', { file: f, detail: 'name or description continues on another line (YAML)' }); continue; }
         prevIdent = IDENT_KEYS.includes(/^([A-Za-z][\w-]*):/.exec(l)?.[1]);
         const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);

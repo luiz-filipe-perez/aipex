@@ -26,6 +26,7 @@ const M = {
   ADJ_MALFORMED: ['an adjustments file has a malformed line; fix it by hand, nothing was written', 'um arquivo de ajustes tem linha malformada; corrija à mão, nada foi escrito'],
   ADJ_DUPLICATE: ['an adjustments file has a duplicate id or rule; nothing was written', 'um arquivo de ajustes tem id ou regra duplicada; nada foi escrito'],
   ADJ_RULE_LENGTH: [`a rule must be one sentence of 1 to ${MAX_RULE} characters`, `a regra deve ser uma frase de 1 a ${MAX_RULE} caracteres`],
+  ADJ_RULE_INVISIBLE: ['a rule, why, asked-by, quote or route cannot hold invisible or control characters (a line break, or U+FE0F after an emoji); remove them and try again', 'regra, why, asked-by, quote ou route não podem ter caracteres invisíveis ou de controle (quebra de linha, ou U+FE0F depois de emoji); remova e tente de novo'],
   ADJ_UNKNOWN: ['no such adjustment id', 'id de ajuste inexistente'],
   ADJ_REFUSE_SECRET: ['refused: the rule has secret-shaped, personal or confidential text. Say what to do without the value (nothing written)', 'recusado: a regra tem texto parecido com segredo ou pessoal. Diga o que fazer sem o valor (nada escrito)'],
   ADJ_REFUSE_COMMAND: ['refused: an adjustment is a rule, not a command. Describe the habit in words and run any command by hand (nothing written)', 'recusado: ajuste é regra, não comando. Descreva o hábito em palavras e rode o comando à mão (nada escrito)'],
@@ -61,9 +62,10 @@ function parseArgs(argv) {
   return o;
 }
 
-// Spec 012's `aipex undo` does not exist yet (STATUS-AUDIT): print the inverse that works today, or say it is pending.
+// `aipex undo` exists (Spec 012) but refuses adjustments keys (UNDO_UNSUPPORTED, exit 7): print the inverse `aipex adjust` command that works.
 const undoHint = (op, it, from) => (op === 'approve' ? `aipex adjust edit ${it.id} --rule "<text>" (a changed rule needs a new yes) or remove ${it.id}` : op === 'add' ? `aipex adjust remove ${it.id}` : op === 'pause' ? `aipex adjust resume ${it.id}` : op === 'resume' ? `aipex adjust pause ${it.id}`
-  : `pending (Spec 012 undo); the previous line is in the journal: ${from || 'none'}`);
+  : op === 'remove' ? `aipex adjust add "${it.rule}" (aipex undo does not cover adjustments); the removed line is in the journal: ${from || 'none'}`
+  : `restore the previous line by hand (aipex undo does not cover adjustments): ${from || 'none'}`);
 
 export function cli(argv, { log: rawLog = console.log, err: rawErr = console.error, env = process.env, input, terminal } = {}) {
   const log = (x) => rawLog(safe(x)); const elog = (x) => rawErr(safe(x)); // nothing reaches the terminal with a raw control character
@@ -114,7 +116,7 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   // ---- writes -------------------------------------------------------------------------------------------------
   const findItem = (id) => { for (const s of ['local', 'team']) { const it = parsed[s].items.find((x) => x.id === id); if (it) return { source: s, it }; } return null; };
   const journalText = ['local', 'team'].map((s) => read(s === 'local' ? userPath(env, 'journal') : wsPath(ws, 'journal')) || '').join('\n');
-  const maxId = Math.max(0, ...[...journalText.matchAll(/adjustments\.adj-(\d+)/g)].map((m) => +m[1]), ...[...parsed.local.items, ...parsed.team.items].map((i) => +i.id.slice(4)));
+  const maxId = Math.max(0, ...[...journalText.matchAll(/adjustments\.adj-(\d+)/g)].map((m) => +m[1]), ...[...parsed.local.items, ...parsed.team.items].map((i) => +i.id.slice(4)), ...[...parsed.local.errors, ...parsed.team.errors].map((e) => +(e.ref || '').slice(4) || 0)); // QA r5 N5: a malformed line still owns its id
 
   let source = 'local'; let items = parsed.local.items.map((i) => ({ ...i })); let target = null; let op = verb;
   let needs = false; let from = null; let to = null; let rule = null; let toSource = null;
@@ -132,13 +134,14 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   const setKind = (it, v) => { if (v === 'none') it.kind = ''; else if (KINDS.includes(v)) it.kind = v; else return false; return true; };
   const setUntil = (it, v) => { if (v === 'none') it.until = null; else if (isoOk(v)) it.until = v; else return false; return true; };
   const setRoute = (it, v) => { if (v === 'none') { it.route = null; it.routeText = null; return true; } const r = parseRoute(v); if (!r) return false; it.route = r; it.routeText = v; return true; };
-  const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
+  const ruleCode = (...v) => (v.some((x) => typeof x === 'string' && CTRL.test(x)) ? 'ADJ_RULE_INVISIBLE' : 'ADJ_RULE_LENGTH'); // QA r5 N7: say "invisible", not "length"
+const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
   const secretIn = (...vs) => vs.some((v) => v !== undefined && redact(v) !== v);
 
   if (verb === 'add') {
     if (badAt('local')) return fail(3, err(badAt('local').id));
     rule = o.pos[0].trim();
-    if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule) || [o.why, o.askedBy, o.quote, o.route].some((v) => v !== undefined && !oneLine(v))) return fail(3, err('ADJ_RULE_LENGTH'));
+    if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule) || [o.why, o.askedBy, o.quote, o.route].some((v) => v !== undefined && !oneLine(v))) return fail(3, err(ruleCode(rule, o.why, o.askedBy, o.quote, o.route)));
     if (secretIn(o.why, o.askedBy, o.quote)) return fail(3, err('ADJ_REFUSE_SECRET'));
     if (o.kind !== undefined && !KINDS.includes(o.kind)) return fail(3, err('ADJ_BAD_KIND'));
     const c = chk(rule, o.kind, o.route); if (c !== null) return c;
@@ -168,9 +171,9 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
       else {
         op = 'edit';
         if (o.kind !== undefined && !setKind(target, o.kind)) return fail(3, err('ADJ_BAD_KIND'));
-        if (o.rule !== undefined) { rule = o.rule.trim(); if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule)) return fail(3, err('ADJ_RULE_LENGTH')); target.rule = rule; }
+        if (o.rule !== undefined) { rule = o.rule.trim(); if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule)) return fail(3, err(ruleCode(rule))); target.rule = rule; }
         if (o.rule !== undefined || o.kind !== undefined) { const c = chk(target.rule, target.kind, target.routeText); if (c !== null) return c; auto = false; needs = source === 'team'; hint = null; }
-        if (o.why !== undefined) { if (!oneLine(o.why)) return fail(3, err('ADJ_RULE_LENGTH')); if (secretIn(o.why)) return fail(3, err('ADJ_REFUSE_SECRET')); target.why = o.why; }
+        if (o.why !== undefined) { if (!oneLine(o.why)) return fail(3, err(ruleCode(o.why))); if (secretIn(o.why)) return fail(3, err('ADJ_REFUSE_SECRET')); target.why = o.why; }
         if (o.until !== undefined && !setUntil(target, o.until)) return fail(3, err('ADJ_BAD_DATE'));
         if (o.route !== undefined && !setRoute(target, o.route)) return fail(3, err('ADJ_BAD_ROUTE'));
         if (o.rule === undefined && o.kind === undefined && o.why === undefined && o.until === undefined && o.route === undefined) return fail(2, err('USAGE'));

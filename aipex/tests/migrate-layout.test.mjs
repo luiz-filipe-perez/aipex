@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { migrateLayers, rollback, removeLegacy, requireLayout1 } from '../scripts/migrate.mjs';
+import { migrateLayers, rollback, removeLegacy, requireLayout1, IGNORED } from '../scripts/migrate.mjs';
 import { aipeDir, aipeHomeDir, stateDir, userDir, wsPath, userPath, legacyWsDir, legacyUserDir } from '../scripts/lib/paths.mjs';
 import { loadPairs } from '../scripts/lib/pair-core.mjs';
 import { removeLegacyTree } from '../scripts/lib/safe-fs.mjs';
@@ -397,4 +397,14 @@ test('foreign AIPe files and ~/.aipe/workspaces.json stay byte-identical', () =>
   assert.deepEqual(files(aipeDir(s.ws)), a);
   assert.deepEqual(files(aipeHomeDir(s.env)), h);
   assert.deepEqual(Object.keys(files(stateDir(s.ws), { skipAdmin: true })).sort(), ['.gitignore', 'layout.json']);
+});
+
+test('P3: git really ignores a leaked .migrate.lock and handoffs/<id>.lock under .aipex/', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-ign-'));
+  fs.mkdirSync(path.join(d, '.aipex/handoffs'), { recursive: true });
+  fs.writeFileSync(path.join(d, '.aipex/.gitignore'), `${IGNORED.join('\n')}\n`);
+  const git = (...a) => spawnSync('git', a, { cwd: d, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' } });
+  assert.equal(git('init', '-q').status, 0);
+  for (const f of ['.aipex/.migrate.lock', '.aipex/handoffs/h-1.lock']) { fs.writeFileSync(path.join(d, f), '1'); assert.equal(git('check-ignore', '-q', f).status, 0, f); }
+  fs.writeFileSync(path.join(d, '.aipex/handoffs/h-1.md'), 'x'); assert.equal(git('check-ignore', '-q', '.aipex/handoffs/h-1.md').status, 1); // handoffs themselves stay tracked
 });

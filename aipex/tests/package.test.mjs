@@ -519,3 +519,36 @@ test('QA-032 r3 N4: escaped Windows paths, percent-encoded e-mail, double spaces
   assert.ok(privacyFindings({ 'method/Luiz Filipe Perez.md': 'clean' }, { author: 'Luiz Filipe Perez' }).length > 0);
   assert.equal(hits({ 'a.md': 'nothing 100% private' }), 0);
 });
+
+// QA r5 residuals (N1, N2, N3)
+test('N1: a block scalar with a blank line, >2- and a quoted value broken over two lines come out as one JSON line, and --check agrees', () => {
+  const yamlOf = (fmLines) => `---\n${fmLines}\n---\nb\n`;
+  const cases = [
+    ['name: a\ndescription: |\n  Reads code.\n\n  Never edits.', 'Reads code. Never edits.'],
+    ['name: a\ndescription: >2-\n  Reads code.\n  More.', 'Reads code. More.'],
+    ['name: a\ndescription: "Reads\n  code."', 'Reads code.'],
+  ];
+  for (const [fm, want] of cases) {
+    const out = quoteFrontMatterValues(yamlOf(fm)).split('\n');
+    assert.equal(out[2], `description: ${JSON.stringify(want)}`, fm);
+    assert.equal(out.length, 6, fm); // ---, name, description, ---, b, ''
+  }
+  const bad = checkPackageFiles('gemini', { files: { 'gemini-extension.json': '{}', 'agents/x.md': yamlOf('name: a\ndescription: |\n  Reads.\n\n  Never edits.') } }, { name: 'p', version: '1' });
+  assert.ok(bad.some((p) => p.code === 'PKG_FRONTMATTER' && /another line/.test(p.detail)));
+});
+
+test('N2: a stray % does not switch off percent-decoding, so ana%40corp.example is still caught', () => {
+  const hits = privacyFindings({ 'method/README.md': 'Discount 50% for all. Contact ana%40corp.example' });
+  assert.ok(hits.some((h) => h.detail === 'email'));
+  assert.equal(privacyFindings({ 'a.md': 'Discount 50% for all.' }).length, 0);
+});
+
+test('N3: every agent symlinked, or an empty skills folder, is PKG_SOURCE_FILE (exit 3)', () => {
+  const outside = tmp(); w(outside, 'zz.md', '---\nname: zz\ndescription: Outside.\n---\nx\n');
+  const s1 = fixture(); fs.rmSync(path.join(s1, 'agents/scout.md')); fs.symlinkSync(path.join(outside, 'zz.md'), path.join(s1, 'agents/scout.md'));
+  const r1 = run(['gemini', '--source', s1, '--out', tmp(), '--json']);
+  assert.equal(r1.code, 3, r1.out); assert.ok(JSON.parse(r1.out).errors.some((e) => e.id === 'PKG_SOURCE_FILE' && e.message_en.includes('agents')));
+  const s2 = fixture(); fs.rmSync(path.join(s2, 'skills'), { recursive: true }); fs.mkdirSync(path.join(s2, 'skills'));
+  const r2 = run(['gemini', '--source', s2, '--out', tmp(), '--json']);
+  assert.equal(r2.code, 3, r2.out); assert.ok(JSON.parse(r2.out).errors.some((e) => e.id === 'PKG_SOURCE_FILE' && e.message_en.includes('skills')));
+});
