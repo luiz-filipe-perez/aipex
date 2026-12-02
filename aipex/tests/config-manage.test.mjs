@@ -1,0 +1,300 @@
+// Spec 012 §2 to §5: config set, explain, history, undo, profile, export, overrides. Temp HOME and workspace; the
+// person's yes is an injected `input` list, the approval token goes to an injected terminal. No network, no TTY.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { world, readJson, tree, readAll, tokenOf, NOW } from './onboard-fixture.mjs';
+import { cli, parseUntil } from '../scripts/config-cmd.mjs';
+import { loadEffectiveConfig, KEY_PATTERNS } from '../scripts/lib/config-core.mjs';
+import { KEY_DOCS } from '../scripts/lib/config-keys.mjs';
+import { userPath, wsPath } from '../scripts/lib/paths.mjs';
+import { acct } from './fixtures/router/fixture.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const mk = (files = {}, env = {}) => world({ files: { 'user:accounts': { accounts: [acct('h-a', 'subscription')] }, ...files }, env });
+function run(s, argv, { input, env, terminal = true } = {}) {
+  const out = []; const errs = [];
+  const writer = terminal ? () => (t) => s.terminal.push(t) : () => null;
+  const code = cli(argv, { log: (x) => out.push(x), err: (x) => errs.push(x), env: { ...s.env, ...(env || {}) }, input, terminal: writer });
+  return { code, out: out.join('\n'), errs: errs.join('\n'), json: () => JSON.parse(out.join('\n')) };
+}
+const policy = (s) => readJson(userPath(s.env, 'policy'));
+const overrides = (s) => readJson(userPath(s.env, 'overrides'))?.overrides ?? [];
+const journal = (s) => { try { return fs.readFileSync(userPath(s.env, 'journal'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const eff = (s, env = {}) => loadEffectiveConfig({ workspace: s.ws, env: { ...s.env, ...env } }).effective;
+const later = (ms) => ({ AIPEX_NOW: new Date(Date.parse(NOW) + ms).toISOString() });
+const set = (s, key, value, more = [], opts) => run(s, ['config', 'set', key, value, ...more], opts);
+
+test('every key has a doc row with risk, en and pt', () => {
+  assert.deepEqual(Object.keys(KEY_DOCS).sort(), KEY_PATTERNS().sort());
+  for (const [risk, en, pt] of Object.values(KEY_DOCS)) assert.ok(['spend', 'permission', 'neutral'].includes(risk) && en && pt);
+});
+
+test('set: a saving applies without a yes and journals one entry; a raise needs the person', () => {
+  const s = mk();
+  const low = set(s, 'policy.caps.parallel.max', '2', ['--why', 'save', '--json']);
+  assert.equal(low.code, 0, low.out + low.errs);
+  assert.equal(policy(s).caps.parallel.max, 2);
+  const [e, ...none] = journal(s);
+  assert.equal(none.length, 0);
+  assert.deepEqual([e.key, e.from, e.to, e.why, e.actor.kind, e.approvedBy, e.raisesSpend, e.via], ['policy.caps.parallel.max', null, 2, 'save', 'human', 'none-needed', false, 'cli']);
+  const before = tree(s.root);
+  const up = set(s, 'policy.caps.parallel.max', '5', ['--yes', '--json']);
+  assert.equal(up.code, 5);
+  assert.deepEqual([up.json().errors[0].id, up.json().needsApproval.raisesSpend], ['APPROVAL_REQUIRED', true]);
+  assert.equal(tree(s.root), before);
+  assert.equal(set(s, 'policy.caps.parallel.max', '5', [], { input: ['n'] }).code, 5);
+  assert.equal(set(s, 'policy.caps.parallel.max', '5', [], { input: ['y'] }).code, 0);
+  assert.equal(policy(s).caps.parallel.max, 5);
+  assert.equal(journal(s).at(-1).approvedBy, 'human');
+});
+
+test('raising needs a yes at every permissiveness level; a saving only at level 0', () => {
+  for (const level of [0, 1, 2, 3]) {
+    const s = mk({ 'user:policy': { permissiveness: level, gates: { human: ['*:frontier'] } } });
+    assert.equal(set(s, 'policy.gates.human', '[]').code, 5, `level ${level}`);
+    assert.equal(set(s, 'policy.profile', 'max-quality').code, 5, `level ${level}`);
+    assert.equal(set(s, 'policy.profile', 'frugal').code, level === 0 ? 5 : 0, `level ${level}`);
+    assert.equal(set(s, 'hints.agentistics', 'false').code, 0);
+  }
+});
+
+test('the token from a dry run is single use, for that change only, and never printed', () => {
+  const s = mk();
+  const d = set(s, 'policy.permissiveness', '3', ['--dry-run', '--json']);
+  assert.equal(d.code, 0, d.out);
+  assert.ok(d.json().needsApproval.raisesPermissiveness);
+  assert.equal(policy(s), null);
+  const token = tokenOf(s);
+  assert.ok(token && !d.out.includes(token));
+  const env = { AIPEX_HUMAN_APPROVAL: token };
+  assert.equal(set(s, 'policy.caps.parallel.max', '9', [], { env }).code, 5);
+  assert.equal(set(s, 'policy.permissiveness', '3', [], { env }).code, 0);
+  assert.equal(policy(s).permissiveness, 3);
+  set(s, 'policy.permissiveness', '1');
+  assert.equal(set(s, 'policy.permissiveness', '3', [], { env }).code, 5);
+});
+
+test('refusals write nothing: unknown key, accounts, pause, commands, layer, bad value, secret', () => {
+  const s = mk();
+  const before = tree(s.root);
+  const secret = `sk-${'a'.repeat(24)}`;
+  const cases = [
+    ['policy.profil', 'frugal', [], 6], ['accounts.x.billing', 'free', ['--via', 'skill', '--why', 'w'], 7],
+    ['policy.pause', 'true', [], 7], ['limits.cli.h-a.command', 'rm', [], 7], ['liveSessionsCommand', 'x', [], 7],
+    ['policy.leadership.mode', 'strongest', ['--layer', 'workspace'], 7], ['hints.agentistics', 'false', ['--layer', 'default'], 7],
+    ['policy.profile', 'cheap', [], 3], ['policy.permissiveness', '5', [], 3], ['policy.harnesses.prefer.bulk', `["${secret}"]`, [], 3],
+    ['policy.caps.parallel.max', '1', ['--why', secret], 3], ['policy.profile', 'frugal', ['--via', 'skill'], 2],
+    ['freeze.classes', 'frontier', [], 2], ['policy.profile', 'frugal', ['--expires', 'yesterday'], 2],
+  ];
+  for (const [k, v, more, code] of cases) {
+    const r = set(s, k, v, more);
+    assert.equal(r.code, code, `${k} ${v} ${more}: ${r.errs}${r.out}`);
+  }
+  assert.equal(tree(s.root), before);
+  assert.match(set(s, 'policy.profil', 'frugal').errs, /policy\.profile\?/);
+  assert.ok(!readAll(s.root).includes(secret));
+});
+
+test('workspace layer: needs a yes, journals in the workspace, a looser value is reported, undo works', () => {
+  const s = mk({ 'user:policy': { caps: { parallel: { max: 2 } } } });
+  const args = ['--layer', 'workspace'];
+  assert.equal(set(s, 'policy.caps.parallel.max', '1', args).code, 5);
+  assert.equal(set(s, 'policy.caps.parallel.max', '1', args, { input: ['y'] }).code, 0);
+  assert.equal(readJson(wsPath(s.ws, 'policy')).caps.parallel.max, 1);
+  assert.match(fs.readFileSync(wsPath(s.ws, 'journal'), 'utf8'), /"layer":"workspace"/);
+  const loose = set(s, 'policy.profile', 'max-quality', [...args, '--json'], { input: ['y'] });
+  assert.equal(loose.json().warnings[0].id, 'WORKSPACE_LOOSENS');
+  assert.equal(run(s, ['undo'], { input: ['y'] }).code, 0);
+  assert.equal(readJson(wsPath(s.ws, 'policy')).profile, undefined);
+});
+
+test('undo: reverts the last change with revertOf, keeps history; undoing a saving needs a yes', () => {
+  const s = mk();
+  set(s, 'policy.profile', 'frugal');
+  assert.equal(run(s, ['undo']).code, 5); // going back up raises
+  assert.equal(run(s, ['undo'], { input: ['y'] }).code, 0);
+  assert.equal(policy(s).profile, undefined);
+  const j = journal(s);
+  assert.equal(j.length, 2);
+  assert.equal(j[1].revertOf, j[0].change);
+  assert.equal(run(s, ['undo']).code, 6); // nothing left
+  assert.equal(run(s, ['undo', 'ch-nope']).code, 6);
+  // undoing a raise is a saving: no yes
+  set(s, 'policy.caps.parallel.max', '2');
+  set(s, 'policy.caps.parallel.max', '6', [], { input: ['y'] });
+  assert.equal(run(s, ['undo']).code, 0);
+  assert.equal(policy(s).caps.parallel.max, 2);
+  const h = run(s, ['history', '--key', 'policy.caps.parallel.max', '--since', '1d', '--json']).json().data.changes;
+  assert.equal(h.length, 3);
+});
+
+test('undo of a change another one overwrote says so and asks', () => {
+  const s = mk();
+  set(s, 'policy.caps.parallel.max', '2');
+  const first = journal(s)[0].change;
+  set(s, 'policy.caps.parallel.max', '1');
+  assert.equal(run(s, ['undo', first]).code, 5);
+  const r = run(s, ['undo', first], { input: ['y'] });
+  assert.equal(r.code, 0);
+  assert.match(r.out, /changed the same key later/);
+});
+
+test('time words: relative, weekday, eod, eow, ISO', () => {
+  const at = new Date(2026, 10, 24, 14, 0).getTime(); // a Tuesday, local time
+  const day = (t) => { const d = new Date(parseUntil(t, at)); return [d.getDate(), d.getHours(), d.getMinutes()]; };
+  assert.equal(parseUntil('30m', at), at + 30 * 60e3);
+  assert.equal(parseUntil('2h', at), at + 7200e3);
+  assert.deepEqual(day('eod'), [24, 23, 59]);
+  assert.deepEqual(day('fri'), [27, 23, 59]);
+  assert.deepEqual(day('fri 18:00'), [27, 18, 0]);
+  assert.deepEqual(day('eow'), [29, 23, 59]);
+  assert.deepEqual(day('tue'), [1, 23, 59]);
+  assert.equal(parseUntil('2026-11-27T18:00:00Z', at), Date.parse('2026-11-27T18:00:00Z'));
+  assert.ok(Number.isNaN(parseUntil('soon', at)));
+});
+
+test('--expires: active until its end, reads write nothing, the next write journals the expiry', () => {
+  const s = mk();
+  assert.equal(set(s, 'policy.profile', 'frugal', ['--expires', '2h']).code, 0);
+  assert.equal(policy(s), null);
+  const before = tree(s.root);
+  assert.equal(eff(s, later(119 * 60e3)).policy.profile, 'frugal');
+  assert.equal(eff(s, later(121 * 60e3)).policy.profile, 'balanced');
+  run(s, ['overrides', 'list'], { env: later(121 * 60e3) });
+  assert.equal(tree(s.root), before);
+  assert.equal(overrides(s).length, 1);
+  set(s, 'hints.agentistics', 'false', [], { env: later(121 * 60e3) });
+  assert.equal(overrides(s).length, 0);
+  assert.ok(journal(s).some((e) => e.actor.kind === 'expiry'));
+});
+
+test('freeze and allow: a freeze saves, an allowance and lifting a freeze need a yes; limits of 7 and 30 days', () => {
+  const s = mk();
+  assert.equal(set(s, 'freeze.classes', 'frontier', ['--expires', '2h']).code, 0);
+  assert.deepEqual(eff(s).overrides.freeze.classes, ['frontier']);
+  assert.equal(run(s, ['overrides', 'cancel', 'ov-1']).code, 5);
+  assert.equal(run(s, ['overrides', 'cancel', 'ov-1'], { input: ['y'] }).code, 0);
+  assert.equal(overrides(s).length, 0);
+  assert.equal(set(s, 'allow', 'h-a:frontier', ['--expires', '2h', '--kinds', 'design']).code, 5);
+  assert.equal(set(s, 'allow', 'h-a:frontier', ['--expires', '2h', '--kinds', 'design'], { input: ['y'] }).code, 0);
+  assert.deepEqual(eff(s).approvals.allowances[0].kinds, ['design']);
+  assert.equal(overrides(s)[0].id, 'ov-2'); // ids are never reused
+  assert.equal(set(s, 'allow', 'h-a:frontier', ['--expires', '8d'], { input: ['y'] }).code, 3);
+  assert.equal(set(s, 'policy.profile', 'frugal', ['--expires', '31d']).code, 3);
+  assert.equal(set(s, 'policy.profile', 'frugal', ['--expires', '20d']).code, 0);
+});
+
+test('overrides extend and list; a raising one needs a yes; undo removes an override', () => {
+  const s = mk();
+  set(s, 'policy.profile', 'frugal', ['--expires', '1h']);
+  assert.equal(run(s, ['overrides', 'extend', 'ov-1', '1h']).code, 0);
+  assert.equal(Date.parse(overrides(s)[0].expiresAt), Date.parse(NOW) + 7200e3);
+  assert.equal(run(s, ['overrides', 'list', '--json']).json().data.overrides[0].id, 'ov-1');
+  set(s, 'policy.permissiveness', '3', ['--expires', '1h'], { input: ['y'] });
+  assert.equal(run(s, ['overrides', 'extend', 'ov-2', '1h']).code, 5);
+  assert.equal(run(s, ['overrides', 'extend', 'ov-2', '1h'], { input: ['y'] }).code, 0);
+  assert.equal(run(s, ['overrides', 'extend', 'ov-9', '1h']).code, 6);
+  set(s, 'freeze.harnesses', 'h-a', ['--expires', '1h']);
+  assert.equal(run(s, ['undo'], { input: ['y'] }).code, 0);
+  assert.deepEqual(overrides(s).map((o) => o.id), ['ov-1', 'ov-2']);
+});
+
+test('an override of another workspace is not touched from here; a clash with an active override is said first', () => {
+  const s = mk({ 'ws:workspace': { id: 'ws-1' } });
+  set(s, 'freeze.classes', 'frontier', ['--expires', '2h']);
+  const away = { AIPEX_WORKSPACE: path.join(s.root, 'none'), CLAUDE_PROJECT_DIR: s.root };
+  const r = run(s, ['overrides', 'cancel', 'ov-1'], { env: away, input: ['y'] });
+  assert.equal(r.code, 3);
+  assert.match(r.errs, /OTHER_WORKSPACE/);
+  assert.equal(overrides(s).length, 1);
+  set(s, 'policy.caps.parallel.max', '2', ['--expires', '2h']);
+  const before = tree(s.root);
+  const c = set(s, 'policy.caps.parallel.max', '1');
+  assert.equal(c.code, 3);
+  assert.match(c.out, /OVERRIDE_UNAPPROVED/);
+  assert.equal(tree(s.root), before);
+});
+
+test('SessionStart prints one line per active override', () => {
+  const s = mk();
+  set(s, 'policy.profile', 'frugal', ['--expires', '2h']);
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'role.mjs'), 'context', '--session', 's1'], { env: { ...s.env, PATH: process.env.PATH, NODE_TEST_CONTEXT: '1' }, encoding: 'utf8', input: '' });
+  const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  assert.match(text, /Override ov-1: policy\.profile="frugal" until .* \(set by you\)\./);
+});
+
+test('profile list, use, diff, create and a user preset', () => {
+  const s = mk();
+  assert.equal(run(s, ['profile', 'create', 'night', '--extends', 'frugal']).code, 0);
+  assert.equal(run(s, ['profile', 'create', 'night']).code, 3);
+  const file = path.join(userPath(s.env, 'presets'), 'night.json');
+  fs.writeFileSync(file, JSON.stringify({ ...readJson(file), policy: { caps: { parallel: { max: 1 } } } }));
+  const list = run(s, ['profile', 'list', '--json']).json().data.profiles;
+  assert.deepEqual(list.map((p) => p.name), ['frugal', 'balanced', 'max-quality', 'custom', 'night']);
+  assert.ok(list.every((p) => p.effect));
+  const d = run(s, ['profile', 'diff', 'frugal', 'balanced', '--json']).json().data.fields;
+  assert.deepEqual([d.length, d[0].key, d[0].a, d[0].b], [1, 'policy.profile', 'frugal', 'balanced']);
+  assert.ok(d[0].effect);
+  assert.ok(run(s, ['profile', 'diff', 'night', '--json']).json().data.fields.some((f) => f.key === 'policy.caps.parallel.max'));
+  assert.equal(run(s, ['profile', 'use', 'night'], { input: ['y'] }).code, 0); // custom shifts nothing: it raises from balanced
+  assert.deepEqual([policy(s).profile, policy(s).caps.parallel.max], ['custom', 1]);
+  assert.equal(run(s, ['undo'], { input: ['y'] }).code, 0);
+  assert.equal(run(s, ['profile', 'use', 'frugal', '--until', 'eow']).code, 0);
+  assert.equal(overrides(s)[0].set['policy.profile'], 'frugal');
+  assert.equal(run(s, ['profile', 'use', 'nope']).code, 6);
+});
+
+test('explain: en and pt, allowed values, default, layers, current value and source; unknown exits 6', () => {
+  const s = mk({ 'user:policy': { profile: 'frugal' } });
+  const d = run(s, ['explain', 'policy.profile', '--json']).json().data;
+  assert.ok(d.description_en && d.description_pt);
+  assert.deepEqual([d.default, d.current, d.source.layer, d.layers], ['balanced', 'frugal', 'user', ['user', 'workspace', 'session']]);
+  assert.match(d.allowed, /frugal \| balanced/);
+  assert.equal(run(s, ['explain', 'policy.permissiveness', '--json']).json().data.current.free, 2);
+  assert.match(run(s, ['explain', 'policy.profile', '--lang', 'pt']).out, /Quanto o modelo/);
+  const u = run(s, ['explain', 'policy.profil']);
+  assert.equal(u.code, 6);
+  assert.match(u.errs, /policy\.profile\?/);
+});
+
+test('export: only the profile and tighten-only limits, no personal fact, path, email or secret', () => {
+  const secret = `ghp_${'b'.repeat(36)}`;
+  const s = mk({
+    'user:policy': { profile: 'frugal', pause: false, leadership: { harness: 'h-a' }, neverUse: ['h-a:frontier', secret, 'a@b.co'], caps: { parallel: { max: 2 } }, harnesses: { prefer: { bulk: ['h-b'] } }, brakes: [{ window: 'binding', action: 'limit', maxFronts: 1, note: '/home/x' }] },
+    'user:config': { language: 'pt', editor: '/usr/bin/vi', liveSessionsCommand: ['x'], hints: { agentistics: false }, cortex: { caps: { perLeader: 1 }, budget: { cost: 3 } }, agentistics: { mode: 'on' } },
+  });
+  const out = path.join(s.root, 'team.json');
+  const r = run(s, ['export', '--out', out, '--preset-name', 'ours']);
+  assert.equal(r.code, 0, r.errs);
+  const text = fs.readFileSync(out, 'utf8');
+  assert.deepEqual(JSON.parse(text), {
+    schema: 'aipex/preset/1', version: 1, name: 'ours',
+    policy: { profile: 'frugal', neverUse: ['h-a:frontier'], caps: { parallel: { max: 2 } }, brakes: [{ window: 'binding', action: 'limit', maxFronts: 1 }] },
+    cortex: { caps: { perLeader: 1 } },
+  });
+  assert.equal(run(s, ['export', '--out', out]).code, 3); // never overwrites
+  assert.equal(run(s, ['export']).out, text.replace('"ours"', '"team"').trimEnd());
+});
+
+test('the aipex dispatcher reaches every command', () => {
+  const s = mk();
+  const go = (...a) => spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), ...a], { env: { ...s.env, PATH: process.env.PATH }, encoding: 'utf8' });
+  for (const a of [['config', 'set', 'policy.profile', 'frugal'], ['explain', 'policy.profile'], ['history'], ['profile', 'list'], ['export'], ['overrides', 'list'], ['config', 'show', '--effective', '--source']]) {
+    const r = go(...a);
+    assert.equal(r.status, 0, `${a}: ${r.stderr}`);
+  }
+  assert.equal(go('undo').status, 5); // no terminal to say yes
+  assert.equal(go('overrides', 'bogus').status, 2);
+});
+
+test('config-chat: the skill names only commands that exist and forbids editing files', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'skills', 'config-chat', 'SKILL.md'), 'utf8');
+  assert.match(text, /^---\nname: config-chat\ndescription: /);
+  assert.match(text, /Never edit a configuration/);
+  const used = new Set([...text.matchAll(/`aipex ([a-z]+)/g)].map((m) => m[1]));
+  for (const c of used) assert.ok(['config', 'explain', 'profile', 'account', 'pause', 'resume', 'undo', 'history', 'overrides'].includes(c), c);
+});

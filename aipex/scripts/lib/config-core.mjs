@@ -75,6 +75,12 @@ const KEYS = [
   ['value.minSample', { t: 'int', min: 10, layers: ['user'] }],
 ].map(([key, s]) => ({ key, segs: key.split('.'), layers: ALL, ...s }));
 
+/** The row of a concrete dotted key, or undefined when it is not a setting. */
+export const keySpec = (key) => specOf(key.split('.'));
+/** Every key pattern (`*` stands for a name). */
+export const KEY_PATTERNS = () => KEYS.map((k) => k.key);
+export const GATE = GATE_RE;
+
 const segMatch = (k, s, wild) => s === k || (k === '*' && (!wild || wild.includes(s)));
 const specOf = (segs) => KEYS.find((k) => k.segs.length === segs.length && k.segs.every((x, i) => segMatch(x, segs[i], k.wild)));
 const isPrefix = (segs) => KEYS.some((k) => k.segs.length > segs.length && segs.every((s, i) => segMatch(k.segs[i], s, k.wild)));
@@ -133,8 +139,8 @@ function defaults(preset) {
 // ---- reading and normalizing one layer
 
 /** Ctx collects errors, warnings and unknown keys for one build. */
-function newCtx() {
-  const ctx = { errors: [], warnings: [], unknown: {} };
+function newCtx(overlay) {
+  const ctx = { errors: [], warnings: [], unknown: {}, overlay };
   ctx.err = (id, key) => { ctx.errors.push({ id, key, ...messages(id, key) }); }; // returns undefined: "no value"
   ctx.warn = (id, key) => { if (!ctx.warnings.some((w) => w.id === id && w.key === key)) ctx.warnings.push({ id, key }); };
   return ctx;
@@ -142,8 +148,9 @@ function newCtx() {
 
 /** Reads a JSON layer file: `{}` when absent; null after an error. Strips `schema` and `version`. */
 function readLayer(file, display, ctx) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
+  let text = ctx.overlay?.[file]; // a proposed content (dry run), null meaning "no file"
+  if (text === null) return {};
+  if (text === undefined) try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
   let j;
   try { j = JSON.parse(text); } catch { ctx.err('VAL_JSON', display); return null; }
   if (!isObj(j)) { ctx.err('VAL_JSON', display); return null; }
@@ -453,8 +460,8 @@ export const nowMs = (now, env) => {
   return Number.isFinite(t) ? t : Date.now();
 };
 
-function build(preset, { workspace, env, at, includeUser = true, includeSession = true }) {
-  const ctx = newCtx();
+function build(preset, { workspace, env, at, includeUser = true, includeSession = true, overlay }) {
+  const ctx = newCtx(overlay);
   const m = merger(ctx);
   m.apply({ name: 'default', flat: flatten(defaults(preset), ctx, new Map(), [], true) });
   const user = includeUser ? fileLayer('user', userPath(env, 'policy'), userPath(env, 'config'), userDisplay, ctx) : {};
@@ -548,6 +555,14 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
   return { ctx, effective };
 }
 
+/** 012 §5 visibility: one entry per override of this workspace that is still active. Reads only. */
+export function activeOverrides({ workspace = null, env = process.env, now } = {}) {
+  const at = nowMs(now, env);
+  let id = null;
+  if (workspace) try { const w = JSON.parse(fs.readFileSync(wsPath(workspace, 'workspace'), 'utf8')); if (typeof w.id === 'string') id = w.id; } catch {}
+  return readOverrides(env, userDisplay('overrides'), newCtx()).filter((o) => (o.workspace ?? null) === id && Date.parse(o.expiresAt) > at);
+}
+
 /**
  * 012 §5: called by the next write command, never by a read. Writes one `expiry` journal entry per expired
  * override (journal first, 012 §3), then the file without them. Returns the removed ids.
@@ -578,10 +593,10 @@ export function pruneExpiredOverrides({ env = process.env, now } = {}) {
  * Spec 016 §3.1: `loadEffectiveConfig({ workspace, env, now, lang }) -> { ok, effective, errors[], warnings[] }`.
  * Rebuilt on every call, never cached or written; the object is deep-frozen; with any error there is no object.
  */
-export function loadEffectiveConfig({ workspace = null, env = process.env, now } = {}) {
+export function loadEffectiveConfig({ workspace = null, env = process.env, now, overlay } = {}) {
   const at = nowMs(now, env);
-  let r = build('moderate', { workspace, env, at });
-  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') r = build(r.effective.preset, { workspace, env, at });
+  let r = build('moderate', { workspace, env, at, overlay });
+  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') r = build(r.effective.preset, { workspace, env, at, overlay });
   const { ctx, effective } = r;
   if (ctx.errors.length) return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
   return { ok: true, effective: deepFreeze(effective), errors: [], warnings: ctx.warnings };

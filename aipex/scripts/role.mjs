@@ -7,6 +7,7 @@ import { makeT, lang } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath, userConfigDisplay, assertContained } from './lib/paths.mjs';
 import { fitContext } from './lib/context-budget.mjs';
+import { activeOverrides } from './lib/config-core.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { probeAgentop, liveFromSessions, detect } from './lib/agentistics-core.mjs';
 import { writeNay } from './lib/nay-io.mjs';
@@ -61,6 +62,8 @@ const T = makeT({
     ctxFail: 'The role of this session could not be read; without a registered role the arrangement is A and the session reports to the PE.',
     ctxNoId: 'No session id was visible to the hook; aipex-role needs --session <id>.',
     ctxNoRole: 'This session has no registered role.',
+    ctxOverride: 'Override {id}: {what} until {until} ({by}).',
+    ctxByYou: 'set by you', ctxByAi: 'proposed by the AI',
     ctxRole: 'This session is {role}{front}{product}.',
     ctxFront: ' of front "{front}"',
     ctxProduct: ' (product "{product}")',
@@ -94,6 +97,8 @@ const T = makeT({
     ctxFail: 'O papel desta sessao nao pode ser lido; sem papel registrado o arranjo e o A e a sessao responde ao PE.',
     ctxNoId: 'O gancho nao viu id de sessao; o aipex-role precisa de --session <id>.',
     ctxNoRole: 'Esta sessao nao tem papel registrado.',
+    ctxOverride: 'Sobreposicao {id}: {what} ate {until} ({by}).',
+    ctxByYou: 'definida por voce', ctxByAi: 'proposta pela IA',
     ctxRole: 'Esta sessao e {role}{front}{product}.',
     ctxFront: ' da frente "{front}"',
     ctxProduct: ' (produto "{product}")',
@@ -416,6 +421,13 @@ function cmdContext(argv) {
   } catch {
     lines = [T('ctxActive'), T('ctxFail')];
   }
+  // 012 §5: one line per active override, with its end.
+  try {
+    for (const o of activeOverrides({ workspace: ws })) {
+      const what = [...Object.entries(o.set || {}).map(([k, v]) => `${k}=${JSON.stringify(v)}`), ...Object.entries(o.freeze || {}).filter(([, v]) => v.length).map(([k, v]) => `freeze ${k} ${v.join(',')}`), ...(o.allow ? [`allow ${o.allow.target}`] : [])].join(', ');
+      lines.push(T('ctxOverride', { id: o.id, what, until: new Date(o.expiresAt).toString().slice(0, 21), by: T(o.createdBy === 'ai' ? 'ctxByAi' : 'ctxByYou') }));
+    }
+  } catch {}
   const { text, over } = fitContext(lines.join('\n'), (o) => T('ctxOver', o));
   if (over) process.stderr.write(`aipex: OVER_BUDGET SessionStart additionalContext ${over.actual} > ${over.limit} (+${over.excess})\n`);
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
