@@ -71,7 +71,9 @@ export function privacyIssues(root) {
     if (/\.(png|jpe?g|gif|ico|woff2?)$/i.test(f)) continue;
     try { const b = fs.readFileSync(path.join(root, f)); if (b.length < 2e6 && !b.includes(0)) files[placeholders(f)] = placeholders(b.toString('utf8')); } catch { /* deleted */ }
   }
-  return privacyFindings(files, { deny: [os.userInfo().username] }).map((x) => `${x.file}: ${x.detail}`);
+  // A generic account name (CI runner, root) is a common word, not a private term: it would flag ordinary files.
+  const me = os.userInfo().username, deny = /^(runner|root|ubuntu|user|node|ci|github|admin|build|builder)$/i.test(me) || me.length < 4 ? [] : [me];
+  return privacyFindings(files, { deny }).map((x) => `${x.file}: ${x.detail}`);
 }
 
 export function gates(root, { suite = false, run = sh } = {}) {
