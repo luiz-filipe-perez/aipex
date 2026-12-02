@@ -1,17 +1,28 @@
 # Decisões que dependem do dono
 
-Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líder**, o que acontece em cada opção e o que bloqueia. Nada aqui foi decidido nem executado. Quando você decidir, o líder atualiza as specs e este arquivo. Contexto: [RELEASE-V0.2.0](RELEASE-V0.2.0.md).
+Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líder**, o que acontece em cada opção e o que bloqueia. Respostas do dono de 2026-12-02 estão registradas abaixo, em "Respostas já dadas". O que não tem resposta segue como recomendação. Quando você decidir, o líder atualiza as specs e este arquivo. Contexto: [RELEASE-V0.2.0](RELEASE-V0.2.0.md).
 
 | # | Decisão | Bloqueia |
 |---:|---|---|
-| 1 | Nome público do pacote | publicar em marketplace |
+| 1 | Nome público do pacote (respondido: sugestões abaixo, publica só na v1) | publicar em marketplace |
 | 2 | Spec 030: Q2, Q5, Q8 | nada (já funciona assim) |
-| 3 | `aipex undo` reverte ajustes? | fechar a spec 013 |
+| 3 | `aipex undo` reverte ajustes? (respondido: segue a sugestão do agente) | fechar a spec 013 |
 | 4 | `init --dry-run` sem terminal | fechar a spec 038 (R2) |
 | 5 | Versão v0.2.0 × pacote 0.1.0 | G5f e a tag |
 | 6 | Repositório antigo | anúncio e URLs de instalação |
 | 7 | Issues do fork | o vigia do AIPe |
 | 8 | Já são seus, sem spec nova | v0.2.0 (G3), publicar o fork |
+
+## Respostas já dadas (2026-12-02)
+
+| Assunto | Resposta do dono | O que o agente faz |
+|---|---|---|
+| `aipex undo` e ajustes (item 3) | Manter a sugestão do agente: (b), fazer o `undo` reverter ajustes, depois do v0.2.0 | Entra na fila pós-v0.2.0; a spec 013 A7 fecha quando estiver feito |
+| Nome público do pacote (item 1) | Pediu sugestões; só publica na v1 | Sugestões abaixo; o nome interno segue `aipex` até lá |
+| Bryan | Você manda o link quando houver versão estável para ele testar | Nada a fazer agora |
+| Tag `v0.2.0` | O agente prepara; só tagueia com todos os gates verdes (G3 Windows e G5f seguem abertos) | Sem tag antes dos gates |
+| Cursor, Copilot e Kimi | Você não consegue testar neste PC | Marcados como "alfa" no pacote e nos docs |
+| Itens 2 (030) e 4 (`init --dry-run`) | Você não sabia o que eram; explicados abaixo | Sem resposta sua, vale o comportamento atual (030 Q2/Q5/Q8 como estão; `init` recusa sem terminal) |
 
 ## 1. Nome público do pacote ([032](../../specs/032-marketplace-packaging.md) Q5 e Q7)
 
@@ -21,13 +32,27 @@ Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líd
 - **Consequência:** (a) mantém instalações e docs como estão; o gerador já lê o nome do `plugin.json` e nada muda no código. (b) obriga a mudar manifestos, README e testes. (c) não custa nada.
 - **Bloqueia:** só a publicação em marketplace. O v0.2.0 oculto não depende disso.
 
-## 2. Spec 030 (aprendizado), Q2, Q5 e Q8
+- **Sugestões de nome público (resposta de 2026-12-02: só publica na v1).** Todos conferidos com `npm view` em 2026-12-02: nenhum existe no npm (nem `aipex`). Isso não garante marca livre nem nome livre nos marketplaces do Cursor, Copilot ou Gemini; confira lá antes de publicar.
 
-- **Q2: aprendizado desligado por padrão** (`enabled: false`, janela 28 dias)? Opções: sim (já está assim no código) ou ligado. **Recomendo sim:** aprender muda gasto; você liga quando quiser, e os números só valem depois de semanas de dados (030 §8).
-- **Q5: faixas do Cortex só em relatório**, sem gravar chaves de política? Opções: sim (já assim) ou gravar. **Recomendo sim:** são constantes de preset; mudar é emenda sua à 016/023.
-- **Q8: o `aipex status` mostra a linha `Learned floors: <n> waiting / <n> active`?** Hoje existe só em `learn status`. Opções: sim ou não. **Recomendo sim:** é uma linha, pequena; a 024 manda no formato.
-- **Consequência de "não":** Q2 e Q5, vira mudança de código e de testes; Q8, a linha fica só em `learn status`.
-- **Bloqueia:** nada. Responder Q2 e Q5 só tira a etiqueta "pendente do dono" da spec.
+| Nome | Prós | Contras |
+|---|---|---|
+| `aipex` (manter) | Já é o nome nos docs, comandos e testes; nada muda | Parece o AIPe (do Bryan): pode confundir quem procura |
+| `aipex-kit` | Mantém o nome e diz o que é (kit para qualquer harness) | "kit" é genérico; um pouco mais longo |
+| `aipex-method` | Destaca que é um método (papéis, aprovação, roteamento) | Soa só como documentação, e o produto tem CLI |
+| `aipex-router` | Diz o que o comando principal faz (`route`) | Estreito: o AIPEx faz mais que rotear |
+| `aipex-pe` | Marca que é a variante do PE, separa do AIPe | Críptico para quem não conhece o PE |
+
+  **Recomendação: manter `aipex` até a v1 e, se for preciso separar do AIPe, `aipex-kit`.**
+
+## 2. Spec 030 (aprendizado): três perguntas simples
+
+Contexto: o AIPEx pode **aprender com o que já aconteceu**: se um tipo de tarefa falha com um modelo barato, ele passa a sugerir um modelo melhor para esse tipo. A spec 030 tem três perguntas de acabamento sobre isso. **Se você não responder, nada muda: vale o que já está no código.**
+
+- **Q2, o aprendizado já vem ligado?** Hoje vem **desligado**: o AIPEx só aprende depois que você ligar. Faz sentido porque aprender muda o gasto, e os números só ficam confiáveis depois de umas quatro semanas de uso. *Recomendação: manter desligado.*
+- **Q5, o AIPEx pode gravar sozinho as faixas do "conselheiro de raciocínio pesado" (Cortex)?** Hoje ele só **mostra um relatório** do que mudaria, sem gravar nada. *Recomendação: manter assim; mudar as faixas é decisão sua.*
+- **Q8, o comando `aipex status` mostra uma linha a mais com quantas regras aprendidas estão esperando e quantas já valem?** Hoje essa linha só aparece em `aipex learn status`. *Recomendação: sim, é uma linha pequena (precisa de um ajuste de código e de teste).*
+- **Se disser "não" a Q2 ou Q5:** vira mudança de código e de testes. **Q8 "não":** a linha fica só no `learn status`.
+- **Bloqueia:** nada.
 
 ## 3. `aipex undo` deve reverter ajustes? ([013](../../specs/013-project-adjustments.md) A7)
 
@@ -39,11 +64,11 @@ Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líd
 
 ## 4. `init --dry-run` sem terminal ([038](../../specs/038-onboarding-next-step.md) R2, [040](../../specs/040-approval-messages.md))
 
-- **Contexto:** `init` é um portão de aprovação. Sem terminal ele recusa; quem testa sem terminal não consegue nem ver o que mudaria.
-- **Opções:** (a) manter assim; (b) permitir `--dry-run` que **só imprime** o que mudaria, sem token e sem escrever nada; (c) (b) mais `--answers-template`, que imprime um modelo das respostas.
-- **Recomendação: (c).** Uma simulação que não escreve nada não contorna a aprovação; um teste deve provar zero escrita em disco. Resolve F5/A4/A5 do relatório de uso.
-- **Consequência:** (a) mantém a fricção. (b)/(c) dão previsão, e a garantia de "sem escrita" vira regra testada. É o seu "sim" que a spec exige para mexer num portão.
-- **Bloqueia:** a spec 038 R2 e a ideia de `init` automático em CI. Não bloqueia o v0.2.0.
+- **O ponto, em palavras simples:** o comando `init` configura o AIPEx e **pede o seu "sim" num terminal** antes de gravar qualquer coisa. Se você roda sem terminal (um script, um teste, um agente), ele simplesmente recusa, e você não consegue nem **ver o que ele faria**.
+- **A proposta:** um modo `--dry-run` que **só mostra na tela o que mudaria, sem gravar nada** e sem precisar do seu "sim", porque não muda nada no disco. Opcionalmente, `--answers-template`, que imprime um modelo em branco das respostas para você preencher.
+- **Como fica seguro:** um teste automático prova que o modo não escreve nenhum arquivo.
+- **Recomendação: sim aos dois.** **Se não houver resposta:** continua recusando sem terminal, como hoje.
+- **Bloqueia:** a spec 038 R2. Não bloqueia o v0.2.0.
 
 ## 5. Versão v0.2.0 × pacote 0.1.0 (gate G5f)
 

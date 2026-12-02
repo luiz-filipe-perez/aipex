@@ -13,14 +13,14 @@ Fonte dos fatos: [STATUS-AUDIT](../../specs/STATUS-AUDIT.md), [ROADMAP](../../sp
 - Ajustes por projeto (`aipex adjust`), com aprovação humana para texto livre.
 - Liderança: Cortex, passagem de bastão, `aipex role assert` (declara e confere o papel ao abrir a sessão), adaptador do Agentistics.
 - Aprendizado por resultados (`aipex learn`) e livro de valor líquido (`aipex value`): **desligados por padrão**.
-- Pacotes offline para Gemini, Cursor e Copilot (`aipex package`).
+- Pacotes offline para Gemini, Cursor (alfa) e Copilot (alfa) (`aipex package`).
 - Trabalho de fork: `UPSTREAM.md`, verificação de contrato com o AIPe, vigia diário de versão nova do AIPe, relatórios de problema (`aipex report`, só imprime).
 - 1024 testes automáticos passando (Node 24 e Node 18).
 
 **O que ainda é parcial (dito com honestidade)**
 - Configuração (012): faltam `config edit`, `reset --all-state`, achados de configuração no `doctor` e `undo` de conta e catálogo.
 - `aipex undo` não reverte ajustes (013): ele imprime o comando inverso.
-- Nenhum medidor de uso real: todo harness está em `usage: none` (027, 031). Cursor, Copilot e Kimi precisam das suas contas.
+- Nenhum medidor de uso real: todo harness está em `usage: none` (027, 031). Cursor, Copilot e Kimi (alfa) precisam das suas contas.
 - Publicação em marketplaces não existe (032). A primeira sincronização real com o AIPe não foi feita (036).
 - **Não testado no Windows.** O plugin do Claude (`claude plugin validate`) não foi revalidado na árvore atual.
 

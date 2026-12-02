@@ -65,6 +65,7 @@ whose CLI is on `PATH` or whose `~/.<name>` or workspace `.<name>` folder exists
 stops with exit code 2 when it finds none).
 An unknown option stops the installer with exit code 2. Codex and Antigravity read
 `AGENTS.md` (`--harness codex`); Gemini CLI reads `GEMINI.md` (`--harness gemini`).
+**Alpha:** Cursor, Copilot and Kimi (`--harness cursor|copilot|kimi`, `aipex package cursor|copilot`) are untested on real installs and have no usage meter; the installer says so. Claude, Codex and Gemini are the tested ones.
 Re-running is safe: managed blocks (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`) are
 replaced, never duplicated, an existing git hook is added to, never overwritten, and a
 second run changes no file.

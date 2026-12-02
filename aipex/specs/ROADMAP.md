@@ -32,7 +32,7 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 
 | Item | Where |
 |---|---|
-| F4 learning (`aipex learn`), tier 2 adapters (Cursor, Copilot, Kimi), `aipex package gemini` | specs 030, 031, 032: implemented and merged |
+| F4 learning (`aipex learn`), tier 2 adapters (Cursor, Copilot, Kimi: alpha), `aipex package gemini` | specs 030, 031, 032: implemented and merged |
 | Role declared and verified at session open | spec 033: implemented (`aipex role assert`) |
 | Fork of AIPe created and populated | spec 029 §12.2 |
 | Spec 028 net-value ledger (`aipex value`; D9: `kind` grouping, `minSample: 10`, UTC `day`, `value.enabled` opt-in) | implemented (`aipex/scripts/value.mjs`; [028](028-net-value-ledger.md)); answers [014](014-token-budget.md) §8 Q1 |
@@ -47,7 +47,7 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 |---|---|---|---|
 | [012](012-config-management.md) | `config get/unset/edit/migrate`, `reset`, `import`, `validate`, doctor configuration findings and `--fix-safe`, editor in `profile create`, `undo` of account and catalog changes, schema files with `x-layers`/`x-risk` | Not built; `aipex/schemas/` holds only `answers` and `effective` | M |
 | [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | `aipex undo` is spec 012's and not built | S |
-| [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi | Need the owner's accounts; adapters stay at `usage: none` | M |
+| [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi (alpha) | Need the owner's accounts; adapters stay at `usage: none` | M |
 | [032](032-marketplace-packaging.md) | Live `**verify**` fields, publishing | Open questions Q1/Q2/Q4/Q5 (public name)/Q7 (marketplace accounts) | M |
 | [029](029-fork-of-aipe.md) §8 | First real sync PR (step 12), rename or archive of the old repository (step 10), first contribution to AIPe (step 13) | The merge itself and the owner's calls | M |
 | [022](022-verification-release.md) §3.4 | Gate 5 re-run after the history rewrite of the fork import, gate 3 (`win32`), tag `v0.2.0` | Not re-run; never tagged | S |

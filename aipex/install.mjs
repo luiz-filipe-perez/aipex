@@ -35,6 +35,8 @@ import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
+
+const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test these yet (2026-12-02)
 import crypto from "node:crypto";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock, removeListed };
@@ -53,6 +55,7 @@ const T = {
     wrote: "wrote", removed: "removed block from", unchanged: "unchanged", deleted: "deleted",
     noAipe: "AIPe workspace not found (no .aipe/ here); only the plugin and AGENTS.md/GEMINI.md blocks are handled.",
     noGit: "not a git repository; pair guard hook skipped.",
+    alpha: "alpha: not tested on a real install yet (docs/OWNER/ROTEIRO-HARNESSES.md).",
     dry: "[dry-run]", done: "Done.", donePending: "Done, but the plugin step is pending: run the claude commands above.", noWs: "workspace folder not found", nextMigrate: "Next: aipex migrate --workspace", unknownHarness: "unknown harness",
     cfg: "created config", run: "running", runtime: "copied runtime to",
     hookOutside: "core.hooksPath points outside this repository ({dir}); left untouched. To enable the pair guard, add this line to your pre-commit hook yourself:",
@@ -71,6 +74,7 @@ const T = {
     wrote: "gravado", removed: "bloco removido de", unchanged: "sem mudanca", deleted: "apagado",
     noAipe: "Workspace do AIPe nao encontrado (sem .aipe/ aqui); so o plugin e os blocos de AGENTS.md/GEMINI.md sao tratados.",
     noGit: "nao e um repositorio git; gancho do pair guard ignorado.",
+    alpha: "alfa: ainda nao testado numa instalacao real (docs/OWNER/ROTEIRO-HARNESSES.md).",
     dry: "[simulacao]", done: "Pronto.", donePending: "Pronto, mas o passo do plugin esta pendente: rode os comandos claude acima.", noWs: "pasta do workspace nao encontrada", nextMigrate: "Proximo passo: aipex migrate --workspace", unknownHarness: "harness desconhecido",
     cfg: "config criada", run: "executando", runtime: "runtime copiado para",
     hookOutside: "core.hooksPath aponta para fora deste repositorio ({dir}); nao foi tocado. Para ligar o pair guard, ponha voce mesmo esta linha no seu hook pre-commit:",
@@ -483,6 +487,7 @@ export function run(argv, log = console.log) {
     const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
     if (a) INSTALLERS[a.install.kind](a.install, ws, opts, msg);
     else log(`${msg.unknownHarness}: ${h}`);
+    if (ALPHA_HARNESSES.includes(h)) log(`${h}: ${msg.alpha}`);
   }
   if (fs.existsSync(ws)) {
     if (!o.uninstall) {

@@ -1,5 +1,7 @@
 # Roteiro do dono: testar Cursor, Copilot e Kimi de verdade
 
+> **Status: alfa.** Decisão do dono (2026-12-02): neste PC ele não consegue testar os três; ficam marcados como "alfa" no pacote e nos docs até alguém rodar este roteiro.
+
 Para quem tem as ferramentas e as contas (o agente nunca entra nelas: spec [031](../../specs/031-tier2-live-verification.md) §4). Base: specs [020](../../specs/020-harness-contract.md) §3.1, [031](../../specs/031-tier2-live-verification.md) e [032](../../specs/032-marketplace-packaging.md). Os comandos abaixo existem no código de hoje; o que é a ferramenta de terceiros (abrir, perguntar) vem das specs e **precisa ser conferido por você**, com a versão que você tem.
 Use **só contas pessoais** (nada de conta de trabalho). Nada daqui publica ou envia coisa alguma.
 

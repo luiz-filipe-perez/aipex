@@ -61,6 +61,7 @@ cuja CLI está no `PATH` ou cuja pasta `~/.<nome>` ou `.<nome>` do workspace exi
 sai com código 2 se não achar nenhum).
 Uma opção desconhecida para o instalador com código de saída 2. Codex e Antigravity leem
 `AGENTS.md` (`--harness codex`); Gemini CLI lê `GEMINI.md` (`--harness gemini`).
+**Alfa:** Cursor, Copilot e Kimi (`--harness cursor|copilot|kimi`, `aipex package cursor|copilot`) ainda não foram testados numa instalação real e não têm medidor de uso; o instalador avisa. Claude, Codex e Gemini são os testados.
 Executar novamente é seguro: blocos gerenciados (`<!-- aipex:begin -->` ... `<!-- aipex:end -->`)
 são substituídos, nunca duplicados. Um git hook existente recebe a adição, nunca é sobrescrito,
 e uma segunda execução não muda nenhum arquivo.
