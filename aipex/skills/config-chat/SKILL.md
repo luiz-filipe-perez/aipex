@@ -1,6 +1,6 @@
 ---
 name: config-chat
-description: Use when the person asks in plain words to change how AIPEx behaves (spend more or less, stop or start asking, freeze a model, cap usage, undo a setting, see why a setting applies). Maps the wish to real keys and applies it only through the aipex CLI, with the approval rules of Spec 012.
+description: Use when the person asks to change how AIPEx behaves (spend, asking, a model, a cap, undo). Applies it only through the aipex CLI.
 ---
 
 # config-chat
