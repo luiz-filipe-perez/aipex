@@ -16,7 +16,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | implemented (F1, F1b, F2, F3; audited 2026-12-02) |
 | [011](011-economics.md) | economics | implemented (2026-11-25) |
-| [012](012-config-management.md) | configuration management | partial: `config show --effective`, `pause`/`resume`, `init --only`, `catalog refresh` exist; `config set/undo/history/profile/...` and the `config-chat` skill do not |
+| [012](012-config-management.md) | configuration management | partial: `config show/set`, `explain`, `history`, `undo`, `profile`, `export`, `overrides`, `pause`/`resume` and the `config-chat` skill exist; `config get/unset/edit/migrate`, `reset`, `import`, `validate` and the doctor findings do not |
 | [013](013-project-adjustments.md) | project adjustments | implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, 016 `preferences[]`) |
 | [014](014-token-budget.md) | token and credit budget | implemented (`aipex doctor --budget`, caps enforced; §8.1 approved by the lead under the owner's delegation, 2026-11-25) |
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | implemented |

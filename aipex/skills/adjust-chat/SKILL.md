@@ -1,6 +1,6 @@
 ---
 name: adjust-chat
-description: Use when the owner states a small working preference for this project ("use pnpm here", "commits in Portuguese", "docs go in docs/") or asks which adjustments apply. Saves, edits, pauses or removes it with aipex adjust; configuration keys go to config-chat.
+description: Use when the owner states a small working preference for this project ("use pnpm here", "commits in Portuguese", "docs go in docs/") or asks which adjustments apply. Saves, edits, pauses or removes it with aipex adjust; config keys go to config-chat.
 ---
 
 # adjust-chat

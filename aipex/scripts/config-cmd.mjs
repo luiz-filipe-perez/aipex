@@ -1,0 +1,730 @@
+// Spec 012 §2 to §5: `config set`, `explain`, `history`, `undo`, `profile`, `export` and `overrides`.
+// Reads layers through config-core, writes through config-write and safe-fs. What raises spend or permissiveness is
+// decided by comparing the effective configuration before and after (§4.3), never by what the caller says.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { userDir, userPath, wsPath, userDisplay } from './lib/paths.mjs';
+import { writeGuarded, acquireLock } from './lib/safe-fs.mjs';
+import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
+import { fileBody, applyChange } from './lib/config-write.mjs';
+import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
+import { findWorkspace } from './lib/common-workspace.mjs';
+import { lang as envLang } from './lib/common-i18n.mjs';
+import { messages } from './lib/config-i18n.mjs';
+import { makeReader, makeAsk } from './lib/onboard-ask.mjs';
+import { KEY_DOCS } from './lib/config-keys.mjs';
+
+export const COMMANDS = ['explain', 'history', 'undo', 'profile', 'export', 'overrides'];
+const PROFILES = ['frugal', 'balanced', 'max-quality', 'custom'];
+const LAYERS = ['default', 'user', 'workspace', 'session'];
+
+// [exit code, en, pt]
+const M = {
+  USAGE: [2, 'Usage: aipex config set <key> <value> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <key> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duration>', 'Uso: aipex config set <chave> <valor> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <chave> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duração>'],
+  UNKNOWN_KEY: [6, '`{key}` is not a setting.{hint}', '`{key}` não é uma configuração.{hint}'],
+  UNKNOWN_PROFILE: [6, '`{key}` is not a profile.', '`{key}` não é um perfil.'],
+  UNKNOWN_CHANGE: [6, 'There is no change `{key}` to undo.', 'Não há a mudança `{key}` para desfazer.'],
+  UNKNOWN_OVERRIDE: [6, 'There is no active override `{key}`.', 'Não há a sobreposição ativa `{key}`.'],
+  LAYER_NOT_ALLOWED: [7, '`{key}` cannot be written in this layer.', '`{key}` não pode ser gravada nesta camada.'],
+  ACCOUNT_KEY: [7, '`{key}` is a fact about your account: it is answered by you with `aipex account add`, never set here.', '`{key}` é um fato da sua conta: quem responde é você, com `aipex account add`, nunca por aqui.'],
+  PAUSE_KEY: [7, 'Only `aipex pause` and `aipex resume` change `{key}`.', 'Só `aipex pause` e `aipex resume` mudam `{key}`.'],
+  EXEC_KEY: [7, '`{key}` runs a command: edit your user config.json by hand.', '`{key}` executa um comando: edite à mão o seu config.json de usuário.'],
+  SECRET_IN_CONFIG: [3, 'The value of `{key}` looks like a secret, so nothing was written.', 'O valor de `{key}` parece um segredo, então nada foi gravado.'],
+  FILE_UNREADABLE: [3, '`{key}` is not readable JSON; fix or delete it.', '`{key}` não é um JSON legível; corrija ou apague.'],
+  OTHER_WORKSPACE: [3, '`{key}` belongs to another workspace: run this inside it (or with --workspace).', '`{key}` é de outro workspace: rode dentro dele (ou com --workspace).'],
+  NO_STATE_DIR: [3, 'No AIPe workspace here for the workspace layer.', 'Não há workspace do AIPe aqui para a camada workspace.'],
+  CONFIG_INVALID: [3, 'The configuration would not load with this change, so nothing was written.', 'A configuração não carregaria com essa mudança, então nada foi gravado.'],
+  CONFIG_BUSY: [9, 'Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'],
+  CONFIG_CONCURRENT: [9, 'A file changed while this ran; run it again.', 'Um arquivo mudou durante a execução; rode de novo.'],
+  EXPIRES_BAD: [2, '`{key}` is not a time in the future (30m, 2h, 1d, fri, eod, eow or ISO 8601).', '`{key}` não é um momento futuro (30m, 2h, 1d, fri, eod, eow ou ISO 8601).'],
+  EXPIRES_TOO_LONG: [3, 'A temporary change lasts at most 7 days when it raises and 30 days when it lowers; for longer, use a normal edit (without --expires).', 'Uma mudança temporária dura no máximo 7 dias quando aumenta e 30 quando reduz; para mais, faça uma edição normal (sem --expires).'],
+  EXPIRES_REQUIRED: [2, '`{key}` is only temporary: give --expires.', '`{key}` é só temporária: informe --expires.'],
+  WHY_REQUIRED: [2, 'A change made by the AI (`--via skill`) needs --why.', 'Uma mudança feita pela IA (`--via skill`) precisa de --why.'],
+  APPROVAL_REQUIRED: [5, 'This needs your yes. Run it at a terminal, or run it with --dry-run at a terminal and repeat with AIPEX_HUMAN_APPROVAL=<token>. Nothing was written.', 'Isto precisa do seu sim. Rode num terminal, ou rode com --dry-run num terminal e repita com AIPEX_HUMAN_APPROVAL=<token>. Nada foi gravado.'],
+  APPROVAL_INVALID: [5, 'The approval token is not valid for this change. Nothing was written.', 'O token de aprovação não vale para esta mudança. Nada foi gravado.'],
+  UNDO_UNSUPPORTED: [7, '`{key}` cannot be undone by this command (accounts and catalog changes keep a snapshot in your user state folder).', '`{key}` não pode ser desfeita por este comando (mudanças de conta e catálogo guardam uma cópia na sua pasta de estado de usuário).'],
+  PROFILE_EXISTS: [3, 'The profile or file `{key}` already exists.', 'O perfil ou arquivo `{key}` já existe.'],
+};
+
+class Fail extends Error { constructor(id, key = '', extra = {}) { super(id); this.id = id; this.key = key; this.extra = extra; } }
+const errorOf = (id, key, extra = {}) => {
+  const [, en, pt] = M[id];
+  const fill = (s) => s.replace('{key}', key).replace('{hint}', extra.suggest ? ` ${extra.suggest}?` : '');
+  return { id, key: key || null, message_en: fill(en), message_pt: fill(pt) };
+};
+
+// ---- small helpers
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const getAt = (o, p) => p.reduce((x, k) => (isObj(x) ? x[k] : undefined), o);
+function setAt(o, p, v) {
+  const [k, ...rest] = p;
+  if (!rest.length) { if (v === undefined) delete o[k]; else o[k] = v; return o; }
+  if (!isObj(o[k])) { if (v === undefined) return o; o[k] = {}; }
+  setAt(o[k], rest, v);
+  if (!Object.keys(o[k]).length) delete o[k];
+  return o;
+}
+const SECRET = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY)/;
+const hasSecret = (v) => SECRET.test(JSON.stringify(v ?? null));
+
+/** Which file holds a key and the path inside it (`policy.json` holds the policy object itself). */
+const place = (key) => { const s = key.split('.'); return s[0] === 'policy' ? { file: 'policy', path: s.slice(1) } : { file: 'config', path: s }; };
+
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+const suggest = (key) => KEY_PATTERNS().find((k) => distance(k.replace('.*', ''), key) <= 2);
+
+/** The row of a settable key; `policy.permissiveness` alone is the scalar form of its per-billing map. */
+const UNSAFE_SEG = /(^|\.)(__proto__|constructor|prototype)(\.|$)/;
+const specFor = (key) => (UNSAFE_SEG.test(key) ? null : key === 'policy.permissiveness' ? keySpec('policy.permissiveness.free') : keySpec(key));
+const docFor = (key) => { const s = specFor(key); return s ? KEY_DOCS[s.key] : null; };
+
+function refuseKey(key) {
+  if (/^(accounts|approvals|approvers)([.[]|$)/.test(key)) throw new Fail('ACCOUNT_KEY', key);
+  if (key === 'policy.pause') throw new Fail('PAUSE_KEY', key);
+  if (/command/i.test(key) || /^limits\.(cli|manualCaps)(\.|$)/.test(key) || key === 'sessionIdEnv') throw new Fail('EXEC_KEY', key);
+  if (!specFor(key) || key.includes('*')) throw new Fail('UNKNOWN_KEY', key, { suggest: suggest(key) });
+}
+
+// ---- time (012 §5)
+
+const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const UNIT = { m: 60e3, h: 3600e3, d: 86400e3 };
+/** `30m`, `2h`, `1d`, `eod`, `eow`, `fri`, `fri 18:00`, ISO 8601 -> epoch ms (local time), or NaN. */
+export function parseUntil(text, at) {
+  const t = String(text).trim().toLowerCase();
+  const rel = /^(\d+)([mhd])$/.exec(t);
+  if (rel) return at + Number(rel[1]) * UNIT[rel[2]];
+  const day = /^(eod|eow|sun|mon|tue|wed|thu|fri|sat)(?:[ t](\d{1,2}):(\d{2}))?$/.exec(t);
+  if (!day) return /^\d{4}-\d{2}-\d{2}/.test(t) ? Date.parse(String(text).trim()) : NaN;
+  const d = new Date(at);
+  const ahead = day[1] === 'eod' ? 0 : day[1] === 'eow' ? (7 - d.getDay()) % 7 : (DAYS.indexOf(day[1]) - d.getDay() + 7) % 7 || 7;
+  d.setDate(d.getDate() + ahead);
+  if (day[2] !== undefined) d.setHours(Number(day[2]), Number(day[3]), 0, 0); else d.setHours(23, 59, 59, 0);
+  return d.getTime();
+}
+
+// ---- effective before/after and what the difference costs (012 §4.3)
+
+/** Env without AIPEX overrides of keys: they must not hide what a file change does. */
+const bare = (env) => Object.fromEntries(['HOME', 'USERPROFILE', 'AIPEX_HOME', 'AIPEX_NOW'].filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
+
+function load(ctx, { overlay, workspace = null } = {}) {
+  const r = loadEffectiveConfig({ workspace, env: bare(ctx.env), now: ctx.now, overlay });
+  return r.ok ? { effective: r.effective, errors: [] } : { effective: null, errors: r.errors };
+}
+
+function flat(v, prefix, out) {
+  if (isObj(v)) for (const [k, x] of Object.entries(v)) flat(x, prefix ? `${prefix}.${k}` : k, out);
+  else out.set(prefix, v);
+  return out;
+}
+function flatEffective(e) {
+  const out = new Map([['policy.preset', e.preset]]);
+  for (const s of ['policy', 'limits', 'agentistics', 'hints', 'reports', 'cortex', 'value']) if (e[s]) flat(e[s], s, out);
+  return out;
+}
+
+const direction = (key, from, to) => directionOf(key, specFor(key), docFor(key)?.[0], from, to);
+
+/** The differences between two effective objects, freezes and allowances included. */
+function compare(before, after) {
+  const a = flatEffective(before); const b = flatEffective(after);
+  const rows = [];
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    const from = a.get(key); const to = b.get(key);
+    if (same(from, to)) continue;
+    const dir = direction(key, from, to);
+    rows.push({ key, from: from ?? null, to: to ?? null, dir, risk: docFor(key)?.[0], blind: dir > 0 && direction(key, to, from) > 0 }); // blind: no way to tell which way
+  }
+  for (const [f, list] of Object.entries(before.overrides.freeze)) {
+    const now = after.overrides.freeze[f];
+    if (!same(list, now)) rows.push({ key: `freeze.${f}`, from: list, to: now, dir: list.some((x) => !now.includes(x)) ? 1 : -1, risk: 'spend' });
+  }
+  const allow = (e) => e.approvals.allowances.map((x) => `${x.target} ${x.kinds.join(',')}`.trim());
+  const [wa, wb] = [allow(before), allow(after)];
+  if (!same(wa, wb)) rows.push({ key: 'allow', from: wa, to: wb, dir: wb.some((x) => !wa.includes(x)) ? 1 : -1, risk: 'permission' });
+  return rows;
+}
+
+function judge(rows) {
+  const up = rows.filter((r) => r.dir > 0);
+  return {
+    raisesSpend: up.some((r) => r.risk === 'spend'),
+    raisesPermissiveness: up.some((r) => r.risk === 'permission'),
+    raises: up.length > 0, lowers: rows.some((r) => r.dir < 0), blind: up.length > 0 && up.every((r) => r.blind),
+  };
+}
+
+/** The lowest permissiveness that applies to an account you have (subscription when there is none). */
+function level(effective) {
+  const kinds = effective.accounts.map((a) => a.billing).filter((b) => BILLINGS.includes(b));
+  return Math.min(...(kinds.length ? kinds : ['subscription']).map((b) => effective.policy.permissiveness[b]));
+}
+
+const needsYes = (j, effective, layer) => j.raises || layer === 'workspace' || (j.lowers && level(effective) === 0);
+
+function effectSentence(rows, j, until) {
+  const parts = rows.map((r) => `${r.key}: ${JSON.stringify(r.from)} -> ${JSON.stringify(r.to)}`).join('; ') || 'no change in the effective configuration';
+  const what = j.refused ? 'would be refused by the loader without your yes: it counts as a raise against your files' : j.raises ? (j.blind ? 'changes a key whose direction AIPEx cannot tell, so it counts as a raise' : j.raisesSpend ? 'raises spend' : 'raises permissiveness') : j.lowers ? 'lowers spend or permissiveness' : 'is neutral';
+  return `${parts}. It ${what}${until ? `, temporary until ${until}` : ''}.`;
+}
+
+// ---- the approval gate and the envelope
+
+function newCtx(o, io) {
+  const env = io.env;
+  const lang = o.lang || envLang(env);
+  const now = nowMs(undefined, env); // AIPEX_NOW only under the test runner, like approvals.mjs (N14, N16)
+  const workspace = o.workspace ? path.resolve(o.workspace) : findWorkspace(env);
+  return { ...io, o, env, lang, now, workspace, warnings: [] };
+}
+
+const out = (ctx, data, lines, code = 0, needsApproval = null, errors = []) => {
+  if (ctx.o.json) ctx.log(JSON.stringify({ ok: !errors.length, command: ctx.command, schemaVersion: 1, data, warnings: ctx.warnings, errors, needsApproval }, null, 2));
+  else if (!ctx.o.quiet) for (const l of lines) ctx.log(l);
+  return code;
+};
+
+/**
+ * The single gate of §4.3. Returns `{ done }` (exit code: dry run), or `{ approvedBy, spend }` to go on.
+ * `bind` ties a token to the content it was issued for.
+ */
+function gate(ctx, { op, bind, need, judged, data, summary, scope = null }) {
+  // `scope`: the workspace a change is for, so a token approved for one place is no good in another (N1)
+  const changeId = `cfg-${sha(JSON.stringify(scope ? [...op, { workspace: scope }] : op)).slice(0, 16)}`;
+  const approval = { id: changeId, summary, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
+  if (ctx.o.dryRun) {
+    const lines = [summary];
+    if (need) {
+      const issued = issueApproval(changeId, { env: ctx.env, now: ctx.now, bind, ...(ctx.terminal ? { terminal: ctx.terminal } : {}) });
+      lines.push(issued.ok ? 'Needs your yes: the token went to this terminal. / Precisa do seu sim: o token foi para este terminal.'
+        : 'Needs your yes: run this dry run in a terminal of your own. / Precisa do seu sim: rode este dry run num terminal seu.');
+      return { done: out(ctx, { ...data, dryRun: true, tokenIssued: issued.ok }, lines, 0, approval) };
+    }
+    return { done: out(ctx, { ...data, dryRun: true }, lines) };
+  }
+  if (!need) return { approvedBy: 'none-needed' };
+  const token = ctx.env.AIPEX_HUMAN_APPROVAL;
+  const refuse = (id) => ({ done: out(ctx, data, [`${summary}`, errorOf(id)[`message_${ctx.lang}`]], 5, approval, [errorOf(id)]) });
+  if (token) {
+    if (!checkApproval(changeId, token, { env: ctx.env, now: ctx.now, bind })) return refuse('APPROVAL_INVALID');
+    // single use: spent before anything is written, so two processes cannot both use it (N6)
+    if (!consumeApproval(changeId, token, { env: ctx.env, now: ctx.now, bind })) return refuse('APPROVAL_INVALID');
+    return { approvedBy: 'human' };
+  }
+  const reader = makeReader(ctx.input);
+  if (!reader) return refuse('APPROVAL_REQUIRED');
+  const say = ctx.o.json ? ctx.err : ctx.log;
+  say(summary);
+  const q = makeAsk({ reader, log: say, lang: ctx.lang });
+  if (!q.yesNo(ctx.lang === 'pt' ? 'Aplicar? [s/N]' : 'Apply? [y/N]')) return refuse('APPROVAL_REQUIRED');
+  return { approvedBy: 'human' };
+}
+
+const actorOf = (ctx) => (ctx.o.via === 'skill' ? { kind: 'ai', label: 'config-chat' } : { kind: 'human', label: 'cli' });
+const newChangeId = (at) => `ch-${new Date(at).toISOString().replace(/[-:]/g, '').slice(0, 15)}-${crypto.randomBytes(2).toString('hex')}`;
+
+// ---- file layers
+
+/** The two files of a layer, parsed (without schema/version), with the hash read. */
+function readFiles(ctx, layer) {
+  const files = {};
+  for (const name of ['policy', 'config']) {
+    const file = layer === 'workspace' ? wsPath(ctx.workspace, name) : userPath(ctx.env, name);
+    const raw = readText(file);
+    let obj = {};
+    if (raw !== null) {
+      try { const j = JSON.parse(raw); if (!isObj(j)) throw new Error('shape'); const { schema, version, ...rest } = j; obj = rest; } catch { throw new Fail('FILE_UNREADABLE', `${name}.json`); }
+    }
+    files[name] = { file, obj, next: clone(obj), hash: raw === null ? null : sha(raw), changed: false };
+  }
+  return files;
+}
+
+/** `edits`: `[{ key, to }]` (`to` undefined removes). Writes one layer, gated and journaled. */
+function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmpty = false }) {
+  if (layer === 'workspace' && !ctx.workspace) throw new Fail('NO_STATE_DIR');
+  const files = readFiles(ctx, layer);
+  const changes = [];
+  for (const { key, to } of edits) {
+    const { file, path: p } = place(key);
+    const from = getAt(files[file].next, p);
+    if (same(from, to)) continue;
+    setAt(files[file].next, p, clone(to));
+    files[file].changed = true;
+    changes.push({ file, key, from: from === undefined ? null : clone(from), to: to === undefined ? null : clone(to) });
+  }
+  if (!changes.length && !allowEmpty) return out(ctx, { changed: false, changeId: null, diff: [] }, ['Already so; nothing to write. / Já está assim; nada a gravar.']);
+  const workspace = layer === 'workspace' ? ctx.workspace : null;
+  const overlay = Object.fromEntries(Object.entries(files).filter(([, f]) => f.changed).map(([n, f]) => [f.file, fileBody(n, f.next)]));
+  const noOverrides = { [userPath(ctx.env, 'overrides')]: null };
+  const before = load(ctx, { workspace, overlay: noOverrides });
+  const after = load(ctx, { workspace, overlay: { ...noOverrides, ...overlay } });
+  const known = new Set(before.errors.map((e) => `${e.id}|${e.key}`));
+  const fresh = after.errors.filter((e) => !known.has(`${e.id}|${e.key}`));
+  if (fresh.length) return out(ctx, null, fresh.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), 3, null, fresh);
+  if (!before.effective || !after.effective) { const es = before.errors; return out(ctx, null, es.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), 3, null, es); }
+  if (workspace) {
+    const w = loadEffectiveConfig({ workspace, env: bare(ctx.env), now: ctx.now, overlay: { ...noOverrides, ...overlay } });
+    ctx.warnings.push(...w.warnings.filter((x) => x.id === 'WORKSPACE_LOOSENS').map((x) => ({ ...x, message: messages(x.id, x.key)[`message_${ctx.lang}`] })));
+  }
+  // an active override may not survive the new value (a saving that makes it raise): say so before writing
+  // in every place an override reaches: this workspace, outside any, and each workspace an override is scoped to (B6)
+  const places = new Set([ctx.workspace, null]);
+  if (layer === 'user') for (const o of overridesFile(ctx).list) if (typeof o.workspace === 'string' && path.isAbsolute(o.workspace) && fs.existsSync(o.workspace)) places.add(o.workspace);
+  const clash = [];
+  for (const place of places) {
+    const was = new Set(load(ctx, { workspace: place }).errors.map((e) => `${e.id}|${e.key}`));
+    clash.push(...load(ctx, { workspace: place, overlay }).errors.filter((e) => !was.has(`${e.id}|${e.key}`) && !clash.some((c) => c.id === e.id && c.key === e.key)));
+  }
+  if (clash.length) return out(ctx, null, clash.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]} (aipex overrides cancel ${e.key})`), 3, null, clash);
+  const rows = compare(before.effective, after.effective);
+  const judged = judge(rows);
+  const diff = changes.map((c) => ({ layer, key: c.key, from: c.from, to: c.to }));
+  const effect = effectSentence(rows.length ? rows : diff, judged);
+  const summary = `${layer}: ${diff.map((d) => `${d.key} ${JSON.stringify(d.from)} -> ${JSON.stringify(d.to)}`).join('; ')}\n${effect}`;
+  const data = { changed: false, changeId: null, diff, effect, temporary: false, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
+  const hashes = Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.hash]));
+  const g = gate(ctx, { op, bind: JSON.stringify(hashes), need: ctx.forceYes || needsYes(judged, before.effective, layer), judged, data, summary, scope: layer === 'workspace' ? ctx.workspace : null });
+  if ('done' in g) return g.done;
+  pruneLocked(ctx);
+  const w = applyChange({
+    env: ctx.env, workspace, layer, now: ctx.now, tolerateExisting: true, revertOf,
+    files: Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.next])), before: hashes,
+    changes: changes.map((c) => ({ ...c, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness })),
+    via: via || ctx.o.via || 'cli', why, actor: actorOf(ctx), approvedBy: g.approvedBy,
+    extra: ctx.o.via === 'skill' ? { saw: effect } : {},
+  });
+  if (!w.ok) throw new Fail(w.id);
+  return out(ctx, { ...data, changed: true, changeId: w.id }, [summary, `${w.id} applied. Undo: aipex undo ${w.id}`]);
+}
+
+// ---- overrides (012 §5)
+
+/** The pruning rewrites `overrides.json`, so it takes the writers' lock; held by another writer, it waits for the next write (N23). */
+function pruneLocked(ctx) {
+  const release = acquireLock(`${userPath(ctx.env, 'overrides')}.lock`, [userDir(ctx.env)]);
+  if (!release) return;
+  try { pruneExpiredOverrides({ env: ctx.env }); } finally { release(); }
+}
+
+const overridesFile = (ctx) => {
+  const raw = readText(userPath(ctx.env, 'overrides'));
+  if (raw === null) return { list: [] };
+  try { const j = JSON.parse(raw); return { list: Array.isArray(j.overrides) ? j.overrides.filter(isObj) : [] }; } catch { throw new Fail('FILE_UNREADABLE', 'overrides.json'); }
+};
+const overridesBody = (list) => `${JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: list }, null, 2)}\n`;
+const live = (ctx, list) => list.filter((o) => Date.parse(o.expiresAt) > ctx.now);
+/** The scope a new override gets: the workspace id, else its resolved path, else global (null) (B6). */
+/** Is the record's `workspace` this run's scope? Compared by real path, so a symlink and its target are one place (N21). */
+const inScope = (ctx, w) => (w == null ? !ctx.workspace : !!ctx.workspace && scopeOf(ctx.workspace).has(w));
+const scopeName = (ctx) => (ctx.workspace ? scopeOf(ctx.workspace).name : null);
+
+function readJournal(ctx) {
+  const files = [userPath(ctx.env, 'journal'), ...(ctx.workspace ? [wsPath(ctx.workspace, 'journal')] : [])];
+  const entries = [];
+  for (const f of files) {
+    for (const line of (readText(f) || '').split('\n')) {
+      try { const e = JSON.parse(line); if (isObj(e) && typeof e.key === 'string') entries.push(e); } catch { /* blank or torn */ }
+    }
+  }
+  return entries.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+}
+
+const nextOverrideId = (ctx, list) => {
+  const used = [...list.map((o) => o.id), ...readJournal(ctx).map((e) => e.key.replace(/^overrides\./, ''))];
+  return `ov-${Math.max(0, ...used.map((x) => Number(/^ov-(\d+)$/.exec(x)?.[1] || 0))) + 1}`;
+};
+
+/** The effective configuration with `list` as the active overrides, as the loader will read them (`approvedBy` as it is). `asHuman` judges the effect as if approved. */
+const simOverrides = (ctx, list, asHuman = false) => load(ctx, { workspace: ctx.workspace, overlay: { [userPath(ctx.env, 'overrides')]: overridesBody(asHuman ? list.map((o) => ({ ...o, approvedBy: 'human' })) : list) } });
+
+/** Does this override, by its own effect, raise spend or permissiveness? Compares the world with and without it; fails closed. */
+function overrideRaises(ctx, cur) {
+  const all = live(ctx, overridesFile(ctx).list);
+  const [a, b] = [simOverrides(ctx, all.filter((o) => o.id !== cur.id), true), simOverrides(ctx, all, true)];
+  return !!cur.allow || !a.effective || !b.effective || judge(compare(a.effective, b.effective)).raises;
+}
+
+/** Replaces records of `overrides.json`: `edits` is `[{ id, to }]` (`to` null removes). Gated and journaled. */
+function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null, forceRaise = false }) {
+  const { list } = overridesFile(ctx);
+  const current = live(ctx, list);
+  const next = current.slice();
+  const changes = [];
+  for (const { id, to } of edits) {
+    const i = next.findIndex((o) => o.id === id);
+    const from = i < 0 ? null : next[i];
+    if (to === null) { if (i >= 0) next.splice(i, 1); } else if (i < 0) next.push(to); else next[i] = to;
+    changes.push({ key: `overrides.${id}`, from, to });
+  }
+  const file = userPath(ctx.env, 'overrides');
+  // an override is only judged where it applies: elsewhere its effect would read as nothing
+  const here = scopeName(ctx);
+  // taking a global one, or one whose workspace is gone, away (it only lowers) is allowed from anywhere
+  const away = changes.find((c) => !inScope(ctx, (c.from || c.to)?.workspace) && !(c.to === null && (c.from?.workspace == null || (typeof c.from.workspace === 'string' && !fs.existsSync(c.from.workspace)))));
+  if (away) throw new Fail('OTHER_WORKSPACE', away.key);
+  const removeOnly = edits.every((e) => e.to === null); // cancelling only lowers, so it never waits on the loader being whole (B6)
+  const edited = new Set(edits.map((e) => e.id));
+  const asLoaded = next.map((o) => (edited.has(o.id) && o.approvedBy !== 'human' ? { ...o, approvedBy: 'none-needed' } : o));
+  const before = simOverrides(ctx, current);
+  const after = simOverrides(ctx, next, true);
+  const known = new Set(before.errors.map((e) => `${e.id}|${e.key}`));
+  // what the loader itself will say about the records as they will be written: an edited one it calls an unapproved raise is a raise here (B5)
+  const loaded = simOverrides(ctx, asLoaded);
+  const unapproved = loaded.errors.some((e) => e.id === 'OVERRIDE_UNAPPROVED' && edited.has(e.key) && !known.has(`${e.id}|${e.key}`));
+  const bad = [...after.errors, ...loaded.errors.filter((e) => !(e.id === 'OVERRIDE_UNAPPROVED' && edited.has(e.key)))].filter((e) => !known.has(`${e.id}|${e.key}`));
+  const whole = before.effective && after.effective;
+  if (!removeOnly && (bad.length || !whole)) {
+    const es = bad.length ? bad : before.errors.length ? before.errors : after.errors;
+    return out(ctx, null, es.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), 3, null, es);
+  }
+  const rows = whole ? compare(before.effective, after.effective) : [];
+  // each edited record is also judged alone, against the files with no override at all: another one covering it must not make it look neutral (B4)
+  const bare0 = removeOnly ? { effective: null } : simOverrides(ctx, [], true);
+  const shortened = (e) => { const f = changes.find((c) => c.key === `overrides.${e.id}`)?.from; return f && e.to && Date.parse(e.to.expiresAt) < Date.parse(f.expiresAt) && same({ ...f, expiresAt: 0, approvedBy: 0 }, { ...e.to, expiresAt: 0, approvedBy: 0 }); };
+  const alone = edits.some((e) => e.to && !shortened(e) && (e.to.allow || !bare0.effective || (() => { const s = simOverrides(ctx, [e.to], true); return !s.effective || judge(compare(bare0.effective, s.effective)).raises; })()));
+  // taking an override away (or shortening it) returns a key to the files' value: that lowers, whatever the key's direction
+  const removal = edits.every((e) => e.to === null || shortened(e));
+  if (removal && bare0.effective) for (const r of rows) if (r.dir > 0 && same(r.to, flatEffective(bare0.effective).get(r.key)) && direction(r.key, r.to, r.from) > 0) r.dir = -1;
+  const judged = judge(rows);
+  const global = !removeOnly && edits.some((e) => e.to && e.to.workspace == null); // applies in every workspace: only with a yes (B6)
+  if (forceRaise || alone || unapproved) { judged.raises = true; judged.raisesSpend = true; if (!forceRaise && !alone) judged.refused = true; }
+  // the longest reach is measured on the real clock as well, so an injected clock cannot stretch it (N16)
+  const span = Math.max(0, ...edits.filter((e) => e.to).map((e) => Date.parse(e.to.expiresAt) - Math.min(ctx.now, Date.now())));
+  if (span > (judged.raises || global ? 7 : 30) * UNIT.d) throw new Fail('EXPIRES_TOO_LONG');
+  const diff = changes.map((c) => ({ layer: 'session', key: c.key, from: c.from, to: c.to }));
+  const effect = effectSentence(rows, judged, expiresAt) + (global ? ' It is global (every workspace), so it needs your yes.' : here ? ` It applies to the workspace ${here}.` : '');
+  const data = { changed: false, changeId: null, diff, effect, temporary: true, expiresAt, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
+  const need = needsYes(judged, before.effective || { accounts: [], policy: { permissiveness: {} } }, 'session') || global;
+  const g = gate(ctx, { op, bind: JSON.stringify(current), need, judged, data, summary: effect, scope: here || ctx.workspace || null });
+  if ('done' in g) return g.done;
+  const roots = [userDir(ctx.env)];
+  const release = acquireLock(`${file}.lock`, roots); // one writer at a time: check, write and post-check are one step (N19)
+  if (!release) throw new Fail('CONFIG_BUSY');
+  try {
+    return commitOverrides();
+  } finally { release(); }
+
+  function commitOverrides() {
+  pruneExpiredOverrides({ env: ctx.env });
+  if (!same(live(ctx, overridesFile(ctx).list), current)) throw new Fail('CONFIG_CONCURRENT');
+  const change = newChangeId(ctx.now);
+  const keep = (o) => (o.approvedBy === 'human' ? 'human' : g.approvedBy); // a yes once given is never downgraded
+  const lines = changes.map((c, i) => JSON.stringify({
+    schema: 'aipex/journal/1', id: `${change}-${i + 1}`, change, at: new Date(ctx.now).toISOString(), layer: 'session', key: c.key, from: c.from,
+    to: c.to && { ...c.to, approvedBy: keep(c.to) }, actor: actorOf(ctx), why, via: ctx.o.via || 'cli', approvedBy: g.approvedBy,
+    raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness, expiresAt, revertOf, ...(ctx.o.via === 'skill' ? { saw: effect } : {}),
+  }));
+  const touched = new Set(edits.map((e) => e.id));
+  const original = readText(file);
+  const body = overridesBody(next.map((o) => (touched.has(o.id) ? { ...o, approvedBy: keep(o) } : o)));
+  writeGuarded(file, body, roots);
+  // the real loader, nothing simulated: whatever it newly refuses is undone and nothing is journaled (B5)
+  const seen = new Set(before.errors.map((e) => `${e.id}|${e.key}`));
+  const real = loadEffectiveConfig({ workspace: ctx.workspace, env: bare(ctx.env), now: ctx.now });
+  const fresh = real.ok ? [] : real.errors.filter((e) => !seen.has(`${e.id}|${e.key}`));
+  if (fresh.length) {
+    if (readText(file) === body) writeGuarded(file, original ?? overridesBody([]), roots); // only our own write is undone (N19)
+    return out(ctx, null, fresh.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), 3, null, fresh);
+  }
+  writeGuarded(userPath(ctx.env, 'journal'), `${lines.join('\n')}\n`, roots, { append: true });
+  const ids = edits.map((e) => e.id).join(', ');
+  return out(ctx, { ...data, changed: true, changeId: change, overrideId: edits[0].id }, [effect, `${change} applied (${ids}). Undo: aipex undo ${change}`]);
+  }
+}
+
+function newOverride(ctx, { set = {}, freeze = null, allow = null, until, op }) {
+  const t = parseUntil(until, ctx.now);
+  if (!(t > ctx.now)) throw new Fail('EXPIRES_BAD', until);
+  const expiresAt = new Date(t).toISOString();
+  const id = nextOverrideId(ctx, overridesFile(ctx).list);
+  const why = ctx.o.why || '';
+  const record = {
+    id, workspace: scopeName(ctx), set, freeze: freeze && { rungs: [], classes: [], harnesses: [], ...freeze }, allow,
+    createdAt: new Date(ctx.now).toISOString(), expiresAt, why, createdBy: ctx.o.via === 'skill' ? 'ai' : 'human', approvedBy: 'none-needed',
+  };
+  // the token binds the order and the words of --expires, not the clock of this run
+  return writeOverrides(ctx, { edits: [{ id, to: record }], op: [...op, until], why, expiresAt });
+}
+
+// ---- commands
+
+const parseValue = (s) => { try { return JSON.parse(s); } catch { return s; } };
+const asList = (v) => (Array.isArray(v) ? v.map(String) : String(v).split(',').map((x) => x.trim()).filter(Boolean));
+
+function setCmd(ctx, [key, raw]) {
+  if (key === undefined || raw === undefined) throw new Fail('USAGE');
+  const { o } = ctx;
+  if (o.via === 'skill' && !o.why) throw new Fail('WHY_REQUIRED');
+  const value = parseValue(raw);
+  if (hasSecret([value, o.why])) throw new Fail('SECRET_IN_CONFIG', key);
+  const layer = o.layer || (o.expires ? 'session' : 'user');
+  if (layer === 'default') throw new Fail('LAYER_NOT_ALLOWED', key);
+  if (o.expires && layer !== 'session') throw new Fail('LAYER_NOT_ALLOWED', key); // temporary means a session override, never a file edit
+  const op = ['set', key, value, layer, o.kinds || null];
+  const frozen = /^freeze\.(rungs|classes|harnesses)$/.exec(key);
+  if (frozen || key === 'allow') {
+    if (!o.expires) throw new Fail('EXPIRES_REQUIRED', key);
+    if (frozen) return newOverride(ctx, { freeze: { [frozen[1]]: asList(value) }, until: o.expires, op });
+    if (typeof value !== 'string' || !GATE.test(value)) throw new Fail('CONFIG_INVALID');
+    return newOverride(ctx, { allow: { target: value, kinds: o.kinds ? asList(o.kinds) : [] }, until: o.expires, op });
+  }
+  refuseKey(key);
+  const spec = specFor(key);
+  if (!spec.layers.includes(layer)) throw new Fail('LAYER_NOT_ALLOWED', key);
+  if (layer === 'session') {
+    if (!o.expires) throw new Fail('EXPIRES_REQUIRED', key);
+    return newOverride(ctx, { set: { [key]: value }, until: o.expires, op });
+  }
+  return writeLayer(ctx, { layer, edits: [{ key, to: value }], op, why: o.why || 'config set' });
+}
+
+function explainCmd(ctx, [key]) {
+  if (!key) throw new Fail('USAGE');
+  const spec = specFor(key) || KEY_PATTERNS().includes(key) && keySpec(key.replaceAll('*', 'free'));
+  if (!spec) throw new Fail('UNKNOWN_KEY', key, { suggest: suggest(key) });
+  const [risk, en, pt] = KEY_DOCS[spec.key];
+  const none = Object.fromEntries(['policy', 'config', 'accounts', 'plans', 'overrides'].map((n) => [userPath(ctx.env, n), null]));
+  const def = flatEffective(load(ctx, { overlay: none }).effective);
+  const r = loadEffectiveConfig({ workspace: ctx.workspace, env: ctx.env, now: ctx.now });
+  const now = r.ok ? flatEffective(r.effective) : new Map();
+  const under = (m) => {
+    if (m.has(key)) return m.get(key);
+    const some = [...m].filter(([k]) => k.startsWith(`${key}.`));
+    return some.length ? Object.fromEntries(some.map(([k, v]) => [k.slice(key.length + 1), v])) : null;
+  };
+  const p = r.ok ? r.effective.provenance[key] : null;
+  const allowed = spec.t === 'enum' ? spec.values.join(' | ') : spec.t === 'int' || spec.t === 'num' ? `${spec.t === 'int' ? 'integer' : 'number'} ${spec.min ?? ''}..${spec.max ?? ''}`
+    : spec.t === 'bool' ? 'true | false' : spec.t === 'arr' ? `list${spec.values ? ` of ${spec.values.join(' | ')}` : spec.gate ? ' of <harness or *>:<class or bucket>' : ''}` : spec.t === 'brakes' ? 'list of brakes' : 'text';
+  const data = {
+    key, description_en: en, description_pt: pt, risk, allowed, default: under(def), layers: spec.layers,
+    current: under(now), source: p ? { layer: p.layer, file: p.file, env: p.env, overrideId: p.overrideId } : { layer: 'default' },
+  };
+  return out(ctx, data, [key, ctx.lang === 'pt' ? pt : en, `${ctx.lang === 'pt' ? 'valores' : 'values'}: ${allowed}`, `default: ${JSON.stringify(data.default)}`,
+    `${ctx.lang === 'pt' ? 'camadas' : 'layers'}: ${spec.layers.join(', ')}`, `${ctx.lang === 'pt' ? 'atual' : 'current'}: ${JSON.stringify(data.current)} (${data.source.layer}${data.source.file ? ` ${data.source.file}` : ''})`]);
+}
+
+function historyCmd(ctx, rest) {
+  if (rest.length) throw new Fail('USAGE');
+  const { since, key, layer } = ctx.o;
+  let from = -Infinity;
+  if (since) {
+    const m = /^(\d+)([mhd])$/.exec(since);
+    from = m ? ctx.now - Number(m[1]) * UNIT[m[2]] : Date.parse(since);
+    if (Number.isNaN(from)) throw new Fail('USAGE');
+  }
+  const list = readJournal(ctx).filter((e) => Date.parse(e.at) >= from && (!key || e.key === key) && (!layer || e.layer === layer));
+  return out(ctx, { changes: list }, list.length ? list.map((e) => `${e.at}  ${e.change || e.id}  ${e.layer}  ${e.key}  ${JSON.stringify(e.from)} -> ${JSON.stringify(e.to)}  ${e.actor?.kind}${e.revertOf ? `  (reverts ${e.revertOf})` : ''}${e.why ? `  "${e.why}"` : ''}`) : ['No changes. / Nenhuma mudança.']);
+}
+
+function undoCmd(ctx, [wanted, ...extra]) {
+  if (extra.length) throw new Fail('USAGE');
+  const journal = readJournal(ctx);
+  const group = (e) => e.change || e.id;
+  const reverted = new Set(journal.map((e) => e.revertOf).filter(Boolean));
+  const open = journal.filter((e) => !e.revertOf && !reverted.has(group(e)) && !['expiry', 'migration'].includes(e.actor?.kind));
+  // without an id: the last change that is this workspace's (overrides of another workspace are not ours to undo)
+  const mine = open.filter((e) => e.layer !== 'session' || inScope(ctx, (e.to || e.from)?.workspace));
+  const id = wanted || (mine.length ? group(mine.at(-1)) : null);
+  const entries = open.filter((e) => group(e) === id);
+  if (!entries.length) throw new Fail('UNKNOWN_CHANGE', id || 'last');
+  const later = open.slice(open.indexOf(entries.at(-1)) + 1).filter((e) => entries.some((x) => x.key === e.key));
+  if (later.length) {
+    ctx.warnings.push({ id: 'UNDO_CONFLICT', message: `${later.map((e) => `${group(e)} (${e.key})`).join(', ')} changed the same key later; undoing overwrites it. / A mesma chave mudou depois; desfazer sobrescreve.` });
+    ctx.forceYes = true;
+    if (!ctx.o.json) ctx.log(ctx.warnings.at(-1).message);
+  }
+  const why = ctx.o.why || `undo ${id}`;
+  const op = ['undo', id];
+  const { layer } = entries[0];
+  if (layer === 'session') {
+    const edits = entries.map((e) => ({ id: e.key.replace(/^overrides\./, ''), to: e.from && Date.parse(e.from.expiresAt) > ctx.now ? e.from : null }));
+    return writeOverrides(ctx, { edits, op, why, revertOf: id });
+  }
+  const bad = entries.find((e) => e.key === 'policy.pause' || !specFor(e.key));
+  if (bad) throw new Fail(bad.key === 'policy.pause' ? 'PAUSE_KEY' : 'UNDO_UNSUPPORTED', bad.key);
+  return writeLayer(ctx, { layer, edits: entries.map((e) => ({ key: e.key, to: e.from === null ? undefined : e.from })), op, why, revertOf: id });
+}
+
+// ---- profiles
+
+const NAME = /^[a-z0-9][a-z0-9-]*$/;
+const presetFile = (ctx, name) => path.join(userPath(ctx.env, 'presets'), `${name}.json`);
+const SECTIONS = ['policy', 'limits', 'agentistics', 'cortex', 'reports'];
+
+function userPresets(ctx) {
+  let names = [];
+  try { names = fs.readdirSync(userPath(ctx.env, 'presets')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)); } catch {}
+  return names.filter((n) => NAME.test(n) && !PROFILES.includes(n)).sort();
+}
+
+/** A profile as `key -> value`: a built-in sets only `policy.profile`; a preset adds its own keys over `custom`. */
+function profileKeys(ctx, name) {
+  if (PROFILES.includes(name)) return { extends: name, keys: new Map([['policy.profile', name]]) };
+  if (!NAME.test(name) || !userPresets(ctx).includes(name)) throw new Fail('UNKNOWN_PROFILE', name);
+  let j;
+  try { j = JSON.parse(readText(presetFile(ctx, name))); } catch { throw new Fail('FILE_UNREADABLE', `presets/${name}.json`); }
+  const base = PROFILES.includes(j.extends) ? j.extends : 'balanced';
+  const keys = new Map([['policy.profile', base]]);
+  for (const s of SECTIONS) if (isObj(j[s])) for (const [k, v] of flat(j[s], s, new Map())) keys.set(k, v);
+  return { extends: base, keys };
+}
+
+const effectOf = (ctx, name) => {
+  const [, en, pt] = KEY_DOCS['policy.profile'];
+  const text = ctx.lang === 'pt' ? pt : en;
+  const parts = text.slice(text.indexOf(':') + 2).replace(/\.$/, '').split(', ');
+  return parts.find((p) => p.startsWith(`${name} `)) || text;
+};
+
+function profileCmd(ctx, [sub, a, b, ...extra]) {
+  if (extra.length) throw new Fail('USAGE');
+  const current = () => { const r = loadEffectiveConfig({ workspace: ctx.workspace, env: ctx.env, now: ctx.now }); if (!r.ok) throw new Fail('CONFIG_INVALID'); return r.effective; };
+  if (sub === 'list' && !a) {
+    const now = current().policy.profile;
+    const list = [...PROFILES.map((name) => ({ name, builtIn: true, effect: effectOf(ctx, name), current: name === now })),
+      ...userPresets(ctx).map((name) => { const p = profileKeys(ctx, name); return { name, builtIn: false, effect: `extends ${p.extends}, ${p.keys.size - 1} keys`, current: false }; })];
+    return out(ctx, { profiles: list }, list.map((p) => `${p.current ? '*' : ' '} ${p.name}  ${p.effect}`));
+  }
+  if (sub === 'use' && a && !b) {
+    const p = profileKeys(ctx, a);
+    const edits = [...p.keys];
+    if (!PROFILES.includes(a)) edits[0] = ['policy.profile', 'custom'];
+    if (hasSecret(edits)) throw new Fail('SECRET_IN_CONFIG', a);
+    const layer = ctx.o.layer || (ctx.o.until ? 'session' : 'user');
+    if (!['user', 'workspace', 'session'].includes(layer) || (ctx.o.until && layer !== 'session')) throw new Fail('LAYER_NOT_ALLOWED', 'policy.profile');
+    for (const [key] of edits) { refuseKey(key); if (!specFor(key).layers.includes(layer)) throw new Fail('LAYER_NOT_ALLOWED', key); }
+    const op = ['profile', a, layer, edits];
+    if (layer === 'session') {
+      if (!ctx.o.until) throw new Fail('EXPIRES_REQUIRED', 'profile use');
+      return newOverride(ctx, { set: Object.fromEntries(edits), until: ctx.o.until, op });
+    }
+    return writeLayer(ctx, { layer, edits: edits.map(([key, to]) => ({ key, to })), op, why: ctx.o.why || `profile use ${a}` });
+  }
+  if (sub === 'diff' && a) {
+    const left = profileKeys(ctx, a).keys;
+    const e = flatEffective(current());
+    const right = b ? profileKeys(ctx, b).keys : null;
+    const keys = [...new Set([...left.keys(), ...(right ? right.keys() : [])])];
+    const base = (m, k) => (m && m.has(k) ? m.get(k) : right ? null : e.get(k) ?? null);
+    const fields = keys.map((key) => {
+      const x = base(left, key); const y = right ? base(right, key) : e.get(key) ?? null;
+      const doc = docFor(key);
+      return { key, a: x, b: y, effect: key === 'policy.profile' ? `${x ?? '-'}: ${x ? effectOf(ctx, x) : '-'} / ${y ?? '-'}: ${y ? effectOf(ctx, y) : '-'}` : doc ? doc[ctx.lang === 'pt' ? 2 : 1] : key };
+    }).filter((f) => !same(f.a, f.b));
+    return out(ctx, { a, b: b || 'current', fields }, fields.length ? fields.map((f) => `${f.key}  ${JSON.stringify(f.a)} -> ${JSON.stringify(f.b)}  ${f.effect}`) : ['No difference. / Sem diferença.']);
+  }
+  if (sub === 'create' && a && !b) {
+    const base = ctx.o.extends || 'balanced';
+    if (!NAME.test(a) || !PROFILES.includes(base)) throw new Fail('USAGE');
+    if (PROFILES.includes(a) || userPresets(ctx).includes(a)) throw new Fail('PROFILE_EXISTS', a);
+    const file = presetFile(ctx, a);
+    const data = { name: a, extends: base, file: `${userDisplay('presets')}/${a}.json`, changed: !ctx.o.dryRun };
+    if (!ctx.o.dryRun) writeGuarded(file, `${JSON.stringify({ schema: 'aipex/preset/1', version: 1, name: a, extends: base, policy: {} }, null, 2)}\n`, [userDir(ctx.env)], { exclusive: true });
+    return out(ctx, data, [`${file} (extends ${base}); add your overrides under "policy". / Acrescente as suas mudanças em "policy".`]);
+  }
+  throw new Fail('USAGE');
+}
+
+// ---- export (012 §4.3: every personal fact stripped)
+
+const WORD = /^[A-Za-z0-9*][\w.:*-]{0,63}$/;
+/** Team preset: the profile and the tighten-only limits of the user policy, nothing personal and no free text. */
+function exportCmd(ctx, rest) {
+  if (rest.length) throw new Fail('USAGE');
+  const name = ctx.o.presetName || 'team';
+  if (!NAME.test(name)) throw new Fail('USAGE');
+  const files = readFiles(ctx, 'user');
+  const preset = { schema: 'aipex/preset/1', version: 1, name };
+  const safe = (v) => !hasSecret(v) && (typeof v !== 'string' || WORD.test(v));
+  const leaves = new Map([...flat(files.policy.obj, 'policy', new Map()), ...flat(files.config.obj, '', new Map())]);
+  for (let [key, v] of leaves) {
+    const spec = specFor(key);
+    if (!spec || !spec.layers.includes('workspace') || !(spec.tighten || spec.union || key === 'policy.profile' || key === 'policy.brakes')) continue;
+    if (!key.split('.').every((s) => WORD.test(s)) || (key === 'agentistics.mode' && v !== 'off')) continue;
+    if (key === 'policy.brakes') {
+      if (!Array.isArray(v)) continue;
+      v = v.filter(isObj).map((b) => Object.fromEntries(['window', 'blocked', 'action', 'pace', 'reserveUnits', 'atPct', 'maxFronts'].filter((f) => f in b && safe(b[f])).map((f) => [f, b[f]])));
+    } else if (Array.isArray(v)) v = v.filter(safe);
+    else if (!safe(v)) continue;
+    setAt(preset, key.split('.'), v);
+  }
+  const text = `${JSON.stringify(preset, null, 2)}\n`;
+  if (!ctx.o.out) { ctx.log(ctx.o.json ? JSON.stringify({ ok: true, command: ctx.command, schemaVersion: 1, data: { preset, file: null }, warnings: [], errors: [], needsApproval: null }, null, 2) : text.trimEnd()); return 0; }
+  const file = path.resolve(ctx.o.out);
+  if (fs.existsSync(file)) throw new Fail('PROFILE_EXISTS', ctx.o.out);
+  writeGuarded(file, text, [path.dirname(file)], { exclusive: true });
+  return out(ctx, { preset, file }, [file]);
+}
+
+function overridesCmd(ctx, [sub, id, dur, ...extra]) {
+  if (extra.length) throw new Fail('USAGE');
+  const list = live(ctx, overridesFile(ctx).list);
+  if (sub === 'list' && !id) {
+    return out(ctx, { overrides: list }, list.length ? list.map((o) => `${o.id}  ${JSON.stringify({ ...o.set, ...(o.freeze ? { freeze: o.freeze } : {}), ...(o.allow ? { allow: o.allow } : {}) })}  until ${o.expiresAt}${o.workspace ? `  workspace ${o.workspace}` : ''}  "${o.why || ''}"`) : ['No active overrides. / Nenhuma sobreposição ativa.']);
+  }
+  if (!(sub === 'cancel' && id && !dur) && !(sub === 'extend' && id && dur)) throw new Fail('USAGE');
+  const cur = list.find((o) => o.id === id);
+  if (!cur) throw new Fail('UNKNOWN_OVERRIDE', id);
+  const why = ctx.o.why || `override ${sub}`;
+  if (sub === 'cancel') return writeOverrides(ctx, { edits: [{ id, to: null }], op: ['cancel', id], why });
+  const m = /^(\d+)([mhd])$/.exec(dur);
+  if (!m || !Number(m[1])) throw new Fail('EXPIRES_BAD', dur);
+  const expiresAt = new Date(Date.parse(cur.expiresAt) + Number(m[1]) * UNIT[m[2]]).toISOString();
+  return writeOverrides(ctx, { edits: [{ id, to: { ...cur, expiresAt } }], op: ['extend', id, dur], why, expiresAt, forceRaise: overrideRaises(ctx, cur) });
+}
+
+// ---- entry
+
+const VALUE = ['layer', 'why', 'expires', 'until', 'since', 'key', 'out', 'preset-name', 'extends', 'kinds', 'workspace', 'lang', 'via'];
+const FLAG = ['json', 'dry-run', 'yes', 'quiet', 'no-color'];
+const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+
+function parse(argv) {
+  const o = {}; const args = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const name = a.startsWith('--') ? a.slice(2) : null;
+    if (name === null) args.push(a);
+    else if (FLAG.includes(name)) o[camel(name)] = true; // --yes is accepted and never stands for a human (§4.3)
+    else if (VALUE.includes(name) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) o[camel(name)] = argv[++i];
+    else return { o: { json: argv.includes('--json') }, args, bad: true };
+  }
+  const bad = (o.lang && !['en', 'pt'].includes(o.lang)) || (o.layer && !LAYERS.includes(o.layer)) || (o.via && !['cli', 'skill'].includes(o.via));
+  return { o, args, bad };
+}
+
+/** `argv` starts at the command: `config set ...`, `explain ...`, `history`, `undo`, `profile ...`, `export`, `overrides ...`. */
+export function cli(argv, { log = console.log, err = console.error, env = process.env, input, terminal } = {}) {
+  const [head, ...tail] = argv;
+  const { o, args, bad } = parse(tail);
+  const sub = head === 'config' ? args.shift() : null;
+  const ctx = newCtx(o, { log, err, env, input, terminal });
+  ctx.command = head === 'config' ? `config ${sub}` : ['profile', 'overrides'].includes(head) ? `${head} ${args[0] || ''}`.trim() : head;
+  const run = { config: sub === 'set' ? setCmd : null, explain: explainCmd, history: historyCmd, undo: undoCmd, profile: profileCmd, export: exportCmd, overrides: overridesCmd }[head];
+  try {
+    if (bad || !run) throw new Fail('USAGE');
+    if (hasSecret(o.why)) throw new Fail('SECRET_IN_CONFIG', 'why'); // every command, before anything is written
+    return run(ctx, args);
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    const error = errorOf(e.id, e.key, e.extra);
+    if (o.json) out(ctx, null, [], 0, null, [error]); else err(`${error.id}: ${error[`message_${ctx.lang}`]}`);
+    return M[e.id][0];
+  }
+}

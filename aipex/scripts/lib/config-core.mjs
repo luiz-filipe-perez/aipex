@@ -1,11 +1,13 @@
 // Spec 012 library: reads the configuration layers and builds the Spec 016 effective object.
 // Pure apart from reading the layer files that Spec 015 locates. No network, no subprocess.
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
 import { messages } from './config-i18n.mjs';
 import { mergePlans } from './catalog.mjs';
+import { KEY_DOCS } from './config-keys.mjs';
 import { loadPreferences } from './adjust-io.mjs';
 
 export const SCHEMA = 'aipex/effective/1';
@@ -76,6 +78,12 @@ const KEYS = [
   ['value.minSample', { t: 'int', min: 10, layers: ['user'] }],
 ].map(([key, s]) => ({ key, segs: key.split('.'), layers: ALL, ...s }));
 
+/** The row of a concrete dotted key, or undefined when it is not a setting. */
+export const keySpec = (key) => specOf(key.split('.'));
+/** Every key pattern (`*` stands for a name). */
+export const KEY_PATTERNS = () => KEYS.map((k) => k.key);
+export const GATE = GATE_RE;
+
 const segMatch = (k, s, wild) => s === k || (k === '*' && (!wild || wild.includes(s)));
 const specOf = (segs) => KEYS.find((k) => k.segs.length === segs.length && k.segs.every((x, i) => segMatch(x, segs[i], k.wild)));
 const isPrefix = (segs) => KEYS.some((k) => k.segs.length > segs.length && segs.every((s, i) => segMatch(k.segs[i], s, k.wild)));
@@ -134,8 +142,8 @@ function defaults(preset) {
 // ---- reading and normalizing one layer
 
 /** Ctx collects errors, warnings and unknown keys for one build. */
-function newCtx() {
-  const ctx = { errors: [], warnings: [], unknown: {} };
+function newCtx(overlay) {
+  const ctx = { errors: [], warnings: [], unknown: {}, overlay };
   ctx.err = (id, key) => { ctx.errors.push({ id, key, ...messages(id, key) }); }; // returns undefined: "no value"
   ctx.warn = (id, key) => { if (!ctx.warnings.some((w) => w.id === id && w.key === key)) ctx.warnings.push({ id, key }); };
   return ctx;
@@ -143,8 +151,9 @@ function newCtx() {
 
 /** Reads a JSON layer file: `{}` when absent; null after an error. Strips `schema` and `version`. */
 function readLayer(file, display, ctx) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
+  let text = ctx.overlay?.[file]; // a proposed content (dry run), null meaning "no file"
+  if (text === null) return {};
+  if (text === undefined) try { text = fs.readFileSync(file, 'utf8'); } catch { return {}; }
   let j;
   try { j = JSON.parse(text); } catch { ctx.err('VAL_JSON', display); return null; }
   if (!isObj(j)) { ctx.err('VAL_JSON', display); return null; }
@@ -248,12 +257,37 @@ function fileLayer(name, policyFile, configFile, display, ctx) {
 // ---- merge (012 §1.3) with tighten-only (012 §1.2)
 
 const brakeId = (b) => `${b.blocked === true ? 'blocked' : b.window}|${b.action}`;
+
+/** +1 raises, -1 lowers, 0 neutral. Fails closed: a direction nobody can tell counts as raising. One rule for the gate and the loader. */
+export function directionOf(key, spec, risk, from, to) {
+  if (!spec || risk === 'neutral') return 0;
+  if (Array.isArray(to) || Array.isArray(from)) {
+    const a = from || []; const b = to || [];
+    if (key === 'policy.brakes') {
+      const loose = a.some((x) => { const y = b.find((z) => brakeId(z) === brakeId(x)); return !y || y.reserveUnits < x.reserveUnits || y.maxFronts > x.maxFronts || ('maxFronts' in x && !('maxFronts' in y)); });
+      return loose ? 1 : -1;
+    }
+    const added = b.some((x) => !a.includes(x)); const removed = a.some((x) => !b.includes(x));
+    if (spec.union || key === 'policy.harnesses.disabled') return removed ? 1 : -1;
+    if (key === 'limits.sources') return added ? 1 : -1;
+    return 1;
+  }
+  if (key.startsWith('policy.caps.')) return to === undefined || (from !== undefined && to > from) ? 1 : -1;
+  if (spec.tighten && key !== 'policy.qa.depth' && from !== undefined && to !== undefined && from !== null && to !== null) {
+    const t = spec.tighten;
+    if (Array.isArray(t)) return t.indexOf(to) > t.indexOf(from) ? 1 : -1;
+    if (t === 'lower') return to > from ? 1 : -1;
+    if (t === 'off') return to === 'off' ? -1 : 1;
+  }
+  return 1;
+}
 const BRAKE_TIGHTEN = { reserveUnits: 'higher', maxFronts: 'lower' };
 
 function merger(ctx) {
   const values = new Map(); // key -> { value, layer, file, env, overrideId }
   const overrode = new Map(); // key -> [{ layer, value }], most recent first
   const ignored = new Map(); // key -> [{ layer, value }]
+  let base = null; // the values of the file layers, before any override: what an override is judged against
   const floor = new Map(); // the workspace layer's own values: session values without a human yes never loosen them
   const loose = (layer, key, value) => {
     ctx.warn('WORKSPACE_LOOSENS', key);
@@ -305,23 +339,25 @@ function merger(ctx) {
     if (name === 'workspace') for (const [k, v] of flat) floor.set(k, v);
   }
 
-  /** Would `flat` loosen the current values? Used to tell whether an override raises (decision 5 of the plan). */
+  /** Would `flat` raise spend or permission over the file layers? The same rule as the gate (`directionOf`); earlier overrides never shield a later one. */
   function raises(flat) {
+    const ref = base || values;
     for (const [key, v] of flat) {
       const spec = specOf(key.split('.'));
-      const cur = values.get(key);
-      if (!spec || !cur) continue;
+      const cur = ref.get(key);
+      if (!spec) continue;
       if (key === 'policy.brakes') {
         for (const b of v) {
-          const r = cur.value.find((x) => brakeId(x) === brakeId(b));
+          const r = cur && cur.value.find((x) => brakeId(x) === brakeId(b));
           if (r && Object.entries(BRAKE_TIGHTEN).some(([f, c]) => f in b && f in r && looser(c, b[f], r[f]))) return true;
         }
-      } else if (spec.tighten && cur.value !== null && looser(spec.tighten, v, cur.value)) return true;
+      } else if (directionOf(key, spec, KEY_DOCS[spec.key]?.[0], cur ? cur.value : undefined, v) > 0 && !(cur && same(cur.value, v))) return true;
     }
     return false;
   }
+  const freezeBase = () => { base = new Map([...values].map(([k, x]) => [k, { ...x, value: clone(x.value) }])); };
 
-  return { apply, raises, values, overrode, ignored };
+  return { apply, raises, freezeBase, values, overrode, ignored };
 }
 
 function setPath(obj, segs, v) {
@@ -448,14 +484,28 @@ function deepFreeze(o) {
   return o;
 }
 
+/** `AIPEX_NOW` only exists under the test runner (like approvals.mjs); in production the clock is the real one (N16, N17). */
 export const nowMs = (now, env) => {
-  const v = now ?? env.AIPEX_NOW;
+  const v = now ?? (env.NODE_TEST_CONTEXT || process.env.NODE_TEST_CONTEXT ? env.AIPEX_NOW : undefined);
   const t = v === undefined ? Date.now() : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : Date.parse(v);
   return Number.isFinite(t) ? t : Date.now();
 };
 
-function build(preset, { workspace, env, at, includeUser = true, includeSession = true }) {
-  const ctx = newCtx();
+const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
+/**
+ * Where an override lives (B6, B7): a workspace's real path, nothing else. The `id` of `.aipe/workspace.json` is
+ * returned for display only: anyone can write that file, so it never decides a scope. Gate and loader share this.
+ */
+export function scopeOf(workspace) {
+  let id = null;
+  const dir = workspace ? real(workspace) : null;
+  if (dir) try { const w = JSON.parse(fs.readFileSync(wsPath(dir, 'workspace'), 'utf8')); if (typeof w.id === 'string') id = w.id; } catch {}
+  return { id, dir, name: dir, has: (w) => w == null || (dir !== null && typeof w === 'string' && w === dir && real(w) === w) }; // literal path; a record whose path now resolves elsewhere (swapped for a symlink) is an orphan (B8)
+}
+
+function build(preset, { workspace, env, at, live = at, includeUser = true, includeSession = true, overlay }) {
+  const ctx = newCtx(overlay);
   const m = merger(ctx);
   m.apply({ name: 'default', flat: flatten(defaults(preset), ctx, new Map(), [], true) });
   const user = includeUser ? fileLayer('user', userPath(env, 'policy'), userPath(env, 'config'), userDisplay, ctx) : {};
@@ -472,10 +522,8 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
     for (const [file, flat] of byFile) m.apply({ name, flat, file });
   }
 
-  let workspaceId = null;
-  if (workspace) {
-    try { const w = JSON.parse(fs.readFileSync(wsPath(workspace, 'workspace'), 'utf8')); if (typeof w.id === 'string') workspaceId = w.id; } catch {}
-  }
+  const scope = scopeOf(workspace);
+  const workspaceId = scope.id;
 
   const accountsFile = includeSession ? (readLayer(userPath(env, 'accounts'), userDisplay('accounts'), ctx) || {}) : {};
   const plans = includeSession ? mergePlans(readLayer(userPath(env, 'plans'), userDisplay('plans'), ctx)) : { harnesses: {} }; // shipped offers, user wins per harness
@@ -486,10 +534,10 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
   const freeze = { rungs: [], classes: [], harnesses: [] };
   const allowances = [];
   if (includeSession) {
+    m.freezeBase();
     for (const o of readOverrides(env, userDisplay('overrides'), ctx)) {
-      if ((o.workspace ?? null) !== workspaceId) continue;
-      const exp = Date.parse(o.expiresAt);
-      if (!(exp > at)) continue;
+      if (!scope.has(o.workspace)) continue;
+      if (!(Date.parse(o.expiresAt) > live)) continue;
       const set = isObj(o.set) ? Object.entries(o.set) : [];
       if (set.some(([k]) => /^(accounts|approvals|approvers)(\.|\[|$)/.test(k))) { ctx.err('LAYER_FORBIDDEN', `${o.id}.set`); continue; }
       const flat = flatten(nested(set), ctx);
@@ -549,12 +597,19 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
   return { ctx, effective };
 }
 
+/** 012 §5 visibility: one entry per override of this workspace that is still active. Reads only. */
+export function activeOverrides({ workspace = null, env = process.env, now } = {}) {
+  const at = nowMs(now, {}); // AIPEX_NOW never reaches the loader (N22)
+  const scope = scopeOf(workspace);
+  return readOverrides(env, userDisplay('overrides'), newCtx()).filter((o) => scope.has(o.workspace) && Date.parse(o.expiresAt) > at);
+}
+
 /**
  * 012 §5: called by the next write command, never by a read. Writes one `expiry` journal entry per expired
  * override (journal first, 012 §3), then the file without them. Returns the removed ids.
  */
 export function pruneExpiredOverrides({ env = process.env, now } = {}) {
-  const at = nowMs(now, env);
+  const at = nowMs(now, {}); // the real clock: AIPEX_NOW never expires anything early (N26)
   const file = userPath(env, 'overrides');
   let j;
   try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; }
@@ -579,10 +634,11 @@ export function pruneExpiredOverrides({ env = process.env, now } = {}) {
  * Spec 016 §3.1: `loadEffectiveConfig({ workspace, env, now, lang }) -> { ok, effective, errors[], warnings[] }`.
  * Rebuilt on every call, never cached or written; the object is deep-frozen; with any error there is no object.
  */
-export function loadEffectiveConfig({ workspace = null, env = process.env, now } = {}) {
+export function loadEffectiveConfig({ workspace = null, env = process.env, now, overlay } = {}) {
   const at = nowMs(now, env);
-  let r = build('moderate', { workspace, env, at });
-  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') r = build(r.effective.preset, { workspace, env, at });
+  const live = nowMs(now, {}); // expiry reads the real clock: AIPEX_NOW never revives an expired override (N22)
+  let r = build('moderate', { workspace, env, at, live, overlay });
+  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') r = build(r.effective.preset, { workspace, env, at, live, overlay });
   const { ctx, effective } = r;
   if (ctx.errors.length) return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
   return { ok: true, effective: deepFreeze(effective), errors: [], warnings: ctx.warnings };

@@ -94,6 +94,12 @@ hashes aparecem) ou layout mais novo que esta versão, 5 `--remove-legacy` sem `
 
 ### Configuração efetiva
 
+Para mudar depois do setup (`specs/012-config-management.md`): `aipex config set <chave> <valor>` (`--dry-run`,
+`--layer workspace`, `--expires 2h`), `aipex explain <chave>`, `aipex history`, `aipex undo`,
+`aipex profile list|use|diff|create`, `aipex export`, `aipex overrides list|cancel|extend`, ou peça em linguagem
+comum (skill `config-chat`). Uma mudança que aumenta gasto ou liberdade precisa do seu sim num terminal. Ainda não
+existem: `config get|unset|edit|migrate`, `import`, `reset`, `validate`, `doctor --fix-safe`.
+
 `aipex config show --effective [--json]` (ou `node install.mjs config show --effective`)
 mostra a configuração que todos os comandos do AIPEx e o roteador leem
 (`specs/016-effective-config.md`): os padrões do preset, depois os seus arquivos em
@@ -276,7 +282,7 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 |---|---|
 | `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
 | `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) |
-| `skills/` | operate-laws, leadership, dispatch, proportional-checks |
+| `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado), mais `cortex` (consultor só de leitura para uma pergunta difícil, sem modelo fixo) |
 | `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |
 | `bin/` | shims `aipex-role`, `aipex-resolve` no PATH da ferramenta Bash (Node 18+) |

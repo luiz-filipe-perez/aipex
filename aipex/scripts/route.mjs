@@ -140,7 +140,7 @@ function previousOf(o, ws) {
  * (null without a workspace or a ledger). Shared with `aipex cortex open` so both read the same way.
  */
 export function routeInputs(ws, env, now, { lines: preLines } = {}) {
-  const eff = loadEffectiveConfig({ workspace: ws, env, now });
+  const eff = loadEffectiveConfig({ workspace: ws, env }) /* real clock (N22) */;
   if (!eff.ok) throw new Exit(eff.errors.some((e) => e.id === 'SCHEMA_NEWER') ? 8 : 3, 'EFFECTIVE_INVALID', { errors: eff.errors });
   const cat = loadCatalog({ env });
   if (!cat.ok) throw new Exit(3, cat.errors[0].id, { errors: cat.errors });
@@ -209,7 +209,7 @@ export function approveCmd(o, env, now, terminal) {
       throw new Exit(5, issued.ok ? 'APPROVAL_TOKEN_SENT' : 'NO_TERMINAL');
     }
     if (!consumeApproval(o.id, token, { env, now })) throw new Exit(5, 'APPROVAL_INVALID');
-    const eff = loadEffectiveConfig({ workspace: ws, env, now });
+    const eff = loadEffectiveConfig({ workspace: ws, env }) /* real clock (N22) */;
     const acct = eff.ok ? eff.effective.accounts.find((a) => a.id === d.account) : null;
     by = (acct && acct.approver) || 'approver';
   }

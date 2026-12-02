@@ -9,6 +9,7 @@ import { writeGuarded, removeGuarded, removeEmptyDir, removeListed } from "./scr
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { cli as configCli } from "./scripts/config.mjs";
+import { cli as manageCli, COMMANDS as MANAGE } from "./scripts/config-cmd.mjs";
 import { cli as limitsCli } from "./scripts/limits.mjs";
 import { cli as roleAssertCli } from "./scripts/role-assert.mjs";
 import { cli as doctorCli } from "./scripts/doctor.mjs";
@@ -391,6 +392,7 @@ export function parseArgs(argv, msg = T.en) {
 export function run(argv, log = console.log) {
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
+  if (MANAGE.includes(argv[0])) return manageCli(argv, { log });
   if (argv[0] === "limits") return limitsCli(argv.slice(1), { log });
   if (argv[0] === "doctor") return doctorCli(argv.slice(1), { log });
   if (argv[0] === "runtime") {

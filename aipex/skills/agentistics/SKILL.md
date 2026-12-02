@@ -1,6 +1,6 @@
 ---
 name: agentistics
-description: Use only when AGENTOP_MANAGED_ID is set or agentistics_* tools exist. Covers mirroring roles, tasks and groups to Agentistics, running a leader or manager handoff with aipex agentistics handoff (--status, --ack, --retry), and feeding plan limits to AIPEx.
+description: Use only when AGENTOP_MANAGED_ID is set or agentistics_* tools exist. Covers mirroring roles, tasks and groups to Agentistics, leader or manager handoff with aipex agentistics handoff (--status, --ack, --retry), and feeding plan limits to AIPEx.
 ---
 
 # agentistics

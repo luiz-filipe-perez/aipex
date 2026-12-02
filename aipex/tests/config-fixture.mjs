@@ -14,7 +14,7 @@ export function setup(files = {}) {
     const [layer, name] = k.split(':');
     const f = layer === 'ws' ? wsPath(ws, name) : userPath(env, name);
     fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v));
+    fs.writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v, (key, x) => (key === 'workspace' && x === 'ws-1' ? fs.realpathSync(ws) : x))); // an override scope is a real path (B7)
   }
   return { root, ws, env };
 }

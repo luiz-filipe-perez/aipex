@@ -96,6 +96,12 @@ hashes reported) or a layout newer than this version, 5 `--remove-legacy` withou
 
 ### Effective configuration
 
+Change it after setup (`specs/012-config-management.md`): `aipex config set <key> <value>` (`--dry-run`,
+`--layer workspace`, `--expires 2h`), `aipex explain <key>`, `aipex history`, `aipex undo`,
+`aipex profile list|use|diff|create`, `aipex export`, `aipex overrides list|cancel|extend`, or ask in plain words
+(skill `config-chat`). A change that raises spend or permissiveness needs your yes at a terminal. Not built yet:
+`config get|unset|edit|migrate`, `import`, `reset`, `validate`, `doctor --fix-safe`.
+
 `aipex config show --effective [--json]` (or `node install.mjs config show --effective`)
 prints the configuration every AIPEx command and the router read
 (`specs/016-effective-config.md`): the preset defaults, then your `~/.aipex/` files, then
@@ -275,7 +281,7 @@ tip ship now:
 |---|---|
 | `.claude-plugin/` | plugin manifest and marketplace entry |
 | `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text) |
-| `skills/` | operate-laws, leadership, dispatch, proportional-checks |
+| `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed), plus `cortex` (read-only advisor for one hard question, no fixed model) |
 | `scripts/` | role, specialist resolver and pair guard (Node, no dependencies) |
 | `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |

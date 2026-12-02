@@ -1,6 +1,6 @@
 ---
 name: interface-behavior
-description: Changes screens and interface behaviour where defects pass unnoticed. Measured layout, focus, scroll lock, observers, events, numbers and text that reach the screen, defects of unknown cause, interaction audits.
+description: Changes screens and interface behaviour where defects pass unnoticed. Measured layout, focus, scroll lock, observers, events, numbers and text that reach the screen, unknown-cause defects, interaction audits.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: opus
 effort: high

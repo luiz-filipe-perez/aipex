@@ -10,7 +10,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
-import { loadEffectiveConfig } from './lib/config-core.mjs';
+import { loadEffectiveConfig, BILLINGS } from './lib/config-core.mjs';
+import { userPath } from './lib/paths.mjs';
 
 const SUBAGENT_TOOLS = ['Task', 'Agent'];
 const HELP = new Set(['--version', '-v', '-V', '--help', '-h']);
@@ -102,12 +103,20 @@ export function guardDecision(input, { hasModelAgent, harnesses = {}, lang = 'en
   return { deny: false };
 }
 
-/** True once the effective object has an account whose billing was answered (the router can then route). */
+/** A billing a human answered sits in accounts.json, whether or not the configuration around it loads. */
+function knownAccount(env) {
+  try {
+    const j = JSON.parse(fs.readFileSync(userPath(env, 'accounts'), 'utf8'));
+    return Array.isArray(j.accounts) && j.accounts.some((a) => a && a.answeredBy === 'human' && BILLINGS.includes(a.billing));
+  } catch { return false; }
+}
+
+/** True once an account has a known billing (the router can then route). An invalid configuration with such an account still counts: the guard fails closed, never open. */
 export function routerReady(env) {
   try {
     const r = loadEffectiveConfig({ workspace: null, env });
-    return r.ok && r.effective.accounts.some((a) => a.billing !== 'unknown');
-  } catch { return false; }
+    return r.ok ? r.effective.accounts.some((a) => a.billing !== 'unknown') : knownAccount(env);
+  } catch { return knownAccount(env); }
 }
 
 /** The hook: reads the event from stdin, prints the PreToolUse answer, always exits 0. */

@@ -1,6 +1,6 @@
 ---
 name: operate-laws
-description: Use whenever the AIPe /operate skill runs, or whenever you, as coordinator, decompose a demand, dispatch a specialist, record a ledger status or close out work. It is an overlay that restores local laws the base flow does not carry. Trigger it before the first dispatch of any journey.
+description: Use whenever the AIPe /operate skill runs, or whenever you, as coordinator, decompose a demand, dispatch a specialist, record a ledger status or close out. An overlay that restores local laws the base flow lacks. Trigger it before the first dispatch of a journey.
 ---
 
 # operate-laws
