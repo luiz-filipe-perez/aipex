@@ -1,6 +1,6 @@
 # 038: a fresh install says what to do next
 
-Status: partial (2026-12-02): R1, R3, R4 (workspace, pending line), R5 implemented; **R6 (installer migrates the workspace) and R7 (`status --workspace` missing folder) added 2026-12-02 round 2**; R2 stays pending the owner's decision (§5); **R8 (catalog gap next step, A13) added 2026-12-02 round 3**. QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F5 to F9, [ATRITOS](../docs/ATRITOS.md) A5, A6, A9. Code: `scripts/status.mjs`, `scripts/limits.mjs`, `scripts/adjust.mjs`, `scripts/report.mjs`, `install.mjs`. Tests: `tests/ux-037-041.test.mjs`.
+Status: partial (2026-12-02): R1, R3, R4 (workspace, pending line), R5 implemented; **R6 (installer migrates the workspace) and R7 (`status --workspace` missing folder) added 2026-12-02 round 2**; R2 implemented, decided by the PE on 2026-12-02 (yes); **R8 (catalog gap next step, A13) added 2026-12-02 round 3**. QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F5 to F9, [ATRITOS](../docs/ATRITOS.md) A5, A6, A9. Code: `scripts/status.mjs`, `scripts/limits.mjs`, `scripts/adjust.mjs`, `scripts/report.mjs`, `install.mjs`. Tests: `tests/ux-037-041.test.mjs`.
 
 ## 1. Problem
 
@@ -35,7 +35,7 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
 
 ## 5. Deferred (not implemented, with the reason)
 
-- **R2 (round 4, 2026-12-02; implemented on branch `w/dryrun`, **awaiting the owner's yes** in DECISOES item 4: the owner did not decide; with no answer the current refusal stands and this does not go to `main`)** `init --dry-run` without a terminal and `init --answers-template` (F5, A4, A5, A8). The approval gate for a **real** write does not move.
+- **R2 (round 4, 2026-12-02; implemented; **decided by the PE on 2026-12-02 (yes)**, DECISOES item 4)** `init --dry-run` without a terminal and `init --answers-template` (F5, A4, A5, A8). The approval gate for a **real** write does not move.
   - `init --dry-run` with no terminal is **read-only**: it validates, shows the diff or the pending questions, issues **no token**, writes **nothing** (no token file, no journal, no config), exit 0, `tokenIssued:false`. With a terminal it behaves as before (token to the terminal).
   - `init --answers <file> --dry-run` with no terminal: diff plus the line `[dry run] Read-only: no token was issued (no terminal). Nothing was written.`, exit 0. (Was exit 5 `NO_TERMINAL`.)
   - `init --dry-run` with no terminal and no `--answers`: nothing to diff; lists the assistants that still need a billing answer and points at `--answers-template`, exit 0.

@@ -1,17 +1,31 @@
 # Decisões que dependem do dono
 
-Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líder**, o que acontece em cada opção e o que bloqueia. Respostas do dono de 2026-12-02 estão registradas abaixo, em "Respostas já dadas". O que não tem resposta segue como recomendação. Quando você decidir, o líder atualiza as specs e este arquivo. Contexto: [RELEASE-V0.2.0](RELEASE-V0.2.0.md).
+Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líder**, o que acontece em cada opção e o que bloqueia. Em 2026-12-02 o PE disse por voz "pode dar sim para tudo e continuar": vale como **sim a todas as recomendações** abaixo (ver "Resposta do PE de 02/12"). Respostas anteriores seguem em "Respostas já dadas". Contexto: [RELEASE-V0.2.0](RELEASE-V0.2.0.md).
 
 | # | Decisão | Bloqueia |
 |---:|---|---|
-| 1 | Nome público do pacote (respondido: sugestões abaixo, publica só na v1) | publicar em marketplace |
-| 2 | Spec 030: Q2, Q5, Q8 | nada (já funciona assim) |
-| 3 | `aipex undo` reverte ajustes? (respondido: segue a sugestão do agente) | fechar a spec 013 |
-| 4 | `init --dry-run` sem terminal | fechar a spec 038 (R2) |
-| 5 | Versão v0.2.0 × pacote 0.1.0 | G5f e a tag |
-| 6 | Repositório antigo | anúncio e URLs de instalação |
-| 7 | Issues do fork | o vigia do AIPe |
+| 1 | **Decidido (a):** nome `aipex`; contas de marketplace adiadas. Publica só na v1 | publicar em marketplace |
+| 2 | **Decidido:** Q2 desligado, Q5 só relatório, Q8 sim (linha em `status`) | nada |
+| 3 | **Decidido (b):** `undo` reverte ajustes; entra depois da tag v0.2.0 | fechar a spec 013 |
+| 4 | **Decidido (c):** `init --dry-run` + `--answers-template` aprovados (código nesta linha) | nada |
+| 5 | **Decidido (a):** subir para 0.2.0 e tag `aipex-v0.2.0` quando os gates fecharem | G5f e a tag |
+| 6 | **Decidido (a):** arquivar o antigo, só depois do 1º release e do aviso ao Bryan (feito pelo PE) | anúncio e URLs de instalação |
+| 7 | **Decidido (a):** Issues do fork ligadas (já estão) | nada |
 | 8 | Já são seus, sem spec nova | v0.2.0 (G3), publicar o fork |
+
+## Resposta do PE de 02/12 (voz: "pode dar sim para tudo e continuar")
+
+Vale como SIM a todas as recomendações deste arquivo:
+
+| Item | Decisão |
+|---:|---|
+| 1 | (a) nome `aipex`; contas de marketplace adiadas |
+| 2 | Q2, Q5 e Q8: sim às recomendações (Q2 desligado, Q5 só relatório, Q8 linha no `status`) |
+| 3 | (b) `undo` reverte ajustes; entra depois da tag v0.2.0 |
+| 4 | (c) `init --dry-run` somente leitura + `--answers-template` aprovados; o `init` real sem terminal continua recusando |
+| 5 | (a) 0.2.0 nos dois arquivos e tag `aipex-v0.2.0` quando os gates fecharem |
+| 6 | (a) arquivar o repositório antigo, só depois do 1º release e do aviso ao Bryan (o PE manda) |
+| 7 | (a) Issues do fork ligadas (já estão ligadas hoje) |
 
 ## Respostas já dadas (2026-12-02)
 
@@ -22,7 +36,7 @@ Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líd
 | Bryan | Você manda o link quando houver versão estável para ele testar | Nada a fazer agora |
 | Tag `v0.2.0` | O agente prepara; só tagueia com todos os gates verdes (G3 Windows e G5f seguem abertos) | Sem tag antes dos gates |
 | Cursor, Copilot e Kimi | Você não consegue testar neste PC | Marcados como "alfa" no pacote e nos docs |
-| Itens 2 (030) e 4 (`init --dry-run`) | Você não sabia o que eram; explicados abaixo | Sem resposta sua, vale o comportamento atual (030 Q2/Q5/Q8 como estão; `init` recusa sem terminal) |
+| Itens 2 (030) e 4 (`init --dry-run`) | Você não sabia o que eram; explicados abaixo | Resolvido pelo sim geral de 02/12 (ver acima) |
 
 ## 1. Nome público do pacote ([032](../../specs/032-marketplace-packaging.md) Q5 e Q7)
 
@@ -67,9 +81,9 @@ Contexto: o AIPEx pode **aprender com o que já aconteceu**: se um tipo de taref
 - **O ponto, em palavras simples:** o comando `init` configura o AIPEx e **pede o seu "sim" num terminal** antes de gravar qualquer coisa. Se você roda sem terminal (um script, um teste, um agente), ele simplesmente recusa, e você não consegue nem **ver o que ele faria**.
 - **A proposta:** um modo `--dry-run` que **só mostra na tela o que mudaria, sem gravar nada** e sem precisar do seu "sim", porque não muda nada no disco. Opcionalmente, `--answers-template`, que imprime um modelo em branco das respostas para você preencher.
 - **Como fica seguro:** um teste automático prova que o modo não escreve nenhum arquivo.
-- **Recomendação: sim aos dois.** **Se não houver resposta:** continua recusando sem terminal, como hoje.
-- **Andamento (2026-12-02):** implementado no ramo `w/dryrun`, **aguardando o sim do dono** (você disse que não lembra o ponto; a recomendação é do agente, não decisão sua). Sem resposta, vale a recusa atual (linha 25 acima) e o ramo não entra na `main`. O `init` real sem terminal continua recusando.
-- **Bloqueia:** a spec 038 R2. Não bloqueia o v0.2.0.
+- **Recomendação: sim aos dois (aprovada).**
+- **Decidido pelo PE em 02/12 (sim): (c)**, implementado nesta linha. O `init` real sem terminal continua recusando.
+- **Bloqueia:** nada.
 
 ## 5. Versão v0.2.0 × pacote 0.1.0 (gate G5f)
 
@@ -89,7 +103,7 @@ Contexto: o AIPEx pode **aprender com o que já aconteceu**: se um tipo de taref
 
 ## 7. Issues do fork
 
-- **Contexto:** fork do GitHub nasce com Issues **desligadas**, e o vigia diário abre uma issue quando o AIPe lança versão nova (`issues: write`). Sem Issues ligadas, ele não falha: avisa no resumo do job (plano B já implementado), mas você tem que olhar o resumo.
+- **Contexto:** o fork do GitHub nasce com Issues desligadas; **elas já estão ligadas** (02/12). O vigia diário abre uma issue quando o AIPe lança versão nova (`issues: write`). O plano B (aviso no resumo do job) segue no workflow só para o caso de as Issues serem desligadas de novo.
 - **Opções:** (a) ligar Issues no fork e usar só para o vigia e o seu acompanhamento; (b) manter desligadas e ver as versões do AIPe de outro jeito; (c) ligar e aceitar issues de terceiros.
 - **Recomendação: (a) agora; (c) só depois de o fork ficar público e de você querer receber relatos.** Contribuições para o AIPe continuam indo ao repositório do Bryan (issue primeiro).
 - **Consequência:** (a) faz o vigia abrir a issue de verdade. (b) perde o aviso. (c) abre uma fila que você precisa atender; os modelos de issue já existem em `.github/ISSUE_TEMPLATE/`.
