@@ -381,7 +381,7 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 |---|---|---|
 | `CONFLICT_LAYERS` | warn | A key set in two layers with different values (informational, shows winner) |
 | `WORKSPACE_LOOSENS` | warn | Section 1.2 |
-| `CATALOG_GAP` | warn | A class used by a kind has no rung with a model in any enabled harness (Spec 010 §3.8) |
+| `CATALOG_GAP` | warn, or info | A class used by a kind has no rung with a model in any enabled harness (Spec 010 §3.8). `info` when no enabled harness behind the gap has a model argument (nothing to fill; Spec 010 §3.4 amendment A13) |
 | `CATALOG_STALE` | warn | Catalog older than 30 days or a CLI lists models the catalog lacks |
 | `PLANS_STALE` | warn | Plan facts older than 30 days |
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |

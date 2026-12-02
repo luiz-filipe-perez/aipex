@@ -1,6 +1,6 @@
 # 038: a fresh install says what to do next
 
-Status: partial (2026-12-02): R1, R3, R4 (workspace, pending line), R5 implemented; **R6 (installer migrates the workspace) and R7 (`status --workspace` missing folder) added 2026-12-02 round 2**; R2 stays pending the owner's decision (§5). QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F5 to F9, [ATRITOS](../docs/ATRITOS.md) A5, A6, A9. Code: `scripts/status.mjs`, `scripts/limits.mjs`, `scripts/adjust.mjs`, `scripts/report.mjs`, `install.mjs`. Tests: `tests/ux-037-041.test.mjs`.
+Status: partial (2026-12-02): R1, R3, R4 (workspace, pending line), R5 implemented; **R6 (installer migrates the workspace) and R7 (`status --workspace` missing folder) added 2026-12-02 round 2**; R2 stays pending the owner's decision (§5); **R8 (catalog gap next step, A13) added 2026-12-02 round 3**. QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F5 to F9, [ATRITOS](../docs/ATRITOS.md) A5, A6, A9. Code: `scripts/status.mjs`, `scripts/limits.mjs`, `scripts/adjust.mjs`, `scripts/report.mjs`, `install.mjs`. Tests: `tests/ux-037-041.test.mjs`.
 
 ## 1. Problem
 
@@ -15,6 +15,7 @@ After install `status` shows `attention` and "not set up" with no next step, lis
 
 - **R6 Installer and layout (round 2).** `applyLayout` already runs step 0 to 1 on **both** trees when the workspace has `.aipe/` (015 §5); the test `038 R6` pins it (a legacy workspace is current after install). New: when that migration ends non-zero (conflict, newer or invalid layout) the installer prints `Next: aipex migrate --workspace <dir> (see the lines above)` before the last line. A folder without `.aipe/` has no workspace layer: nothing to migrate, and `noAipe` already says so.
 - **R7 Missing `--workspace` outside the installer (QA N4).** `aipex --workspace /nope status` (and every command that takes `--workspace`) exits 2 with `workspace folder not found: <dir>`; the `Next: aipex migrate` line carries `--workspace <dir>` when the workspace was given by flag.
+- **R8 Catalog gap next step (ATRITOS A13, round 3).** The shipped catalog now has models for `codex` and `gemini` ([010](010-router.md) §3.4 amendment), so a correct `init` with only Codex or only Gemini routes (exit 0). When a gap remains that the user can fill (an enabled harness with a model argument has a null-model rung), `init` (human output, after `Saved as change ...`) and `status` (after any `Next:` of R1) end with `Next: aipex catalog refresh --review`. A gap that nothing in the catalog can fill (`cursor`, `copilot`, `kimi` have no model argument) prints no `Next:`; `doctor` shows it as an `info` note (`CATALOG_GAP`, exit 0), not a warning. Verdict word of `status` unchanged.
 
 ## 3. Output and codes
 
@@ -29,6 +30,7 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
 - **A5** `--uninstall --purge` outside a workspace says there is nothing to purge.
 - **A6** Install in a workspace with a legacy tree leaves `layout.json` at 1 in both trees; with a conflict it ends with the `Next: aipex migrate --workspace` line and exit 3.
 - **A7** `run(['--workspace','/nope','status'])` throws a usage error (exit 2); `Next:` carries `--workspace <dir>` when given.
+- **A8** `init` then `route --kind docs` with only `codex` answered (and only `gemini`) exits 0 and names a model; with a user catalog that nulls a codex model, `init` and `status` end with `Next: aipex catalog refresh --review` and `doctor` warns `CATALOG_GAP`; with only `cursor` answered `doctor` shows `CATALOG_GAP` as `info`, exits 0, and no `Next:` mentions the catalog.
 
 ## 5. Deferred (not implemented, with the reason)
 

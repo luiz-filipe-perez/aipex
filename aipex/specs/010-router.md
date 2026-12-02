@@ -182,7 +182,16 @@ Facts only. Shipped default plus user edits at `~/.aipex/catalog.json` (015 §3.
 
 Cost of a rung at a date: `priceAt(rung, date)` of 017, blended as `(3 × in + out) / 4` (agent work reads far more than it writes). Rungs compared on cost must share a `unit`; if they do not, or a rung has no row for the date, both are compared by `costIndex` and the reason says `COST_BY_INDEX`. `costOrder` is computed on every call; nothing stores an order. With the fixture above, `h-b-strong-1` is cheaper on 2026-11-30 and `h-b-strong-2` from 2026-12-01.
 
-`aipex catalog validate` errors: `CAT_DUP_ID`, `CAT_HARNESS_UNKNOWN` (rung names a harness with no `launch`), `CAT_NO_COST` (neither a price row nor `costIndex`), `CAT_PRICE_OVERLAP` (two rows valid on one date), `CAT_EFFORTS_EMPTY`. Warnings: `CAT_MODEL_NULL`, `CAT_CLASS_NULL`. The shipped default catalog is data: it may hold stable aliases a harness documents, otherwise `model: null`. The code holds no model name (grep test, catalog files excluded).
+`aipex catalog validate` errors: `CAT_DUP_ID`, `CAT_HARNESS_UNKNOWN` (rung names a harness with no `launch`), `CAT_NO_COST` (neither a price row nor `costIndex`), `CAT_PRICE_OVERLAP` (two rows valid on one date), `CAT_EFFORTS_EMPTY`. Warnings: `CAT_MODEL_NULL`, `CAT_CLASS_NULL`. The shipped default catalog is data and the code holds no model name (grep test, catalog files excluded).
+
+**Rows for every harness (amendment 2026-12-02, ATRITOS A13).** The shipped catalog has one row per class for every harness, and a row may carry `verified: false` (no one checked the name against the live CLI; absent means checked). Rule by harness:
+
+- A harness whose launch has a model argument (`claude`, `codex`, `gemini`) ships a non-null `model` on every row. Where no one checked the name live the row says `verified: false`; the names are the vendor's published aliases, they go stale, and `aipex catalog refresh` or a user-catalog row replaces them.
+- A harness whose launch has **no** model argument (`cursor`, `copilot`, `kimi`: 020 §3.2, 031) keeps `model: null`. A catalog name cannot be passed, so a route would silently inherit the session's model, and `inherit` is never a routing choice. This is the only case where `route` exits 13 `CATALOG_GAP` on a catalog that `aipex init` produced, and it is expected, not a defect to fix in the catalog.
+- `aipex init` writes **no** catalog rows. The shipped rows already cover the harness it asked about, and a user-catalog row would win over the shipped one and freeze a name that goes stale. (The ranking idea said init fills the row; the shipped row is the fill.)
+- `aipex route` never exits 13 `CATALOG_GAP` for an enabled harness with a model argument unless the user catalog nulled a model. With only `codex` or only `gemini` answered, `route --kind docs` exits 0 and names the catalog's model.
+
+**`CATALOG_GAP` severity (012 §8).** `warn` when an enabled harness that has a model argument has a null-model rung (the user can fill it: `aipex catalog refresh --review`, or edit the user catalog). `info` ("expected note", the doctor exit stays 0 for it) when every enabled harness behind the gap has no model argument: nothing in the catalog can fill it. `aipex init` (human output) and `aipex status` end with `Next: aipex catalog refresh --review` when the warn case holds, after any `Next:` line of 038 that comes first; the info case adds no `Next:` line, only the doctor note.
 
 ### 3.5 Candidates and order
 
@@ -472,6 +481,7 @@ Deferred until real data exists. `outcome` lines (recorded since F2) are the dat
 
 F1
 - A1. No exit-0 decision has a `null` model; a needed rung with `model: null` exits 13 `CATALOG_GAP`.
+- A1b. (A13) The shipped catalog has a non-null model on every `codex` and `gemini` row, each marked `verified: false`; `cursor`, `copilot`, `kimi` stay null. With only `codex` (or only `gemini`) answered, `route --kind docs` exits 0. `CATALOG_GAP` is `info` when no enabled harness behind it has a model argument, `warn` otherwise; `init` and `status` end with `Next: aipex catalog refresh --review` in the warn case only.
 - A2. Every kind of 3.3 returns its class and effort under `balanced` with a single-account fixture.
 - A3. `frugal` lowers `docs` and never lowers `hard-bug`, `design` or `spec-impl --signals silent`.
 - A4. Each classification row of 3.3 is reached by one signal set and named in `matchedRule`.
