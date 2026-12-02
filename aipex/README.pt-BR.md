@@ -278,6 +278,10 @@ da passagem, o arquivo de roster da Nay e a dica já estão disponíveis:
 | Córtex (consultor de raciocínio pesado, `specs/023-cortex.md`) | sessão numa subtarefa com o rótulo `aipex:cortex`, aprovação do gestor por mensagem, devolução do relatório | subagente nativo ou a execução própria do harness, registro local, mesmo pedido e mesmo relatório |
 | Dica do Agentistics | não exibida | uma linha no fim de `aipex status`, `aipex limits` ou `aipex doctor` no terminal, nunca com `--json` ou `--quiet`, no máximo uma vez por semana (`hints.periodDays`); `aipex hints off` |
 
+## Custo em tokens, medido
+
+O AIPEx soma contexto fixo a cada sessão: cerca de 1,1 a 1,3 mil tokens estimados (hook SessionStart 38 a 237, bloco do instalador 390, descrições de skills e agentes 700; `caracteres / 4`, uma estimativa). O que ele economiza (roteamento para modelo mais barato, menos retrabalho) **ainda não aparece em dados** numa instalação nova: os ledgers do roteador e de valor ficam vazios até você usar. `node scripts/measure-tokens.mjs` reproduz os números offline e separa medido, estimado e não medido; tabela e método em [docs/TOKENS.md](docs/TOKENS.md).
+
 ## O que há dentro
 
 | Caminho | Finalidade |
