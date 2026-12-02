@@ -11,6 +11,7 @@ const M = {
   PKG_PATH_ESCAPE: ['{file} points outside the package.', '{file} aponta para fora do pacote.'],
   PKG_SIZE: ['The package is {detail}, over the 2 MB limit.', 'O pacote tem {detail}, acima do limite de 2 MB.'],
   PKG_BINARY: ['{file} is a binary file; a package carries only text.', '{file} é binário; o pacote leva só texto.'],
+  PKG_ICON: ['{file} is not a PNG image.', '{file} não é uma imagem PNG.'],
   PKG_CONTEXT_BUDGET: ['{file} is over its context budget: {detail}.', '{file} passa do orçamento de contexto: {detail}.'],
   PKG_COLLISION: ['Skill name {detail} collides with an AIPe skill ({file}).', 'O nome de skill {detail} colide com uma skill do AIPe ({file}).'],
   PKG_PRIVACY: ['Privacy search hit in {file}: {detail}.', 'A busca de privacidade achou algo em {file}: {detail}.'],

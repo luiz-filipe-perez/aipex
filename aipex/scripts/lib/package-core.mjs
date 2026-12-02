@@ -5,21 +5,24 @@ export const PLUGIN_FIELDS = Object.freeze(['name', 'version', 'description', 'a
 // Front matter allowed per channel (020 §3.1, 032 §3.2-3.4). Claude-only `model`/`effort` are omitted, not guessed.
 export const GEMINI_FM = Object.freeze(['name', 'description']);
 export const CURSOR_FM = Object.freeze(['name', 'description']);
-export const COPILOT_FM = Object.freeze(['name', 'description', 'tools']);
+// `tools` is omitted for Copilot: the source holds Claude tool names and the Copilot mapping is **verify** (032 §6 step 1).
+export const COPILOT_FM = Object.freeze(['name', 'description']);
 export const CHANNEL_RULES = Object.freeze({
   gemini: {
     manifestPath: 'gemini-extension.json', fields: GEMINI_FIELDS, required: ['name', 'version', 'contextFileName'],
-    fileFields: ['contextFileName'], fm: GEMINI_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'GEMINI.md', quoteYaml: true,
+    fileFields: ['contextFileName'], fm: GEMINI_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'GEMINI.md'
   },
   cursor: {
     manifestPath: '.cursor-plugin/plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],
-    fileFields: ['logo'], fm: CURSOR_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'rules/aipex.mdc', quoteYaml: false,
+    fileFields: ['logo'], fm: CURSOR_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'rules/aipex.mdc'
   },
   copilot: {
     manifestPath: 'plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],
-    fileFields: ['logo'], fm: COPILOT_FM, agentRe: /^agents\/[^/]+\.agent\.md$/, contextPath: 'copilot-instructions.md', quoteYaml: false,
+    fileFields: ['logo'], fm: COPILOT_FM, agentRe: /^agents\/[^/]+\.agent\.md$/, contextPath: 'copilot-instructions.md'
   },
 });
+const ICON = 'assets/icon.png';
+const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
 export const SIZE_MAX = 2 * 1024 * 1024;
 export const CONTEXT_MAX_LINES = 40; // Spec 014 `block` cap, same as the installer block
 export const DESC_MAX = 300;
@@ -51,7 +54,7 @@ export function filterFrontMatter(text, allowed) {
   return `---\n${kept.join('\n')}\n---\n${text.slice(m[0].length)}`;
 }
 
-/** Gemini parses front matter as strict YAML: an unquoted value holding ": " or " #" fails to load (seen live, 2026-11-26). Such values are re-emitted as JSON strings. */
+/** Every channel reads front matter as YAML (Gemini is strict): an unquoted value holding ": " or " #" fails to load (seen live, 2026-11-26). Such values are re-emitted as JSON strings. */
 export function quoteFrontMatterValues(text) {
   const m = FM_RE.exec(text);
   if (!m) return text;
@@ -156,17 +159,17 @@ export function checkPackageFiles(channel, { files, links = [], bytes = {} }, me
   if (total > SIZE_MAX) add('PKG_SIZE', { detail: `${(total / 1048576).toFixed(1)} MB` });
   let descs = 0;
   for (const [f, text] of Object.entries(files)) {
-    if (f !== 'assets/icon.png' && text.includes('\0')) add('PKG_BINARY', { file: f });
+    // the icon is the one allowed binary (3.7 item 6), read as latin1, and only if it really is a PNG
+    if (f === ICON) { if (!text.startsWith(PNG_SIGNATURE)) add('PKG_ICON', { file: f }); }
+    else if (text.includes('\0')) add('PKG_BINARY', { file: f });
     const isAgent = rule.agentRe.test(f); const isSkill = /^skills\/[^/]+\/SKILL\.md$/.test(f);
     if (isAgent || isSkill) {
       const fm = parseFrontMatter(text);
       const extra = fm.keys.filter((k) => !rule.fm.includes(k));
       if (extra.length) add('PKG_FRONTMATTER', { file: f, detail: `field ${extra.join(', ')} not allowed` });
-      if (rule.quoteYaml) {
-        for (const l of fm.head.split('\n').slice(1, -2)) {
-          const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);
-          if (k && !/^["'[{|>]/.test(k[1]) && yamlUnsafe(k[1])) add('PKG_FRONTMATTER', { file: f, detail: 'unquoted value that YAML cannot parse' });
-        }
+      for (const l of fm.head.split('\n').slice(1, -2)) {
+        const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);
+        if (k && !/^["'[{|>]/.test(k[1]) && yamlUnsafe(k[1])) add('PKG_FRONTMATTER', { file: f, detail: 'unquoted value that YAML cannot parse' });
       }
       for (const k of ['name', 'description']) if (!fm.fields[k]) add('PKG_FRONTMATTER', { file: f, detail: `field ${k} missing` });
       if (fm.fields.description) {

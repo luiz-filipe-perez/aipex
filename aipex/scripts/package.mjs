@@ -16,8 +16,8 @@ import {
 } from './lib/package-core.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CHANNELS = ['gemini', 'cursor', 'copilot'];
-const BUILDERS = ['gemini', 'cursor', 'copilot'];
+const CHANNELS = Object.keys(CHANNEL_RULES);
+const ICON = 'assets/icon.png';
 const VALUE = { '--source': 'source', '--out': 'out', '--upstream': 'upstream', '--aipe-skills': 'aipeSkills', '--deny': 'deny', '--lang': 'lang' };
 const FLAG = { '--check': 'check', '--post-fork': 'postFork', '--smoke': 'smoke', '--json': 'json' };
 const FIXED_MTIME = new Date('2000-01-01T00:00:00Z');
@@ -53,17 +53,25 @@ function walk(dir, rel = '', out = { files: [], links: [] }) {
   return out;
 }
 
-const RUNTIME_PATH = {
-  gemini: (n) => `~/.gemini/extensions/${n}`,
-  cursor: (n) => `~/.cursor/plugins/${n}`,
-  copilot: (n) => `~/.copilot/plugins/${n}`,
-};
+/** True when `rel` or any folder on the way to it (below `root`) is a symlink. */
+function viaLink(root, rel) {
+  let p = root;
+  return rel.split('/').some((s) => { p = path.join(p, s); try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } });
+}
+
+// Only the Gemini install folder was seen live. Cursor and Copilot are **verify** (032 §6 step 1): a placeholder, not a guess.
+const UNVERIFIED_DIR = '<aipex-dir>';
+function renderContext(ch, frag, name) {
+  if (ch === 'gemini') return frag.replaceAll('{{RUNTIME}}', `~/.gemini/extensions/${name}`);
+  const note = `\`${UNVERIFIED_DIR}\` is the folder where this package is installed; its location in ${ch} is not verified yet.\n`;
+  return `${note}\n${frag.replaceAll('{{RUNTIME}}', UNVERIFIED_DIR)}`;
+}
 
 /** Spec 032 3.7 over a built package folder. Returns `[{code, ...}]`. */
 export function checkPackage(channel, dir, meta, opts = {}) {
   const { files: names, links } = walk(dir);
   const files = {}; const bytes = {};
-  for (const f of names) { const b = fs.readFileSync(path.join(dir, f)); bytes[f] = b.length; files[f] = b.toString('utf8'); }
+  for (const f of names) { const b = fs.readFileSync(path.join(dir, f)); bytes[f] = b.length; files[f] = b.toString(f === ICON ? 'latin1' : 'utf8'); }
   return checkPackageFiles(channel, { files, links, bytes }, meta, opts);
 }
 export const checkGemini = (dir, meta, opts = {}) => checkPackage('gemini', dir, meta, opts);
@@ -71,36 +79,39 @@ export const checkGemini = (dir, meta, opts = {}) => checkPackage('gemini', dir,
 function buildPackage(ch, src, meta, compat, dropped = []) {
   const rule = CHANNEL_RULES[ch];
   const files = new Map();
-  const frag = readText(path.join(src, 'templates', 'AGENTS.fragment.md'));
+  const fragRel = 'templates/AGENTS.fragment.md';
+  const frag = viaLink(src, fragRel) ? null : readText(path.join(src, fragRel));
   if (frag === null) throw Object.assign(new Error('templates/AGENTS.fragment.md'), { file: 'templates/AGENTS.fragment.md' });
-  const rendered = frag.replaceAll('{{RUNTIME}}', RUNTIME_PATH[ch](meta.name));
+  const rendered = renderContext(ch, frag, meta.name);
   const ctxBody = ch === 'cursor'
     ? `---\ndescription: AIPEx roles, leadership, dispatch and proportional-check rules.\nalwaysApply: false\n---\n${rendered}`
     : rendered;
   files.set(rule.contextPath, Buffer.from(ctxBody));
 
   let logo;
-  const iconSrc = path.join(src, 'assets', 'icon.png');
-  if (ch !== 'gemini' && fs.existsSync(iconSrc)) {
-    logo = 'assets/icon.png';
-    files.set(logo, fs.readFileSync(iconSrc));
+  if (ch !== 'gemini') {
+    if (viaLink(src, ICON)) dropped.push(ICON);
+    else if (fs.existsSync(path.join(src, ICON))) {
+      logo = ICON;
+      files.set(logo, fs.readFileSync(path.join(src, ICON)));
+    }
   }
   const manifest = ch === 'gemini' ? geminiManifest(meta, compat) : pluginManifest(meta, compat, { logo });
   files.set(rule.manifestPath, Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
 
-  const fmt = (text) => {
-    const f = filterFrontMatter(text, rule.fm);
-    return rule.quoteYaml ? quoteFrontMatterValues(f) : f;
-  };
+  const fmt = (text) => quoteFrontMatterValues(filterFrontMatter(text, rule.fm));
   const agentsDir = path.join(src, 'agents');
-  if (fs.existsSync(agentsDir)) {
+  if (viaLink(src, 'agents')) dropped.push('agents');
+  else if (fs.existsSync(agentsDir)) {
     for (const n of fs.readdirSync(agentsDir).sort()) {
       if (!n.endsWith('.md')) continue;
+      if (viaLink(src, `agents/${n}`)) { dropped.push(`agents/${n}`); continue; }
       const outName = ch === 'copilot' ? n.replace(/\.md$/, '.agent.md') : n;
       files.set(`agents/${outName}`, Buffer.from(fmt(fs.readFileSync(path.join(agentsDir, n), 'utf8'))));
     }
   }
   for (const d of COPY_DIRS) {
+    if (viaLink(src, d)) { dropped.push(d); continue; }
     if (!fs.existsSync(path.join(src, d))) continue;
     const w = walk(src, d);
     dropped.push(...w.links);
@@ -169,7 +180,7 @@ function smokeGemini(pkgDir, meta, env) {
   } finally { sc.drop(); }
 }
 
-export function cli(argv, { log = console.log, err = console.error, env = process.env } = {}) {
+export function cli(argv, { log = console.log, err = console.error, env = process.env, adapters = ADAPTERS } = {}) {
   const o = parse(argv.slice(argv[0] === 'package' ? 1 : 0));
   const lang = (o && o.lang) || envLang(env);
   const wantsJson = o ? !!o.json : argv.includes('--json');
@@ -192,9 +203,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!plugin || !pkgJson) { E('PKG_SOURCE_MISSING', { file: src }); return done(3); }
 
   // adapter gate (principle 8): a channel is built only when its adapter record exists
-  // v1 builds only channels that have both a harness adapter and a package builder; today that is gemini.
-  const wanted = o.channel === 'all' ? CHANNELS.filter((c) => ADAPTERS[c] && BUILDERS.includes(c)) : [o.channel];
-  for (const c of wanted) if (!ADAPTERS[c] || !BUILDERS.includes(c)) E('PKG_ADAPTER_MISSING', { channel: c });
+  const wanted = o.channel === 'all' ? CHANNELS.filter((c) => adapters[c]) : [o.channel];
+  for (const c of wanted) if (!adapters[c]) E('PKG_ADAPTER_MISSING', { channel: c });
   if (errors.length) return done(3);
 
   const meta = {
@@ -221,7 +231,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     try {
       writeTree(stage, files, src, sc.roots);
       const probs = checkPackage(ch, stage, meta, { aipeSkills: csv(o.aipeSkills) });
-      const texts = {}; for (const [k, b] of files) if (k !== 'assets/icon.png') texts[k] = b.toString('utf8');
+      // the icon is searched too, byte for byte. ponytail: compressed zTXt/iTXt chunks are not inflated.
+      const texts = {}; for (const [k, b] of files) texts[k] = b.toString(k === ICON ? 'latin1' : 'utf8');
       for (const h of privacyFindings(texts, { author: meta.author, repository: meta.repository, deny: [...csv(o.deny), ...csv(env.AIPEX_PACKAGE_DENY)] })) probs.push({ code: 'PKG_PRIVACY', ...h });
       for (const p of probs) { const { code, ...vars } = p; E(code, vars); }
       if (errors.length) return done(3);

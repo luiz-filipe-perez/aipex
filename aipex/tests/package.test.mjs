@@ -17,6 +17,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = (p = 'aipex-pkg-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const w = (root, rel, text) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);
+
 /** A small invented source tree in the current (pre-fork) layout. */
 function fixture({ version = '1.2.3', pkgVersion = version } = {}) {
   const d = tmp('aipex-src-');
@@ -134,7 +136,7 @@ test('build: rebuilding replaces the previous package (no stale files)', () => {
 test('cursor: builds .cursor-plugin/plugin.json, rules/aipex.mdc, icon, filtered agents and skills', () => {
   const src = fixture();
   fs.mkdirSync(path.join(src, 'assets'), { recursive: true });
-  fs.writeFileSync(path.join(src, 'assets/icon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]));
+  fs.writeFileSync(path.join(src, 'assets/icon.png'), PNG);
   const out = tmp();
   const r = run(['package', 'cursor', '--source', src, '--out', out]);
   assert.equal(r.code, 0, r.err + r.out);
@@ -167,7 +169,7 @@ test('copilot: builds plugin.json, copilot-instructions.md, .agent.md roles with
   const inst = fs.readFileSync(path.join(cp, 'copilot-instructions.md'), 'utf8');
   assert.match(inst, /## Demo/); assert.doesNotMatch(inst, /\{\{RUNTIME\}\}/);
   assert.ok(!fs.existsSync(path.join(cp, 'agents/scout.md')));
-  assert.equal(fs.readFileSync(path.join(cp, 'agents/scout.agent.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\ntools: Read, Grep\n---\nScout body.\n');
+  assert.equal(fs.readFileSync(path.join(cp, 'agents/scout.agent.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\n---\nScout body.\n');
   assert.deepEqual(checkPackage('copilot', cp, { name: 'demo-addon', version: '1.2.3' }), []);
   assert.equal(checkPackageFiles('unknown', { files: {} }, { name: 'demo-addon', version: '1.2.3' })[0].code, 'PKG_ADAPTER_MISSING');
 });
@@ -318,4 +320,112 @@ test('fix: a source symlink is reported as PKG_SYMLINK_DROPPED and --out replace
   assert.ok(!fs.existsSync(path.join(out, 'gemini/method/link.md')));
   const r2 = run(['gemini', '--source', src, '--out', out]);
   assert.match(r2.out, /previous .* deleted and replaced/);
+});
+
+test('icon: a symlinked icon (or assets folder) is dropped with a warning, never read (QA-032 B1)', () => {
+  const outside = tmp(); w(outside, 'icon.png', 'aws_secret_access_key=FAKEFAKE /home/someone/.ssh/id_rsa ana@corp.example');
+  for (const link of ['assets/icon.png', 'assets']) {
+    const src = fixture(); const out = tmp();
+    if (link === 'assets') fs.symlinkSync(outside, path.join(src, 'assets'));
+    else { fs.mkdirSync(path.join(src, 'assets')); fs.symlinkSync(path.join(outside, 'icon.png'), path.join(src, link)); }
+    for (const ch of ['cursor', 'copilot']) {
+      const r = run([ch, '--source', src, '--out', out, '--json']);
+      assert.equal(r.code, 0, r.out);
+      assert.ok(JSON.parse(r.out).warnings.some((x) => x.id === 'PKG_SYMLINK_DROPPED' && x.message_en.includes('assets/icon.png')), r.out);
+      assert.ok(!fs.existsSync(path.join(out, ch, 'assets/icon.png')));
+    }
+    assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'cursor/.cursor-plugin/plugin.json'), 'utf8')).logo, undefined);
+  }
+});
+
+test('icon: must carry the PNG signature and passes the privacy search (QA-032 B1)', () => {
+  const build = (bytes) => { const src = fixture(); w(src, 'assets/icon.png', bytes); const out = tmp(); return { ...run(['cursor', '--source', src, '--out', out, '--json']), out_: out }; };
+  const ids = (r) => JSON.parse(r.out).errors.map((e) => e.id);
+  const notPng = build('just text');
+  assert.equal(notPng.code, 3); assert.ok(ids(notPng).includes('PKG_ICON'), notPng.out);
+  for (const leak of ['/home/someone/.ssh/id_rsa', 'ana@corp.example', 'Ada Example']) {
+    const r = build(Buffer.concat([PNG, Buffer.from(`tEXtComment\0${leak}`)]));
+    assert.equal(r.code, 3, leak); assert.ok(ids(r).includes('PKG_PRIVACY'), r.out);
+    assert.deepEqual(fs.readdirSync(r.out_), []);
+  }
+  assert.equal(build(PNG).code, 0);
+});
+
+test('source symlinks: an agent file, a source folder and the template are never followed (QA-032 N5)', () => {
+  const outside = tmp(); w(outside, 'zz.md', '---\nname: zz\ndescription: Outside.\n---\nx\n');
+  const src = fixture(); const out = tmp();
+  fs.symlinkSync(path.join(outside, 'zz.md'), path.join(src, 'agents/zz.md'));
+  fs.rmSync(path.join(src, 'method'), { recursive: true }); fs.symlinkSync(outside, path.join(src, 'method'));
+  const r = run(['all', '--source', src, '--out', out, '--json']);
+  assert.equal(r.code, 0, r.out);
+  const dropped = JSON.parse(r.out).warnings.map((x) => x.message_en).join('\n');
+  assert.match(dropped, /agents\/zz\.md/); assert.match(dropped, /^method /m);
+  assert.ok(!Object.keys(tree(out)).some((f) => /zz|method/.test(f)));
+  const frag = path.join(src, 'templates/AGENTS.fragment.md');
+  fs.rmSync(frag); fs.symlinkSync(path.join(outside, 'zz.md'), frag);
+  assert.equal(run(['gemini', '--source', src, '--out', tmp()]).code, 3);
+});
+
+// Strict subset of YAML (no dependency): `key: value` lines, value double-quoted (JSON), single-quoted or a safe plain scalar.
+function parseYamlStrict(text) {
+  const m = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  assert.ok(m, 'front matter missing');
+  const o = {};
+  for (const line of m[1].split('\n')) {
+    const k = /^([A-Za-z][\w-]*): +(\S.*?) *$/.exec(line);
+    assert.ok(k, `not a "key: value" line: ${line}`);
+    const [, key, v] = k;
+    assert.ok(!(key in o), `duplicate key ${key}`);
+    if (v.startsWith('"')) o[key] = JSON.parse(v);
+    else if (v.startsWith("'")) { assert.match(v, /^'(?:[^']|'')*'$/, line); o[key] = v.slice(1, -1).replaceAll("''", "'"); }
+    else { assert.doesNotMatch(v, /^[-?:,[\]{}#&*!|>%@`]|: | #|:$|\t/, `unsafe plain scalar: ${line}`); o[key] = v; }
+  }
+  return o;
+}
+
+test('yaml: the checker rejects what a YAML parser rejects', () => {
+  for (const v of ['No model: x', 'a #b', 'ends:', '"open', '*alias']) assert.throws(() => parseYamlStrict(`---\ndescription: ${v}\n---\n`), v);
+});
+
+test('real repo: every agent, skill and rule front matter parses as YAML in every channel (QA-032 B2)', () => {
+  const out = tmp(); const r = run(['all', '--source', REPO, '--out', out]);
+  assert.equal(r.code, 0, r.err);
+  const agents = fs.readdirSync(path.join(REPO, 'agents')).filter((n) => n.endsWith('.md'));
+  assert.ok(agents.includes('cortex.md'));
+  for (const ch of ['gemini', 'cursor', 'copilot']) {
+    for (const n of agents) {
+      const want = parseFrontMatter(fs.readFileSync(path.join(REPO, 'agents', n), 'utf8')).fields;
+      const got = parseYamlStrict(fs.readFileSync(path.join(out, ch, 'agents', ch === 'copilot' ? n.replace(/\.md$/, '.agent.md') : n), 'utf8'));
+      assert.deepEqual(got, { name: want.name, description: want.description }, `${ch} ${n}`);
+    }
+    for (const [f, text] of Object.entries(tree(path.join(out, ch)))) if (/^skills\/[^/]+\/SKILL\.md$/.test(f)) parseYamlStrict(text);
+  }
+  const rule = fs.readFileSync(path.join(out, 'cursor/rules/aipex.mdc'), 'utf8');
+  assert.equal(parseYamlStrict(rule).alwaysApply, 'false');
+});
+
+test('checkPackage: an unquoted YAML-unsafe description fails in every channel (QA-032 B2)', () => {
+  const meta = { name: 'demo-addon', version: '1.2.3' };
+  for (const [ch, f] of [['gemini', 'agents/a.md'], ['cursor', 'agents/a.md'], ['copilot', 'agents/a.agent.md']]) {
+    const probs = checkPackageFiles(ch, { files: { [f]: '---\nname: a\ndescription: No model: x\n---\n' } }, meta);
+    assert.ok(probs.some((p) => p.code === 'PKG_FRONTMATTER' && /YAML/.test(p.detail)), ch);
+  }
+});
+
+test('context: no unverified install path is stated for cursor or copilot (QA-032 N2)', () => {
+  const out = tmp(); run(['all', '--source', REPO, '--out', out]);
+  for (const f of ['cursor/rules/aipex.mdc', 'copilot/copilot-instructions.md']) {
+    const text = fs.readFileSync(path.join(out, f), 'utf8');
+    assert.doesNotMatch(text, /~\/\.(cursor|copilot)\/plugins/); assert.match(text, /<aipex-dir>.*not verified/);
+  }
+});
+
+test('adapter gate: a channel without an adapter record exits 3 naming spec 031 (principle 8)', () => {
+  const src = fixture(); const out = tmp(); const err = [];
+  for (const ch of ['cursor', 'copilot']) {
+    const code = cli([ch, '--source', src, '--out', out], { log: () => {}, err: (s) => err.push(s), env: { AIPEX_LANG: 'en' }, adapters: { gemini: {} } });
+    assert.equal(code, 3);
+  }
+  assert.match(err.join('\n'), /031/);
+  assert.deepEqual(fs.readdirSync(out), []);
 });

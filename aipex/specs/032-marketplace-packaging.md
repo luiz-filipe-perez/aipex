@@ -1,6 +1,6 @@
 # Spec 032: marketplace packaging for Cursor, Copilot and Gemini extensions
 
-Status: partial (`aipex package gemini|cursor|copilot|all` offline builders implemented; live `**verify**` fields in §6 step 1, publishing in §6 step 5, and open questions Q1/Q2/Q4/Q5/Q7 remain pending owner/live check; updated 2026-12-02). Scope: how AIPEx is packaged and validated for three harness plugin or extension channels, and which steps are safe to automate and which need the owner's yes. No code in this spec.
+Status: partial (`aipex package gemini|cursor|copilot|all` offline builders implemented; live `**verify**` fields in §6 step 1, publishing in §6 step 5, and open questions Q1/Q2/Q4/Q5/Q7 remain pending owner/live check; Copilot agents omit `tools` and Cursor/Copilot instructions use an `<aipex-dir>` placeholder until the **verify** points are recorded; updated 2026-12-02). Scope: how AIPEx is packaged and validated for three harness plugin or extension channels, and which steps are safe to automate and which need the owner's yes. No code in this spec.
 Related: [007](007-plugin-and-hooks.md) (Claude manifests today), [008](008-installer.md), [020](020-harness-contract.md) §3.1 matrix, §3.2 degradation, "out of scope" line (this spec lifts it), [031](031-tier2-live-verification.md) (adapter state per harness; a dependency, principle 8), [029](029-fork-of-aipe.md) §3.1, §3.3, §8, §12 (layout in `aipex/`, release by hand, owner constraints), [022](022-verification-release.md), [ROADMAP](ROADMAP.md) §2.
 
 Facts below about each harness's manifest format come from [020](020-harness-contract.md) or from public documentation read at drafting time; every field marked **verify** must be re-checked in step 1 of section 6, because those formats change often. Cursor and Copilot have no adapter record yet (`aipex/scripts/lib/harness-adapters.mjs:11-31`); 031 §1 creates them and treats them as unverified until its live check, which is why this spec depends on 031 (020 itself lists them as Tier 1 targets in §3.1, not as unverified).
@@ -76,7 +76,7 @@ Copilot reads `.github/copilot-instructions.md`, `AGENTS.md`, skills from `.gith
 
 | Package part | Source | Note |
 |---|---|---|
-| plugin manifest | generated | `name`, `version`, `description`, `author`, `license`, `repository`, `logo` from `assets/icon.png`; written to `plugin.json` in `dist/copilot/` (exact manifest path/name remains **verify** and is not decided here) |
+| plugin manifest | generated | same metadata as 3.3, from 2 |
 | `aipex/agents/*.agent.md` | role files renamed to the `.agent.md` suffix | frontmatter `name`, `description`, `model`, `tools`; a role's model field is the Copilot value from the catalog ([010](010-router.md) §3.4) or omitted |
 | `aipex/skills/` | same folders; Copilot also reads `.claude/skills/` (020 §3.1), which K6 relies on | |
 | hook | none in v1, same rule as Cursor (question 3); a later version may add `sessionStart` only | the instruction snippet below carries the role check |
