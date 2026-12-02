@@ -122,7 +122,7 @@ AIPEx works alone, so absence is not an error.
 1. No `.aipe/` folder at all: both upstream files are "absent"; the proposals are written; the diff is two all-added files; exit 0; `data.upstream` is `"absent"` for each file and a warning `UPSTREAM_ABSENT` (info) is listed.
 2. `.aipe/` exists but one policy file does not: that file alone is "absent".
 3. Before any upstream read, the command resolves the real workspace root, `.aipe/`, and every existing ancestor of each named policy file (the folder and that file). Every resolved path must stay inside the real workspace root; a missing named policy file is still absent, but a link or ancestor whose real path leaves the workspace is unreadable. Permissions, a directory in place of a file, or any such escape exits 3 with `UPSTREAM_UNREADABLE`, and writes nothing. It never trusts lexical containment alone.
-4. Without `--workspace` and with no `.aipe/` found by the usual search, there is no folder to write into: exit 2 with a message that names `--workspace`. With `--workspace` pointing at a folder that has no `.aipex/`: exit 2, `NO_STATE_DIR`, the message naming `aipex install` or `aipex migrate`.
+4. Without `--workspace` and with no `.aipe/` found by the usual search, there is no folder to write into: exit 2 with a message that names `--workspace`. With `--workspace` pointing at a folder that has no `.aipex/`: exit 2, `NO_STATE_DIR`, the message naming `aipex` (no command, which installs) or `aipex migrate`.
 
 ### 3.7 Output and envelope
 

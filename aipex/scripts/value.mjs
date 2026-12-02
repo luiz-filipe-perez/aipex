@@ -290,6 +290,7 @@ function cmdList(argv, { env }) {
     .reverse()
     .slice(0, limit);
   const lines = filtered.map((e) => `${e.id} ${e.day} ${e.group} ${e.kind} min=${e.activeMinutes} reruns=${e.reruns} qa=${e.qaRejects} handoffs=${e.handoffRounds}`);
+  if (!lines.length) lines.push('no value entries yet. Turn it on with `aipex value on`, then record one with `aipex value record` (see `aipex value` for the options).');
   return { data: { entries: filtered, invalid: parsed.invalid, total: parsed.total }, lines };
 }
 

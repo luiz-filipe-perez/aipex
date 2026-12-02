@@ -203,9 +203,10 @@ Warnings (object returned, ids copied into routing reasons):
 | `BILLING_NOT_HUMAN` | an account answer did not come from a human; downgraded to `unknown` |
 | `CAPACITY_UNKNOWN` | a subscription account without a declared plan, or with a plan that has no `capacityUnits`; its brakes use one base-plan unit, the strictest reading (Spec 017 §3.7, owner decision 2026-11-24) |
 | `WORKSPACE_LOOSENS` | 012 §1.2 |
-| `BELOW_BILLING_FLOOR` | a permissiveness or gate value looser than the billing floor of some account; the floor will win at route time |
-| `GATE_TARGET_UNKNOWN` | gate ref names nothing in the current catalog |
-| `PREF_UNKNOWN_HARNESS`, `PREF_CONFLICT` | §3.4 |
+| `BELOW_BILLING_FLOOR` | reserved, not emitted yet (the router applies the floor at route time); a permissiveness or gate value looser than the billing floor of some account; the floor will win at route time |
+| `GATE_TARGET_UNKNOWN` | reserved, not emitted yet; gate ref names nothing in the current catalog |
+| `PREF_UNKNOWN_HARNESS` | reserved, not emitted yet (§3.4) |
+| `PREF_CONFLICT` | §3.4 |
 | `UNKNOWN_KEY` outside `accounts` | preserved under `x-unknown` (012 §7.3) |
 | `LEADERSHIP_EMPTY` | `policy.leadership.mode: multimodel` with an empty or unknown `harnesses` list; resolved to `strongest` (Spec 010 §4.4, owner decision 2026-11-24) |
 

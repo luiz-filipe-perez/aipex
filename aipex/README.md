@@ -192,7 +192,7 @@ nudge and the last approvals (a temporary view); `aipex cortex hire (--repo r | 
 its own consult (`CORTEX_SELF_APPROVE`). `close` refuses more than 3 draft files (`CORTEX_DRAFTS_LIMIT`);
 `aipex cortex adopt --id <id> --draft <name> --to <path>` copies one draft to a new path in the workspace (you commit it);
 `aipex cortex prune --older-than <days> [--dry-run]` removes folders of consults closed that long ago, never a live or pending one.
-Codex and Gemini ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
+Codex and Gemini ship with models; Cursor, Copilot and Kimi ship with `model: null`, so for them `aipex doctor` reports `CATALOG_GAP` and `aipex route` exits 13 until you fill in the models in `~/.aipex/catalog.json`.
 
 ### First run
 

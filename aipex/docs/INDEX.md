@@ -18,7 +18,7 @@ One line per doc. Paths are relative to this file. Status of each spec: [specs/R
 - Harnesses and packaging: [020](../specs/020-harness-contract.md) harness contract, [021](../specs/021-phase1-compat-budget.md) phase 1 compat, [031](../specs/031-tier2-live-verification.md) tier 2 live checks, [032](../specs/032-marketplace-packaging.md) packaging.
 - Fork: [026](../specs/026-sync-upstream.md) sync-upstream, [029](../specs/029-fork-of-aipe.md) fork of AIPe, [035](../specs/035-contract-check.md) contract check, [036](../specs/036-first-sync.md) first sync.
 - Verification and status: [022](../specs/022-verification-release.md) release criteria, [024](../specs/024-status.md) `aipex status`.
-- UX: [037](../specs/037-cli-discoverability.md) CLI help, [038](../specs/038-onboarding-next-step.md) next step, [039](../specs/039-layout-consistency.md) layout (draft), [040](../specs/040-approval-messages.md) approvals, [041](../specs/041-error-usability.md) errors.
+- UX: [037](../specs/037-cli-discoverability.md) CLI help, [038](../specs/038-onboarding-next-step.md) next step, [039](../specs/039-layout-consistency.md) layout (draft), [040](../specs/040-approval-messages.md) approvals, [041](../specs/041-error-usability.md) errors, [042](../specs/042-standalone.md) standalone (no Agentistics).
 - Records: [ROADMAP](../specs/ROADMAP.md) queue after phase 2; [STATUS-AUDIT](../specs/STATUS-AUDIT.md) spec vs code; [COHERENCE](../specs/COHERENCE.md) cross-doc fixes; [RELEASE-0.2.0-GATES](../specs/RELEASE-0.2.0-GATES.md) gates; [PHASE2-CODE-CHANGES](../specs/PHASE2-CODE-CHANGES.md) code changes by slice; [DOCS-SWEEP](DOCS-SWEEP.md) this docs pass.
 
 ## Owner (`OWNER/`)
