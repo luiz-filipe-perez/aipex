@@ -202,7 +202,7 @@ Procedure: ship `learn status`, `learn propose` and `learn cortex` first as pure
 | Spec 023 §3.8 and §7 Q3 | Pointer to §3.7 of this spec; bands stay provisional until adopted by amendment |
 | Spec 024 | Optional one line in `aipex status` (§7 Q8) |
 | `ROADMAP.md` | Move "F4 learning" from §2 to §1 once approved; keep the gate of §8 |
-| Code (tracked in `PHASE2-CODE-CHANGES.md` successor) | `aipex/scripts/learn.mjs`, `aipex/scripts/lib/learn-core.mjs`, `route-core.mjs` seventh input, `aipex/tests/learn.test.mjs` (paths become `aipex/scripts/...` in the fork, 029 §12) |
+| Code (tracked in `PHASE2-CODE-CHANGES.md` successor) | `aipex/scripts/learn.mjs`, `aipex/scripts/lib/learn-core.mjs`, `route-core.mjs` seventh input, `aipex/tests/learn-core.test.mjs`, `aipex/tests/learn-cli.test.mjs` (paths become `aipex/scripts/...` in the fork, 029 §12) |
 
 ## 10. Implementation notes (phase 3, `phase3/impl-030`)
 

@@ -58,6 +58,7 @@ have shorter report caps (`aipex/agents/*.md`).
 - No runtime script reads `aipex/agents/*.md` or enforces the declared model and effort.
 - Role files use Claude model labels, while the method only says other harnesses need an explicit model.
 - The workspace persona resolver is separate from these four local role files.
+- `aipex/agents/cortex.md` is a fifth agent file, owned by [Spec 023](023-cortex.md); it is not one of these four and has no fixed model.
 
 ## 6. Context cost
 

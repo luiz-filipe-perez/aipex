@@ -181,7 +181,7 @@ One human file at the root, rewritten by the sync PR: last synced tag and commit
 - CI sequence green locally: `bun install`, `bun run version:check`, `bun run typecheck`, `bun test`, `bun run build:host`, boot smoke;
 - evidence in the PR description (commands and output), per its PR template;
 - do not touch the version;
-- changes to `aipex/skills/*/SKILL.md` or personas: read `aipex/skills/authoring-rules/SKILL.md` first;
+- changes to `aipex/skills/*/SKILL.md` or personas: read `skills/authoring-rules/SKILL.md` (AIPe's, at the repository root) first;
 - cross-repo concerns (the `agentop` binary, the marketplace plugin) are out of scope for a PR there.
 
 ### 7.2 What can go back, and what cannot

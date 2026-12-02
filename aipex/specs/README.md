@@ -41,6 +41,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [034](034-problem-reports.md) | problem reports (bug, flow defect, friction): redacted local draft, sent only with the owner's yes | implemented: redaction, draft core, CLI, skill, Agentistics notice, prefilled link, R7 improvements; sending stays with the owner |
 | [035](035-contract-check.md) | contract check: what AIPEx reads from the AIPe tree and how the test fails (029 §5.6 item 3, A6) | implemented |
 | [036](036-first-sync.md) | first sync of an AIPe tag: runbook, `UPSTREAM.md`, PR flow, what it proves (029 §5, §8 step 12) | implemented (runbook and check; the merge itself is not done) |
+| [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
 Code changes that specs 015-024 require are listed by phase 2 slice in

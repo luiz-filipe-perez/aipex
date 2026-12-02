@@ -1,6 +1,6 @@
 # 033: declare the role at session open, then verify it
 
-Status: draft, implemented as core + CLI + skill wiring (2026-12-01). Origin: a manager opened a "leader" session whose role was only written in the opening prompt; it started as a worker (no `[ LÍDER ]` prefix, worker briefing). Related: [018](018-leadership-handoff.md) §3.5 (`session.setRole`), [019](019-agentistics-adapter.md) §3.3, [004](004-role-registry.md).
+Status: implemented as core + CLI + skill wiring (2026-12-01); QA by another model pending. Origin: a manager opened a "leader" session whose role was only written in the opening prompt; it started as a worker (no `[ LÍDER ]` prefix, worker briefing). Related: [018](018-leadership-handoff.md) §3.5 (`session.setRole`), [019](019-agentistics-adapter.md) §3.3, [004](004-role-registry.md).
 
 ## 1. Problem
 

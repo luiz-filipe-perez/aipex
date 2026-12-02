@@ -68,7 +68,7 @@ slice 11 is listed in Spec 022 §3.3.
 | `aipex/scripts/cortex.mjs` `close`, new `adopt` | `CORTEX_DRAFTS_LIMIT` (more than 3 drafts); `adopt --id --draft --to` copies one draft, never commits | 023 §3.6 | 12 |
 | `aipex/scripts/cortex.mjs` new `prune`, `aipex/scripts/lib/safe-fs.mjs` `removeTreeGuarded` | Remove closed consult folders older than N days, nothing live, pending or outside `cortex/` | 023 §3.6 | 12 |
 | `.claude-plugin/marketplace.json:5-11`, `.claude-plugin/plugin.json:1-8` | `icon` and asset once created; finishing work, not a release gate (owner decision 2026-11-24) | 021 §3.4, 022 §3.4 | finishing |
-| new command `aipex status` (`aipex/scripts/lib/status.mjs`) | Read-only where-am-I: role, effective config, limits bands, router state, Cortex, layout, doctor counts, Agentistics signals; human (~15 lines) and `--json`, `--no-probe`, `--strict`, `--quiet`; shared `maybeHint` for `status`, `limits`, `doctor`; `ST_*` messages en and pt; check-in text in `aipex/method/leadership.md` §5 (proposed, awaits owner approval of 024) | 024 §3, §8 | 13 |
+| new command `aipex status` (`aipex/scripts/status.mjs`) | Read-only where-am-I: role, effective config, limits bands, router state, Cortex, layout, doctor counts, Agentistics signals; human (~15 lines) and `--json`, `--no-probe`, `--strict`, `--quiet`; shared `maybeHint` for `status`, `limits`, `doctor`; `ST_*` messages en and pt; check-in text in `aipex/method/leadership.md` §5 (proposed, awaits owner approval of 024) | 024 §3, §8 | 13 |
 | new `aipex/tests/status.test.mjs`, `aipex/tests/fixtures/status/` | ST1-ST18 with invented accounts and a fake clock | 024 §5, §6 | 13 |
 
 ## 2. Decided by consolidator; owner may override

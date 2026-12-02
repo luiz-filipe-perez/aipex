@@ -1,6 +1,6 @@
 # AIPEx roadmap after phase 2
 
-Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices 0 to 11 are merged on `main`
+Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafted 2026-11-25). Facts only; each row cites its source. Phase 2 slices 0 to 11 are merged on `main`
 ([PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md) §1, [022](022-verification-release.md) §3.3). Size: S under a day, M a few days, L a week or more.
 
 ## 0. Done since this roadmap was drafted (2026-11-25)
@@ -27,32 +27,47 @@ Status: draft, 2026-11-25. Facts only; each row cites its source. Phase 2 slices
 | [020](020-harness-contract.md) §3.2.1 | Real `usage: reported \| counted` readers; every harness is `none` until verified live | Needs a live meter per harness; [017](017-usage-limits.md) §3.2 `cli` origin waits on it | L |
 | [018](018-leadership-handoff.md) §8, [019](019-agentistics-adapter.md) §7 Q1 | Native `session.adopt` reparent; today `unsupported` + `WORKER_PARENT_STALE` | Agentistics lacks the API (`L1`); not AIPEx's to build | S (AIPEx side) |
 | [022](022-verification-release.md) §3.4 items 3, 5, 6 | Release gates: `win32` run, hygiene/history resolution, independent QA | Items 1, 2, 4 and 6 pass; item 3 is deferred to a later release and item 5 fails ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1) | M |
-| [023](023-cortex.md) §7 Q3 | Revise Cortex frequency bands and event minimums from the ledger | Needs a few weeks of real use | S |
-| [028](028-net-value-ledger.md) | Net-value proof: voluntary local before/after ledger (answers [014](014-token-budget.md) §8 Q1) | Implemented (D9: `kind` grouping, `minSample: 10`, UTC `day`, `value.enabled` opt-in) | M |
 
-## 1.1 Done since (2026-11-26 to 2026-12-01)
+## 1.1 Done since (2026-11-26 to 2026-12-02)
 
 | Item | Where |
 |---|---|
 | F4 learning (`aipex learn`), tier 2 adapters (Cursor, Copilot, Kimi), `aipex package gemini` | specs 030, 031, 032: implemented and merged |
 | Role declared and verified at session open | spec 033: implemented (`aipex role assert`) |
 | Fork of AIPe created and populated | spec 029 §12.2 |
+| Spec 028 net-value ledger (`aipex value`; D9: `kind` grouping, `minSample: 10`, UTC `day`, `value.enabled` opt-in) | implemented (`aipex/scripts/value.mjs`; [028](028-net-value-ledger.md)); answers [014](014-token-budget.md) §8 Q1 |
+| Cortex band revision (023 §7 Q3) | report-only through `aipex learn cortex` ([030](030-f4-learning.md) §3.7); bands stay provisional until adopted by amendment |
+| Specs 012 and 013 (configuration management, project adjustments) | 013 implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, `preferences[]` of 016 §3.4); 012 partial: `config show --effective`, `set`, `explain`, `history`, `undo`, `profile *`, `export`, `overrides *`, `pause`/`resume`, `init --only`, `config-chat` are done ([STATUS-AUDIT](STATUS-AUDIT.md)) |
+| Specs 027 (usage readers), 031 (Tier 2 live verification), 032 (marketplace packaging) | 027 implemented as contract and parser with every harness at `none`; 031 and 032 partial (see §1.2) |
+| Specs 034 to 036 | 034 problem reports implemented (`aipex report`; `send` prints only, by design); 035 contract check implemented (`scripts/contract-check.mjs`); 036 first-sync runbook and `scripts/sync-check.mjs` implemented, the merge itself not done |
+
+## 1.2 Partly done, rest open
+
+| Spec:section | Item | What is missing | Size |
+|---|---|---|---|
+| [012](012-config-management.md) | `config get/unset/edit/migrate`, `reset`, `import`, `validate`, doctor configuration findings and `--fix-safe`, editor in `profile create`, `undo` of account and catalog changes, schema files with `x-layers`/`x-risk` | Not built; `aipex/schemas/` holds only `answers` and `effective` | M |
+| [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | `aipex undo` is spec 012's and not built | S |
+| [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi | Need the owner's accounts; adapters stay at `usage: none` | M |
+| [032](032-marketplace-packaging.md) | Live `**verify**` fields, publishing | Open questions Q1/Q2/Q4/Q5 (public name)/Q7 (marketplace accounts) | M |
+| [029](029-fork-of-aipe.md) §8 | First real sync PR (step 12), rename or archive of the old repository (step 10), first contribution to AIPe (step 13) | The merge itself and the owner's calls | M |
+| [022](022-verification-release.md) §3.4 | Gate 5 re-run after the history rewrite of the fork import, gate 3 (`win32`), tag `v0.2.0` | Not re-run; never tagged | S |
 
 ## 2. No spec yet
 
+F4 learning ([030](030-f4-learning.md)), Tier 2 live verification ([031](031-tier2-live-verification.md)) and marketplace packaging ([032](032-marketplace-packaging.md)) used to be rows here; each now has a spec (see §1.1 and §1.2). F4 learned floors stay off by default until weeks of real ledger data exist (030 §8 gate).
+
+
 | Item | Extends or new | Why it matters | Size |
 |---|---|---|---|
-| F4 learning: learned floors from `outcome` lines | Amend [010](010-router.md) §7 | Deferred until weeks of real data exist; `policy.learning` is ignored today | M |
-| Tier 2 harness live verification (Cursor, Copilot, Kimi) | Amend [020](020-harness-contract.md) | Out of scope until Tier 1 contract tests passed (they do) | M |
-| Marketplace packaging for Cursor, Copilot, Gemini extensions | New spec | Out of scope in 020; widens reach | M |
 | Worker-level handoff, automatic predecessor shutdown | Amend [018](018-leadership-handoff.md) | Left out on purpose; revisit only if orphaned workers recur | M |
 
 ## 3. Proposed order
 
-1. Release gates of 022 §3.4: recorded; gate 3 (`win32`) deferred to a later release, gate 6 passing; left: the owner's call on the history hit (item 5) ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
+1. Release gates of 022 §3.4: recorded; gate 3 (`win32`) deferred to a later release, gate 6 passing; left: re-run gate 5 after the fork import rewrote history (029 §12.2) and the owner's call on tagging ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
 2. `aipex doctor --budget`: done.
 3. Spec 011 economics: done (`aipex/scripts/spend.mjs`, `aipex/scripts/lib/spend-core.mjs`).
 4. `aipex catalog refresh`: done.
 5. Real `usage` readers per harness: they make every limit `measured` instead of `declared`, which 011 pacing needs.
-6. `sync-upstream` (`--harness auto` is done): convenience; 015 §3.6 is one paragraph, so it needs a fuller spec first.
-7. F4 learning, Cortex band revision, net-value ledger: all wait on weeks of real ledger data; start the clock now.
+6. `sync-upstream` and `--harness auto`: done ([026](026-sync-upstream.md)). Left from the fork work: the first real AIPe sync ([036](036-first-sync.md)), which is the owner's merge.
+7. F4 learning (`aipex learn`), Cortex band revision and the net-value ledger (`aipex value`) are implemented but learn and value are off by default; they need weeks of real ledger data before their numbers mean anything.
+8. Finish spec 012 (`config get/unset/edit/migrate`, `reset`, `import`, `validate`, doctor findings, schemas) and then 013 A7 undo.

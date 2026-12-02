@@ -116,9 +116,9 @@ A harness may be marked `reported` or `counted` only when all of the following h
 
 1. **Live check, recorded.** A person ran the command or inspected the files on a real installation, on a date, and wrote the row of section 7 (command or file patterns, parser id, `cliVersionSeen`, `networkByCli`, `verifiedAt`). A row without a date is not a check.
 2. **Fixtures, recorded.** `aipex/tests/fixtures/usage/<harness>/` holds at least: `ok` (a real output with sensitive values replaced by invented ones, keeping its structure), `no-meter` (well formed, no usage), `changed` (the same output with a field renamed or a type changed), `truncated` (cut in the middle) and `empty`. A `README.md` in the folder gives the harness version and the date they were recorded. For `counted`, the fixture is a small set of files, including one whose last line is incomplete and one with a bad middle line.
-3. **Shared suite.** `aipex/tests/usage-reader-contract.test.mjs`, parameterized over the harnesses whose `usage` is not `none` (same pattern as `aipex/tests/harness-contract.test.mjs`), passes. It asserts, per harness, the rows of section 5 (X1 to X12).
+3. **Shared suite.** `aipex/tests/usage-readers.test.mjs`, parameterized over the harnesses whose `usage` is not `none` (same pattern as `aipex/tests/harness-contract.test.mjs`), passes. It asserts, per harness, the rows of section 5 (X1 to X15).
 4. **`validateAdapter` passes** with the fields of 3.1, and the declared `fixtures` folder exists.
-5. **Review by another model**, as for any Tier 1 change (020 §3.3), who also re-runs the live check on the row.
+5. **Review by another model**, as for any Tier 1 change (020 §3.3), who reads the raw output of the person's live check on the row; a reviewer's own re-run needs the owner's explicit yes for that run (031 P8).
 
 Marking `usage` back to `none` is always allowed and needs none of this: a reader that breaks in the field is withdrawn by one line and the harness returns to `manual`.
 
@@ -205,4 +205,4 @@ Code half (to add to `PHASE2-CODE-CHANGES.md` as a later slice once approved; no
 | `aipex/scripts/lib/limits-i18n.mjs` | messages for `READER_PARTIAL`, `LIMITS_READER_ABSENT`, `LIMITS_READER_FORMAT` in en and pt |
 | `aipex/scripts/doctor.mjs` | the two `doctor` findings of 3.6 |
 | `specs/012-config-management.md` §1.1, §8 | key `limits.readers.<harness>.enabled` (user only); the two doctor rows |
-| new `aipex/tests/usage-reader-contract.test.mjs`, `aipex/tests/fixtures/usage/<harness>/` | X1 to X15, added with the first reader |
+| new `aipex/tests/usage-readers.test.mjs`, `aipex/tests/fixtures/usage/<harness>/` | X1 to X15, added with the first reader |

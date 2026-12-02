@@ -12,7 +12,7 @@ documents, skills and a multi-harness installer.
 
 ## Tests
 
-Run `npm test` from the repository root. Tests use Node's built-in test runner;
+Run `npm test` from the `aipex/` folder (the repository root is the AIPe tree, `specs/029-fork-of-aipe.md`). Tests use Node's built-in test runner;
 the package requires Node 18 or newer, so run the suite on Node 18 and on current Node.
 `tests/budget.test.mjs` enforces the caps of `specs/014-token-budget.md`. A test that
 installs, migrates or purges sets `HOME`, `AIPEX_HOME` and the workspace to temp folders

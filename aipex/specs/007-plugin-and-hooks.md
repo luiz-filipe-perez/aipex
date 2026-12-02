@@ -47,6 +47,7 @@ common helpers.
 
 - Plugin and marketplace manifests parse and identify one local plugin.
 - SessionStart covers the four listed lifecycle events and invokes role context.
+- `hooks/hooks.json` also registers one `PreToolUse` hook (`scripts/guard.mjs`, matcher `Task|Agent|Bash`), the explicit-model guard owned by [Spec 010](010-router.md) §3.10; this spec does not own its contract.
 - Role and resolver shims execute under plain Node and preserve their exit behavior.
 - A non-workspace hook invocation returns `{}` with exit 0.
 - Hook output contains no repository clone absolute path.

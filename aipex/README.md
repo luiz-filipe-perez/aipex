@@ -280,8 +280,8 @@ tip ship now:
 | Path | Purpose |
 |---|---|
 | `.claude-plugin/` | plugin manifest and marketplace entry |
-| `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text) |
-| `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat |
+| `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text), and a `PreToolUse` guard that refuses a dispatch or harness launch with no explicit model (`specs/010-router.md` §3.10) |
+| `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat, adjust-chat, agentistics |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed), plus `cortex` (read-only advisor for one hard question, no fixed model) |
 | `scripts/` | role, specialist resolver and pair guard (Node, no dependencies) |
 | `bin/` | `aipex-role`, `aipex-resolve` shims on the Bash tool PATH (Node 18+) |

@@ -62,7 +62,7 @@ The flow is mostly Git commands, so the tests run in a throwaway repository buil
 | T5 | A `v2` with a skill folder named like an AIPEx skill: merge is clean, gate 2 fails by 035 T2, which is the point (clean Git, broken contract). |
 | T6 | Rebase and squash are not offered by any script of this spec (nothing to test but the absence; grep in the test over `sync-check.mjs`, the only helper; steps 3 to 5 are manual git per q1). |
 
-Whether the flow needs a helper script (`scripts/sync-tag.mjs` that runs steps 3 to 5 and prints E1 to E8) or stays a documented runbook is open question 1. T1, T2 and T4 are written against plain `git` either way.
+Open question 1 is resolved (§7 q1): the flow stays a documented runbook and no helper script such as `scripts/sync-tag.mjs` exists; the only script is the check `aipex/scripts/sync-check.mjs`. T1, T2 and T4 are written against plain `git`.
 
 ## 6. What it does not cover
 

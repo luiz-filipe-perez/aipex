@@ -181,9 +181,9 @@ Code half (rows to add to `PHASE2-CODE-CHANGES.md`, slice 13, proposed; each sli
 
 | File:line | Change | Owner spec | Slice |
 |---|---|---|---|
-| new `aipex/scripts/lib/status.mjs`, command `aipex status` | the eight sections of §3.2, verdict, human and JSON output, `--no-probe`, `--strict`, `--quiet` | 024 §3 | 13 |
+| new `aipex/scripts/status.mjs`, command `aipex status` | the eight sections of §3.2, verdict, human and JSON output, `--no-probe`, `--strict`, `--quiet` | 024 §3 | 13 |
 | new `aipex/tests/status.test.mjs`, `aipex/tests/fixtures/status/` | ST1 to ST18 | 024 §5, §6 | 13 |
-| `aipex/scripts/lib/hints.mjs` (or the 019 hint module) | one shared `maybeHint(command, ctx)` used by `status`, `limits`, `doctor` | 019 §3.6, 024 §3.6 | 13 |
+| `aipex/scripts/hints.mjs` and `aipex/scripts/lib/hints-io.mjs` (the 019 hint module) | one shared `maybeHint(command, ctx)` used by `status`, `limits`, `doctor` | 019 §3.6, 024 §3.6 | 13 |
 | message catalog (012 §7.2) | `ST_*` ids, en and pt | 024 §3.3 | 13 |
 | `aipex/method/leadership.md` §5 | check-in quotes `aipex status --json` (Open question 4) | 024 §7 | 13 |
 | `specs/022-verification-release.md` §3.3 | list slice 13 and add ST1 to ST18 to the matrix | 022 | 13 |
