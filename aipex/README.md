@@ -207,7 +207,7 @@ of the assistant that runs `init`, and the answers (with who and when). `aipex i
 of `aipex route` names this command). Everything is written to your user folder as one journaled change (`via: init`);
 the project folder is never written. `aipex init --answers <file> --dry-run` checks an answers file and writes a
 single-use token to your terminal only; `AIPEX_HUMAN_APPROVAL=<token> aipex init --answers <file>` applies it. Without a
-valid token nothing is written (exit 5).
+valid token nothing is written (exit 5). Today `init` without a terminal refuses. (Decided by the PE on 2026-12-02 (yes): a read-only `--dry-run` and `aipex init --answers-template` work without a terminal; a real `init` without a terminal still refuses.)
 `aipex pause [--reason "<words>"]` and `aipex resume` are your stop order: they ask your yes at a terminal (or take the same
 token, `--dry-run` first), write `policy.pause` in your user folder as one journaled change (`via: pause`), and are
 refused with exit 5 `OWNER_ORDER_REQUIRED` when no person answers. Your yes is asked for and journaled, so an agent that

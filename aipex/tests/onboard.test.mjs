@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { world, runInit, runAccount, readJson, tree, tokenOf, PLANS } from './onboard-fixture.mjs';
+import { world, runInit, runAccount, readJson, readAll, tree, tokenOf, PLANS } from './onboard-fixture.mjs';
 import { cli as route } from '../scripts/route.mjs';
 import { approvalOf } from '../scripts/lib/route-core.mjs';
 import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
@@ -256,14 +256,90 @@ test('--answers validates: plan only on a subscription and only an offered one, 
   assert.equal(tokenOf(s), null);
 });
 
-test('--answers with no terminal: the dry run exits 5 NO_TERMINAL and issues nothing; the real run exits 5', () => {
+test('--answers with no terminal: the dry run is read-only (exit 0, no token); the real run exits 5', () => {
   const s = world();
   const f = path.join(s.root, 'a.json');
   fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
   const r = runInit(s, ['--answers', f, '--dry-run', '--json'], { terminal: false });
-  assert.equal(r.code, 5);
-  assert.equal(r.json().errors[0].id, 'NO_TERMINAL');
+  assert.equal(r.code, 0, r.errs);
+  assert.equal(r.json().data.tokenIssued, false);
+  assert.equal(r.json().data.written, false);
   assert.equal(runInit(s, ['--answers', f], { terminal: false }).code, 5);
+});
+
+// ---- 038 R2: no terminal, zero writes
+const snap = (s) => `${tree(s.root)}#${readAll(s.root)}`;
+
+test('R2: init --dry-run with no terminal and no answers: exit 0, lists pending, zero writes', () => {
+  const s = world();
+  const before = snap(s);
+  const r = runInit(s, ['--dry-run'], { terminal: false });
+  assert.equal(r.code, 0, r.errs);
+  assert.match(r.out, /h-a, h-b/);
+  assert.match(r.out, /answers-template/);
+  assert.equal(snap(s), before);
+  const j = runInit(s, ['--dry-run', '--json'], { terminal: false }).json();
+  assert.deepEqual(j.data, { pending: ['h-a', 'h-b'], tokenIssued: false, written: false });
+  assert.equal(snap(s), before);
+});
+
+test('R2: init --answers f --dry-run with no terminal shows the diff, issues no token, zero writes', () => {
+  const s = world();
+  const f = path.join(s.root, 'a.json');
+  fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  const before = snap(s);
+  const r = runInit(s, ['--answers', f, '--dry-run'], { terminal: false });
+  assert.equal(r.code, 0, r.errs);
+  assert.match(r.out, /Changes/);
+  assert.match(r.out, /Read-only: no token/);
+  assert.equal(snap(s), before);
+  assert.equal(tokenOf(s), null);
+  assert.equal(s.terminal.length, 0);
+  assert.equal(runInit(s, ['--answers', f, '--dry-run', '--lang', 'pt'], { terminal: false }).code, 0);
+  assert.equal(snap(s), before);
+});
+
+test('R2: a bad answers file still fails in a no-terminal dry run (exit 2) with zero writes', () => {
+  const s = world();
+  const f = path.join(s.root, 'a.json');
+  fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a' }] }));
+  const before = snap(s);
+  assert.equal(runInit(s, ['--answers', f, '--dry-run'], { terminal: false }).code, 2);
+  assert.equal(snap(s), before);
+});
+
+test('R2: init real with no terminal still refuses (exit 5) and writes nothing', () => {
+  const s = world();
+  const before = snap(s);
+  assert.equal(runInit(s, [], { terminal: false }).code, 5);
+  assert.equal(snap(s), before);
+});
+
+test('R2: --answers-template prints a fillable file, no terminal, zero writes; it fails validation until billing is chosen', () => {
+  const s = world();
+  const before = snap(s);
+  const r = runInit(s, ['--answers-template'], { terminal: false });
+  assert.equal(r.code, 0, r.errs);
+  const t = JSON.parse(r.out);
+  assert.equal(t.schema, 'aipex/answers/1');
+  assert.deepEqual(t.accounts.map((a) => a.harness), ['h-a', 'h-b']);
+  assert.equal(runInit(s, ['--answers-template', '--json'], { terminal: false }).json().data.template.schema, 'aipex/answers/1');
+  assert.equal(snap(s), before);
+  const f = path.join(s.root, 'tpl.json');
+  fs.writeFileSync(f, r.out);
+  assert.equal(runInit(s, ['--answers', f, '--dry-run'], { terminal: false }).code, 2); // billing never prefilled
+  t.accounts.forEach((a) => { a.billing = 'free'; });
+  fs.writeFileSync(f, JSON.stringify(t));
+  assert.equal(runInit(s, ['--answers', f, '--dry-run'], { terminal: false }).code, 0);
+  assert.equal(runInit(s, ['--answers-template', '--answers', f], { terminal: false }).code, 2);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'schemas', 'answers.schema.json'), 'utf8')).properties._help); // N1: the template's _help is in the published schema
+  // N2: an already answered account is not listed again
+  const g = path.join(s.root, 'one.json');
+  fs.writeFileSync(g, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  assert.equal(runInit(s, ['--answers', g, '--dry-run']).code, 0);
+  assert.equal(runInit(s, ['--answers', g], { env: { AIPEX_HUMAN_APPROVAL: tokenOf(s) } }).code, 0);
+  assert.deepEqual(JSON.parse(runInit(s, ['--answers-template'], { terminal: false }).out).accounts.map((a) => a.harness), ['h-b']);
+  assert.equal(runInit(s, ['--answers-template', '--dry-run'], { terminal: false }).code, 2);
 });
 
 // ---- account add

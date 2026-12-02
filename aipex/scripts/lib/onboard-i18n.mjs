@@ -49,8 +49,11 @@ const M = {
   NEXT_CATALOG: ['Next: set "model" on the empty rows of catalog.json in your AIPEx user folder, then run: aipex catalog validate', 'Próximo passo: preencha "model" nas linhas vazias do catalog.json na sua pasta de usuário do AIPEx e rode: aipex catalog validate'],
   DRY: ['[dry run] Nothing was written.', '[simulação] Nada foi gravado.'],
   TOKEN_SENT: ['A single-use token was written to your terminal. Run the same command without --dry-run, with AIPEX_HUMAN_APPROVAL=<token>.', 'Um token de uso único foi escrito no seu terminal. Rode o mesmo comando sem --dry-run, com AIPEX_HUMAN_APPROVAL=<token>.'],
+  DRY_NO_TOKEN: ['[dry run] Read-only: no token was issued (no terminal). Nothing was written.', '[simulação] Somente leitura: nenhum token foi emitido (sem terminal). Nada foi gravado.'],
+  DRY_PENDING: ['Assistants still without a billing answer: {list}. Run: aipex init --answers-template', 'Assistentes ainda sem resposta de cobrança: {list}. Rode: aipex init --answers-template'],
+  TEMPLATE_HELP: ['Fill in "billing" for each account, save as a file, then: aipex init --answers <file> --dry-run', 'Preencha "billing" de cada conta, salve como arquivo e rode: aipex init --answers <arquivo> --dry-run'],
   // errors
-  USAGE: ['usage: aipex init [--full] [--only <section>] [--edit] [--answers <file>] [--dry-run] [--harness <h>] [--json] [--lang en|pt]', 'uso: aipex init [--full] [--only <seção>] [--edit] [--answers <arquivo>] [--dry-run] [--harness <h>] [--json] [--lang en|pt]'],
+  USAGE: ['usage: aipex init [--full] [--only <section>] [--edit] [--answers <file>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|pt]', 'uso: aipex init [--full] [--only <seção>] [--edit] [--answers <arquivo>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|pt]'],
   NO_TERMINAL: [`${NO_TERMINAL_EN} Or give --answers with an approval token.`, `${NO_TERMINAL_PT} Ou passe --answers com um token de aprovação.`],
   NO_ANSWER: ['No answer was given, so nothing was written.', 'Nenhuma resposta foi dada, então nada foi gravado.'],
   NOT_CONFIRMED: ['Not confirmed, so nothing was written.', 'Não confirmado, então nada foi gravado.'],

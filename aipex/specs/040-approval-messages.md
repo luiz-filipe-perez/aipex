@@ -31,7 +31,7 @@ Exit 5 is the existing "needs approval" code of 012. JSON: `needsApproval` alrea
 ## 5. Deferred
 
 - **R3** done in round 2 without renaming ids (see §2).
-- **Pending the owner's decision:** `init --dry-run` without a terminal and `init --answers-template` (038 R2). Not decided here: `init` is an approval gate.
+- `init --dry-run` without a terminal and `init --answers-template`: 038 R2 (round 4), decided by the PE on 2026-12-02 (yes), DECISOES item 4; implemented. A dry run that issues no token is not an approval, so it needs no terminal; a token is still issued only to a terminal, and a real write still needs it.
 - Open question (013): whether a closed `--kind` with a templated rule may skip the yes. Unchanged: it already may; nothing new is allowed.
 
 ## 6. Out of scope

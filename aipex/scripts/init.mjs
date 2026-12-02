@@ -10,7 +10,7 @@ import { catalogGapFixable } from './lib/route-core.mjs';
 import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.mjs';
 import { readUserFiles, lastJournaled, applyChange } from './lib/config-write.mjs';
 import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
-import { validateAnswers, planChange, answersChangeId, accountId, SECTIONS, ANSWERS_SCHEMA } from './lib/onboard-core.mjs';
+import { validateAnswers, planChange, answersChangeId, accountId, SECTIONS, ANSWERS_SCHEMA, BILLING_KINDS } from './lib/onboard-core.mjs';
 import { detectHarnesses, loadOffers, makeReader, makeAsk, askAccount, answeredByPerson } from './lib/onboard-ask.mjs';
 
 const PT_KEYS = {
@@ -51,7 +51,7 @@ function ptValue(key, v, approvers = {}) {
 }
 const isObjLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const VALUE = { '--only': 'only', '--answers': 'answers', '--harness': 'harness', '--lang': 'lang' };
-const FLAG = { '--full': 'full', '--edit': 'edit', '--dry-run': 'dryRun', '--json': 'json' };
+const FLAG = { '--full': 'full', '--edit': 'edit', '--dry-run': 'dryRun', '--json': 'json', '--answers-template': 'template' };
 const parse = (argv) => {
   const o = {};
   for (let i = 0; i < argv.length; i++) {
@@ -62,6 +62,7 @@ const parse = (argv) => {
   }
   if ((o.lang && !['en', 'pt'].includes(o.lang)) || (o.only && !SECTIONS.includes(o.only))) return o.only && !SECTIONS.includes(o.only) ? { sectionBad: o.only } : null;
   if (o.answers && (o.full || o.edit || o.only)) return null;
+  if (o.template && (o.answers || o.full || o.edit || o.only || o.dryRun)) return null;
   return o;
 };
 
@@ -107,7 +108,12 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (o.answers) {
     if (o.dryRun) {
       const issued = issueApproval(changeId, { env, now, bind: bindOf(files), ...(terminal ? { terminal } : {}) });
-      if (!issued.ok) return fail(5, 'NO_TERMINAL');
+      if (!issued.ok && issued.id !== 'NO_TERMINAL') return fail(5, issued.id);
+      if (!issued.ok) { // 038 R2: with no terminal a dry run is read-only: the diff, no token, nothing written
+        data.tokenIssued = false;
+        if (o.json) emit(true, data, []); else log(onboardText('DRY_NO_TOKEN', lang));
+        return 0;
+      }
       data.tokenIssued = true;
       if (o.json) emit(true, data, [], { id: changeId }); else log(onboardText('TOKEN_SENT', lang));
       return 0;
@@ -237,6 +243,16 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
   return { answers, keepKeys, asked };
 }
 
+const accountOf = (files, h) => (Array.isArray(files.accounts.obj.accounts) ? files.accounts.obj.accounts : []).find((e) => e && e.harness === h && !e.identifier) || null;
+
+/** `--answers-template`: an answers file to fill in. Billing is never prefilled (010 A14), so it fails validation until chosen. */
+function template({ detected, known, files, lang, o, log, emit }) {
+  const rows = (detected.length ? detected : known).filter((h) => !answeredByPerson(accountOf(files, h))).map((h) => ({ harness: h, billing: `CHOOSE ONE OF: ${BILLING_KINDS.join(' | ')}` }));
+  const t = { schema: ANSWERS_SCHEMA, _help: onboardText('TEMPLATE_HELP', lang), accounts: rows };
+  if (o.json) emit(true, { template: t }, []); else log(JSON.stringify(t, null, 2));
+  return 0;
+}
+
 export function cli(argv, { log = console.log, err = console.error, env = process.env, input, terminal } = {}) {
   const o = parse(argv);
   const json = (o && o.json) || argv.includes('--json');
@@ -271,7 +287,14 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       answers = raw;
       changeId = answersChangeId(raw);
     } else {
+      if (o.template) return template({ detected, known, files, lang, o, log, emit });
       const reader = makeReader(input);
+      if (!reader && o.dryRun) { // 038 R2: nothing to diff without answers; say what is pending and where the template is
+        const pending = detected.filter((h) => !answeredByPerson(accountOf(files, h)));
+        if (o.json) emit(true, { pending, tokenIssued: false, written: false }, []);
+        else { log(onboardText('DRY_PENDING', lang, { list: pending.join(', ') || '-' })); log(onboardText('DRY_NO_TOKEN', lang)); }
+        return 0;
+      }
       if (!reader) return fail(5, 'NO_TERMINAL');
       const say = o.json ? err : log; // with --json stdout carries the envelope only
       const q = makeAsk({ reader, log: say, lang });

@@ -1,6 +1,6 @@
 # 038: a fresh install says what to do next
 
-Status: partial (2026-12-02): R1, R3, R4 (workspace, pending line), R5 implemented; **R6 (installer migrates the workspace) and R7 (`status --workspace` missing folder) added 2026-12-02 round 2**; R2 stays pending the owner's decision (§5); **R8 (catalog gap next step, A13) added 2026-12-02 round 3**. QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F5 to F9, [ATRITOS](../docs/ATRITOS.md) A5, A6, A9. Code: `scripts/status.mjs`, `scripts/limits.mjs`, `scripts/adjust.mjs`, `scripts/report.mjs`, `install.mjs`. Tests: `tests/ux-037-041.test.mjs`.
+Status: partial (2026-12-02): R1, R3, R4 (workspace, pending line), R5 implemented; **R6 (installer migrates the workspace) and R7 (`status --workspace` missing folder) added 2026-12-02 round 2**; R2 implemented, decided by the PE on 2026-12-02 (yes); **R8 (catalog gap next step, A13) added 2026-12-02 round 3**. QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F5 to F9, [ATRITOS](../docs/ATRITOS.md) A5, A6, A9. Code: `scripts/status.mjs`, `scripts/limits.mjs`, `scripts/adjust.mjs`, `scripts/report.mjs`, `install.mjs`. Tests: `tests/ux-037-041.test.mjs`.
 
 ## 1. Problem
 
@@ -30,13 +30,19 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
 - **A5** `--uninstall --purge` outside a workspace says there is nothing to purge.
 - **A6** Install in a workspace with a legacy tree leaves `layout.json` at 1 in both trees; with a conflict it ends with the `Next: aipex migrate --workspace` line and exit 3.
 - **A7** `run(['--workspace','/nope','status'])` throws a usage error (exit 2); `Next:` carries `--workspace <dir>` when given.
+- **A9** `init --dry-run` and `init --answers f --dry-run` with no terminal exit 0, issue no token and leave the user folder byte-identical (tree and file contents); `init --answers-template` prints valid JSON with `schema` and one account per detected assistant, exit 0; `init` real with no terminal still exits 5 and writes nothing.
 - **A8** `init` then `route --kind docs` with only `codex` answered (and only `gemini`) exits 0 and names a model; with a user catalog that nulls a codex model, `init` and `status` end with that catalog `Next:` line and `doctor` warns `CATALOG_GAP`; with only `cursor` answered `doctor` shows `CATALOG_GAP` as `info`, exits 0, and no `Next:` mentions the catalog.
 
 ## 5. Deferred (not implemented, with the reason)
 
-- **R2** `init --dry-run` without a terminal, `init --answers-template`, naming the bad answer key (F5, A4, A5, A8): `init` is an approval gate; a dry run that prints a diff without a token is decided together with 040's open question, not here.
+- **R2 (round 4, 2026-12-02; implemented; **decided by the PE on 2026-12-02 (yes)**, DECISOES item 4)** `init --dry-run` without a terminal and `init --answers-template` (F5, A4, A5, A8). The approval gate for a **real** write does not move.
+  - `init --dry-run` with no terminal is **read-only**: it validates, shows the diff or the pending questions, issues **no token**, writes **nothing** (no token file, no journal, no config), exit 0, `tokenIssued:false`. With a terminal it behaves as before (token to the terminal).
+  - `init --answers <file> --dry-run` with no terminal: diff plus the line `[dry run] Read-only: no token was issued (no terminal). Nothing was written.`, exit 0. (Was exit 5 `NO_TERMINAL`.)
+  - `init --dry-run` with no terminal and no `--answers`: nothing to diff; lists the assistants that still need a billing answer and points at `--answers-template`, exit 0.
+  - `init --answers-template [--json]` prints an answers file to fill in: `schema`, one `accounts` row per detected assistant (all known when none is detected) with `billing` set to a placeholder that fails validation (billing is never prefilled, 010 A14), and a `_help` line. Needs no terminal, reads no secret, writes nothing. Combines with no other flag except `--json`/`--lang`/`--harness`.
+  - `init` real (no `--dry-run`) with no terminal still exits 5 `NO_TERMINAL`; `--answers` without a valid token still exits 5.
 - Installer migrating the workspace layout (A2): **done in R6** (it already did; now pinned by a test and the conflict case says the command). The `--workspace`-less install writing into the current folder (A3) is unchanged.
-- **Pending the owner's decision (not coded):** R2, `init --dry-run` without a terminal and `init --answers-template`. 040 §5 does not decide it either: `init` is an approval gate and a dry run that prints a diff without a token needs its own yes/no from the owner.
+- R2 (round 4): implemented, see §2 and §5. Not done: naming the bad answer key in every error (the validator already carries `key`).
 - `status` "Router: not set up" after `init` (A7): needs its own repro.
 
 ## 6. Out of scope
