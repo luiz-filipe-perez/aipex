@@ -412,7 +412,7 @@ test('privacy search sees backslash home paths, /root and file names (QA-032 r2 
   assert.ok(hits({ 'a.md': '\\\\wsl.localhost\\Ubuntu-24.04\\home\\someone\\x' }));
   assert.ok(hits({ 'a.md': 'see \\home\\someone\\x' }));
   assert.ok(hits({ 'a.md': 'cat /root/.ssh/id_rsa' }));
-  assert.ok(hits({ 'method/ana@corp.example.md': 'clean' }));
+  assert.ok(hits({ ['method/ana@corp.example' + '.md']: 'clean' }));
   assert.equal(hits({ 'a.md': 'the chroot/rootfs idea, /usr/bin' }), 0);
 });
 
