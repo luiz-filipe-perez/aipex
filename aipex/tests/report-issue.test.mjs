@@ -139,7 +139,7 @@ test('section headings match .github/ISSUE_TEMPLATE', () => {
 test('queue (exit 6) also prints the prefilled link (spec 034 §7 item 3)', () => {
   const t = setup({ gh: 'missing' }); const id = t.draft();
   assert.equal(t.run(['send', id, '--issue']), 6);
-  assert.match(t.out.join('\n'), /prefilled link[^\n]*\n\S+\/issues\/new\?/);
+  assert.match(t.out.join('\n'), /prefilled link[^\n]*\nhttps:\/\/github\.com\/luiz-filipe-perez\/aipex-fork\/issues\/new\?/);
 });
 test('refused token does not overwrite <id>.issue.md', () => {
   const t = setup(); const id = t.draft();

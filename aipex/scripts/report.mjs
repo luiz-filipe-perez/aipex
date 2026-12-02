@@ -40,9 +40,9 @@ const notice = (r, id, env) => env.AGENTOP_MANAGED_ID
 const URL_MAX = 7000;
 const wellFormed = (s) => String(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD'); // toWellFormed needs Node 20
 const cut = (s, n) => Array.from(wellFormed(s)).slice(0, n).join('');
-export function issueLink(r, title, body) {
+export function issueLink(r, title, body, repoOverride) {
   try {
-    const repo = repoUrl();
+    const repo = repoOverride || repoUrl();
     if (!repo) return null;
     const head = `${repo}/issues/new?labels=${r.kind === 'enhancement' ? 'enhancement' : 'bug'}&title=${encodeURIComponent(cut(title, 120))}&body=`;
     let n = 4000, b;
@@ -93,7 +93,7 @@ function sendIssue(r, ctx) {
   const rel = path.relative(ws, file);
   const t = title.slice(0, 120);
   const manual = `gh issue create --repo ${ISSUE_REPO} --label ${kind} --title "${t}" --body-file ${rel}`;
-  if (!ghOk(env)) { writeGuarded(file, body, roots); const link = issueLink(r, title, body); log(`${body.trimEnd()}\n\n# Queued, not sent: gh is missing or not signed in. After you read the text above, run:\n${manual}${link ? `\n# Without gh: open this prefilled link (nothing is sent until you submit):\n${link}` : ''}`); return 6; }
+  if (!ghOk(env)) { writeGuarded(file, body, roots); const link = issueLink(r, title, body, `https://github.com/${ISSUE_REPO}`); log(`${body.trimEnd()}\n\n# Queued, not sent: gh is missing or not signed in. After you read the text above, run:\n${manual}${link ? `\n# Without gh: open this prefilled link (nothing is sent until you submit):\n${link}` : ''}`); return 6; }
   const changeId = `rep-${r.id}`;
   const bind = crypto.createHash('sha256').update(JSON.stringify([ISSUE_REPO, kind, t, body])).digest('hex');
   const token = env.AIPEX_HUMAN_APPROVAL;
