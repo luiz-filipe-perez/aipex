@@ -1,0 +1,48 @@
+name: aipex-upstream-watch
+
+# Spec 029 §5.3: tell the fork when AIPe publishes a newer tag. Read only: it opens an issue and nothing else
+# (no merge, no push, no branch, no tag). It only runs in the fork and sends nothing to AIPe.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    if: github.repository != 'blpsoares/aipe'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open an issue when AIPe has a newer tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_URL: https://github.com/blpsoares/aipe.git
+        run: |
+          set -euo pipefail
+          synced=$(sed -n 's/.*Last synced AIPe tag *| *\([^ |]*\).*/\1/p' UPSTREAM.md)
+          test -n "$synced"
+          latest=$(git ls-remote --tags --refs "$UPSTREAM_URL" 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          test -n "$latest"
+          if [ "$latest" = "$synced" ] || [ "$(printf '%s\n%s\n' "$synced" "$latest" | sort -V | tail -n 1)" = "$synced" ]; then
+            echo "AIPe $latest is not newer than $synced"; exit 0
+          fi
+          title="AIPe $latest available"
+          if [ -n "$(gh issue list --state all --search "\"$title\" in:title" --json title --jq ".[] | select(.title == \"$title\") | .title")" ]; then
+            echo "issue already exists: $title"; exit 0
+          fi
+          git fetch --no-tags --depth=1 "$UPSTREAM_URL" "+refs/tags/$synced:refs/tags/$synced" "+refs/tags/$latest:refs/tags/$latest"
+          paths=$(git diff --name-only "$synced" "$latest" | head -n 200)
+          {
+            echo "AIPe tag \`$latest\` is newer than the last synced tag \`$synced\` (UPSTREAM.md)."
+            echo
+            echo "Changed paths (up to 200):"
+            echo
+            echo '```'; echo "$paths"; echo '```'
+            echo
+            echo "Sync by merge in a \`sync/aipe-$latest\` branch and a pull request (spec 029 §5.2). This job did not merge anything."
+          } > body.md
+          gh issue create --title "$title" --body-file body.md
