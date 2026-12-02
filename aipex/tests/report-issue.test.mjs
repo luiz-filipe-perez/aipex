@@ -79,7 +79,7 @@ test('reports.enabled=false refuses, exit 4', () => {
   assert.equal(t.calls().length, 0);
 });
 test('a suspicious pattern that survives redaction refuses (exit 7), nothing sent', () => {
-  for (const summary of ['key 0123456789abcdef0123456789abcdef0123', 'see https://u:pw@host.example/x', 'x'.repeat(40)]) {
+  for (const summary of ['key 0123456789abcdef0123456789abcdef0123', 'see https://u:secret@host.example/x', 'x'.repeat(40), 'tok_1234567890_abcdefghij_klmnopqrst']) {
     const t = setup(); const id = t.draft();
     const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
     fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), summary }));
@@ -102,7 +102,7 @@ test('injection: mentions, HTML, issue refs and fences are neutralised; argv is 
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), code: 'X$(touch pwned)`id`', summary: 'ping @someone <img src=x onerror=1> fixes #12', output: 'a\n```\n# injected heading @other\n```' }));
   t.run(['send', id, '--issue']); t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: t.token() });
   const sent = fs.readFileSync(path.join(t.ws, '.aipex', 'reports', `${id}.issue.md`), 'utf8');
-  assert.doesNotMatch(sent, /@\w|<img|#12/);
+  assert.doesNotMatch(sent.replace(/```[\s\S]*?```/g, ''), /@\w|<img|#12/); // inside our own fence text is literal (034 N5)
   assert.equal((sent.match(/```/g) || []).length % 2, 0);
   assert.equal(sent.split('\n').filter((l) => /^```/.test(l)).length, 2); // only our own fence
   assert.equal(fs.existsSync(path.join(t.bin, 'pwned')), false);
@@ -135,4 +135,31 @@ test('section headings match .github/ISSUE_TEMPLATE', () => {
     assert.deepEqual(SECTIONS[kind], heads);
   }
   assert.equal(issueBody({ kind: 'bug', cls: 'hard', confidence: 'certain', code: '', command: '', summary: 's', output: '', env: {} }).bad, false);
+});
+test('queue (exit 6) also prints the prefilled link (spec 034 §7 item 3)', () => {
+  const t = setup({ gh: 'missing' }); const id = t.draft();
+  assert.equal(t.run(['send', id, '--issue']), 6);
+  assert.match(t.out.join('\n'), /prefilled link[^\n]*\n\S+\/issues\/new\?/);
+});
+test('refused token does not overwrite <id>.issue.md', () => {
+  const t = setup(); const id = t.draft();
+  t.run(['send', id, '--issue']); const tok = t.token();
+  const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+  const r = JSON.parse(fs.readFileSync(f, 'utf8')); r.summary = 'changed after the yes'; fs.writeFileSync(f, JSON.stringify(r));
+  const md = path.join(t.ws, '.aipex', 'reports', `${id}.issue.md`);
+  assert.equal(fs.existsSync(md), false);
+  assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: tok }), 5);
+  assert.equal(fs.existsSync(md), false);
+});
+test('hand-edited .json without env or summary does not crash', () => {
+  const t = setup(); const id = t.draft();
+  const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+  const r = JSON.parse(fs.readFileSync(f, 'utf8')); delete r.env; delete r.summary; fs.writeFileSync(f, JSON.stringify(r));
+  assert.doesNotThrow(() => { t.run(['send', id]); t.run(['send', id, '--issue']); });
+});
+test('fenced code keeps raw text and ~~~ cannot close a fence; prose breaks ~~~', () => {
+  const b = issueBody({ kind: 'bug', cls: 'hard', confidence: 'certain', env: {}, summary: 'a\n~~~\nb', command: 'x', output: 'a & b <c>\n~~~\n```\nz' }).body;
+  assert.match(b, /a & b <c>/);
+  assert.doesNotMatch(b, /^~~~/m);
+  assert.equal(b.split('\n').filter((l) => /^```/.test(l)).length, 2);
 });

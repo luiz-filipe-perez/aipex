@@ -53,7 +53,7 @@ export function issueLink(r, title, body) {
 
 const md = (r) => [
   `# [${r.cls}] ${r.code || 'AIPEx problem'}`, '',
-  `Confidence: ${r.confidence}. Env: ${Object.values(r.env).filter(Boolean).join(', ') || 'n/a'}`,
+  `Confidence: ${r.confidence}. Env: ${Object.values(r.env || {}).filter(Boolean).join(', ') || 'n/a'}`,
   '', r.summary, '', ...(r.command ? ['Command: `' + r.command + '`', ''] : []),
   ...(r.output ? ['```', r.output, '```'] : []),
 ].join('\n').trim() + '\n';
@@ -65,8 +65,8 @@ export const SECTIONS = { bug: ['What happened', 'Expected behavior', 'Steps to 
 const NP = 'Not provided.';
 const version = () => { try { return JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version; } catch { return 'unknown'; } };
 // User text in the body: no pings, no HTML, no issue links, no early fence close.
-const safeText = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/@/g, '&#64;').replace(/</g, '&lt;').replace(/#(?=\d)/g, '&#35;').replace(/`{3,}/g, '` ` `');
-const SUSPICIOUS = [/\/home\//i, /\/Users\//i, /[A-Za-z]:[\\/]Users/i, /\\\\wsl/i, /\/root\b/, /(?<![\w.])~\//, /[\w.+-]+@[\w-]+\.[\w.-]+/, /\w+:\/\/[^\s/@]+:[^\s/@]*@/, /[A-Za-z0-9]{32,}/];
+const safeText = (t, code = false) => code ? String(t ?? '').replace(/(`|~){3,}/g, (m) => m[0] + ' ' + m[0] + ' ' + m[0]) : String(t ?? '').replace(/&/g, '&amp;').replace(/#(?=\d)/g, '&#35;').replace(/@/g, '&#64;').replace(/</g, '&lt;').replace(/(`|~){3,}/g, (m) => m[0] + ' ' + m[0] + ' ' + m[0]);
+const SUSPICIOUS = [/\/home\//i, /\/Users\//i, /[A-Za-z]:[\\/]Users/i, /\\\\wsl/i, /\/root\b/, /(?<![\w.])~\//, /[\w.+-]+@[\w-]+\.[\w.-]+/, /\w+:\/\/[^\s/@]+:[^\s/@]*@/, /[A-Za-z0-9]{32,}/, /(?=[A-Za-z0-9_+\/-]*\d)(?=[A-Za-z0-9_+\/-]*[A-Za-z])[A-Za-z0-9_+\/-]{32,}/];
 const URL_CRED = /\w+:\/\/[^\s/@]+:[^\s/@]*@/;
 export function issueBody(r) {
   const kind = r.kind === 'enhancement' ? 'enhancement' : 'bug';
@@ -74,7 +74,7 @@ export function issueBody(r) {
   // URL credentials are tested on the raw text too: redaction turns the password into <email> but leaves the user name.
   const bad = SUSPICIOUS.some((re) => re.test(text)) || redact(text) !== text || URL_CRED.test(md(r));
   const f = (x) => safeText(redact(x));
-  const fence = (x) => (x ? `\`\`\`\n${f(x)}\n\`\`\`` : NP);
+  const fence = (x) => (x ? `\`\`\`\n${safeText(redact(x), true)}\n\`\`\`` : NP);
   const meta = `Class: ${f(r.cls)}; confidence: ${f(r.confidence)}; code: ${f(r.code) || 'none'}. AIPEx ${version()} on ${os.platform()}.`;
   const code = r.command || r.output ? fence([r.command && `$ ${r.command}`, r.output].filter(Boolean).join('\n')) : NP;
   const env = Object.values(r.env || {}).filter(Boolean).map(f).join(', ');
@@ -90,11 +90,10 @@ function sendIssue(r, ctx) {
   const { kind, bad, body } = issueBody(r);
   if (bad) { err('report: the text still looks like it holds a path, address, token or long key after redaction. Nothing was sent; edit the draft and try again.'); return 7; }
   const file = path.join(dir, `${r.id}.issue.md`);
-  writeGuarded(file, body, roots);
   const rel = path.relative(ws, file);
   const t = title.slice(0, 120);
   const manual = `gh issue create --repo ${ISSUE_REPO} --label ${kind} --title "${t}" --body-file ${rel}`;
-  if (!ghOk(env)) { log(`${body.trimEnd()}\n\n# Queued, not sent: gh is missing or not signed in. After you read the text above, run:\n${manual}`); return 6; }
+  if (!ghOk(env)) { writeGuarded(file, body, roots); const link = issueLink(r, title, body); log(`${body.trimEnd()}\n\n# Queued, not sent: gh is missing or not signed in. After you read the text above, run:\n${manual}${link ? `\n# Without gh: open this prefilled link (nothing is sent until you submit):\n${link}` : ''}`); return 6; }
   const changeId = `rep-${r.id}`;
   const bind = crypto.createHash('sha256').update(JSON.stringify([ISSUE_REPO, kind, t, body])).digest('hex');
   const token = env.AIPEX_HUMAN_APPROVAL;
@@ -107,6 +106,7 @@ function sendIssue(r, ctx) {
     return 0;
   }
   if (!checkApproval(changeId, token, { env, bind }) || !consumeApproval(changeId, token, { env, bind })) { err('report: the approval token is not valid for this exact text. Nothing was sent.'); return 5; }
+  writeGuarded(file, body, roots); // only now: a refused token leaves no side effect
   const x = spawnSync('gh', ['issue', 'create', '--repo', ISSUE_REPO, '--label', kind, '--title', t, '--body-file', file], { env, encoding: 'utf8', timeout: 60000 });
   if (x.error || x.status !== 0) { err(`report: gh failed: ${redact(`${x.stderr || x.error?.message || ''}`).trim()}`); return 1; }
   log(`issue opened: ${redact(x.stdout).trim()}`);
@@ -157,7 +157,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!r) { err('report: unknown report id'); return 3; }
   const text = redact(md(r)); // redact again: the file may have been edited by hand
   if (sub === 'show') { log(text.trimEnd()); return 0; }
-  const title = redact(`[${r.cls}] ${r.code || r.summary.slice(0, 60)}`).replace(/["$`\\!]/g, '').replace(/\s+/g, ' ');
+  const title = redact(`[${r.cls}] ${r.code || String(r.summary || '').slice(0, 60)}`).replace(/["$`\\!]/g, '').replace(/\s+/g, ' ');
   if (rest.includes('--issue')) return sendIssue(r, { env, ws, dir, roots, log, err, title, terminal });
   writeGuarded(path.join(dir, `${r.id}.md`), text, roots); // the file --body-file points at is the text shown
   const n = notice(r, id, env);
