@@ -1,0 +1,660 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aipex/policy/1",
+  "description_en": "Policy file (policy.json). Generated from the key table; `x-layers` is where a key may be written, `x-risk` what a change of it risks (Spec 012 §7.1).",
+  "description_pt": "Policy file (policy.json). Gerado da tabela de chaves; `x-layers` é onde uma chave pode ser gravada, `x-risk` o que uma mudança nela arrisca (Spec 012 §7.1).",
+  "x-layers": [
+    "user",
+    "workspace"
+  ],
+  "x-risk": "neutral",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aipex/policy/1",
+      "x-layers": [
+        "user",
+        "workspace"
+      ],
+      "x-risk": "neutral"
+    },
+    "version": {
+      "type": "integer",
+      "x-layers": [
+        "user",
+        "workspace"
+      ],
+      "x-risk": "neutral"
+    },
+    "preset": {
+      "type": "string",
+      "description_en": "The starting set of values: conservative asks and brakes more, liberal spends and decides more.",
+      "description_pt": "O conjunto inicial de valores: conservative pergunta e freia mais, liberal gasta e decide mais.",
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-permissiveness",
+      "enum": [
+        "conservative",
+        "moderate",
+        "liberal"
+      ]
+    },
+    "profile": {
+      "type": "string",
+      "description_en": "How strong the model is: frugal goes one class and effort down on unprotected work, balanced keeps them, max-quality raises effort on protected work, custom shifts nothing.",
+      "description_pt": "Quanto o modelo é forte: frugal desce uma classe e um esforço no trabalho não protegido, balanced mantém, max-quality sobe o esforço no trabalho protegido, custom não muda nada.",
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend",
+      "enum": [
+        "frugal",
+        "balanced",
+        "max-quality",
+        "custom"
+      ]
+    },
+    "permissiveness": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "type": "integer",
+        "description_en": "How much AIPEx decides without asking, per kind of billing: 0 always ask, 3 decide within limits.",
+        "description_pt": "Quanto o AIPEx decide sem perguntar, por tipo de cobrança: 0 sempre perguntar, 3 decidir dentro dos limites.",
+        "x-layers": [
+          "user",
+          "workspace",
+          "session"
+        ],
+        "x-risk": "raises-permissiveness",
+        "minimum": 0,
+        "maximum": 3
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "kinds": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string",
+            "description_en": "The model class of one kind of task; a stronger class costs more.",
+            "description_pt": "A classe de modelo de um tipo de tarefa; classe mais forte custa mais.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend",
+            "enum": [
+              "fast",
+              "standard",
+              "reasoning",
+              "frontier"
+            ]
+          },
+          "effort": {
+            "type": "string",
+            "description_en": "The effort of one kind of task; more effort costs more.",
+            "description_pt": "O esforço de um tipo de tarefa; mais esforço custa mais.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "max"
+            ]
+          }
+        },
+        "x-layers": [
+          "user",
+          "workspace",
+          "session"
+        ],
+        "x-risk": "raises-spend"
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    },
+    "harnesses": {
+      "type": "object",
+      "properties": {
+        "prefer": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "array",
+            "description_en": "The order of harnesses preferred for a group of work.",
+            "description_pt": "A ordem de harnesses preferida para um grupo de trabalho.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend",
+            "items": {
+              "type": "string"
+            }
+          },
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend"
+        },
+        "disabled": {
+          "type": "array",
+          "description_en": "Harnesses that receive no work.",
+          "description_pt": "Harnesses que não recebem trabalho.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend",
+          "x-union": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    },
+    "gates": {
+      "type": "object",
+      "properties": {
+        "human": {
+          "type": "array",
+          "description_en": "Models that need your yes before use; removing one lets it be used without asking.",
+          "description_pt": "Modelos que precisam do seu sim antes do uso; tirar um libera o uso sem perguntar.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "x-union": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "reason": {
+          "type": "array",
+          "description_en": "Models that need a written reason before use.",
+          "description_pt": "Modelos que exigem um motivo escrito antes do uso.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "x-union": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "notify": {
+          "type": "array",
+          "description_en": "Models whose use is only announced to you.",
+          "description_pt": "Modelos cujo uso só é avisado a você.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "neverUse": {
+      "type": "array",
+      "description_en": "Models that are never used.",
+      "description_pt": "Modelos que nunca são usados.",
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend",
+      "x-union": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "mix": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "number",
+              "description_en": "The target share of each bucket in one harness, adding up to 100.",
+              "description_pt": "A fatia alvo de cada faixa num harness, somando 100.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend"
+          },
+          "tolerance": {
+            "type": "number",
+            "description_en": "How far from the mix target is still fine.",
+            "description_pt": "Quanto longe da meta de mistura ainda está bom.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "window": {
+            "type": "string",
+            "description_en": "The period the mix is measured over.",
+            "description_pt": "O período em que a mistura é medida.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend"
+          },
+          "measure": {
+            "type": "string",
+            "description_en": "Whether the mix is measured by cost or by tokens.",
+            "description_pt": "Se a mistura é medida por custo ou por tokens.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend",
+            "enum": [
+              "cost",
+              "tokens"
+            ]
+          }
+        },
+        "x-layers": [
+          "user",
+          "workspace",
+          "session"
+        ],
+        "x-risk": "raises-spend"
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    },
+    "caps": {
+      "type": "object",
+      "properties": {
+        "parallel": {
+          "type": "object",
+          "properties": {
+            "max": {
+              "type": "integer",
+              "description_en": "The most fronts open at once.",
+              "description_pt": "O máximo de frentes abertas ao mesmo tempo.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 1
+            },
+            "withBrowser": {
+              "type": "integer",
+              "description_en": "The most fronts with a browser open at once.",
+              "description_pt": "O máximo de frentes com navegador ao mesmo tempo.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 0
+            }
+          },
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend"
+        },
+        "spend": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": {
+              "type": "number",
+              "description_en": "A spend ceiling of one harness; lower spends less.",
+              "description_pt": "Um teto de gasto de um harness; menor gasta menos.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 0
+            },
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-spend"
+          },
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend"
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    },
+    "brakes": {
+      "type": "array",
+      "description_en": "When AIPEx slows down near a limit; a larger reserve and fewer fronts slow down earlier.",
+      "description_pt": "Quando o AIPEx desacelera perto do limite; reserva maior e menos frentes desaceleram antes.",
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-permissiveness",
+      "items": {
+        "type": "object"
+      }
+    },
+    "pause": {
+      "type": "boolean",
+      "description_en": "The owner's stop switch (aipex pause and aipex resume).",
+      "description_pt": "A chave de parada do dono (aipex pause e aipex resume).",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "escalation": {
+      "type": "object",
+      "properties": {
+        "afterFailures": {
+          "type": "integer",
+          "description_en": "Failures before a stronger model is tried.",
+          "description_pt": "Falhas antes de tentar um modelo mais forte.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend",
+          "minimum": 1
+        },
+        "maxStepsUp": {
+          "type": "integer",
+          "description_en": "How many steps up a retry may climb.",
+          "description_pt": "Quantos degraus uma nova tentativa pode subir.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend",
+          "minimum": 0
+        },
+        "preferCrossHarness": {
+          "type": "boolean",
+          "description_en": "Whether a retry prefers another harness.",
+          "description_pt": "Se a nova tentativa prefere outro harness.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "neutral"
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    },
+    "qa": {
+      "type": "object",
+      "properties": {
+        "differentModel": {
+          "type": "boolean",
+          "description_en": "QA always runs on another model; this cannot be false.",
+          "description_pt": "O QA sempre roda em outro modelo; isto não pode ser false.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness"
+        },
+        "preferDifferentHarness": {
+          "type": "boolean",
+          "description_en": "Whether QA prefers another harness.",
+          "description_pt": "Se o QA prefere outro harness.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "neutral"
+        },
+        "depth": {
+          "type": "string",
+          "description_en": "How much work gets QA: all-non-visual is the most, silent only where defects hide.",
+          "description_pt": "Quanto do trabalho passa por QA: all-non-visual é o máximo, silent só onde o defeito se esconde.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend",
+          "enum": [
+            "all-non-visual",
+            "risk",
+            "silent"
+          ]
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "learning": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description_en": "Whether AIPEx learns class floors from results.",
+          "description_pt": "Se o AIPEx aprende pisos de classe pelos resultados.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness"
+        },
+        "window": {
+          "type": "string",
+          "description_en": "How many days of results are learned from (14d to 90d).",
+          "description_pt": "De quantos dias de resultados se aprende (14d a 90d).",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "neutral"
+        },
+        "apply": {
+          "type": "string",
+          "description_en": "propose only suggests learned floors; apply-notify applies and tells you.",
+          "description_pt": "propose só sugere os pisos aprendidos; apply-notify aplica e avisa.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "enum": [
+            "propose",
+            "apply-notify"
+          ]
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "economics": {
+      "type": "object",
+      "properties": {
+        "useItOrLoseIt": {
+          "type": "boolean",
+          "description_en": "Whether quota about to expire may be spent more freely.",
+          "description_pt": "Se a cota prestes a vencer pode ser gasta com mais folga.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend"
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    },
+    "leadership": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description_en": "Who leads: strongest takes the strongest model, multimodel follows your list.",
+          "description_pt": "Quem lidera: strongest usa o modelo mais forte, multimodel segue a sua lista.",
+          "x-layers": [
+            "user",
+            "session"
+          ],
+          "x-risk": "raises-spend",
+          "enum": [
+            "strongest",
+            "multimodel"
+          ]
+        },
+        "harness": {
+          "type": "string",
+          "description_en": "Your main harness.",
+          "description_pt": "O seu harness principal.",
+          "x-layers": [
+            "user",
+            "session"
+          ],
+          "x-risk": "raises-spend"
+        },
+        "harnesses": {
+          "type": "array",
+          "description_en": "The ordered list used by multimodel leadership.",
+          "description_pt": "A lista ordenada usada pela liderança multimodel.",
+          "x-layers": [
+            "user",
+            "session"
+          ],
+          "x-risk": "raises-spend",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "x-layers": [
+        "user",
+        "session"
+      ],
+      "x-risk": "raises-spend"
+    }
+  }
+}

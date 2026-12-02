@@ -18,7 +18,7 @@ function flat(v, prefix, out) {
 export function cli(argv, { log = console.log, err = console.error, env = process.env, ...io } = {}) {
   const o = { effective: false, json: false, workspace: null, lang: null };
   const [sub, ...rest] = argv;
-  if (sub === 'set') return manageCli(['config', ...argv], { log, err, env, ...io });
+  if (['set', 'get', 'unset', 'validate', 'migrate'].includes(sub)) return manageCli(['config', ...argv], { log, err, env, ...io });
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
     if (a === '--effective') o.effective = true;
