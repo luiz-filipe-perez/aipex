@@ -20,6 +20,7 @@ import { cli as routeCli } from "./scripts/route.mjs";
 import { cli as catalogCli } from "./scripts/catalog.mjs";
 import { cli as initCli } from "./scripts/init.mjs";
 import { cli as pauseCli } from "./scripts/pause.mjs";
+import { cli as adjustCli } from "./scripts/adjust.mjs";
 import { cli as accountCli } from "./scripts/account.mjs";
 import { cli as cortexCli } from "./scripts/cortex.mjs";
 import { cli as statusCli } from "./scripts/status.mjs";
@@ -408,6 +409,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "init") return initCli(argv.slice(1), { log });
   if (argv[0] === "account") return accountCli(argv.slice(1), { log });
   if (argv[0] === "pause" || argv[0] === "resume") return pauseCli(argv, { log });
+  if (argv[0] === "adjust") return adjustCli(argv.slice(1), { log });
   if (argv[0] === "cortex") return cortexCli(argv.slice(1), { log });
   if (argv[0] === "status") return statusCli(argv.slice(1), { log });
   if (argv[0] === "spend") return spendCli(argv.slice(1), { log });

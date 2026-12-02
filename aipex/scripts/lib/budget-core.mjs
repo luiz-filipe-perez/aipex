@@ -71,7 +71,7 @@ export function measureBudget({ root, fragment, sessionStart, now = new Date() }
   for (const lang of Object.keys(sessionStart)) {
     if (sessionStart[lang] !== null) items.push(item('sessionStart', `SessionStart (${lang}, worst case)`, sessionStart[lang], MAX_CTX));
   }
-  // Spec 013 adjustments are not shipped yet: the item is listed at zero so the report names every fixed item.
+  // Spec 013 adjustments are per project: the fixed measure is zero; their cap (1,000) is enforced by `aipex adjust` and the SessionStart hook.
   items.push(item('adjustments', 'injected adjustments', 0, CAP.adjustments));
   let combinedDescriptions = 0;
   for (const [f, k] of shipped(root)) {
