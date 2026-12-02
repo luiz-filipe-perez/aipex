@@ -63,11 +63,11 @@ Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líd
 
 ## 7. Issues do fork
 
-- **Contexto:** fork do GitHub nasce com Issues **desligadas**, e o vigia diário abre uma issue quando o AIPe lança versão nova (`issues: write`). Sem Issues ligadas, ele falha em silêncio.
+- **Contexto:** fork do GitHub nasce com Issues **desligadas**, e o vigia diário abre uma issue quando o AIPe lança versão nova (`issues: write`). Sem Issues ligadas, ele não falha: avisa no resumo do job (plano B já implementado), mas você tem que olhar o resumo.
 - **Opções:** (a) ligar Issues no fork e usar só para o vigia e o seu acompanhamento; (b) manter desligadas e ver as versões do AIPe de outro jeito; (c) ligar e aceitar issues de terceiros.
 - **Recomendação: (a) agora; (c) só depois de o fork ficar público e de você querer receber relatos.** Contribuições para o AIPe continuam indo ao repositório do Bryan (issue primeiro).
-- **Consequência:** (a) faz o vigia funcionar. (b) perde o aviso. (c) abre uma fila que você precisa atender; os modelos de issue já existem em `.github/ISSUE_TEMPLATE/`.
-- **Bloqueia:** o vigia do AIPe e a primeira sincronização real (036).
+- **Consequência:** (a) faz o vigia abrir a issue de verdade. (b) perde o aviso. (c) abre uma fila que você precisa atender; os modelos de issue já existem em `.github/ISSUE_TEMPLATE/`.
+- **Bloqueia:** nada (o vigia tem plano B); ligar Issues só deixa o aviso mais visível.
 
 ## 8. Já são seus, sem spec nova
 
