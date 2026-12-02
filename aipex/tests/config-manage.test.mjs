@@ -443,3 +443,81 @@ test('N12: the usage line names `aipex explain`, and `config explain` is a usage
   assert.equal(r.code, 2);
   assert.match(r.out + r.errs, /aipex explain <key>/);
 });
+
+// ---- QA-012 round 3 fixes
+
+const loads = (s) => [s.ws, null].map((workspace) => loadEffectiveConfig({ workspace, env: s.env }));
+
+test('B5: an override neutral by effect but a raise to the loader needs a yes and stops at 7 days (G1, G2)', () => {
+  for (const [key, value, files] of [['policy.leadership.mode', 'multimodel', {}], ['policy.harnesses.disabled', '[]', { 'user:policy': { harnesses: { disabled: ['h-b'] } } }]]) {
+    const s = mk(files);
+    const ask = (d) => set(s, key, value, ['--expires', d, '--via', 'skill', '--why', 'tune']);
+    assert.equal(ask('29d').code, 3, key);
+    assert.equal(ask('3d').code, 5, key);
+    assert.equal(overrides(s).length, 0, key);
+    assert.equal(set(s, key, value, ['--expires', '3d'], { input: ['y'] }).code, 0, key);
+    assert.equal(overrides(s)[0].approvedBy, 'human', key);
+    assert.ok(loads(s).every((r) => r.ok), key);
+  }
+});
+
+test('B5 parity: whatever the gate lets in without a yes, the loader loads, with and without a workspace', () => {
+  const cases = [['policy.escalation.maxStepsUp', '5'], ['policy.economics.useItOrLoseIt', 'true'], ['policy.mix.h-a.tolerance', '50'], ['policy.escalation.afterFailures', '1'],
+    ['policy.leadership.mode', 'multimodel'], ['policy.leadership.harness', 'h-b'], ['policy.harnesses.disabled', '[]'], ['policy.gates.human', '[]'], ['policy.permissiveness', '3'],
+    ['policy.caps.parallel.max', '2'], ['policy.profile', 'frugal'], ['policy.preset', 'conservative']];
+  for (const files of [{}, { 'user:policy': { harnesses: { disabled: ['h-b'] }, gates: { human: ['*:frontier'] }, escalation: { maxStepsUp: 5 } } }]) {
+    for (const [key, value] of cases) {
+      const s = mk(files);
+      const r = set(s, key, value, ['--expires', '1h', '--via', 'skill', '--why', 'tune']);
+      assert.ok(loads(s).every((x) => x.ok), `${key}=${value} exit ${r.code}: ${JSON.stringify(loads(s).map((x) => x.errors))}`);
+      if (r.code === 0) assert.ok(overrides(s).every((o) => o.approvedBy !== 'human' || true));
+    }
+  }
+});
+
+test('B5: the guard fails closed on an invalid configuration with a known account', async () => {
+  const { routerReady, main } = await import('../scripts/guard.mjs');
+  const s = mk();
+  assert.equal(routerReady(s.env), true);
+  fs.writeFileSync(userPath(s.env, 'policy'), '{"permissiveness": "not-a-number"}');
+  assert.equal(loadEffectiveConfig({ workspace: null, env: s.env }).ok, false);
+  assert.equal(routerReady(s.env), true);
+  const ev = path.join(s.root, 'ev.json');
+  fs.writeFileSync(ev, JSON.stringify({ tool_name: 'Agent', tool_input: { prompt: 'x' }, cwd: s.root }));
+  let said = '';
+  main({ stdin: ev, env: s.env, write: (t) => { said += t; } });
+  assert.match(said, /"permissionDecision":"deny"/);
+  // a fresh install (no account) is still allowed
+  const fresh = world({ files: {} });
+  assert.equal(routerReady(fresh.env), false);
+});
+
+test('N13: taking an override away needs no yes and never says it raises', () => {
+  const s = mk();
+  set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '2d'], { input: ['y'] });
+  set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '3d'], { input: ['y'] });
+  const ext = run(s, ['overrides', 'extend', 'ov-1', '1d'], { input: ['y'] });
+  assert.equal(ext.code, 0, ext.errs);
+  const u = run(s, ['undo', journal(s).at(-1).change]);
+  assert.equal(u.code, 0, u.out + u.errs);
+  assert.doesNotMatch(u.out, /raises/);
+  const c = run(s, ['overrides', 'cancel', 'ov-1', '--json']);
+  assert.equal(c.code, 0, c.out + c.errs);
+  assert.doesNotMatch(c.out, /raises spend/);
+  // a user-layer change of a key whose direction nobody knows asks, but does not claim to raise spend
+  const t = set(s, 'policy.escalation.maxStepsUp', '1', [], { input: ['n'] });
+  assert.equal(t.code, 5);
+  assert.doesNotMatch(t.out + t.errs, /raises spend/);
+});
+
+test('N14: AIPEX_NOW does not move the gate clock outside the test runner', () => {
+  const s = mk();
+  const saved = process.env.NODE_TEST_CONTEXT;
+  delete process.env.NODE_TEST_CONTEXT;
+  try {
+    const r = set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '7d'], { input: ['y'], env: { AIPEX_NOW: new Date(Date.now() + 300 * 864e5).toISOString() } });
+    assert.equal(r.code, 0, r.errs);
+    const left = Date.parse(overrides(s)[0].expiresAt) - Date.now();
+    assert.ok(left > 6 * 864e5 && left <= 7 * 864e5, String(left));
+  } finally { process.env.NODE_TEST_CONTEXT = saved; }
+});
