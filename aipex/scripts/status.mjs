@@ -34,13 +34,14 @@ const readLayoutNum = (f) => { const j = readJson(f); return j && Number.isInteg
 const fmtNum = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
 
 function parseArgs(argv) {
-  const o = { session: null, noProbe: false, strict: false, quiet: false, json: false, lang: null };
+  const o = { session: null, noProbe: false, strict: false, quiet: false, json: false, lang: null, workspace: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--no-probe') o.noProbe = true;
     else if (a === '--strict') o.strict = true;
     else if (a === '--quiet') o.quiet = true;
     else if (a === '--json') o.json = true;
+    else if (a === '--workspace' && argv[i + 1] !== undefined) o.workspace = argv[++i];
     else if (a === '--lang' && ['en', 'pt'].includes(argv[i + 1])) o.lang = argv[++i];
     else if (a === '--session' && argv[i + 1] !== undefined && ID_RE.test(argv[i + 1])) o.session = argv[++i];
     else return null;
@@ -226,6 +227,11 @@ function formatHuman(data, lang) {
   else if (ag.state === 'unavailable') lines.push(`${label('ST_LABEL_AGENTISTICS')}: ${L('ST_AG_UNAVAILABLE', { reason: ag.reason })}`);
   else lines.push(`${label('ST_LABEL_AGENTISTICS')}: ${L('ST_AG_ACTIVE', { s1: ag.signals.S1, s2: ag.signals.S2, live: ag.liveSessions })}`);
 
+  // 038 R1: one next step. Display only: the verdict and every gate are untouched.
+  const unset = [data.limits, data.router, data.config].some((x) => x.state === 'absent');
+  if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: 'aipex migrate' }));
+  else if (unset) lines.push(L('ST_NEXT', { cmd: 'aipex init' }));
+
   return lines;
 }
 
@@ -241,7 +247,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   }
 
   try {
-    const ws = findWorkspace(env);
+    const ws = findWorkspace(o.workspace ? { ...env, AIPEX_WORKSPACE: o.workspace } : env);
     const nowN = nowMs(undefined, env);
     const nowIso = new Date(nowN).toISOString();
     const userCfg = readUserConfig(env);

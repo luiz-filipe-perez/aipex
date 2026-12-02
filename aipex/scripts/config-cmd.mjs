@@ -212,8 +212,8 @@ function gate(ctx, { op, bind, need, judged, data, summary, scope = null }) {
     if (need) {
       const issued = issueApproval(changeId, { env: ctx.env, now: ctx.now, bind, ...(ctx.terminal ? { terminal: ctx.terminal } : {}) });
       lines.push(issued.ok ? 'Needs your yes: the token went to this terminal. / Precisa do seu sim: o token foi para este terminal.'
-        : 'Needs your yes: run this dry run in a terminal of your own. / Precisa do seu sim: rode este dry run num terminal seu.');
-      return { done: out(ctx, { ...data, dryRun: true, tokenIssued: issued.ok }, lines, 0, approval) };
+        : 'Approval needs a terminal: this change needs your yes, and no terminal is attached, so no token was issued. Run this dry run in a terminal of your own. / A aprovação precisa de um terminal: esta mudança precisa do seu sim e não há terminal, então nenhum token foi emitido. Rode este dry run num terminal seu.');
+      return { done: out(ctx, { ...data, dryRun: true, tokenIssued: issued.ok }, lines, issued.ok ? 0 : 5, approval) };
     }
     return { done: out(ctx, { ...data, dryRun: true }, lines) };
   }

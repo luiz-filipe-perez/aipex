@@ -82,6 +82,7 @@ test("privacy on a git tree: a placeholder passes, a real name fails", () => {
 test("G4: claude not installed is skipped, installed but failing is a failure, working is validated", () => {
   const g4 = (over) => gates(tree(), { run: fakeRun(over) }).find((r) => r.id === "G4");
   assert.equal(g4({ claude: { missing: true, code: 127 } }).status, "skipped");
+  assert.equal(g4({ claude: { code: 127, out: "/x/claude: No such file or directory" } }).status, "skipped"); // 041 R4: a wrapper that cannot run the tool is a missing tool
   const f = g4({ claude: { code: 127, out: "HOME gone" } }); assert.equal(f.status, "fail"); assert.match(f.note, /failed \(exit 127\): HOME gone/);
   assert.equal(g4({}).status, "pass");
 });

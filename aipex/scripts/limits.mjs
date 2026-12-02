@@ -311,7 +311,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else if (sub === 'clear') result = { data: clear(positional, ctx) };
     else result = show(o, ctx, { timeoutMs, adapters });
     if (json) print({ data: result.data });
-    else if (result.lines) for (const l of result.lines) log(l);
+    else if (result.lines) {
+      for (const l of result.lines) log(l);
+      if (!sub && !result.lines.length && !ctx.accounts.length) log(lang === 'pt' ? 'Nenhuma conta ainda. Rode: aipex init (ou aipex account add)' : 'No accounts yet. Run: aipex init (or aipex account add)');
+    }
     else log(JSON.stringify(result.data));
     if (!sub) maybeHint({ env, effective: e, tty, json, quiet, lang, log });
     return 0;

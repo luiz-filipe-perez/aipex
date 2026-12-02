@@ -31,7 +31,7 @@ const READING = new Set(['sweep', 'probe', 'qa', 'review']);
 const MSG = {
   LEADERSHIP_NOT_ROUTED: ['Leadership is not routed: coordinators are opened by the owner.', 'Liderança não é roteada: coordenadores são abertos pelo dono.'],
   USAGE: ['Give --kind or --signals.', 'Passe --kind ou --signals.'],
-  KIND_UNKNOWN: ['Unknown kind.', 'Tipo desconhecido.'],
+  KIND_UNKNOWN: [`Unknown kind. Valid kinds: ${KINDS.join(', ')}.`, `Tipo desconhecido. Tipos válidos: ${KINDS.join(', ')}.`],
   SIGNAL_UNKNOWN: ['Unknown signal or size.', 'Sinal ou tamanho desconhecido.'],
   AUTHOR_REQUIRED: ['qa and review need --author-model and --author-harness.', 'qa e review precisam de --author-model e --author-harness.'],
   REASON_SHORT: ['A reason has at least 15 characters.', 'Um motivo tem pelo menos 15 caracteres.'],

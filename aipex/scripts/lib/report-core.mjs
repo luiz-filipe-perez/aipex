@@ -32,8 +32,8 @@ export const fingerprint = ({ cls, code = '', command = '', kind = 'bug' }) =>
 
 /** @returns the draft object; throws RangeError on a bad class or confidence. */
 export function makeReport({ kind = 'bug', cls, confidence, code = '', command = '', output = '', summary = '', version = '', harness = '', os = '' }) {
-  if (!CLASSES.has(cls)) throw new RangeError(`unknown class: ${cls}`);
-  if (!CONF.has(confidence)) throw new RangeError(`unknown confidence: ${confidence}`);
+  if (!CLASSES.has(cls)) throw new RangeError(cls === undefined ? 'missing --class hard|flow|friction' : `unknown class: ${cls}`);
+  if (!CONF.has(confidence)) throw new RangeError(confidence === undefined ? 'missing --confidence certain|likely|suspected' : `unknown confidence: ${confidence}`);
   if (kind !== 'bug' && kind !== 'enhancement') throw new RangeError(`unknown kind: ${kind}`);
   const ask = cls !== 'friction' && confidence !== 'suspected';
   return {

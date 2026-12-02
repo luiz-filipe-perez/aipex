@@ -83,7 +83,7 @@ export function gates(root, { suite = false, run = sh } = {}) {
     ['G1', 'automated suite (npm test)', () => suite ? proc('npm', ['test'], root) : ['skipped', 'not run here; pass --suite, and run it on Node 18 and current Node']],
     ['G2', 'e2e disposable run', () => proc(node, ['tests/e2e-disposable.mjs'], root)],
     ['G3', 'Windows (win32) execution', () => ['owner', 'one real win32 run, or README declares it deferred']],
-    ['G4', 'claude plugin validate', () => { const v = run('claude', ['--version']); return v.missing ? ['skipped', 'claude CLI not found on PATH'] : v.code !== 0 ? ['fail', `claude --version failed (exit ${v.code}): ${v.out.split('\n').slice(-2).join(' | ')}`] : proc('claude', ['plugin', 'validate', '.'], root); }],
+    ['G4', 'claude plugin validate', () => { const v = run('claude', ['--version']); return v.missing || (v.code === 127 && /no such file|not found/i.test(v.out)) ? ['skipped', 'tool missing: claude (not found on PATH, or a wrapper that cannot run it)'] : v.code !== 0 ? ['fail', `claude --version failed (exit ${v.code}): ${v.out.split('\n').slice(-2).join(' | ')}`] : proc('claude', ['plugin', 'validate', '.'], root); }],
     ['G5a', 'AIPe contract (035)', () => proc(node, ['scripts/contract-check.mjs'], root)],
     ['G5b', 'fork sync (UPSTREAM.md)', () => proc(node, ['scripts/sync-check.mjs'], root)],
     ['G5c', 'golden install output', () => proc(node, ['--test', 'tests/harness-contract.test.mjs'], root)],

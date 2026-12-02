@@ -35,6 +35,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
     return code;
   };
+  if (argv[0] === 'list') { err(lang === 'pt' ? 'account list nao existe: veja as contas com `aipex limits` ou `aipex config show --effective`; adicione com `aipex account add`.' : 'account list does not exist: see accounts with `aipex limits` or `aipex config show --effective`; add one with `aipex account add`.'); return 2; }
   if (!o) { if (json) return fail(2, 'ACCOUNT_USAGE'); err(onboardText('ACCOUNT_USAGE', lang)); return 2; }
   const cat = loadCatalog({ env });
   if (!cat.ok) return fail(3, cat.errors[0].id);

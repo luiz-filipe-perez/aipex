@@ -31,6 +31,7 @@ import { cli as packageCli } from "./scripts/package.mjs";
 import { cli as valueCli } from "./scripts/value.mjs";
 import { cli as learnCli } from "./scripts/learn.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
+import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
@@ -52,7 +53,7 @@ const T = {
     wrote: "wrote", removed: "removed block from", unchanged: "unchanged", deleted: "deleted",
     noAipe: "AIPe workspace not found (no .aipe/ here); only the plugin and AGENTS.md/GEMINI.md blocks are handled.",
     noGit: "not a git repository; pair guard hook skipped.",
-    dry: "[dry-run]", done: "Done.", unknownHarness: "unknown harness",
+    dry: "[dry-run]", done: "Done.", donePending: "Done, but the plugin step is pending: run the claude commands above.", noWs: "workspace folder not found", unknownHarness: "unknown harness",
     cfg: "created config", run: "running", runtime: "copied runtime to",
     hookOutside: "core.hooksPath points outside this repository ({dir}); left untouched. To enable the pair guard, add this line to your pre-commit hook yourself:",
     hookForeign: "the existing pre-commit hook is not a shell script; left untouched.",
@@ -70,7 +71,7 @@ const T = {
     wrote: "gravado", removed: "bloco removido de", unchanged: "sem mudanca", deleted: "apagado",
     noAipe: "Workspace do AIPe nao encontrado (sem .aipe/ aqui); so o plugin e os blocos de AGENTS.md/GEMINI.md sao tratados.",
     noGit: "nao e um repositorio git; gancho do pair guard ignorado.",
-    dry: "[simulacao]", done: "Pronto.", unknownHarness: "harness desconhecido",
+    dry: "[simulacao]", done: "Pronto.", donePending: "Pronto, mas o passo do plugin esta pendente: rode os comandos claude acima.", noWs: "pasta do workspace nao encontrada", unknownHarness: "harness desconhecido",
     cfg: "config criada", run: "executando", runtime: "runtime copiado para",
     hookOutside: "core.hooksPath aponta para fora deste repositorio ({dir}); nao foi tocado. Para ligar o pair guard, ponha voce mesmo esta linha no seu hook pre-commit:",
     hookForeign: "o hook pre-commit existente nao e um script shell; nao foi tocado.",
@@ -182,7 +183,7 @@ export function uninstallState(ws, opts, msg) {
     ? peekRemainingPins(ws, version()).remainingPins
     : removeUninstallPin(ws, version()).remainingPins;
   if (remainingPins === 0) removeRuntime(opts, msg);
-  if (!fs.existsSync(aipeDir(ws))) return;
+  if (!fs.existsSync(aipeDir(ws))) { if (opts.purge) opts.log(msg.noManifest); return; }
   if (opts.purge) return purge(ws, opts, msg);
   const cfg = wsPath(ws, "config");
   if (fs.existsSync(cfg)) opts.log(`${msg.kept} ${cfg} ${msg.keptWhy}`);
@@ -335,7 +336,7 @@ export function applyClaude(opts, msg) {
   if (opts.uninstall || !have) {
     opts.log(opts.dry ? `${msg.dry} ${msg.run}:` : opts.uninstall ? msg.unplugin : msg.claudeMissing);
     for (const c of cmds) opts.log("  claude " + c.join(" "));
-    if (!opts.uninstall) opts.log(msg.guardNote);
+    if (!opts.uninstall) { opts.log(msg.guardNote); if (!opts.dry) opts.pending = true; }
     return;
   }
   for (const c of cmds) {
@@ -379,7 +380,10 @@ export function parseArgs(argv, msg = T.en) {
     if (a === "--dry-run") o.dry = true;
     else if (a === "--uninstall") o.uninstall = true;
     else if (a === "--purge") o.purge = true;
-    else if (a === "--workspace") o.workspace = path.resolve(val(i, a)), i++;
+    else if (a === "--workspace") {
+      o.workspace = path.resolve(val(i, a)), i++;
+      if (!fs.existsSync(o.workspace)) throw new UsageError(`${msg.noWs}: ${o.workspace}`);
+    }
     else if (a === "--harness") o.harness = val(i, a).split(",").map((s) => s.trim()).filter(Boolean), i++;
     else if (a === "--lang") o.lang = val(i, a), i++;
     else if (a === "--scope") o.scope = val(i, a), i++;
@@ -389,7 +393,40 @@ export function parseArgs(argv, msg = T.en) {
   return o;
 }
 
+
+export const COMMANDS = {
+  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge]",
+  init: "first-run setup: accounts, limits, router (needs a person at a terminal)",
+  status: "where am I: role, config, limits, router, cortex; ends with the next step",
+  doctor: "check the setup; --budget, --json",
+  config: "show or change effective configuration (config show --effective; set, unset, profile, undo...)",
+  limits: "plan limits per account",
+  account: "add an account (account add)",
+  route: "pick a harness and model for a task (route --kind <k>)",
+  adjust: "project adjustments: add, list, show, edit, pause, remove, approve",
+  report: "draft a problem report: draft, list, show, send (nothing is sent without your yes)",
+  role: "role assert: verify a session role read-back",
+  "release-check": "release gates report (scripts, not published anywhere)",
+  migrate: "migrate the state layout (--dry-run first)",
+  pause: "pause AIPEx rules (resume undoes it)",
+  catalog: "model catalog", spend: "spend ledger", value: "net value ledger", learn: "learned floors", cortex: "heavy-reasoning worker",
+  handoff: "leadership handoff", hints: "Agentistics hints on|off", agentistics: "Agentistics adapter", runtime: "runtime gc",
+  "sync-upstream": "proposed upstream policy files", package: "build marketplace packages: gemini|cursor|copilot|all",
+};
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
+export const helpText = () => ["usage: aipex [--lang en|pt] [--workspace <dir>] <command> [options]", "", ...Object.entries(COMMANDS).map(([k, v]) => `  ${k.padEnd(14)} ${v}`), "", "Run `aipex <command>` alone for that command's usage. Flags --lang and --workspace may come before or after the command.", "", "No `aipex` on your PATH? Run it as:  node \"" + path.join(MOD_DIR, "install.mjs") + "\" <command>", "or add to your shell profile:       alias aipex='node \"" + path.join(MOD_DIR, "install.mjs") + "\"'"].join("\n");
+/** 037 R4: `--lang pt status` works like `status --lang pt`. */
+export function hoistGlobals(argv) {
+  let i = 0;
+  while (["--lang", "--workspace"].includes(argv[i]) && argv[i + 1] !== undefined) i += 2;
+  return i && argv[i] && Object.hasOwn(COMMANDS, argv[i]) ? [argv[i], ...argv.slice(0, i), ...argv.slice(i + 1)] : argv;
+}
+
 export function run(argv, log = console.log) {
+  if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") { log(helpText()); return 0; }
+  argv = hoistGlobals(argv);
+  if (argv[0] === "release-check") return releaseCheckCli(argv.slice(1), { log });
+  if (argv[0] === "role" && argv[1] !== "assert") { console.error("usage: aipex role assert --want leader|manager|worker [--json] < readback.json"); return 2; }
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
   if (MANAGE.includes(argv[0])) return manageCli(argv, { log });
@@ -419,6 +456,10 @@ export function run(argv, log = console.log) {
   if (argv[0] === "package") return packageCli(argv, { log, err: (s) => console.error(s) });
   if (argv[0] === "value") return valueCli(argv.slice(1), { log });
   if (argv[0] === "learn") return learnCli(argv.slice(1), { log });
+  if (argv[0] && !argv[0].startsWith("-")) {
+    const near = Object.keys(COMMANDS).filter((c) => lev(c, argv[0]) <= 2 || c.startsWith(argv[0]));
+    throw new UsageError(`unknown command: ${argv[0]}.${near.length ? ` Did you mean: ${near.join(", ")}?` : ""} Run \`aipex --help\` for the list.`);
+  }
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);
   const opts = { ...o, log, touched: [], code: 0 };
@@ -445,7 +486,7 @@ export function run(argv, log = console.log) {
     if (o.uninstall) uninstallState(ws, opts, msg);
     else applyLayout(ws, opts, msg);
   }
-  log(msg.done);
+  log(opts.pending ? msg.donePending : msg.done);
   return opts.code;
 }
 

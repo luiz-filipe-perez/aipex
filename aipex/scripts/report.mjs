@@ -73,7 +73,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       else if (rest[i] !== '--json') { err(USAGE); return 2; }
     }
     let r;
-    try { r = makeReport(input); } catch (e) { err(`report: ${e.message}`); return 2; }
+    try { r = makeReport(input); } catch (e) { err(`report: ${e.message}\n${USAGE}`); return 2; }
     const old = read(r.id);
     if (old) { log(json ? JSON.stringify({ ...old, duplicate: true }) : `report ${r.id} already drafted`); return 0; }
     writeGuarded(path.join(dir, `${r.id}.json`), `${JSON.stringify(r, null, 2)}\n`, roots);
@@ -87,12 +87,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     let names = [];
     try { names = fs.readdirSync(dir).filter((f) => ID.test(f.replace(/\.json$/, '')) && f.endsWith('.json')); } catch { /* none yet */ }
     const all = names.map((f) => read(f.slice(0, -5))).filter(Boolean);
-    log(json ? JSON.stringify(all) : all.map((r) => `${r.id}  ${r.cls}  ${r.confidence}  ${r.code}`).join('\n') || 'no reports');
+    log(json ? JSON.stringify(all) : all.map((r) => `${r.id}  ${r.cls}  ${r.confidence}  ${r.code || r.summary || ''}`.trimEnd()).join('\n') || 'No reports yet. Draft one: aipex report draft --class friction --confidence likely --summary "..."');
     return 0;
   }
 
   const id = rest.find((a) => !a.startsWith('--'));
   const r = id && ID.test(id) ? read(id) : null;
+  if (!id) { err(`report: ${sub} needs a report id\n${USAGE}`); return 2; }
   if (!r) { err('report: unknown report id'); return 3; }
   const text = redact(md(r)); // redact again: the file may have been edited by hand
   if (sub === 'show') { log(text.trimEnd()); return 0; }

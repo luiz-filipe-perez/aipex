@@ -100,6 +100,7 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
       const data = { items: eff.items.map(view), notices: eff.notices, conflicts: eff.conflicts };
       if (json) emit(true, data, [], null, warn);
       else {
+        if (!eff.items.length) log(lang === 'pt' ? 'Nenhum ajuste ainda. Adicione: aipex adjust add "<regra>" --kind <categoria> --why "<motivo>"' : 'No adjustments yet. Add one: aipex adjust add "<rule>" --kind <category> --why "<reason>"');
         for (const i of eff.items) log(`${i.id} [${i.source}, ${i.expired ? 'expired' : i.state}] ${i.rule}${i.until ? ` (until ${i.until})` : ''}${i.overrides ? ` (overrides team ${i.overrides})` : ''}${i.state === 'active' && !okd(i) ? ` (awaiting your yes: aipex adjust approve ${i.id})` : ''}${i.conflict ? ' (CONFLICT)' : ''}`);
         for (const n of eff.notices) log(`notice: ${n}`);
         if (eff.conflicts.length) log(`conflict: ${eff.conflicts.join(', ')} contradict each other: pause, edit or remove one`);
@@ -198,9 +199,11 @@ const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
   const hash = sha(raw[writeSource] ?? '');
   const changeId = `adj-${op}-${sha(JSON.stringify([op, target && target.id, to, hash])).slice(0, 12)}`;
   const summary = `${op} ${target ? target.id : ''} (${writeSource}): ${to || from}`;
+  // 040 R2: say which rule asked for the yes, not only that one is needed
+  const yes = () => { const why = toSource === 'team' || source === 'team' ? 'it touches the team file' : hint ? `the rule is ${hint}` : 'it is someone else\'s item or an approval'; const e = err('NEEDS_YES'); return { ...e, message_en: `${e.message_en} Reason: ${why}.`, message_pt: `${e.message_pt} Motivo: ${why}.` }; };
   if (o.dryRun) {
     let issued = false;
-    if (needs) { const r = issueApproval(changeId, { env, now: at, bind: `adjust:${hash}`, ...(terminal ? { terminal } : {}) }); if (!r.ok) return fail(5, err('NEEDS_YES')); issued = true; }
+    if (needs) { const r = issueApproval(changeId, { env, now: at, bind: `adjust:${hash}`, ...(terminal ? { terminal } : {}) }); if (!r.ok) return fail(5, yes()); issued = true; }
     if (json) emit(true, { dryRun: true, line: to, from, file: path.basename(file), tokenIssued: issued }, [], needs ? { id: changeId, summary, raisesSpend: false, raisesPermissiveness: false } : null);
     else { log(summary); if (issued) log(msg('TOKEN_SENT', lang)); }
     return 0;
@@ -208,10 +211,10 @@ const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
   const token = env.AIPEX_HUMAN_APPROVAL;
   let approved = false;
   if (needs) {
-    if (token) { if (!checkApproval(changeId, token, { env, now: at, bind: `adjust:${hash}` })) return fail(5, err('NEEDS_YES')); approved = true; }
+    if (token) { if (!checkApproval(changeId, token, { env, now: at, bind: `adjust:${hash}` })) return fail(5, yes()); approved = true; }
     else {
       const reader = makeReader(input);
-      if (!reader) return fail(5, err('NEEDS_YES'));
+      if (!reader) return fail(5, yes());
       const q = makeAsk({ reader, log: json ? elog : log, lang });
       (json ? elog : log)(summary);
       if (hint) (json ? elog : log)(`hint: ${hint}: only a closed --kind (${KINDS.join('|')}) of plain words skips this yes`);

@@ -29,7 +29,7 @@
       "wrote <ws>/.aipex/workspace.json",
       "Layout migration m-<id> (workspace): 2 written, 0 unchanged, 0 conflicts, 0 unmapped.",
       "Layout migration m-<id> (user): 1 written, 0 unchanged, 0 conflicts, 0 unmapped.",
-      "Done."
+      "Done, but the plugin step is pending: run the claude commands above."
     ]
   },
   "codex": {
@@ -124,7 +124,7 @@
       "wrote <ws>/.aipex/workspace.json",
       "Layout migration m-<id> (workspace): 2 written, 0 unchanged, 0 conflicts, 0 unmapped.",
       "Layout migration m-<id> (user): 1 written, 0 unchanged, 0 conflicts, 0 unmapped.",
-      "Done."
+      "Done, but the plugin step is pending: run the claude commands above."
     ]
   },
   "runtimeFiles": [
