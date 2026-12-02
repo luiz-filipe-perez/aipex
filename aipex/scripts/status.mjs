@@ -10,6 +10,8 @@ import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { routerStatus as defaultRouterStatus, catalogGapFixable } from './lib/route-core.mjs';
 import { parseLedger, usageOf } from './lib/ledger-core.mjs';
+import { spendEntries } from './lib/spend-core.mjs';
+import { valueCounts } from './value.mjs';
 import { idleTokensOf } from './lib/spend-core.mjs';
 import { buildLedgerSummary } from './route.mjs';
 import { storedLimits } from './limits.mjs';
@@ -211,6 +213,10 @@ function formatHuman(data, lang, wsFlag = null) {
     } else lines.push(`${label('ST_LABEL_CORTEX')}: ${L('ST_CORTEX_EMPTY', { nudge })}`);
   }
 
+  // Ledger (011 §3.7)
+  const lg = data.ledger;
+  lines.push(`${label('ST_LABEL_LEDGER')}: ${L('ST_LEDGER_LINE', { tasks: lg.tasks, state: L(lg.value.enabled ? 'ST_LEDGER_ON' : 'ST_LEDGER_OFF'), entries: lg.value.entries, before: lg.value.before, after: lg.value.after, ready: lg.ready ? L('ST_LEDGER_READY') : '' })}`);
+
   // Layout
   const lay = data.layout;
   lines.push(`${label('ST_LABEL_LAYOUT')}: ${lay.migrationPending ? L('ST_LAYOUT_PENDING', { ws: lay.workspace ?? '-', user: lay.user }) : lay.newer ? L('ST_LAYOUT_NEWER') : L('ST_LAYOUT_CURRENT')}`);
@@ -336,6 +342,17 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       cortex = { state: 'ok', reason: null, ...structuredClone(cx.data) };
     }
 
+    // Ledger (011 §3.7): counts only, never content. A broken file counts as empty.
+    const vs = valueCounts(env, eff.ok && eff.effective.value && eff.effective.value.enabled === true);
+    const minSample = (eff.ok && eff.effective.value && eff.effective.value.minSample) || 10;
+    const ledger = {
+      state: 'ok',
+      reason: null,
+      tasks: ledgerLines ? spendEntries(ledgerLines).length : 0,
+      value: vs,
+      ready: vs.before >= minSample && vs.after >= minSample,
+    };
+
     // Doctor (in-process allowlist only)
     const docRaw = [];
     if (eff.ok) {
@@ -377,7 +394,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     };
 
     const verdict = computeVerdict({ config, limits, layout, doctor, agentistics });
-    const data = { schema: 'aipex/status/1', now: nowIso, verdict, role: roleSection, config, limits, router, cortex, layout, doctor, agentistics };
+    const data = { schema: 'aipex/status/1', now: nowIso, verdict, role: roleSection, config, limits, router, cortex, ledger, layout, doctor, agentistics };
 
     if (o.json) emit(true, data, warnings, []);
     else {

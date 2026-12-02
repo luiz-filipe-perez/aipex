@@ -10,6 +10,7 @@ const M = {
   ST_LABEL_LIMITS: ['Limits', 'Limites'],
   ST_LABEL_ROUTER: ['Router', 'Roteador'],
   ST_LABEL_CORTEX: ['Cortex', 'Córtex'],
+  ST_LABEL_LEDGER: ['Ledger', 'Registro'],
   ST_LABEL_LAYOUT: ['Layout', 'Layout'],
   ST_LABEL_DOCTOR: ['Doctor', 'Diagnóstico'],
   ST_LABEL_AGENTISTICS: ['Agentistics', 'Agentistics'],
@@ -47,6 +48,10 @@ const M = {
   ST_ROUTER_MIX_OVER: [', mix over target ({list})', ', mistura acima da meta ({list})'],
 
   ST_CORTEX_LINE: ['{live} live of {cap}, {nudge}', '{live} ativo(s) de {cap}, {nudge}'],
+  ST_LEDGER_LINE: ['{tasks} tasks, value {state} ({entries} entries: before {before}, after {after}){ready}', '{tasks} tarefas, valor {state} ({entries} entradas: antes {before}, depois {after}){ready}'],
+  ST_LEDGER_ON: ['on', 'ligado'],
+  ST_LEDGER_OFF: ['off', 'desligado'],
+  ST_LEDGER_READY: ['; enough to compare: aipex value compare, aipex spend --week', '; já dá para comparar: aipex value compare, aipex spend --week'],
   ST_CORTEX_EMPTY: ['no consults, {nudge}', 'nenhuma consulta, {nudge}'],
   ST_CORTEX_NUDGE_NONE: ['nudge none', 'sem aviso'],
   ST_CORTEX_NUDGE_CODE: ['nudge {code}', 'aviso {code}'],

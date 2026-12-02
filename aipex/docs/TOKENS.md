@@ -54,6 +54,24 @@ node scripts/measure-tokens.mjs --ledger .aipex/router/ledger.jsonl --value ~/.a
 
 `--ledger` and `--value` default to the current workspace's router ledger and `$AIPEX_HOME/state/value.jsonl`; a missing file counts as empty. They are only read. Exit code 4 when an item is over a Spec 014 cap. The caps themselves are enforced by `tests/budget.test.mjs` and reported by `aipex doctor --budget`; this script adds the per-scenario view and the avoided side. Test: `tests/measure-tokens.test.mjs`.
 
+## Turn the ledgers on and read the week
+
+Two ledgers feed the "what AIPEx avoids" rows above. Reading needs no switch; both start empty.
+
+```sh
+# 1. router ledger (workspace): `aipex route` writes the decision, you close the task
+aipex route outcome --id <decision> --result ok --tokens 1500 [--input-tokens 1000 --output-tokens 500] [--estimated]
+# 2. value ledger (~/.aipex/state/value.jsonl): opt-in, asks for your yes
+aipex value on
+aipex value record            # at task close
+# 3. read it
+aipex spend --week [--json]   # one line + by class + by harness, reported vs estimated
+aipex status                  # "Ledger: n tasks, value on (...)" and a reminder at 10 per group
+aipex value compare           # medians, only with at least 10 entries per group
+```
+
+Use `--estimated` whenever the token number is a guess, so the week digest keeps it apart from numbers the harness reported. Spec: [011](../specs/011-economics.md) §3.7.
+
 ## Limits of this measurement
 
 - `chars / 4` is the repository's own estimate, not a provider token count; real counts differ by language and content (Portuguese usually costs more per character).

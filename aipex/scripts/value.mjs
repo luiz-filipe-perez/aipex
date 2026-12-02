@@ -35,6 +35,12 @@ function readValueFile(env) {
   try { return fs.readFileSync(userPath(env, 'value'), 'utf8'); } catch { return ''; }
 }
 
+/** Read-only counts for `aipex status` (011 §3.7): a missing or broken file counts as empty. */
+export function valueCounts(env, enabled) {
+  const st = summarizeStatus(parseValueLines(readValueFile(env)).entries, 0, enabled);
+  return { enabled: st.enabled, entries: st.entries, before: st.perGroup.before, after: st.perGroup.after };
+}
+
 function loadCfg(env) {
   const ws = findWorkspace(env);
   const r = loadEffectiveConfig({ workspace: ws, env });

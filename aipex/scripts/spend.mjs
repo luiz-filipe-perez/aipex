@@ -8,7 +8,7 @@ import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog, mergePlans } from './lib/catalog.mjs';
 import { selectLimit, band } from './lib/limits-core.mjs';
 import { parseLedger, usageOf, ledgerObservations } from './lib/ledger-core.mjs';
-import { spendView, spendEntries, proratedFee, leverageOf, idleTokensOf, hardLimitSpend, localDayOf, mondayOf } from './lib/spend-core.mjs';
+import { spendView, weekDigest, spendEntries, proratedFee, leverageOf, idleTokensOf, hardLimitSpend, localDayOf, mondayOf } from './lib/spend-core.mjs';
 import { spendMessage, spendText } from './lib/spend-i18n.mjs';
 import { requireLayout1 } from './migrate.mjs';
 
@@ -21,10 +21,11 @@ class Exit extends Error { constructor(code, id, extra = {}) { super(id); this.c
 function parseSpendArgs(argv) {
   const isReport = argv[0] === 'report';
   const args = isReport ? argv.slice(1) : argv;
-  const o = { isReport, by: 'front', front: null, since: null, until: null, period: null, json: false, md: false, lang: null };
+  const o = { isReport, by: 'front', front: null, since: null, until: null, period: null, week: false, json: false, md: false, lang: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--json') o.json = true;
+    else if (a === '--week' && !isReport) o.week = true;
     else if (a === '--md' && isReport) o.md = true;
     else if (a === '--by' && !isReport && args[i + 1] !== undefined) o.by = args[++i];
     else if (a === '--front' && !isReport && args[i + 1] !== undefined) o.front = args[++i];
@@ -38,6 +39,7 @@ function parseSpendArgs(argv) {
   if (isReport) {
     if (!['week', 'month'].includes(o.period) || (o.md && o.json)) throw new Exit(2, 'USAGE');
   } else {
+    if (o.week && args.some((a) => ['--by', '--front', '--since', '--until'].includes(a))) throw new Exit(2, 'USAGE');
     if (!BYS.includes(o.by)) throw new Exit(2, 'USAGE');
     if (o.front !== null) {
       if (o.by !== 'front') throw new Exit(2, 'FRONT_FLAG_ONLY');
@@ -64,6 +66,18 @@ function formatSpendTable(view, lang) {
   const t = view.totals;
   lines.push(`${spendText('TOTAL', lang)}: ${t.tokens} tok | ${fmtCur(t.referenceCostByCurrency)} | ${t.tasks} tasks (${t.retries} retries) | ${t.minutes} min | unpriced ${t.unpriced}`);
   for (const c of view.caveats) lines.push(`  ${c}: ${spendText(c, lang)}`);
+  return lines;
+}
+
+function formatWeek(d, lang) {
+  const T = (id) => spendText(id, lang);
+  const lines = [`${T('TITLE_WEEK')} ${d.since} .. ${d.until}: ${d.tasks} tasks | ${d.tokens} tok (${d.reported.tokens} ${T('REPORTED')}, ${d.estimated.tokens} ${T('ESTIMATED')}) | ${fmtCur(d.referenceCostByCurrency)} | unpriced ${d.unpriced}`];
+  for (const [id, rows] of [['BY_CLASS', d.byClass], ['BY_HARNESS', d.byHarness]]) {
+    lines.push(`${T(id)}:`);
+    for (const r of rows) lines.push(`  ${r.key}: ${r.tokens} tok | ${fmtCur(r.referenceCostByCurrency)} | ${r.tasks} tasks`);
+  }
+  if (d.skippedLines) lines.push(`${d.skippedLines} ${T('SKIPPED')}`);
+  for (const c of d.caveats) lines.push(`  ${c}: ${T(c)}`);
   return lines;
 }
 
@@ -127,8 +141,22 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     }
 
     let ledgerLines = [];
-    try { ledgerLines = parseLedger(fs.readFileSync(wsPath(ws, 'ledger'), 'utf8')); } catch (e) { if (e && e.code !== 'ENOENT') { err(`LEDGER_UNREADABLE: ${e.message}`); return 3; } }
+    let skippedLines = 0;
+    try {
+      const text = fs.readFileSync(wsPath(ws, 'ledger'), 'utf8');
+      ledgerLines = parseLedger(text);
+      skippedLines = text.split('\n').filter((l) => l.trim()).length - ledgerLines.length;
+    } catch (e) { if (e && e.code !== 'ENOENT') { err(`LEDGER_UNREADABLE: ${e.message}`); return 3; } }
     const tz = env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+    if (o.week) {
+      const today = localDayOf(nowN, tz);
+      const data = weekDigest(ledgerLines, { skippedLines, effective: eff.effective, catalog: cat.catalog, since: mondayOf(today), until: today, timeZone: tz, now: nowN });
+      const warnings = data.caveats.map((id) => ({ id, ...spendMessage(id) }));
+      if (json) emit(true, data, warnings, []);
+      else for (const line of formatWeek(data, lang)) log(line);
+      return 0;
+    }
 
     if (!o.isReport) {
       const data = spendView(ledgerLines, { effective: eff.effective, catalog: cat.catalog, by: o.by, front: o.front, since: o.since, until: o.until, timeZone: tz, now: nowN });

@@ -2,8 +2,8 @@ import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from '
 // Spec 011 en/pt messages for `aipex spend` and `aipex spend report`.
 const M = {
   USAGE: [
-    'usage: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend report --period week|month [--lang en|pt] [--md|--json]',
-    'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n     aipex spend report --period week|month [--lang en|pt] [--md|--json]',
+    'usage: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n       aipex spend report --period week|month [--lang en|pt] [--md|--json]',
+    'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n     aipex spend report --period week|month [--lang en|pt] [--md|--json]',
   ],
   NO_WORKSPACE: ['No AIPe workspace here: there is no ledger to read.', 'Nenhum workspace AIPe aqui: não há registro para ler.'],
   EFFECTIVE_INVALID: ['The configuration does not validate; see errors.', 'A configuração não valida; veja os erros.'],
@@ -22,6 +22,12 @@ const M = {
   LEVERAGE: ['Subscription leverage', 'Alavancagem das assinaturas'],
   IDLE: ['Idle capacity before reset', 'Capacidade ociosa antes do reinício'],
   CEILINGS: ['Pay-per-use ceilings', 'Tetos por uso (API)'],
+  TITLE_WEEK: ['Week', 'Semana'],
+  REPORTED: ['reported', 'informado'],
+  ESTIMATED: ['estimated', 'estimado'],
+  BY_CLASS: ['By class', 'Por tipo'],
+  BY_HARNESS: ['By harness', 'Por assistente'],
+  SKIPPED: ['unreadable ledger lines skipped', 'linhas ilegíveis do registro ignoradas'],
   TOP_FRONTS: ['Largest fronts', 'Maiores frentes'],
 };
 

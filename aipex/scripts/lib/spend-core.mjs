@@ -242,6 +242,41 @@ export function spendView(lines, { effective, catalog, by = 'front', front = 'un
   };
 }
 
+/** Spec 011 §3.7: the week digest. Two grouped views plus the reported/estimated split of the same window. Key order is part of the contract. */
+export function weekDigest(lines, { skippedLines = 0, ...opts } = {}) {
+  const { since, until, timeZone = 'UTC', now = 0 } = opts;
+  const byClass = spendView(lines, { ...opts, by: 'class' });
+  const byHarness = spendView(lines, { ...opts, by: 'harness' });
+  const reported = { tasks: 0, tokens: 0 };
+  const estimated = { tasks: 0, tokens: 0 };
+  for (const e of spendEntries(lines)) {
+    const d = localDayOf(e.at, timeZone);
+    if (d < since || d > until) continue;
+    const g = e.estimated ? estimated : reported;
+    g.tasks += 1;
+    g.tokens += e.tokens;
+  }
+  const top = (v) => [...v.rows].sort((a, b) => b.tokens - a.tokens || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, 10);
+  const t = byClass.totals;
+  return {
+    schema: 'aipex/spend-week/1',
+    since,
+    until,
+    generatedAt: byClass.generatedAt,
+    priceDate: byClass.priceDate,
+    tasks: t.tasks,
+    tokens: t.tokens,
+    reported,
+    estimated,
+    referenceCostByCurrency: t.referenceCostByCurrency,
+    unpriced: t.unpriced,
+    skippedLines,
+    byClass: top(byClass),
+    byHarness: top(byHarness),
+    caveats: byClass.caveats,
+  };
+}
+
 /** Spec 011 §3.3: idleTokens before reset for a fresh `rolling`/`fixed` window with >= 3 complete UTC ledger days. */
 export function idleTokensOf(account, record, usageEntries, manualCaps = {}, now = 0) {
   if (!record || record.freshness !== 'fresh') return { idleTokens: null, capTokens: null, window: null, resetAt: null, useIt: false };
