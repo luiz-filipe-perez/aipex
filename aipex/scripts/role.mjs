@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { makeT, lang } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath, userConfigDisplay, assertContained } from './lib/paths.mjs';
-import { fitContext } from './lib/context-budget.mjs';
+import { fitContext, MAX_CTX } from './lib/context-budget.mjs';
+import { loadAdjustments } from './lib/adjust-io.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { probeAgentop, liveFromSessions, detect } from './lib/agentistics-core.mjs';
 import { writeNay } from './lib/nay-io.mjs';
@@ -416,7 +417,10 @@ function cmdContext(argv) {
   } catch {
     lines = [T('ctxActive'), T('ctxFail')];
   }
-  const { text, over } = fitContext(lines.join('\n'), (o) => T('ctxOver', o));
+  // 013 §4: active adjustments (id + rule only) get min(1,000, 1,200 minus the envelope) characters.
+  const envelope = lines.join('\n');
+  const adj = loadAdjustments(ws, Date.now(), Math.min(1000, MAX_CTX - envelope.length - 1));
+  const { text, over } = fitContext(adj ? `${envelope}\n${adj}` : envelope, (o) => T('ctxOver', o));
   if (over) process.stderr.write(`aipex: OVER_BUDGET SessionStart additionalContext ${over.actual} > ${over.limit} (+${over.excess})\n`);
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }

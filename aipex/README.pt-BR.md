@@ -123,6 +123,10 @@ fica só em `~/.aipex/state/limits.json`, com ids de conta em hash. Tamanho do p
 cobrança vêm das suas respostas, nunca de uma leitura. `aipex doctor [--json]` relata
 `LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` e `CAPACITY_UNKNOWN` (sai com 4 se achar algo).
 
+### Ajustes do projeto
+
+`aipex adjust add|list|show|edit|pause|resume|remove|promote` guarda hábitos curtos e visíveis do projeto ("use pnpm") em `.aipex/adjustments.local.md` (seu, fora do git) ou `.aipex/adjustments.md` (do time, toda escrita exige um sim humano). As regras ativas chegam à sessão como linhas `id: regra` (até 15, 1.000 caracteres). Toda mudança é registrada no journal; regra que é comando, segredo, chave de configuração ou desligamento silencioso de checagem é recusada. A skill `adjust-chat` conduz isso na conversa. Spec 013.
+
 ### Roteador de modelos
 
 `aipex route --kind <k> [--signals s,s] [--harness h] [--reason "<texto>"] [--dry-run] [--json]` escolhe

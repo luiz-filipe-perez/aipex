@@ -17,7 +17,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | implemented (F1, F1b, F2, F3; audited 2026-12-02) |
 | [011](011-economics.md) | economics | implemented (2026-11-25) |
 | [012](012-config-management.md) | configuration management | partial: `config show --effective`, `pause`/`resume`, `init --only`, `catalog refresh` exist; `config set/undo/history/profile/...` and the `config-chat` skill do not |
-| [013](013-project-adjustments.md) | project adjustments | not implemented (only a path name and a zero-cost budget line) |
+| [013](013-project-adjustments.md) | project adjustments | implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, 016 `preferences[]`) |
 | [014](014-token-budget.md) | token and credit budget | implemented (`aipex doctor --budget`, caps enforced; §8.1 approved by the lead under the owner's delegation, 2026-11-25) |
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | implemented |
 | [016](016-effective-config.md) | effective configuration contract | implemented |

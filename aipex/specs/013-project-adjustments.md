@@ -1,6 +1,6 @@
 # Spec 013: Project adjustments
 
-Status: draft, not implemented (audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md)). Scope: short, transparent, project-only behaviour preferences. This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by [Spec 012](012-config-management.md). Model choice belongs to the router (010, reserved), which uses the effective policy and approvals of Spec 012 through the object of [Spec 016](016-effective-config.md). An adjustment may only propose a project preference.
+Status: implemented (2026-12-02): `aipex adjust`, parser and effective view (`scripts/adjust.mjs`, `scripts/lib/adjust-core.mjs`, `adjust-io.mjs`), skill `adjust-chat`, SessionStart injection (`scripts/role.mjs context`), `preferences[]` of Spec 016 §3.4; tests `tests/adjust.test.mjs`. Known limits: the refusal and approval classes are keyword heuristics (the skill judges the rest); free-text contradictions are judged by the agent; `aipex undo` is Spec 012's (the journal entry carries file, `from` and `to` so it can revert); `aipex doctor --budget` still lists the adjustments item at zero (per-project, enforced by the writer and the hook). Scope: short, transparent, project-only behaviour preferences. This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by [Spec 012](012-config-management.md). Model choice belongs to the router (010, reserved), which uses the effective policy and approvals of Spec 012 through the object of [Spec 016](016-effective-config.md). An adjustment may only propose a project preference.
 
 ## Index
 
@@ -117,4 +117,4 @@ Effective order is `team < local`. A local rule that differs from an active team
 ## 7. Open questions
 
 1. Should the installer add only `.aipex/adjustments.local.md` to `.gitignore`, or preserve a user-maintained equivalent pattern without adding the exact line? Answer (Spec 015 §3.4): the installer adds the exact path to the nested `.aipex/.gitignore` managed block, never to the repository `.gitignore`; a user line there survives re-runs.
-2. Is a date-only `until` evaluated at local end of day, as temporary overrides are in Spec 012? Proposed answer: yes, using the person's configured timezone.
+2. Is a date-only `until` evaluated at local end of day, as temporary overrides are in Spec 012? Answer (implemented): yes, local end of day of the machine's timezone; a timestamp is exact.

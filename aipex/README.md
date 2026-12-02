@@ -125,6 +125,10 @@ read yourself, `aipex limits clear <account> [--origin o]` removes them. State i
 answers, never from a reading. `aipex doctor [--json]` reports `LIMITS_STALE`, `ACCOUNT_UNMAPPED`,
 `PRICE_INVERSION_AHEAD` and `CAPACITY_UNKNOWN` (exit 4 when it finds any).
 
+### Project adjustments
+
+`aipex adjust add|list|show|edit|pause|resume|remove|promote` keeps short, visible project habits ("use pnpm") in `.aipex/adjustments.local.md` (yours, git-ignored) or `.aipex/adjustments.md` (team, every write needs a human yes). Active rules reach the session as `id: rule` lines (at most 15, 1,000 characters). Every change is journaled; a rule that is a command, a secret, a config key or a silent check-off is refused. The `adjust-chat` skill drives it from conversation. Spec 013.
+
 ### Model router
 
 `aipex route --kind <k> [--signals s,s] [--harness h] [--reason "<text>"] [--dry-run] [--json]` picks harness,

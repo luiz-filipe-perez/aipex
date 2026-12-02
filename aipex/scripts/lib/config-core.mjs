@@ -6,6 +6,7 @@ import { userDir, userPath, wsPath, userDisplay, wsDisplay } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
 import { messages } from './config-i18n.mjs';
 import { mergePlans } from './catalog.mjs';
+import { loadPreferences } from './adjust-io.mjs';
 
 export const SCHEMA = 'aipex/effective/1';
 export const PRESETS = ['conservative', 'moderate', 'liberal'];
@@ -539,7 +540,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
     accounts,
     approvals: { approvers, allowances: allowances.sort((a, b) => (a.id < b.id ? -1 : 1)) },
     overrides: { active: active.sort((a, b) => (a.id < b.id ? -1 : 1)), freeze },
-    preferences: [], // 016 §3.4: filled from the 013 parser when it exists
+    preferences: loadPreferences(workspace, nowMs(undefined, env)), // 016 §3.4: from the 013 parser
     ...(Object.keys(ctx.unknown).length ? { 'x-unknown': ctx.unknown } : {}),
     provenance, warnings: ctx.warnings,
   };
