@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aipex/config/1",
+  "description_en": "Configuration file (config.json). Generated from the key table; `x-layers` is where a key may be written, `x-risk` what a change of it risks (Spec 012 §7.1).",
+  "description_pt": "Configuration file (config.json). Gerado da tabela de chaves; `x-layers` é onde uma chave pode ser gravada, `x-risk` o que uma mudança nela arrisca (Spec 012 §7.1).",
+  "x-layers": [
+    "user",
+    "workspace"
+  ],
+  "x-risk": "neutral",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aipex/config/1",
+      "x-layers": [
+        "user",
+        "workspace"
+      ],
+      "x-risk": "neutral"
+    },
+    "version": {
+      "type": "integer",
+      "x-layers": [
+        "user",
+        "workspace"
+      ],
+      "x-risk": "neutral"
+    },
+    "limits": {
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "description_en": "Where usage numbers may come from.",
+          "description_pt": "De onde os números de uso podem vir.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "items": {
+            "enum": [
+              "agentistics",
+              "cli",
+              "manual",
+              "ledger"
+            ]
+          }
+        },
+        "ttlMinutes": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "number",
+            "description_en": "How long a usage number stays fresh.",
+            "description_pt": "Por quanto tempo um número de uso vale.",
+            "x-layers": [
+              "user",
+              "workspace",
+              "session"
+            ],
+            "x-risk": "raises-permissiveness",
+            "minimum": 1
+          },
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness"
+        },
+        "paceTolerancePct": {
+          "type": "number",
+          "description_en": "How far ahead of the pace is still fine.",
+          "description_pt": "Quanto à frente do ritmo ainda está bom.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "readers": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "description_en": "Turns on a usage reader that reaches the network through the harness CLI.",
+                "description_pt": "Liga um leitor de uso que acessa a rede pela CLI do harness.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "raises-permissiveness"
+              }
+            },
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "raises-permissiveness"
+          },
+          "x-layers": [
+            "user"
+          ],
+          "x-risk": "raises-permissiveness"
+        }
+      },
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "agentistics": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description_en": "Whether the optional Agentistics adapter is used: auto, on or off.",
+          "description_pt": "Se o adaptador opcional do Agentistics é usado: auto, on ou off.",
+          "x-layers": [
+            "user",
+            "workspace"
+          ],
+          "x-risk": "raises-permissiveness",
+          "enum": [
+            "auto",
+            "on",
+            "off"
+          ]
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "hints": {
+      "type": "object",
+      "properties": {
+        "agentistics": {
+          "type": "boolean",
+          "description_en": "Whether the occasional Agentistics tip is shown.",
+          "description_pt": "Se a dica ocasional do Agentistics aparece.",
+          "x-layers": [
+            "user"
+          ],
+          "x-risk": "neutral"
+        },
+        "periodDays": {
+          "type": "integer",
+          "description_en": "Days between tips.",
+          "description_pt": "Dias entre as dicas.",
+          "x-layers": [
+            "user"
+          ],
+          "x-risk": "neutral",
+          "minimum": 7,
+          "maximum": 365
+        }
+      },
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "cortex": {
+      "type": "object",
+      "properties": {
+        "approval": {
+          "type": "string",
+          "description_en": "Who opens a Cortex: ask-first asks you, leader-choice lets the leader decide.",
+          "description_pt": "Quem abre um Córtex: ask-first pergunta a você, leader-choice deixa o leader decidir.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-permissiveness",
+          "enum": [
+            "ask-first",
+            "leader-choice"
+          ]
+        },
+        "caps": {
+          "type": "object",
+          "properties": {
+            "perLeader": {
+              "type": "integer",
+              "description_en": "Cortex consults one leader may have open.",
+              "description_pt": "Consultas de Córtex que um leader pode ter abertas.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "perManager": {
+              "type": "integer",
+              "description_en": "Cortex consults one manager may have open.",
+              "description_pt": "Consultas de Córtex que um manager pode ter abertas.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 1,
+              "maximum": 16
+            },
+            "perDayTokens": {
+              "type": "integer",
+              "description_en": "Cortex tokens per day.",
+              "description_pt": "Tokens de Córtex por dia.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 10000
+            }
+          },
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "raises-spend"
+        },
+        "budget": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "integer",
+              "description_en": "Token budget of one Cortex consult.",
+              "description_pt": "Orçamento de tokens de uma consulta de Córtex.",
+              "x-layers": [
+                "user",
+                "workspace",
+                "session"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 1,
+              "maximum": 1200000
+            },
+            "cost": {
+              "type": "number",
+              "description_en": "Cost budget of one Cortex consult.",
+              "description_pt": "Orçamento de custo de uma consulta de Córtex.",
+              "x-layers": [
+                "user"
+              ],
+              "x-risk": "raises-spend",
+              "minimum": 0
+            }
+          },
+          "x-layers": [
+            "user"
+          ],
+          "x-risk": "raises-spend"
+        }
+      },
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "raises-permissiveness"
+    },
+    "reports": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description_en": "Whether local problem-report drafts are written.",
+          "description_pt": "Se rascunhos locais de relato de problema são escritos.",
+          "x-layers": [
+            "user",
+            "workspace",
+            "session"
+          ],
+          "x-risk": "neutral"
+        }
+      },
+      "x-layers": [
+        "user",
+        "workspace",
+        "session"
+      ],
+      "x-risk": "neutral"
+    },
+    "value": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description_en": "Whether the local net-value ledger is kept.",
+          "description_pt": "Se o registro local de valor líquido é mantido.",
+          "x-layers": [
+            "user"
+          ],
+          "x-risk": "neutral"
+        },
+        "minSample": {
+          "type": "integer",
+          "description_en": "Entries needed before the ledger reports a number.",
+          "description_pt": "Entradas necessárias antes de o registro dar um número.",
+          "x-layers": [
+            "user"
+          ],
+          "x-risk": "neutral",
+          "minimum": 10
+        }
+      },
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    }
+  }
+}

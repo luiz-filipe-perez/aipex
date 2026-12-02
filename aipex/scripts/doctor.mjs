@@ -13,6 +13,7 @@ import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGaps } from './lib/route-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
+import { pruneSnapshots } from './lib/snapshots.mjs';
 import { planRuntimeGc } from './runtime-gc.mjs';
 import { valueDoctorFindings } from './value.mjs';
 import { renderFragment } from '../install.mjs';
@@ -21,7 +22,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ADAPTERS } from './lib/harness-adapters.mjs';
 
-const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--lang en|pt]';
+const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--fix-safe] [--lang en|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
@@ -145,12 +146,16 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (argv[i] === '--json') o.json = true;
     else if (argv[i] === '--quiet') o.quiet = true;
     else if (argv[i] === '--budget') o.budget = true;
+    else if (argv[i] === '--fix-safe') o.fixSafe = true;
     else if (argv[i] === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else { err(USAGE); return 2; }
   }
   if (o.lang && !['en', 'pt'].includes(o.lang)) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
   if (o.budget) return budgetReport({ o, lang, env, log, err });
+  // 012 §8: --fix-safe removes only expired backups; it never touches a configuration value (caps, billing, permissiveness)
+  const fixed = o.fixSafe ? pruneSnapshots({ env, now: nowMs(undefined, env) }) : null;
+  if (fixed && !o.json) log(lang === 'pt' ? `Cópias antigas removidas: ${fixed.length}` : `Old snapshots removed: ${fixed.length}`);
   const ws = findWorkspace(env);
   const r = loadEffectiveConfig({ workspace: ws, env });
   if (!r.ok) {
@@ -170,7 +175,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     rungs: catalog && Array.isArray(catalog.rungs) ? catalog.rungs : [],
     manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog, env, ws,
   }), ...pathFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
-  if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings }, warnings: [], errors: [], needsApproval: null }, null, 2));
+  if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
     if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');

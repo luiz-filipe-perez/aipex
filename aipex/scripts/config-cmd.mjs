@@ -15,13 +15,13 @@ import { messages } from './lib/config-i18n.mjs';
 import { makeReader, makeAsk } from './lib/onboard-ask.mjs';
 import { KEY_DOCS } from './lib/config-keys.mjs';
 
-export const COMMANDS = ['explain', 'history', 'undo', 'profile', 'export', 'overrides'];
+export const COMMANDS = ['explain', 'history', 'undo', 'profile', 'export', 'overrides', 'reset', 'import', 'validate'];
 const PROFILES = ['frugal', 'balanced', 'max-quality', 'custom'];
 const LAYERS = ['default', 'user', 'workspace', 'session'];
 
 // [exit code, en, pt]
 const M = {
-  USAGE: [2, 'Usage: aipex config set <key> <value> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <key> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duration>', 'Uso: aipex config set <chave> <valor> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <chave> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duração>'],
+  USAGE: [2, 'Usage: aipex config set <key> <value> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <key> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duration> | aipex config get|unset <key> | aipex reset [--layer L] [--keys glob] | aipex import <file> | aipex validate | aipex config migrate', 'Uso: aipex config set <chave> <valor> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <chave> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duração> | aipex config get|unset <chave> | aipex reset [--layer L] [--keys glob] | aipex import <arquivo> | aipex validate | aipex config migrate'],
   UNKNOWN_KEY: [6, '`{key}` is not a setting.{hint}', '`{key}` não é uma configuração.{hint}'],
   UNKNOWN_PROFILE: [6, '`{key}` is not a profile.', '`{key}` não é um perfil.'],
   UNKNOWN_CHANGE: [6, 'There is no change `{key}` to undo.', 'Não há a mudança `{key}` para desfazer.'],
@@ -44,6 +44,11 @@ const M = {
   APPROVAL_REQUIRED: [5, 'This needs your yes. Run it at a terminal, or run it with --dry-run at a terminal and repeat with AIPEX_HUMAN_APPROVAL=<token>. Nothing was written.', 'Isto precisa do seu sim. Rode num terminal, ou rode com --dry-run num terminal e repita com AIPEX_HUMAN_APPROVAL=<token>. Nada foi gravado.'],
   APPROVAL_INVALID: [5, 'The approval token is not valid for this change. Nothing was written.', 'O token de aprovação não vale para esta mudança. Nada foi gravado.'],
   UNDO_UNSUPPORTED: [7, '`{key}` cannot be undone by this command (accounts and catalog changes keep a snapshot in your user state folder).', '`{key}` não pode ser desfeita por este comando (mudanças de conta e catálogo guardam uma cópia na sua pasta de estado de usuário).'],
+  IMPORT_BAD: [3, '`{key}` is not a valid AIPEx preset file (a plain regular JSON file under 64 KB, schema aipex/preset/1).', '`{key}` não é um arquivo de preset válido do AIPEx (um JSON comum, regular, com menos de 64 KB, schema aipex/preset/1).'],
+  IMPORT_KEY: [3, '`{key}` is not a setting a preset may carry.', '`{key}` não é uma configuração que um preset pode trazer.'],
+  SCHEMA_NEWER: [3, '`{key}` was written by a newer AIPEX. Update before editing.', '`{key}` foi escrito por uma versão mais nova do AIPEX. Atualize antes de editar.'],
+  SCHEMA_OLD: [3, '`{key}` has an old schema version and there is no migration step for it.', '`{key}` tem uma versão de schema antiga e não há passo de migração para ela.'],
+  NOT_BUILT: [2, '`{key}` is not built: it would run an editor or wipe state, so it is left to a hand edit.', '`{key}` não existe: abriria um editor ou apagaria estado, então fica para a edição à mão.'],
   PROFILE_EXISTS: [3, 'The profile or file `{key}` already exists.', 'O perfil ou arquivo `{key}` já existe.'],
 };
 
@@ -235,7 +240,7 @@ function gate(ctx, { op, bind, need, judged, data, summary, scope = null }) {
   return { approvedBy: 'human' };
 }
 
-const actorOf = (ctx) => (ctx.o.via === 'skill' ? { kind: 'ai', label: 'config-chat' } : { kind: 'human', label: 'cli' });
+const actorOf = (ctx) => (ctx.o.via === 'skill' ? { kind: 'ai', label: 'config-chat' } : ctx.actor || { kind: 'human', label: 'cli' });
 const newChangeId = (at) => `ch-${new Date(at).toISOString().replace(/[-:]/g, '').slice(0, 15)}-${crypto.randomBytes(2).toString('hex')}`;
 
 // ---- file layers
@@ -248,7 +253,7 @@ function readFiles(ctx, layer) {
     const raw = readText(file);
     let obj = {};
     if (raw !== null) {
-      try { const j = JSON.parse(raw); if (!isObj(j)) throw new Error('shape'); const { schema, version, ...rest } = j; obj = rest; } catch { throw new Fail('FILE_UNREADABLE', `${name}.json`); }
+      try { const j = JSON.parse(raw); if (!isObj(j)) throw new Error('shape'); const { schema, version, ...rest } = j; if (Number.isInteger(version) && version > 1) throw new Fail('SCHEMA_NEWER', `${name}.json`); obj = rest; } catch (e) { throw e instanceof Fail ? e : new Fail('FILE_UNREADABLE', `${name}.json`); }
     }
     files[name] = { file, obj, next: clone(obj), hash: raw === null ? null : sha(raw), changed: false };
   }
@@ -689,10 +694,141 @@ function overridesCmd(ctx, [sub, id, dur, ...extra]) {
   return writeOverrides(ctx, { edits: [{ id, to: { ...cur, expiresAt } }], op: ['extend', id, dur], why, expiresAt, forceRaise: overrideRaises(ctx, cur) });
 }
 
+// ---- get, unset, reset, import, validate, migrate (012 §2, §7.3). Every write below is writeLayer: the one gate.
+
+function getCmd(ctx, [key, ...extra]) {
+  if (!key || extra.length) throw new Fail('USAGE');
+  const r = loadEffectiveConfig({ workspace: ctx.workspace, env: ctx.env, now: ctx.now });
+  if (!r.ok) throw new Fail('CONFIG_INVALID');
+  const m = flatEffective(r.effective);
+  const some = [...m].filter(([k]) => k.startsWith(`${key}.`));
+  if (!m.has(key) && !some.length) throw new Fail('UNKNOWN_KEY', key, { suggest: suggest(key) });
+  const value = m.has(key) ? m.get(key) : Object.fromEntries(some.map(([k, v]) => [k.slice(key.length + 1), v]));
+  const p = r.effective.provenance[key];
+  const source = p ? { layer: p.layer, file: p.file, env: p.env, overrideId: p.overrideId, overrode: p.overrode } : { layer: 'default' };
+  return out(ctx, { key, value, source }, [`${JSON.stringify(value)}${ctx.o.source ? `  ${source.layer}${source.file ? ` ${source.file}` : ''}${p?.overrode?.length ? `  overrides: ${p.overrode.map((x) => `${x.layer}=${JSON.stringify(x.value)}`).join(', ')}` : ''}` : ''}`]);
+}
+
+const fileLayer = (ctx) => {
+  const layer = ctx.o.layer || 'user';
+  if (!['user', 'workspace'].includes(layer)) throw new Fail('LAYER_NOT_ALLOWED', layer);
+  return layer;
+};
+
+function unsetCmd(ctx, [key, ...extra]) {
+  if (!key || extra.length) throw new Fail('USAGE');
+  refuseKey(key);
+  const layer = fileLayer(ctx);
+  if (!specFor(key).layers.includes(layer)) throw new Fail('LAYER_NOT_ALLOWED', key);
+  return writeLayer(ctx, { layer, edits: [{ key, to: undefined }], op: ['unset', key, layer], why: ctx.o.why || 'config unset' });
+}
+
+const globRe = (g) => new RegExp(`^${g.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+const fileLeaves = (files) => new Map([...flat(files.policy.obj, 'policy', new Map()), ...flat(files.config.obj, '', new Map())]);
+
+/** Reset: every known key of one file layer goes back to the layer below. Always asks for a human yes (even a saving). `policy.pause` is only `pause`/`resume`'s. */
+function resetCmd(ctx, rest) {
+  if (rest.length || ctx.o.allState) throw new Fail(rest.length ? 'USAGE' : 'NOT_BUILT', '--all-state');
+  const layer = fileLayer(ctx);
+  const re = ctx.o.keys ? globRe(ctx.o.keys) : null;
+  const edits = [...fileLeaves(readFiles(ctx, layer)).keys()].filter((k) => k !== 'policy.pause' && specFor(k) && (!re || re.test(k))).map((key) => ({ key, to: undefined }));
+  ctx.forceYes = true;
+  return writeLayer(ctx, { layer, edits, op: ['reset', layer, ctx.o.keys || '*', edits.map((e) => e.key)], why: ctx.o.why || 'reset' });
+}
+
+const PRESET_TOP = ['schema', 'version', 'name', 'extends', 'policy', 'limits', 'agentistics', 'cortex', 'reports', 'hints', 'value'];
+const MAX_PRESET = 64 * 1024;
+
+/** A preset text -> `{ edits, errors }`: only known keys the layer may hold, no secret anywhere, no null, no command, no `pause`. */
+function checkPreset(raw, layer, name) {
+  const bad = (id, key) => ({ edits: [], errors: [errorOf(id, key)] });
+  if (SECRET.test(raw)) return bad('SECRET_IN_CONFIG', name);
+  let j;
+  try { j = JSON.parse(raw); } catch { return bad('IMPORT_BAD', name); }
+  if (!isObj(j) || j.schema !== 'aipex/preset/1' || j.version !== 1 || Object.keys(j).some((k) => !PRESET_TOP.includes(k))) return bad('IMPORT_BAD', name);
+  if ((j.name !== undefined && !NAME.test(j.name)) || (j.extends !== undefined && !PROFILES.includes(j.extends))) return bad('IMPORT_BAD', name);
+  const edits = []; const errors = [];
+  for (const sec of PRESET_TOP.slice(4)) {
+    if (j[sec] === undefined) continue;
+    if (!isObj(j[sec])) return bad('IMPORT_BAD', name);
+    for (const [key, to] of flat(j[sec], sec, new Map())) {
+      let spec = null;
+      try { refuseKey(key); spec = specFor(key); } catch { /* reported below */ }
+      if (!spec || to === null || key.includes('*')) errors.push(errorOf('IMPORT_KEY', key));
+      else if (!spec.layers.includes(layer)) errors.push(errorOf('LAYER_NOT_ALLOWED', key));
+      else edits.push({ key, to });
+    }
+  }
+  return { edits, errors };
+}
+const checkCode = (errors) => (errors.some((e) => e.id === 'LAYER_NOT_ALLOWED') ? 7 : 3);
+
+function readPreset(file) {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(file)) throw new Fail('IMPORT_BAD', file);
+  const p = path.resolve(file);
+  let st;
+  try { st = fs.lstatSync(p); } catch { throw new Fail('IMPORT_BAD', file); }
+  if (!st.isFile() || st.size > MAX_PRESET) throw new Fail('IMPORT_BAD', file); // a symlink is not a regular file to lstat
+  return readText(p);
+}
+
+function importCmd(ctx, [file, ...extra]) {
+  if (!file || extra.length) throw new Fail('USAGE');
+  const layer = ctx.o.layer || 'workspace';
+  if (!['user', 'workspace'].includes(layer)) throw new Fail('LAYER_NOT_ALLOWED', layer);
+  const { edits, errors } = checkPreset(readPreset(file), layer, file);
+  if (errors.length) return out(ctx, null, errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`), checkCode(errors), null, errors);
+  if (!edits.length) throw new Fail('IMPORT_BAD', file);
+  ctx.forceYes = true;
+  ctx.actor = { kind: 'import', label: 'cli' };
+  return writeLayer(ctx, { layer, edits, op: ['import', layer, sha(JSON.stringify(edits))], why: ctx.o.why || `import ${path.basename(file)}`, via: 'import' });
+}
+
+function validateCmd(ctx, rest) {
+  if (rest.length) throw new Fail('USAGE');
+  const errors = []; const warnings = [];
+  if (ctx.o.file) {
+    const r = checkPreset(readPreset(ctx.o.file), ctx.o.layer || 'workspace', ctx.o.file);
+    errors.push(...r.errors);
+  } else {
+    const r = loadEffectiveConfig({ workspace: ctx.workspace, env: ctx.env, now: ctx.now });
+    errors.push(...r.errors);
+    warnings.push(...r.warnings.map((w) => ({ ...w, message: messages(w.id, w.key)[`message_${ctx.lang}`] })));
+    for (const [layer, names] of [['user', ['policy', 'config', 'accounts', 'catalog']], ...(ctx.workspace ? [['workspace', ['policy', 'config']]] : [])]) {
+      if (ctx.o.layer && ctx.o.layer !== layer) continue;
+      for (const n of names) {
+        const raw = readText(layer === 'workspace' ? wsPath(ctx.workspace, n) : userPath(ctx.env, n));
+        if (raw === null) continue;
+        if (SECRET.test(raw)) errors.push(errorOf('SECRET_IN_CONFIG', `${layer}/${n}.json`));
+        try { const v = JSON.parse(raw).version; if (Number.isInteger(v) && v > 1) errors.push(errorOf('SCHEMA_NEWER', `${layer}/${n}.json`)); } catch { /* the loader reported it */ }
+      }
+    }
+  }
+  ctx.warnings.push(...warnings);
+  return out(ctx, { valid: !errors.length }, errors.length ? errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`] || e.message_en}`) : ['Valid. / Válido.'], errors.length ? 3 : 0, null, errors);
+}
+
+/** Every schema is at version 1 and there is no step to run yet: this reports each file and refuses a newer one (012 §7.3). A step table goes here when a schema moves to 2. */
+function migrateCmd(ctx, rest) {
+  if (rest.length) throw new Fail('USAGE');
+  const files = []; const errors = [];
+  for (const [layer, names] of [['user', ['policy', 'config', 'accounts', 'catalog']], ...(ctx.workspace ? [['workspace', ['policy', 'config']]] : [])]) {
+    for (const n of names) {
+      const raw = readText(layer === 'workspace' ? wsPath(ctx.workspace, n) : userPath(ctx.env, n));
+      if (raw === null) continue;
+      let v = null; try { v = JSON.parse(raw).version; } catch { /* unreadable: validate says so */ }
+      const status = v === 1 ? 'current' : v === undefined ? 'unversioned' : Number.isInteger(v) && v > 1 ? 'newer' : 'old'; // a hand-written file without a version is read as version 1
+      if (status === 'newer' || status === 'old') errors.push(errorOf(status === 'newer' ? 'SCHEMA_NEWER' : 'SCHEMA_OLD', `${layer}/${n}.json`));
+      files.push({ layer, file: `${n}.json`, version: v, status });
+    }
+  }
+  return out(ctx, { files, changed: false }, errors.length ? errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`) : ['Nothing to migrate. / Nada a migrar.'], errors.length ? 3 : 0, null, errors);
+}
+
 // ---- entry
 
-const VALUE = ['layer', 'why', 'expires', 'until', 'since', 'key', 'out', 'preset-name', 'extends', 'kinds', 'workspace', 'lang', 'via'];
-const FLAG = ['json', 'dry-run', 'yes', 'quiet', 'no-color'];
+const VALUE = ['keys', 'file', 'layer', 'why', 'expires', 'until', 'since', 'key', 'out', 'preset-name', 'extends', 'kinds', 'workspace', 'lang', 'via'];
+const FLAG = ['json', 'dry-run', 'yes', 'quiet', 'no-color', 'source', 'all-state'];
 const camel = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
 
 function parse(argv) {
@@ -716,7 +852,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const sub = head === 'config' ? args.shift() : null;
   const ctx = newCtx(o, { log, err, env, input, terminal });
   ctx.command = head === 'config' ? `config ${sub}` : ['profile', 'overrides'].includes(head) ? `${head} ${args[0] || ''}`.trim() : head;
-  const run = { config: sub === 'set' ? setCmd : null, explain: explainCmd, history: historyCmd, undo: undoCmd, profile: profileCmd, export: exportCmd, overrides: overridesCmd }[head];
+  const run = { config: { set: setCmd, get: getCmd, unset: unsetCmd, validate: validateCmd, migrate: migrateCmd }[sub], reset: resetCmd, import: importCmd, validate: validateCmd, explain: explainCmd, history: historyCmd, undo: undoCmd, profile: profileCmd, export: exportCmd, overrides: overridesCmd }[head];
   try {
     if (bad || !run) throw new Fail('USAGE');
     if (hasSecret(o.why)) throw new Fail('SECRET_IN_CONFIG', 'why'); // every command, before anything is written

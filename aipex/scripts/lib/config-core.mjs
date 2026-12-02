@@ -82,6 +82,8 @@ const KEYS = [
 export const keySpec = (key) => specOf(key.split('.'));
 /** Every key pattern (`*` stands for a name). */
 export const KEY_PATTERNS = () => KEYS.map((k) => k.key);
+/** The row of a key pattern as written (`policy.caps.spend.*.*`). */
+export const keyRow = (pattern) => KEYS.find((k) => k.key === pattern);
 export const GATE = GATE_RE;
 
 const segMatch = (k, s, wild) => s === k || (k === '*' && (!wild || wild.includes(s)));
