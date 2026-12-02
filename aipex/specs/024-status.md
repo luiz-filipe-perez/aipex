@@ -122,7 +122,7 @@ With `--no-probe`, S1 is still read, but S2 is not attempted and is represented 
 - **Time:** no network. The S2 probe is the only subprocess: `execFileSync`, no shell, 5 s hard timeout (019 S2), run once per call, skipped by `--no-probe`, `agentistics.mode: "off"` or a missing `agentop`. Everything else is local file reads; target under 300 ms without the probe, on a ledger of 10,000 lines (the ledger summary reads the window needed, never the whole file twice).
 - **Writes:** none, except `hints.json` (§3.6), confined by `assertWritable` (015 §3.7). Nothing under `.aipe/`. No lock is taken.
 - **No new state file, no cache.** Each call rebuilds from the sources, as 016 §3.1 does for the effective object.
-- **Output:** human at most 15 lines before the hint (8 section lines plus up to 4 extra account lines, plus the verdict, plus a possible `Router` second line); JSON bounded by the owner commands' own caps (at most 3 doctor ids, at most 16 accounts).
+- **Output:** human at most 15 lines before the hint (9 section lines plus up to 4 extra account lines, plus the verdict, plus a possible `Router` second line); JSON bounded by the owner commands' own caps (at most 3 doctor ids, at most 16 accounts).
 - **Context:** 0 characters in `SessionStart`, skills or hooks. A leader's check-in may call it; it is never injected.
 - **Secrets and ids:** accounts show `label`, never the hashed id's source or any credential; `agentop` output is reduced to counts.
 

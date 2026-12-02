@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { cli as spendCli } from '../scripts/spend.mjs';
 import { cli as statusCli } from '../scripts/status.mjs';
+import { weekDigest } from '../scripts/lib/spend-core.mjs';
 import { VALUE_KINDS } from '../scripts/lib/value-core.mjs';
 import { wsPath, userPath } from '../scripts/lib/paths.mjs';
 
@@ -133,4 +134,48 @@ test('E18: status Ledger line with zero data, partial data, ready reminder, and 
   assert.equal(s3.code, 0);
   assert.equal(s3.json.data.ledger.tasks, 0);
   assert.equal(s3.json.data.ledger.value.entries, 0);
+});
+
+test('B2: no workspace and no value file -> ledger absent, "not set up"', () => {
+  const w = world();
+  const env = { ...w.env, AIPEX_WORKSPACE: path.join(os.tmpdir(), 'aipex-nows-nonexistent'), PWD: os.tmpdir() };
+  const old = process.cwd();
+  process.chdir(os.tmpdir());
+  try {
+    const j = run(statusCli, ['--no-probe', '--json'], env);
+    assert.equal(j.json.data.ledger.state, 'absent');
+    assert.equal(j.json.data.ledger.reason, 'NO_LEDGER');
+    assert.equal(j.json.data.ledger.ready, false);
+    assert.match(run(statusCli, ['--no-probe'], env).out, /^Ledger: not set up$/m);
+    assert.match(run(statusCli, ['--no-probe', '--lang', 'pt'], env).out, /^Registro: não configurado$/m);
+  } finally { process.chdir(old); }
+});
+
+test('N1: status ledger.tasks counts only routed outcomes, not cortex.close', () => {
+  const w = world({ ledger: [...LEDGER,
+    { t: 'cortex.open', id: 'c1', at: '2026-12-01T09:00:00Z', harness: 'h-a' },
+    { t: 'cortex.close', id: 'c1', at: '2026-12-01T09:05:00Z', tokens: 5 }] });
+  assert.equal(run(statusCli, ['--no-probe', '--json'], w.env).json.data.ledger.tasks, 3);
+});
+
+test('N3: unreadable ledger with --json emits an error envelope', () => {
+  const w = world();
+  fs.mkdirSync(wsPath(w.env.AIPEX_WORKSPACE, 'ledger'), { recursive: true });
+  const r = run(spendCli, ['--week', '--json'], w.env);
+  assert.equal(r.code, 3);
+  assert.equal(r.json.ok, false);
+  assert.equal(r.json.errors[0].id, 'LEDGER_UNREADABLE');
+});
+
+test('B1: weekDigest on 50k lines in a far time zone stays fast (formatter reused)', () => {
+  const lines = [];
+  for (let i = 0; i < 25000; i++) {
+    lines.push({ t: 'decision', id: `d${i}`, at: '2026-12-01T09:00:00Z', harness: 'h-a', class: 'standard', unit: 'u' });
+    lines.push({ t: 'outcome', id: `d${i}`, at: new Date(Date.UTC(2026, 11, 1, 9, 0, 0) + i * 1000).toISOString(), tokens: 10 });
+  }
+  const t0 = performance.now();
+  const d = weekDigest(lines, { since: '2026-11-30', until: '2026-12-03', timeZone: 'Pacific/Kiritimati', now: Date.parse(NOW), effective: { accounts: [] }, catalog: { rungs: [] } });
+  const ms = performance.now() - t0;
+  assert.equal(d.tasks, 25000);
+  assert.ok(ms < 1000, `weekDigest took ${ms} ms`);
 });

@@ -146,7 +146,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       const text = fs.readFileSync(wsPath(ws, 'ledger'), 'utf8');
       ledgerLines = parseLedger(text);
       skippedLines = text.split('\n').filter((l) => l.trim()).length - ledgerLines.length;
-    } catch (e) { if (e && e.code !== 'ENOENT') { err(`LEDGER_UNREADABLE: ${e.message}`); return 3; } }
+    } catch (e) { if (e && e.code !== 'ENOENT') {
+      if (json) emit(false, null, [], [{ id: 'LEDGER_UNREADABLE', message_en: e.message, message_pt: e.message }]); else err(`LEDGER_UNREADABLE: ${e.message}`);
+      return 3;
+    } }
     const tz = env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
     if (o.week) {

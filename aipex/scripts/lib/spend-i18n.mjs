@@ -3,7 +3,7 @@ import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from '
 const M = {
   USAGE: [
     'usage: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n       aipex spend report --period week|month [--lang en|pt] [--md|--json]',
-    'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n     aipex spend report --period week|month [--lang en|pt] [--md|--json]',
+    'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n       aipex spend report --period week|month [--lang en|pt] [--md|--json]',
   ],
   NO_WORKSPACE: ['No AIPe workspace here: there is no ledger to read.', 'Nenhum workspace AIPe aqui: não há registro para ler.'],
   EFFECTIVE_INVALID: ['The configuration does not validate; see errors.', 'A configuração não valida; veja os erros.'],

@@ -249,8 +249,12 @@ export function weekDigest(lines, { skippedLines = 0, ...opts } = {}) {
   const byHarness = spendView(lines, { ...opts, by: 'harness' });
   const reported = { tasks: 0, tokens: 0 };
   const estimated = { tasks: 0, tokens: 0 };
+  let dtf = null;
+  if (timeZone && timeZone !== 'UTC') {
+    try { dtf = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); } catch {}
+  }
   for (const e of spendEntries(lines)) {
-    const d = localDayOf(e.at, timeZone);
+    const d = localDayOf(e.at, timeZone, dtf);
     if (d < since || d > until) continue;
     const g = e.estimated ? estimated : reported;
     g.tasks += 1;

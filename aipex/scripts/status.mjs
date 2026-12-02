@@ -10,9 +10,8 @@ import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { routerStatus as defaultRouterStatus, catalogGapFixable } from './lib/route-core.mjs';
 import { parseLedger, usageOf } from './lib/ledger-core.mjs';
-import { spendEntries } from './lib/spend-core.mjs';
-import { valueCounts } from './value.mjs';
-import { idleTokensOf } from './lib/spend-core.mjs';
+import { spendEntries, idleTokensOf } from './lib/spend-core.mjs';
+import { valueCounts, valueFileExists } from './value.mjs';
 import { buildLedgerSummary } from './route.mjs';
 import { storedLimits } from './limits.mjs';
 import { statusCmd as cortexStatus } from './cortex.mjs';
@@ -215,7 +214,8 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // Ledger (011 §3.7)
   const lg = data.ledger;
-  lines.push(`${label('ST_LABEL_LEDGER')}: ${L('ST_LEDGER_LINE', { tasks: lg.tasks, state: L(lg.value.enabled ? 'ST_LEDGER_ON' : 'ST_LEDGER_OFF'), entries: lg.value.entries, before: lg.value.before, after: lg.value.after, ready: lg.ready ? L('ST_LEDGER_READY') : '' })}`);
+  if (lg.state === 'absent') lines.push(`${label('ST_LABEL_LEDGER')}: ${L('ST_ABSENT')}`);
+  else lines.push(`${label('ST_LABEL_LEDGER')}: ${L('ST_LEDGER_LINE', { tasks: lg.tasks, state: L(lg.value.enabled ? 'ST_LEDGER_ON' : 'ST_LEDGER_OFF'), entries: lg.value.entries, before: lg.value.before, after: lg.value.after, ready: lg.ready ? L('ST_LEDGER_READY') : '' })}`);
 
   // Layout
   const lay = data.layout;
@@ -345,12 +345,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     // Ledger (011 §3.7): counts only, never content. A broken file counts as empty.
     const vs = valueCounts(env, eff.ok && eff.effective.value && eff.effective.value.enabled === true);
     const minSample = (eff.ok && eff.effective.value && eff.effective.value.minSample) || 10;
+    const absent = !ws && !valueFileExists(env);
     const ledger = {
-      state: 'ok',
-      reason: null,
-      tasks: ledgerLines ? spendEntries(ledgerLines).length : 0,
+      state: absent ? 'absent' : 'ok',
+      reason: absent ? 'NO_LEDGER' : null,
+      tasks: ledgerLines ? spendEntries(ledgerLines).filter((e) => e.type === 'outcome').length : 0,
       value: vs,
-      ready: vs.before >= minSample && vs.after >= minSample,
+      ready: !absent && vs.before >= minSample && vs.after >= minSample,
     };
 
     // Doctor (in-process allowlist only)
