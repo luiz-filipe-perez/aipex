@@ -17,7 +17,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | implemented (F1, F1b, F2, F3; audited 2026-12-02) |
 | [011](011-economics.md) | economics | implemented (2026-11-25) |
 | [012](012-config-management.md) | configuration management | partial: `config show/set`, `explain`, `history`, `undo`, `profile`, `export`, `overrides`, `pause`/`resume` and the `config-chat` skill exist; `config get/unset/edit/migrate`, `reset`, `import`, `validate` and the doctor findings do not |
-| [013](013-project-adjustments.md) | project adjustments | not implemented (only a path name and a zero-cost budget line) |
+| [013](013-project-adjustments.md) | project adjustments | implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, 016 `preferences[]`) |
 | [014](014-token-budget.md) | token and credit budget | implemented (`aipex doctor --budget`, caps enforced; §8.1 approved by the lead under the owner's delegation, 2026-11-25) |
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | implemented |
 | [016](016-effective-config.md) | effective configuration contract | implemented |
@@ -38,7 +38,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [031](031-tier2-live-verification.md) | live verification of level 2 harnesses (Cursor, Copilot, Kimi): `none` to `reported`/`counted` | partial: adapters at `usage: none`, gate test and matrix implemented; live meters need the owner's accounts |
 | [032](032-marketplace-packaging.md) | marketplace packaging for Cursor, Copilot and Gemini extensions (`aipex package`) | partial: `aipex package gemini` only; Cursor and Copilot builders not built |
 | [033](033-role-declare-verify.md) | declare the session role at open and verify it by read-back (`aipex role assert`) | implemented (core, CLI, tests, `agentistics` skill wiring); QA by another model pending |
-| [034](034-problem-reports.md) | problem reports (bug, flow defect, friction): redacted local draft, sent only with the owner's yes | partial: redaction, draft core, CLI and skill implemented; Agentistics notice, prefilled link and R7 improvements pending |
+| [034](034-problem-reports.md) | problem reports (bug, flow defect, friction): redacted local draft, sent only with the owner's yes | implemented: redaction, draft core, CLI, skill, Agentistics notice, prefilled link, R7 improvements; sending stays with the owner |
 | [035](035-contract-check.md) | contract check: what AIPEx reads from the AIPe tree and how the test fails (029 §5.6 item 3, A6) | implemented |
 | [036](036-first-sync.md) | first sync of an AIPe tag: runbook, `UPSTREAM.md`, PR flow, what it proves (029 §5, §8 step 12) | implemented (runbook and check; the merge itself is not done) |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |

@@ -27,17 +27,18 @@ export const redact = (text) => RULES.reduce((t, [re, to]) => t.replace(re, to),
 // Script basename, not its directory: two scripts called by absolute path stay different problems (QA N8).
 const baseName = (c) => c.replace(/(?:[A-Za-z]:)?[^\s'"`]*[\\/](?=[^\s\\/'"`])/g, '');
 
-export const fingerprint = ({ cls, code = '', command = '' }) =>
-  createHash('sha256').update(`${cls}|${code}|${command}`).digest('hex').slice(0, 12);
+export const fingerprint = ({ cls, code = '', command = '', kind = 'bug' }) =>
+  createHash('sha256').update(`${cls}|${code}|${command}${kind === 'enhancement' ? '|enhancement' : ''}`).digest('hex').slice(0, 12);
 
 /** @returns the draft object; throws RangeError on a bad class or confidence. */
-export function makeReport({ cls, confidence, code = '', command = '', output = '', summary = '', version = '', harness = '', os = '' }) {
+export function makeReport({ kind = 'bug', cls, confidence, code = '', command = '', output = '', summary = '', version = '', harness = '', os = '' }) {
   if (!CLASSES.has(cls)) throw new RangeError(`unknown class: ${cls}`);
   if (!CONF.has(confidence)) throw new RangeError(`unknown confidence: ${confidence}`);
+  if (kind !== 'bug' && kind !== 'enhancement') throw new RangeError(`unknown kind: ${kind}`);
   const ask = cls !== 'friction' && confidence !== 'suspected';
   return {
-    id: fingerprint({ cls, code: redact(code), command: redact(baseName(command)) }),
-    cls, confidence, code: redact(code),
+    id: fingerprint({ cls, code: redact(code), command: redact(baseName(command)), kind }),
+    kind, cls, confidence, code: redact(code),
     command: redact(command), summary: redact(summary), output: redact(output),
     env: { version: redact(version), harness: redact(harness), os: redact(os) },
     askToSend: ask,

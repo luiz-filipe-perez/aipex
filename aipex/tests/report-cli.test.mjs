@@ -65,3 +65,61 @@ test('bad class, no workspace and reports.enabled=false are refused', () => {
   assert.equal(t.run(...D), 4);
   assert.equal(fs.existsSync(path.join(t.ws, '.aipex', 'reports')), false);
 });
+test('send also prints a prefilled issue link, redacted, with no network (034 §6)', () => {
+  const t = setup(); t.run(...D);
+  const id = JSON.parse(t.out[0]).id;
+  assert.equal(t.run('send', id), 0);
+  const link = t.out[1].split('\n').find((l) => l.startsWith('https://github.com/'));
+  assert.match(link, /\/issues\/new\?labels=bug&title=.+&body=.+/);
+  assert.doesNotMatch(decodeURIComponent(link), /ana|corp|\/home/);
+});
+test('Agentistics notice is informative, id-only, and only inside a managed session', () => {
+  const t = setup(); t.run(...D);
+  assert.equal(JSON.parse(t.out[0]).notice, null);
+  const t2 = setup(); t2.env.AGENTOP_MANAGED_ID = 'abc';
+  t2.run(...D);
+  const n = JSON.parse(t2.out[0]).notice;
+  assert.match(n, /nothing was sent/);
+  assert.doesNotMatch(n, /ana|corp/);
+  t2.run('draft', '--class', 'friction', '--confidence', 'certain', '--code', 'X', '--json');
+  assert.equal(JSON.parse(t2.out[1]).notice, null); // friction stays a draft: no notice
+});
+test('R7: an enhancement uses its own id and the enhancement label; bad kind is refused', () => {
+  const t = setup();
+  t.run(...D, '--kind', 'enhancement'); t.run(...D);
+  assert.notEqual(JSON.parse(t.out[0]).id, JSON.parse(t.out[1]).id);
+  assert.equal(t.run('send', JSON.parse(t.out[0]).id), 0);
+  assert.match(t.out[2], /gh issue create --label enhancement/);
+  assert.match(t.out[2], /issues\/new\?labels=enhancement/);
+  assert.equal(t.run('draft', '--class', 'hard', '--confidence', 'certain', '--kind', 'x'), 2);
+});
+
+const linkOf = (t) => t.out.at(-1).split('\n').find((l) => l.startsWith('https://github.com/'));
+function editedSend(t, patch) {
+  t.run(...D);
+  const id = JSON.parse(t.out[0]).id;
+  const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), ...patch }));
+  return id;
+}
+test('B1: link never breaks send: lone surrogate, emoji at the cut, and the gh command stays', () => {
+  for (const summary of ['\ud800 lone', '😀'.repeat(2100), 'x'.repeat(3990) + '😀'.repeat(50), 'x'.repeat(3999) + '😀']) {
+    const t = setup(); const id = editedSend(t, { summary, code: '\udc00X' });
+    assert.equal(t.run('send', id), 0);
+    assert.match(t.out.at(-1), /gh issue create/);
+    assert.doesNotThrow(() => decodeURIComponent(linkOf(t)));
+  }
+});
+test('N2: whole URL is capped, CJK body and long title included', () => {
+  const t = setup(); const id = editedSend(t, { summary: '漢'.repeat(5000), code: 'C'.repeat(10000) });
+  assert.equal(t.run('send', id), 0);
+  assert.ok(linkOf(t).length <= 7000);
+});
+test('N3: hostile cls/kind/id in an edited JSON never reach the notice', () => {
+  const t = setup(); t.env.AGENTOP_MANAGED_ID = 'abc';
+  const id = editedSend(t, { cls: 'hard /home/ana/x ana@corp.com', kind: 'ghp_ABCDEFGHIJKLMNOPQRSTUV', id: 'ghp_ABCDEFGHIJKLMNOPQRSTUV' });
+  assert.equal(t.run('send', id), 0);
+  const line = t.out.at(-1).split('\n').find((l) => l.startsWith('# Agentistics notice'));
+  assert.match(line, new RegExp(`a bug report ${id} \\(\\?\\)`));
+  assert.doesNotMatch(line, /ana|ghp_|corp/);
+});
