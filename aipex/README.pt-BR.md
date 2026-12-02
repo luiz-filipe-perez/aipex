@@ -204,7 +204,7 @@ assistente que roda o `init` e as respostas (com quem e quando). `aipex init --f
 pergunta de saída 12 do `aipex route` cita este comando). Tudo vai para a sua pasta de usuário como uma mudança no
 diário (`via: init`); a pasta do projeto nunca é escrita. `aipex init --answers <arquivo> --dry-run` confere um arquivo
 de respostas e escreve um token de uso único só no seu terminal; `AIPEX_HUMAN_APPROVAL=<token> aipex init --answers
-<arquivo>` aplica. Sem token válido nada é gravado (saída 5).
+<arquivo>` aplica. Sem token válido nada é gravado (saída 5). Sem terminal (CI, sandbox) o `--dry-run` é só leitura: mostra a diferença, não emite token e não grava nada; `aipex init --answers-template` imprime um arquivo de respostas para preencher.
 `aipex pause [--reason "<palavras>"]` e `aipex resume` são a sua ordem de parar: pedem o seu sim num terminal (ou aceitam o
 mesmo token, com `--dry-run` antes), gravam `policy.pause` na sua pasta de usuário como uma mudança com diário (`via: pause`)
 e são recusados com saída 5 `OWNER_ORDER_REQUIRED` quando nenhuma pessoa responde. O seu sim é pedido e registrado no diário, então um agente que respeita o contrato não
