@@ -86,7 +86,7 @@ cd ~/meu-projeto
 aipex migrate
 ```
 
-Sem isso, `aipex status` mostra `Layout: migration pending` e `aipex route` para com `LAYOUT_OLD: Run aipex migrate first`.
+O instalador do passo 3 já migra a sua pasta pessoal, então num clone novo isto responde `Nothing to do: layout 1 already.` (sem erro). Rode mesmo assim: se aparecer `Layout: migration pending` no `aipex status` ou `LAYOUT_OLD: Run aipex migrate first` no `aipex route`, é isto que resolve.
 
 ## 6. Responder o `init`
 
@@ -97,6 +97,7 @@ aipex init
 ```
 
 - Rode num terminal de verdade (precisa de uma pessoa; sem terminal ele recusa com `NO_TERMINAL`).
+- Ele só pergunta pelos assistentes que **acha na máquina** (o comando `claude`, `codex`, `gemini`… no PATH, ou a pasta `~/.claude`, `~/.codex`…). Sem nenhum, mostra só a política e pergunta `Save these answers?` sem pergunta de conta; depois disso o `route` não tem conta nenhuma.
 - Responda **todas** as perguntas, uma por assistente. Resposta vazia ou inválida cancela tudo (`NO_ANSWER`, nada é gravado).
 - "Não sei" é resposta válida, mas deixa aquela conta fora da escolha de modelo.
 - No fim ele mostra a lista de mudanças e pergunta `Save these answers? (y/N)`. Digite `y`.
@@ -121,7 +122,7 @@ Logo após o `init` é esperado ver avisos `LIMITS_STALE` e `CAPACITY_UNKNOWN` (
 aipex route --kind docs --dry-run
 ```
 
-Resposta de exemplo: `docs -> claude sonnet medium (claude-mid, standard), approval none`. Os tipos (`--kind`) aceitos: `hard-bug`, `design`, `merge`, `spec-impl`, `polish`, `mechanical`, `docs`, `sweep`, `probe`, `qa`, `review`. Detalhes: [specs/010-router.md](../specs/010-router.md).
+Resposta de exemplo (conta do Claude): `docs -> claude sonnet medium (claude-mid, standard), approval none`. Só o Claude tem modelos no catálogo que acompanha o AIPEx; com **só** Codex, Gemini, Cursor, Copilot ou Kimi o `route` termina com `CATALOG_GAP` e código 13 (`MODEL_NULL`), e o `aipex doctor` avisa `CATALOG_GAP`. Isso é o esperado até alguém preencher o catálogo (`aipex catalog show|validate`, [README](../README.pt-BR.md)); não é falha da instalação. Os tipos (`--kind`) aceitos: `hard-bug`, `design`, `merge`, `spec-impl`, `polish`, `mechanical`, `docs`, `sweep`, `probe`, `qa`, `review`. Detalhes: [specs/010-router.md](../specs/010-router.md).
 
 **Ver e mudar papéis de sessão:**
 
@@ -158,17 +159,8 @@ Remove só o que foi adicionado: os blocos gerenciados (um `AGENTS.md` que só t
 
 ## 11. Testado em
 
-**Testado em: 2026-12-02, Linux (Ubuntu 24.04 no WSL2), Node v24.16.0.** Não testado em macOS nem Windows (os comandos usados são os mesmos; se algo diferir aí, abra um problema).
+**Testado em: 2026-12-02, Linux (Ubuntu 24.04 no WSL2), Node v18.20.8 (o mínimo) e v24.16.0.** Não testado em macOS nem Windows (os comandos são os mesmos; se algo diferir aí, abra um problema).
 
-Como foi testado: clone novo do repositório, cada passo acima rodado em um ambiente descartável (`agentop run --rm`, com HOME próprio, sem tocar no ambiente real). O que **não** foi testado de verdade: `claude plugin marketplace add/install` (precisa da conta e da rede do GitHub; só o ensaio `--dry-run` foi visto) e o `init --answers` com token (precisa de terminal; foi testado o `init` interativo com um pseudo-terminal).
+Como foi testado: clone novo, cada passo acima em ambiente descartável (`agentop run --rm`, HOME próprio, sem `aipex` no PATH antes do passo 4). Passo a passo, com o que quebrou: [OWNER/INSTALACAO-LIMPA.md](OWNER/INSTALACAO-LIMPA.md). O que **não** foi testado de verdade: `claude plugin marketplace add/install` (precisa da conta e da rede do GitHub; só o ensaio `--dry-run`).
 
-O que quebrou ou confundiu no teste (e o que foi feito):
-
-- `aipex --help` não existe → documentado no passo 10. Defeito de produto: [ATRITOS.md](ATRITOS.md) A1.
-- Depois do instalador, `aipex status` diz `migration pending` e o `route` falha → passo 5 (`aipex migrate`). Defeito: A2.
-- Sem `--workspace` o instalador escreve na pasta atual (testado a partir de `/`: tentaria gravar `/AGENTS.md`) → aviso no passo 3. Defeito: A3.
-- `aipex init` precisa de todas as respostas, e a mensagem `NO_ANSWER` não diz qual faltou → passo 6. Defeito: A4.
-- `aipex init --workspace` não existe (só o instalador aceita), e o erro mostra só o uso → o `init` roda dentro da pasta. Defeito: A5.
-- `aipex limits` sem contas sai vazio com código 0, sem dizer nada; `aipex doctor` sai 4 logo após o `init` por falta de leitura de uso → passo 7. Defeito: A6.
-- `aipex status` continua dizendo `Router: not set up` depois de `init` e `route` funcionando. Defeito: A7.
-- `--dry-run` do `init --answers` sem terminal não emite token (`NO_TERMINAL`), então o caminho por arquivo não serve para automação sem pessoa → usar o `init` interativo. Defeito: A8.
+O que ainda confunde (defeitos de produto, em [ATRITOS.md](ATRITOS.md)): sem `--workspace` o instalador escreve na pasta atual (A3, aviso no passo 3); `aipex init` precisa de todas as respostas (A4) e não aceita `--workspace` (A5); `aipex doctor` sai 4 logo após o `init` (A6); `aipex status` continua `Router: not set up` depois do `init` (A7); o `init --answers --dry-run` não serve para automação (A8).
