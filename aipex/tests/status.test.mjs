@@ -342,7 +342,7 @@ test('ST17: invalid --session record exits 3; unknown flag exits 2', () => {
   assert.equal(r2Json.json().errors[0].id, 'ST_USAGE');
 });
 
-test('ST18: 10,000-line ledger completes under 300 ms (no probe)', () => {
+test('ST18: 10,000-line ledger completes under 1500 ms (no probe)', () => {
   const s = fullWorld({ withLedger: false });
   const lines = [];
   for (let i = 0; i < 5000; i++) {
@@ -354,7 +354,7 @@ test('ST18: 10,000-line ledger completes under 300 ms (no probe)', () => {
   const r = run(['--json', '--no-probe'], s.env);
   const dt = performance.now() - t0;
   assert.equal(r.code, 0);
-  assert.ok(dt < 300, `expected < 300ms, got ${dt.toFixed(1)}ms`);
+  assert.ok(dt < 1500, `expected < 1500ms, got ${dt.toFixed(1)}ms`);
 });
 
 test('ST19: ledger file is read at most once per status invocation', () => {

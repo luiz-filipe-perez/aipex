@@ -17,7 +17,10 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = (p = 'aipex-pkg-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const w = (root, rel, text) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
-const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 1]);
+const chunk = (type, data = Buffer.alloc(0)) => { const h = Buffer.alloc(4); h.writeUInt32BE(data.length); return Buffer.concat([h, Buffer.from(type, 'latin1'), data, Buffer.alloc(4)]); };
+const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const pngWith = (...extra) => Buffer.concat([SIG, chunk('IHDR', Buffer.alloc(13)), ...extra, chunk('IDAT'), chunk('IEND')]);
+const PNG = pngWith();
 
 /** A small invented source tree in the current (pre-fork) layout. */
 function fixture({ version = '1.2.3', pkgVersion = version } = {}) {
@@ -53,8 +56,8 @@ test('core: front matter filtering keeps only allowed fields, body untouched', (
 
 test('core: values YAML cannot parse unquoted are re-emitted as JSON strings', () => {
   const t = '---\nname: a\ndescription: Read-only. No model: the dispatch picks it # now\n---\nbody: x\n';
-  assert.equal(quoteFrontMatterValues(t), '---\nname: a\ndescription: "Read-only. No model: the dispatch picks it # now"\n---\nbody: x\n');
-  assert.equal(quoteFrontMatterValues('---\nname: a\ndescription: plain words\n---\n'), '---\nname: a\ndescription: plain words\n---\n');
+  assert.equal(quoteFrontMatterValues(t), '---\nname: "a"\ndescription: "Read-only. No model: the dispatch picks it # now"\n---\nbody: x\n');
+  assert.equal(quoteFrontMatterValues('---\nname: a\ndescription: plain words\n---\n'), '---\nname: "a"\ndescription: "plain words"\n---\n');
 });
 
 test('core: manifest takes name and version from the source, states nothing else', () => {
@@ -108,8 +111,8 @@ test('build: writes dist/gemini from the sources, filters front matter, renders 
   assert.equal(man.name, 'demo-addon'); assert.equal(man.version, '1.2.3'); assert.equal(man.contextFileName, 'GEMINI.md');
   const ctx = fs.readFileSync(path.join(g, 'GEMINI.md'), 'utf8');
   assert.match(ctx, /## Demo/); assert.doesNotMatch(ctx, /\{\{RUNTIME\}\}/);
-  assert.equal(fs.readFileSync(path.join(g, 'agents/scout.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\n---\nScout body.\n');
-  assert.equal(fs.readFileSync(path.join(g, 'skills/alpha/SKILL.md'), 'utf8'), '---\nname: alpha\ndescription: Alpha skill.\n---\nBody A.\n');
+  assert.equal(fs.readFileSync(path.join(g, 'agents/scout.md'), 'utf8'), '---\nname: "scout"\ndescription: "Looks around."\n---\nScout body.\n');
+  assert.equal(fs.readFileSync(path.join(g, 'skills/alpha/SKILL.md'), 'utf8'), '---\nname: "alpha"\ndescription: "Alpha skill."\n---\nBody A.\n');
   for (const f of ['scripts/role.mjs', 'bin/demo-role', 'method/README.md', 'schemas/x.json']) assert.ok(fs.existsSync(path.join(g, f)), f);
   assert.ok(!fs.existsSync(path.join(g, '.claude-plugin')));
   assert.deepEqual(checkGemini(g, { name: 'demo-addon', version: '1.2.3' }), []);
@@ -149,8 +152,8 @@ test('cursor: builds .cursor-plugin/plugin.json, rules/aipex.mdc, icon, filtered
   assert.ok(fs.existsSync(path.join(c, 'assets/icon.png')));
   const rule = fs.readFileSync(path.join(c, 'rules/aipex.mdc'), 'utf8');
   assert.match(rule, /alwaysApply: false/); assert.match(rule, /## Demo/); assert.doesNotMatch(rule, /\{\{RUNTIME\}\}/);
-  assert.equal(fs.readFileSync(path.join(c, 'agents/scout.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\n---\nScout body.\n');
-  assert.equal(fs.readFileSync(path.join(c, 'skills/alpha/SKILL.md'), 'utf8'), '---\nname: alpha\ndescription: Alpha skill.\n---\nBody A.\n');
+  assert.equal(fs.readFileSync(path.join(c, 'agents/scout.md'), 'utf8'), '---\nname: "scout"\ndescription: "Looks around."\n---\nScout body.\n');
+  assert.equal(fs.readFileSync(path.join(c, 'skills/alpha/SKILL.md'), 'utf8'), '---\nname: "alpha"\ndescription: "Alpha skill."\n---\nBody A.\n');
   assert.deepEqual(checkPackage('cursor', c, { name: 'demo-addon', version: '1.2.3' }), []);
   // mutating logo to missing file or path escape fails checkPackage
   const bad = tmp(); fs.cpSync(c, bad, { recursive: true });
@@ -169,7 +172,7 @@ test('copilot: builds plugin.json, copilot-instructions.md, .agent.md roles with
   const inst = fs.readFileSync(path.join(cp, 'copilot-instructions.md'), 'utf8');
   assert.match(inst, /## Demo/); assert.doesNotMatch(inst, /\{\{RUNTIME\}\}/);
   assert.ok(!fs.existsSync(path.join(cp, 'agents/scout.md')));
-  assert.equal(fs.readFileSync(path.join(cp, 'agents/scout.agent.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\n---\nScout body.\n');
+  assert.equal(fs.readFileSync(path.join(cp, 'agents/scout.agent.md'), 'utf8'), '---\nname: "scout"\ndescription: "Looks around."\n---\nScout body.\n');
   assert.deepEqual(checkPackage('copilot', cp, { name: 'demo-addon', version: '1.2.3' }), []);
   assert.equal(checkPackageFiles('unknown', { files: {} }, { name: 'demo-addon', version: '1.2.3' })[0].code, 'PKG_ADAPTER_MISSING');
 });
@@ -344,10 +347,14 @@ test('icon: must carry the PNG signature and passes the privacy search (QA-032 B
   const notPng = build('just text');
   assert.equal(notPng.code, 3); assert.ok(ids(notPng).includes('PKG_ICON'), notPng.out);
   for (const leak of ['/home/someone/.ssh/id_rsa', 'ana@corp.example', 'Ada Example']) {
-    const r = build(Buffer.concat([PNG, Buffer.from(`tEXtComment\0${leak}`)]));
-    assert.equal(r.code, 3, leak); assert.ok(ids(r).includes('PKG_PRIVACY'), r.out);
-    assert.deepEqual(fs.readdirSync(r.out_), []);
+    for (const type of ['tEXt', 'zTXt', 'iTXt', 'eXIf']) {
+      const r = build(pngWith(chunk(type, Buffer.from(`Comment\0${leak}`))));
+      assert.equal(r.code, 3, `${type} ${leak}`); assert.ok(ids(r).includes('PKG_ICON'), r.out);
+      assert.deepEqual(fs.readdirSync(r.out_), []);
+    }
   }
+  assert.equal(build(Buffer.concat([PNG, Buffer.from('trailing')])).code, 3);
+  assert.equal(build(pngWith(chunk('pHYs', Buffer.alloc(9)), chunk('sRGB', Buffer.alloc(1)))).code, 0);
   assert.equal(build(PNG).code, 0);
 });
 
@@ -363,7 +370,44 @@ test('source symlinks: an agent file, a source folder and the template are never
   assert.ok(!Object.keys(tree(out)).some((f) => /zz|method/.test(f)));
   const frag = path.join(src, 'templates/AGENTS.fragment.md');
   fs.rmSync(frag); fs.symlinkSync(path.join(outside, 'zz.md'), frag);
-  assert.equal(run(['gemini', '--source', src, '--out', tmp()]).code, 3);
+  const t = run(['gemini', '--source', src, '--out', tmp()]);
+  assert.equal(t.code, 3); assert.match(t.out + t.err, /symlink/);
+});
+
+test('whole agents or skills folder as a symlink is an error, not an empty package (QA-032 r2 N2)', () => {
+  const outside = tmp(); w(outside, 'x.md', 'x');
+  for (const d of ['agents', 'skills']) {
+    const src = fixture(); fs.rmSync(path.join(src, d), { recursive: true }); fs.symlinkSync(outside, path.join(src, d));
+    const r = run(['gemini', '--source', src, '--out', tmp()]);
+    assert.equal(r.code, 3, r.out); assert.match(r.out + r.err, /symlink/);
+  }
+});
+
+test('plugin.json, package.json and UPSTREAM.md are never followed through a symlink (QA-032 r2 N5)', () => {
+  const outside = tmp();
+  for (const rel of ['.claude-plugin/plugin.json', 'package.json', 'UPSTREAM.md']) {
+    const src = fixture(); w(src, 'UPSTREAM.md', 'tested against AIPe 1.0.0\n');
+    const target = path.join(outside, path.basename(rel)); fs.copyFileSync(path.join(src, rel), target);
+    fs.rmSync(path.join(src, rel)); fs.symlinkSync(target, path.join(src, rel));
+    assert.equal(run(['gemini', '--source', src, '--out', tmp()]).code, 3, rel);
+  }
+});
+
+test('privacy search sees backslash home paths, /root and file names (QA-032 r2 N4)', () => {
+  const hits = (files) => privacyFindings(files).length;
+  assert.ok(hits({ 'a.md': '\\\\wsl.localhost\\Ubuntu-24.04\\home\\someone\\x' }));
+  assert.ok(hits({ 'a.md': 'see \\home\\someone\\x' }));
+  assert.ok(hits({ 'a.md': 'cat /root/.ssh/id_rsa' }));
+  assert.ok(hits({ 'method/ana@corp.example.md': 'clean' }));
+  assert.equal(hits({ 'a.md': 'the chroot/rootfs idea, /usr/bin' }), 0);
+});
+
+test('name and description are always quoted strings in the front matter (QA-032 r2 N1)', () => {
+  for (const d of ['`aipex route` picks', '[draft] reviewer', '@leader x', '- reviewer', '%TAG x', '*star', '!important', '"quoted" then text', 'yes']) {
+    const out = quoteFrontMatterValues(`---\nname: a\ndescription: ${d}\n---\nB\n`);
+    assert.equal(JSON.parse(/description: (.*)\n/.exec(out)[1]), d);
+  }
+  assert.equal(quoteFrontMatterValues('---\nname: "a"\ndescription: "b: c"\n---\n'), '---\nname: "a"\ndescription: "b: c"\n---\n');
 });
 
 // Strict subset of YAML (no dependency): `key: value` lines, value double-quoted (JSON), single-quoted or a safe plain scalar.

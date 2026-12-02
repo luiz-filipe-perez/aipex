@@ -81,7 +81,7 @@ function buildPackage(ch, src, meta, compat, dropped = []) {
   const files = new Map();
   const fragRel = 'templates/AGENTS.fragment.md';
   const frag = viaLink(src, fragRel) ? null : readText(path.join(src, fragRel));
-  if (frag === null) throw Object.assign(new Error('templates/AGENTS.fragment.md'), { file: 'templates/AGENTS.fragment.md' });
+  if (frag === null) throw Object.assign(new Error(viaLink(src, fragRel) ? 'it is a symlink' : 'cannot be read'), { file: fragRel });
   const rendered = renderContext(ch, frag, meta.name);
   const ctxBody = ch === 'cursor'
     ? `---\ndescription: AIPEx roles, leadership, dispatch and proportional-check rules.\nalwaysApply: false\n---\n${rendered}`
@@ -101,7 +101,7 @@ function buildPackage(ch, src, meta, compat, dropped = []) {
 
   const fmt = (text) => quoteFrontMatterValues(filterFrontMatter(text, rule.fm));
   const agentsDir = path.join(src, 'agents');
-  if (viaLink(src, 'agents')) dropped.push('agents');
+  if (viaLink(src, 'agents')) throw Object.assign(new Error('it is a symlink'), { file: 'agents' });
   else if (fs.existsSync(agentsDir)) {
     for (const n of fs.readdirSync(agentsDir).sort()) {
       if (!n.endsWith('.md')) continue;
@@ -111,6 +111,7 @@ function buildPackage(ch, src, meta, compat, dropped = []) {
     }
   }
   for (const d of COPY_DIRS) {
+    if (viaLink(src, d) && d === 'skills') throw Object.assign(new Error('it is a symlink'), { file: d });
     if (viaLink(src, d)) { dropped.push(d); continue; }
     if (!fs.existsSync(path.join(src, d))) continue;
     const w = walk(src, d);
@@ -198,8 +199,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!o) { E('PKG_USAGE'); return done(2); }
 
   const src = path.resolve(o.source || env.AIPEX_PACKAGE_SOURCE || REPO);
-  const plugin = readJson(path.join(src, '.claude-plugin', 'plugin.json'));
-  const pkgJson = readJson(path.join(src, 'package.json'));
+  const own = (rel) => (viaLink(src, rel) ? null : path.join(src, rel)); // a symlinked manifest is never followed
+  const plugin = own('.claude-plugin/plugin.json') && readJson(own('.claude-plugin/plugin.json'));
+  const pkgJson = own('package.json') && readJson(own('package.json'));
   if (!plugin || !pkgJson) { E('PKG_SOURCE_MISSING', { file: src }); return done(3); }
 
   // adapter gate (principle 8): a channel is built only when its adapter record exists
@@ -215,6 +217,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   for (const v of versionProblems({ plugin: plugin.version, pkg: pkgJson.version })) E('PKG_VERSION', v);
   const parentUp = path.join(path.dirname(src), 'UPSTREAM.md');
   const postFork = !!o.postFork || (path.basename(src) === 'aipex' && fs.existsSync(path.join(path.dirname(src), '.claude-plugin', 'marketplace.json')));
+  if (!o.upstream && viaLink(src, 'UPSTREAM.md')) { E('PKG_SOURCE_FILE', { file: 'UPSTREAM.md', detail: 'it is a symlink' }); return done(3); }
   const upFile = o.upstream || [path.join(src, 'UPSTREAM.md'), parentUp].find((f) => fs.existsSync(f));
   const compat = compatNote(upFile ? readText(upFile) : null, { postFork });
   if (compat.error) E('PKG_UPSTREAM', { detail: compat.detail });
@@ -231,7 +234,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     try {
       writeTree(stage, files, src, sc.roots);
       const probs = checkPackage(ch, stage, meta, { aipeSkills: csv(o.aipeSkills) });
-      // the icon is searched too, byte for byte. ponytail: compressed zTXt/iTXt chunks are not inflated.
+      // the icon is searched too, byte for byte; checkPackage already refuses every PNG chunk that could hold text.
       const texts = {}; for (const [k, b] of files) texts[k] = b.toString(k === ICON ? 'latin1' : 'utf8');
       for (const h of privacyFindings(texts, { author: meta.author, repository: meta.repository, deny: [...csv(o.deny), ...csv(env.AIPEX_PACKAGE_DENY)] })) probs.push({ code: 'PKG_PRIVACY', ...h });
       for (const p of probs) { const { code, ...vars } = p; E(code, vars); }

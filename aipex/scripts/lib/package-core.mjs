@@ -23,6 +23,21 @@ export const CHANNEL_RULES = Object.freeze({
 });
 const ICON = 'assets/icon.png';
 const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
+const PNG_CHUNKS = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'pHYs', 'bKGD', 'sBIT']);
+/** Icon (latin1 text of the file) -> why it is refused, or null. Only pixel and colour chunks are allowed: no text, EXIF or profile can carry private data. */
+export function pngProblem(t) {
+  if (!t.startsWith(PNG_SIGNATURE)) return 'not a PNG';
+  let i = 8; let seenEnd = false;
+  while (i < t.length) {
+    if (i + 12 > t.length) return 'truncated chunk';
+    const len = ((t.charCodeAt(i) << 24) | (t.charCodeAt(i + 1) << 16) | (t.charCodeAt(i + 2) << 8) | t.charCodeAt(i + 3)) >>> 0;
+    const type = t.slice(i + 4, i + 8);
+    if (!PNG_CHUNKS.has(type)) return `chunk ${JSON.stringify(type)} is not allowed`;
+    i += 12 + len;
+    if (type === 'IEND') seenEnd = true;
+  }
+  return i === t.length && seenEnd ? null : 'truncated or trailing data';
+}
 export const SIZE_MAX = 2 * 1024 * 1024;
 export const CONTEXT_MAX_LINES = 40; // Spec 014 `block` cap, same as the installer block
 export const DESC_MAX = 300;
@@ -60,11 +75,16 @@ export function quoteFrontMatterValues(text) {
   if (!m) return text;
   const lines = m[1].split('\n').map((line) => {
     const k = /^([A-Za-z][\w-]*):\s+(.*)$/.exec(line);
-    if (!k || /^["'[{|>]/.test(k[2]) || !yamlUnsafe(k[2])) return line;
+    if (!k) return line;
+    if (IDENT_KEYS.includes(k[1])) return quotedOk(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`;
+    if (/^["'[{|>]/.test(k[2]) || !yamlUnsafe(k[2])) return line;
     return `${k[1]}: ${JSON.stringify(k[2])}`;
   });
   return `---\n${lines.join('\n')}\n---\n${text.slice(m[0].length)}`;
 }
+// name and description are always emitted as a quoted string: no plain-scalar guessing (QA-032 r2 N1)
+const IDENT_KEYS = ['name', 'description'];
+const quotedOk = (v) => { try { return typeof JSON.parse(v) === 'string'; } catch { return /^'(?:[^']|'')*'$/.test(v); } };
 const yamlUnsafe = (v) => /: |:$| #/.test(v);
 
 export function geminiManifest(meta, compat) {
@@ -112,6 +132,9 @@ const PATTERNS = [
   [/\/Users\/[A-Za-z0-9._-]+/, 'home path'],
   [/[A-Za-z]:\\Users\\/, 'home path'],
   [/[\w.+-]+@[\w-]+\.[\w.-]*[A-Za-z]/, 'email'],
+  [/\\home\\[A-Za-z0-9._-]+/i, 'home path'],
+  [/\\\\wsl[.$]/i, 'WSL path'],
+  [/(^|[^\w.\/-])\/root\/[\w.-]/, 'home path'],
 ];
 
 /**
@@ -126,7 +149,7 @@ export function privacyFindings(files, { author, repository, deny = [] } = {}) {
     if (file.endsWith('.json')) {
       try { const o = JSON.parse(raw); if (o && typeof o === 'object') { delete o.author; delete o.repository; text = JSON.stringify(o); } } catch { /* scanned as text */ }
     }
-    for (const [re, label] of PATTERNS) if (re.test(text)) out.push({ file, detail: label });
+    for (const [re, label] of PATTERNS) if (re.test(text) || re.test(file)) out.push({ file, detail: label });
     const low = text.toLowerCase();
     for (const t of terms) if (low.includes(t)) out.push({ file, detail: 'private term' });
   }
@@ -160,7 +183,7 @@ export function checkPackageFiles(channel, { files, links = [], bytes = {} }, me
   let descs = 0;
   for (const [f, text] of Object.entries(files)) {
     // the icon is the one allowed binary (3.7 item 6), read as latin1, and only if it really is a PNG
-    if (f === ICON) { if (!text.startsWith(PNG_SIGNATURE)) add('PKG_ICON', { file: f }); }
+    if (f === ICON) { const why = pngProblem(text); if (why) add('PKG_ICON', { file: f, detail: why }); }
     else if (text.includes('\0')) add('PKG_BINARY', { file: f });
     const isAgent = rule.agentRe.test(f); const isSkill = /^skills\/[^/]+\/SKILL\.md$/.test(f);
     if (isAgent || isSkill) {
@@ -169,7 +192,9 @@ export function checkPackageFiles(channel, { files, links = [], bytes = {} }, me
       if (extra.length) add('PKG_FRONTMATTER', { file: f, detail: `field ${extra.join(', ')} not allowed` });
       for (const l of fm.head.split('\n').slice(1, -2)) {
         const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);
-        if (k && !/^["'[{|>]/.test(k[1]) && yamlUnsafe(k[1])) add('PKG_FRONTMATTER', { file: f, detail: 'unquoted value that YAML cannot parse' });
+        const key = /^([A-Za-z][\w-]*):/.exec(l);
+        if (k && key && IDENT_KEYS.includes(key[1]) && !quotedOk(k[1])) add('PKG_FRONTMATTER', { file: f, detail: `${key[1]} is not a quoted string (YAML)` });
+        else if (k && key && !IDENT_KEYS.includes(key[1]) && !/^["'[{|>]/.test(k[1]) && yamlUnsafe(k[1])) add('PKG_FRONTMATTER', { file: f, detail: 'unquoted value that YAML cannot parse' });
       }
       for (const k of ['name', 'description']) if (!fm.fields[k]) add('PKG_FRONTMATTER', { file: f, detail: `field ${k} missing` });
       if (fm.fields.description) {
