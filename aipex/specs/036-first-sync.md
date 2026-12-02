@@ -1,6 +1,6 @@
 # 036: the first sync of an AIPe tag
 
-Status: runbook + check implemented (§7 open question 1 answered: runbook, no sync script). The merge itself is still not done. Related: [029](029-fork-of-aipe.md) §5, §8 step 12, §10 A5, A11, [035](035-contract-check.md), [026](026-sync-upstream.md) (a different "upstream", the policy folder). Spec only; no merge is done by this spec. Every command below is a plan for a later session with the owner's yes.
+Status: runbook + check implemented and QA-036 resolved (§7 q1: runbook, no sync script). Run the check: `node aipex/scripts/sync-check.mjs [--tree <dir>]` from the repo root, or `node scripts/sync-check.mjs` from `aipex/` (both work; exit 0 ok, 4 problem, 3 tree has no UPSTREAM.md, 2 usage). The merge itself is still not done. Related: [029](029-fork-of-aipe.md) §5, §8 step 12, §10 A5, A11, [035](035-contract-check.md), [026](026-sync-upstream.md) (a different "upstream", the policy folder). No merge is done by this spec. Every command below is a plan for a later session with the owner's yes.
 
 ## 1. Problem
 
@@ -60,7 +60,7 @@ The flow is mostly Git commands, so the tests run in a throwaway repository buil
 | T3 | A check (in `scripts/`, a separate check from 035 C7, which is a diff against the `UPSTREAM.md` list; both read that list) that the three 029 §3.3 edits are present in the merged tree; it fails if the guard is gone. |
 | T4 | The `UPSTREAM.md` parser reads the tag, commit and table; a commit that is not an ancestor fails (A5). |
 | T5 | A `v2` with a skill folder named like an AIPEx skill: merge is clean, gate 2 fails by 035 T2, which is the point (clean Git, broken contract). |
-| T6 | Rebase and squash are not offered by any script of this spec (nothing to test but the absence; grep in the test over the runbook helper). |
+| T6 | Rebase and squash are not offered by any script of this spec (nothing to test but the absence; grep in the test over `sync-check.mjs`, the only helper; steps 3 to 5 are manual git per q1). |
 
 Whether the flow needs a helper script (`scripts/sync-tag.mjs` that runs steps 3 to 5 and prints E1 to E8) or stays a documented runbook is open question 1. T1, T2 and T4 are written against plain `git` either way.
 
