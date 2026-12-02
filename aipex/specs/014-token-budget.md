@@ -1,6 +1,6 @@
 # Spec 014: Token and credit budget
 
-Status: draft. Scope: fixed context cost, demand-loaded documentation, and measurable economical behaviour. The aim is better work at lower total cost, not a cheap but ineffective plugin.
+Status: implemented (`aipex doctor --budget`; the adjustments item stays at zero until spec 013 ships); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: fixed context cost, demand-loaded documentation, and measurable economical behaviour. The aim is better work at lower total cost, not a cheap but ineffective plugin.
 
 ## Index
 

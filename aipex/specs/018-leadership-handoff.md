@@ -1,6 +1,6 @@
 # Spec 018: Leadership handoff (document and method in the core, step engine in the Agentistics adapter)
 
-Status: draft. Scope: how a coordinator session (leader or manager) passes its role to a successor, with or without Agentistics. Resolves review findings C5, C6 and C8. No code in this spec.
+Status: implemented (core and adapter; native `session.adopt` waits on Agentistics); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: how a coordinator session (leader or manager) passes its role to a successor, with or without Agentistics. Resolves review findings C5, C6 and C8. No code in this spec.
 **Owner decision 2026-11-24 (D10):** the automated handoff (role, link, group, adopt, notify, retire) is an Agentistics feature. Its step engine lives only in the Agentistics adapter (Spec 019) and runs only when Agentistics is present. Without Agentistics, AIPEx offers the handoff document and the method, and `inherit` stays minimal: it changes the local role records and nothing else.
 Related: [Spec 004](004-role-registry.md) (role registry, current `inherit`), [Spec 012](012-config-management.md) (JSON envelope, exit-code meanings), [Spec 014](014-token-budget.md) (context budget), Spec 015 (AIPEx state tree; every path below is relative to the workspace state directory it defines), Spec 019 (Agentistics adapter; implements the operations in section 3.5).
 

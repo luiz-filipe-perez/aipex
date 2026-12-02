@@ -1,6 +1,6 @@
 # Spec 012: Configuration management after setup
 
-Status: draft. Scope: how a user views, changes, overrides, shares and audits AIPEx configuration after `aipex init`. No code in this spec.
+Status: partial (audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md)): `config show --effective`, `pause`/`resume`, `init --only` and `catalog refresh` are implemented; the rest of the §2 CLI and the `config-chat` skill are not. Scope: how a user views, changes, overrides, shares and audits AIPEx configuration after `aipex init`. No code in this spec.
 Related: router ([010](010-router.md)), [Spec 013](013-project-adjustments.md), [Spec 017](017-usage-limits.md) (usage limits), [Spec 019](019-agentistics-adapter.md) (optional Agentistics adapter).
 Names: CLI `aipex`, env prefix `AIPEX_`. Paths: see [Spec 015](015-state-paths-migration.md), the single source of the tree. Effective object: [Spec 016](016-effective-config.md).
 

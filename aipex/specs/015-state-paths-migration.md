@@ -1,6 +1,6 @@
 # Spec 015: State paths and layout migration
 
-Status: draft. Scope: the single source of truth for every path AIPEx reads or writes, who owns each file, and the idempotent migration from earlier paths. No code in this spec. Resolves review finding C1 (two names for product state).
+Status: implemented; audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: the single source of truth for every path AIPEx reads or writes, who owns each file, and the idempotent migration from earlier paths. No code in this spec. Resolves review finding C1 (two names for product state).
 Related: [006](006-pair-guard.md), [008](008-installer.md), [009](009-workspace-and-i18n.md), [012](012-config-management.md), [013](013-project-adjustments.md), [014](014-token-budget.md). Reserved owners: 010 (router), 016 (effective config), 017 (limits), 018 (leadership handoff), 019 (Agentistics adapter).
 
 ## Index

@@ -1,6 +1,6 @@
 # Spec 021: Phase 1 compatibility and budget
 
-Status: draft. Scope: close the Phase 1 residual findings (I9, M4, M14), enforce the [Spec 014](014-token-budget.md) token budget in tests and code, and resolve three code-to-spec divergences before Phase 2. Project state paths follow Spec 015 (`.aipex/` in workspaces, `~/.aipex/` for user state; `.aipe/` is read-only).
+Status: implemented; audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: close the Phase 1 residual findings (I9, M4, M14), enforce the [Spec 014](014-token-budget.md) token budget in tests and code, and resolve three code-to-spec divergences before Phase 2. Project state paths follow Spec 015 (`.aipex/` in workspaces, `~/.aipex/` for user state; `.aipe/` is read-only).
 
 ## Index
 

@@ -1,6 +1,6 @@
 # Spec 022: Verification matrix and release criteria
 
-Status: draft. Scope: single verification matrix across commands, harnesses, environments, and failure modes, plus Phase 2 slice gates and release criteria. Each row links to its owner specification; this spec defines the release bar, not individual feature contracts.
+Status: partial (gates 1, 2, 4, 6 recorded passing; 3 deferred, 5 failing in the record; `v0.2.0` not tagged); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: single verification matrix across commands, harnesses, environments, and failure modes, plus Phase 2 slice gates and release criteria. Each row links to its owner specification; this spec defines the release bar, not individual feature contracts.
 
 ## Index
 

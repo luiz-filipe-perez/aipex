@@ -1,6 +1,6 @@
 # Spec 020: Harness contract and degradation
 
-Status: draft. Scope: per-harness integration paths, capability matrix, graceful degradation when native features are absent, and common contract tests. State paths follow [Spec 015](015-state-paths-migration.md); budget ceilings follow [Spec 014](014-token-budget.md).
+Status: implemented (Tier 1 and Tier 2 adapters at `usage: none`; live readers and `win32` pending); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: per-harness integration paths, capability matrix, graceful degradation when native features are absent, and common contract tests. State paths follow [Spec 015](015-state-paths-migration.md); budget ceilings follow [Spec 014](014-token-budget.md).
 
 ## Index
 

@@ -1,6 +1,6 @@
 # 034: problem reports (bugs, flow defects, friction)
 
-Status: draft, first and second slice implemented (2026-12-01). Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
+Status: partial: first and second slice implemented (2026-12-01: redaction, draft core, CLI, skill); §6 items pending (audited 2026-12-02). Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
 
 ## 1. Problem
 

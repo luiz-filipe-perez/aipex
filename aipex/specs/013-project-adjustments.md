@@ -1,6 +1,6 @@
 # Spec 013: Project adjustments
 
-Status: draft. Scope: short, transparent, project-only behaviour preferences. This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by [Spec 012](012-config-management.md). Model choice belongs to the router (010, reserved), which uses the effective policy and approvals of Spec 012 through the object of [Spec 016](016-effective-config.md). An adjustment may only propose a project preference.
+Status: draft, not implemented (audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md)). Scope: short, transparent, project-only behaviour preferences. This is not configuration management. Configuration keys, spending, caps and permissiveness are governed by [Spec 012](012-config-management.md). Model choice belongs to the router (010, reserved), which uses the effective policy and approvals of Spec 012 through the object of [Spec 016](016-effective-config.md). An adjustment may only propose a project preference.
 
 ## Index
 

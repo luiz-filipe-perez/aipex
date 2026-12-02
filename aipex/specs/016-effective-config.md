@@ -1,6 +1,6 @@
 # Spec 016: Effective configuration contract
 
-Status: draft. Scope: the typed, in-memory object that Spec 012 builds from its layers and that the router ([Spec 010](010-router.md)) receives as a pure input. Resolves review findings C2 (two owners for policy and accounts) and C3 (Spec 013 attributes model choice to configuration). No code in this spec.
+Status: implemented (the project-preferences block waits on spec 013); audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: the typed, in-memory object that Spec 012 builds from its layers and that the router ([Spec 010](010-router.md)) receives as a pure input. Resolves review findings C2 (two owners for policy and accounts) and C3 (Spec 013 attributes model choice to configuration). No code in this spec.
 Related: [012](012-config-management.md) owns storage, layers, journal and approval; [013](013-project-adjustments.md) owns project adjustments; 015 owns every path; 017 owns the usage-limits record; 010 owns the route algorithm and the catalog schema.
 
 ## Index

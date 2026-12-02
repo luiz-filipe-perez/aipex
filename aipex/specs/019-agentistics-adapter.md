@@ -1,6 +1,6 @@
 # Spec 019: Optional Agentistics adapter, Nay and occasional hint
 
-Status: draft. Scope: optional integration between AIPEx and Agentistics (roles, tasks, subtasks, groups, handbacks, leadership handoff actions, usage-limit ingestion), the Nay personal assistant parallel to the manager, and an occasional command-output hint for Agentistics. Everything in AIPEx works without Agentistics. Resolves review findings C6 and C7. No code in this spec.
+Status: implemented; audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md). Scope: optional integration between AIPEx and Agentistics (roles, tasks, subtasks, groups, handbacks, leadership handoff actions, usage-limit ingestion), the Nay personal assistant parallel to the manager, and an occasional command-output hint for Agentistics. Everything in AIPEx works without Agentistics. Resolves review findings C6 and C7. No code in this spec.
 Related: [Spec 004](004-role-registry.md) (role registry), [Spec 012](012-config-management.md) (configuration layers, journal, approval), [Spec 014](014-token-budget.md) (context budget), [Spec 015](015-state-paths-migration.md) (state paths), [Spec 016](016-effective-config.md) (effective configuration), [Spec 017](017-usage-limits.md) (usage-limit record), [Spec 018](018-leadership-handoff.md) (leadership handoff: document and method in the core, step engine in this adapter), [Spec 022](022-verification-release.md) (verification matrix).
 
 ## Index

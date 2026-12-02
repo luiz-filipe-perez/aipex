@@ -1,6 +1,6 @@
 # Spec 010: Model router
 
-Status: draft. Scope: `aipex route`, the pure decision that picks harness, account, model and effort for a worker; the catalog it reads (models with dated prices); the account profile and onboarding that feed it; and the guard that refuses a dispatch without an explicit model. Full contract for slices F1 and F1b; contract-level sections for F2 (brakes and mix) and F3 (escalation and QA); F4 (learning) deferred. No code in this spec.
+Status: implemented (F1, F1b, F2, F3; F4 is spec 030; audited 2026-12-02, see [STATUS-AUDIT](STATUS-AUDIT.md)). Scope: `aipex route`, the pure decision that picks harness, account, model and effort for a worker; the catalog it reads (models with dated prices); the account profile and onboarding that feed it; and the guard that refuses a dispatch without an explicit model. Full contract for slices F1 and F1b; contract-level sections for F2 (brakes and mix) and F3 (escalation and QA); F4 (learning) deferred. No code in this spec.
 Related: [012](012-config-management.md) (layers, journal, approval, `aipex init`), [013](013-project-adjustments.md) (project preferences), [014](014-token-budget.md) (context budget), [015](015-state-paths-migration.md) (every path), [016](016-effective-config.md) (the only configuration input, `aipex/effective/1`), [017](017-usage-limits.md) (limit records, `band`, `priceAt`, `costOrder`), [018](018-leadership-handoff.md) (coordinators), [020](020-harness-contract.md) (per-harness launch), [022](022-verification-release.md) (slices 5-8).
 
 ## Index
