@@ -268,6 +268,8 @@ Behavior:
 
 Sections: `harnesses`, `accounts`, `leadership`, `profile`, `permissiveness`, `caps`, `brakes`, `approvers`, `mix`, `workspace`, `language`. The questionnaire for a section reuses the same questions as full onboarding, with the current value as default (Enter keeps it). The quick and full paths and their questions are Spec 010 §4.2. Changes are shown as a diff before writing; derived values marked `derivedFrom` are refreshed only when their source changed, and hand-edited values win and are shown in the diff as "kept (your edit)".
 
+`aipex init --dry-run` with no terminal is read-only and issues no token; `aipex init --answers-template` prints an answers file to fill in (038 R2).
+
 `aipex init --edit` stays an alias for "all sections, current values as defaults".
 
 ### 6.2 Adding an account or harness later

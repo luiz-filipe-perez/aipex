@@ -68,6 +68,7 @@ Contexto: o AIPEx pode **aprender com o que já aconteceu**: se um tipo de taref
 - **A proposta:** um modo `--dry-run` que **só mostra na tela o que mudaria, sem gravar nada** e sem precisar do seu "sim", porque não muda nada no disco. Opcionalmente, `--answers-template`, que imprime um modelo em branco das respostas para você preencher.
 - **Como fica seguro:** um teste automático prova que o modo não escreve nenhum arquivo.
 - **Recomendação: sim aos dois.** **Se não houver resposta:** continua recusando sem terminal, como hoje.
+- **Andamento (2026-12-02):** a recomendação foi tomada como sim e a spec 038 R2 foi emendada e implementada no ramo `w/dryrun`. O `init` real sem terminal continua recusando. Se o dono discordar, é só reverter esse ramo.
 - **Bloqueia:** a spec 038 R2. Não bloqueia o v0.2.0.
 
 ## 5. Versão v0.2.0 × pacote 0.1.0 (gate G5f)

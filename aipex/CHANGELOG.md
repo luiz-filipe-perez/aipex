@@ -28,7 +28,7 @@ Candidate for v0.2.0 (hidden prerelease). Not tagged. Rename this heading and ad
 ### Known limits
 - Partial: spec 012 (`config edit`, `reset --all-state`, doctor configuration findings, undo of account and catalog changes), 013 (`aipex undo` does not revert adjustments), 031 (no live usage meters, every harness is `usage: none`), 032 (no publishing), 029 (first real sync, rename of the old repository).
 - Not tested on Windows. Plugin manifest check (`claude plugin validate`) not re-run on the current tree.
-- `init --dry-run` without a terminal is not available (waiting for the owner, [038](specs/038-onboarding-next-step.md) R2).
+- `init --dry-run` works without a terminal (read-only, no token, nothing written) and `init --answers-template` prints an answers file to fill in ([038](specs/038-onboarding-next-step.md) R2). A real `init` without a terminal still refuses.
 
 ## [0.1.0]
 
