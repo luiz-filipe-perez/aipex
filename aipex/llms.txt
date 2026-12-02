@@ -16,6 +16,7 @@ context is capped at 1,200 characters (spec 014).
 
 ## Documentation
 
+- [Documentation index](docs/INDEX.md): every doc, spec and report, by topic
 - [README](README.md): installation, environment and repository overview
 - [Agent instructions](AGENTS.md): entry point for AI sessions and tests
 - [Specification index](specs/README.md): all current and planned specs

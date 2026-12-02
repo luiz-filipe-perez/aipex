@@ -552,3 +552,8 @@ test('N3: every agent symlinked, or an empty skills folder, is PKG_SOURCE_FILE (
   const r2 = run(['gemini', '--source', s2, '--out', tmp(), '--json']);
   assert.equal(r2.code, 3, r2.out); assert.ok(JSON.parse(r2.out).errors.some((e) => e.id === 'PKG_SOURCE_FILE' && e.message_en.includes('skills')));
 });
+
+test('a block scalar that merely contains quotes keeps them (QA r5 N1)', () => {
+  const out = quoteFrontMatterValues('---\nname: a\ndescription: |\n  "Quoted" start and end "here"\n---\nB\n');
+  assert.match(out, /description: "\\"Quoted\\" start and end \\"here\\""/);
+});

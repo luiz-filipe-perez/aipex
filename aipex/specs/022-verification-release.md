@@ -109,7 +109,7 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 ## 7. Open questions
 
 1. **Windows verification when developing on Linux/WSL:**
-   *Decided by author; owner may override:* Automated unit tests for path normalization, `shell: true`, and LF line endings run on Linux in `npm test`, and at least one real `win32` Node run is required as a release gate before tagging.
+   *Decided by author; owner may override:* Automated unit tests for path normalization, `shell: true`, and LF line endings run on Linux in `npm test`, and at least one real `win32` Node run is required as a release gate before tagging. The `windows` job in `.github/workflows/aipex-ci.yml` (`windows-latest`, Node lts, `continue-on-error: true`) now records that run as informative evidence; the owner's approval of gate 3 is still required.
 2. **Plugin icon (`M14`) blocking status:**
    *Owner decision 2026-11-24:* not blocking. The marketplace shows a generic icon when `icon` is missing; nothing technical requires it. The icon is finishing work: The icon was added on 2026-11-24 (`assets/icon.png`, `assets/icon.svg`).
 
