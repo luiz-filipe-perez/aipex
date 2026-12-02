@@ -298,3 +298,91 @@ test('config-chat: the skill names only commands that exist and forbids editing 
   const used = new Set([...text.matchAll(/`aipex ([a-z]+)/g)].map((m) => m[1]));
   for (const c of used) assert.ok(['config', 'explain', 'profile', 'account', 'pause', 'resume', 'undo', 'history', 'overrides'].includes(c), c);
 });
+
+// ---- QA-012 fixes
+
+test('B1: extend judges an override by its own effect: a raise with no `tighten` key needs a yes, stops at 7 days, keeps approvedBy', () => {
+  for (const [key, value] of [['policy.escalation.maxStepsUp', '5'], ['policy.economics.useItOrLoseIt', 'true']]) {
+    const s = mk();
+    assert.equal(set(s, key, value, ['--expires', '1h'], { input: ['y'] }).code, 0, key);
+    const was = overrides(s)[0];
+    assert.equal(was.approvedBy, 'human');
+    assert.equal(run(s, ['overrides', 'extend', 'ov-1', '29d']).code, 3, key); // past 7 days, with or without yes
+    assert.equal(run(s, ['overrides', 'extend', 'ov-1', '29d'], { input: ['y'] }).code, 3, key); // past 7 days
+    assert.deepEqual(overrides(s)[0], was);
+    assert.equal(run(s, ['overrides', 'extend', 'ov-1', '2d']).code, 5, key);
+    assert.equal(run(s, ['overrides', 'extend', 'ov-1', '2d'], { input: ['y'] }).code, 0, key);
+    assert.equal(overrides(s)[0].approvedBy, 'human');
+    assert.ok(Date.parse(overrides(s)[0].expiresAt) > Date.parse(was.expiresAt));
+  }
+});
+
+test('B1: extend of an override that only lowers needs no yes and never downgrades approvedBy', () => {
+  const s = mk();
+  set(s, 'policy.profile', 'frugal', ['--expires', '1h']);
+  fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: overrides(s).map((o) => ({ ...o, approvedBy: 'human' })) }));
+  assert.equal(run(s, ['overrides', 'extend', 'ov-1', '20d']).code, 0);
+  assert.equal(overrides(s)[0].approvedBy, 'human');
+});
+
+test('B2: --expires and --until are refused with any layer but session, and nothing is written', () => {
+  const s = mk();
+  const before = tree(s.root);
+  for (const layer of ['user', 'workspace', 'default']) {
+    assert.equal(set(s, 'policy.permissiveness', '3', ['--layer', layer, '--expires', '2h'], { input: ['y'] }).code, 7, layer);
+    assert.equal(run(s, ['profile', 'use', 'frugal', '--layer', layer, '--until', '1h'], { input: ['y'] }).code, 7, layer);
+  }
+  assert.deepEqual(tree(s.root), before);
+  assert.equal(set(s, 'policy.permissiveness', '3', ['--layer', 'session', '--expires', '2h'], { input: ['y'] }).code, 0);
+});
+
+test('B3: a secret in --why is refused by every command and nothing is written', () => {
+  const s = mk();
+  set(s, 'policy.profile', 'frugal', ['--expires', '1h']);
+  set(s, 'policy.caps.parallel.max', '2');
+  const before = tree(s.root);
+  const why = ['--why', `ghp_${'A'.repeat(24)}`];
+  for (const argv of [['profile', 'use', 'frugal', ...why], ['undo', ...why], ['overrides', 'cancel', 'ov-1', ...why], ['overrides', 'extend', 'ov-1', '1h', ...why], ['config', 'set', 'policy.profile', 'frugal', ...why]]) {
+    const r = run(s, argv, { input: ['y'] });
+    assert.equal(r.code, 3, argv.join(' '));
+    assert.match(r.errs, /SECRET_IN_CONFIG/);
+  }
+  assert.deepEqual(tree(s.root), before);
+});
+
+test('N2: __proto__, constructor and prototype are never a key segment', () => {
+  const s = mk();
+  const before = tree(s.root);
+  for (const seg of ['__proto__', 'constructor', 'prototype']) assert.equal(set(s, `policy.caps.spend.${seg}.weekPct`, '999', [], { input: ['y'] }).code, 6, seg);
+  assert.equal({}.weekPct, undefined);
+  assert.deepEqual(tree(s.root), before);
+});
+
+test('N1: a token issued for the workspace layer here is no good in another workspace', () => {
+  const s = mk();
+  const other = path.join(s.root, 'ws-other');
+  fs.cpSync(s.ws, other, { recursive: true });
+  set(s, 'policy.caps.parallel.max', '3', ['--layer', 'workspace', '--dry-run']);
+  const token = tokenOf(s);
+  assert.ok(token);
+  assert.equal(set(s, 'policy.caps.parallel.max', '3', ['--layer', 'workspace'], { env: { AIPEX_HUMAN_APPROVAL: token, AIPEX_WORKSPACE: other } }).code, 5);
+  assert.equal(set(s, 'policy.caps.parallel.max', '3', ['--layer', 'workspace'], { env: { AIPEX_HUMAN_APPROVAL: token } }).code, 0);
+  assert.equal(set(s, 'policy.caps.parallel.max', '3', ['--layer', 'workspace', '--dry-run']).code, 0);
+});
+
+test('N3: leadership.harness, mix measure/window and gates.notify are no longer neutral', () => {
+  for (const key of ['policy.leadership.harness', 'policy.mix.*.measure', 'policy.mix.*.window', 'policy.gates.notify']) assert.notEqual(KEY_DOCS[key][0], 'neutral', key);
+  const s = mk();
+  assert.equal(set(s, 'policy.leadership.harness', 'h-a').code, 5);
+});
+
+test('N5: undo without an id skips an override that belongs to another workspace', () => {
+  const s = mk({ 'ws:workspace': { id: 'ws-1' } });
+  set(s, 'policy.caps.parallel.max', '2');
+  set(s, 'freeze.classes', 'frontier', ['--expires', '2h']);
+  const away = { AIPEX_WORKSPACE: path.join(s.root, 'none'), CLAUDE_PROJECT_DIR: s.root };
+  const r = run(s, ['undo'], { env: away, input: ['y'] });
+  assert.equal(r.code, 0, r.errs);
+  assert.equal(policy(s)?.caps?.parallel?.max, undefined);
+  assert.equal(overrides(s).length, 1);
+});

@@ -87,7 +87,8 @@ function distance(a, b) {
 const suggest = (key) => KEY_PATTERNS().find((k) => distance(k.replace('.*', ''), key) <= 2);
 
 /** The row of a settable key; `policy.permissiveness` alone is the scalar form of its per-billing map. */
-const specFor = (key) => (key === 'policy.permissiveness' ? keySpec('policy.permissiveness.free') : keySpec(key));
+const UNSAFE_SEG = /(^|\.)(__proto__|constructor|prototype)(\.|$)/;
+const specFor = (key) => (UNSAFE_SEG.test(key) ? null : key === 'policy.permissiveness' ? keySpec('policy.permissiveness.free') : keySpec(key));
 const docFor = (key) => { const s = specFor(key); return s ? KEY_DOCS[s.key] : null; };
 
 function refuseKey(key) {
@@ -225,8 +226,9 @@ const out = (ctx, data, lines, code = 0, needsApproval = null, errors = []) => {
  * The single gate of §4.3. Returns `{ done }` (exit code: dry run), or `{ approvedBy, spend }` to go on.
  * `bind` ties a token to the content it was issued for.
  */
-function gate(ctx, { op, bind, need, judged, data, summary }) {
-  const changeId = `cfg-${sha(JSON.stringify(op)).slice(0, 16)}`;
+function gate(ctx, { op, bind, need, judged, data, summary, scope = null }) {
+  // `scope`: the workspace a change is for, so a token approved for one place is no good in another (N1)
+  const changeId = `cfg-${sha(JSON.stringify(scope ? [...op, { workspace: scope }] : op)).slice(0, 16)}`;
   const approval = { id: changeId, summary, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
   if (ctx.o.dryRun) {
     const lines = [summary];
@@ -238,12 +240,14 @@ function gate(ctx, { op, bind, need, judged, data, summary }) {
     }
     return { done: out(ctx, { ...data, dryRun: true }, lines) };
   }
-  if (!need) return { approvedBy: 'none-needed', spend: () => {} };
+  if (!need) return { approvedBy: 'none-needed' };
   const token = ctx.env.AIPEX_HUMAN_APPROVAL;
   const refuse = (id) => ({ done: out(ctx, data, [`${summary}`, errorOf(id)[`message_${ctx.lang}`]], 5, approval, [errorOf(id)]) });
   if (token) {
     if (!checkApproval(changeId, token, { env: ctx.env, now: ctx.now, bind })) return refuse('APPROVAL_INVALID');
-    return { approvedBy: 'human', spend: () => consumeApproval(changeId, token, { env: ctx.env, now: ctx.now, bind }) };
+    // single use: spent before anything is written, so two processes cannot both use it (N6)
+    if (!consumeApproval(changeId, token, { env: ctx.env, now: ctx.now, bind })) return refuse('APPROVAL_INVALID');
+    return { approvedBy: 'human' };
   }
   const reader = makeReader(ctx.input);
   if (!reader) return refuse('APPROVAL_REQUIRED');
@@ -251,7 +255,7 @@ function gate(ctx, { op, bind, need, judged, data, summary }) {
   say(summary);
   const q = makeAsk({ reader, log: say, lang: ctx.lang });
   if (!q.yesNo(ctx.lang === 'pt' ? 'Aplicar? [s/N]' : 'Apply? [y/N]')) return refuse('APPROVAL_REQUIRED');
-  return { approvedBy: 'human', spend: () => {} };
+  return { approvedBy: 'human' };
 }
 
 const actorOf = (ctx) => (ctx.o.via === 'skill' ? { kind: 'ai', label: 'config-chat' } : { kind: 'human', label: 'cli' });
@@ -312,7 +316,7 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
   const summary = `${layer}: ${diff.map((d) => `${d.key} ${JSON.stringify(d.from)} -> ${JSON.stringify(d.to)}`).join('; ')}\n${effect}`;
   const data = { changed: false, changeId: null, diff, effect, temporary: false, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
   const hashes = Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.hash]));
-  const g = gate(ctx, { op, bind: JSON.stringify(hashes), need: ctx.forceYes || needsYes(judged, before.effective, layer), judged, data, summary });
+  const g = gate(ctx, { op, bind: JSON.stringify(hashes), need: ctx.forceYes || needsYes(judged, before.effective, layer), judged, data, summary, scope: layer === 'workspace' ? ctx.workspace : null });
   if ('done' in g) return g.done;
   pruneExpiredOverrides({ env: ctx.env, now: ctx.now });
   const w = applyChange({
@@ -323,7 +327,6 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
     extra: ctx.o.via === 'skill' ? { saw: effect } : {},
   });
   if (!w.ok) throw new Fail(w.id);
-  g.spend();
   return out(ctx, { ...data, changed: true, changeId: w.id }, [summary, `${w.id} applied. Undo: aipex undo ${w.id}`]);
 }
 
@@ -354,6 +357,16 @@ const nextOverrideId = (ctx, list) => {
   return `ov-${Math.max(0, ...used.map((x) => Number(/^ov-(\d+)$/.exec(x)?.[1] || 0))) + 1}`;
 };
 
+/** The effective configuration with `list` as the active overrides, judged as if approved: the loader refuses an unapproved raise, and the gate is where it gets judged. */
+const simOverrides = (ctx, list) => load(ctx, { workspace: ctx.workspace, overlay: { [userPath(ctx.env, 'overrides')]: overridesBody(list.map((o) => ({ ...o, approvedBy: 'human' }))) } });
+
+/** Does this override, by its own effect, raise spend or permissiveness? Compares the world with and without it; fails closed. */
+function overrideRaises(ctx, cur) {
+  const all = live(ctx, overridesFile(ctx).list);
+  const [a, b] = [simOverrides(ctx, all.filter((o) => o.id !== cur.id)), simOverrides(ctx, all)];
+  return !!cur.allow || !a.effective || !b.effective || judge(compare(a.effective, b.effective)).raises;
+}
+
 /** Replaces records of `overrides.json`: `edits` is `[{ id, to }]` (`to` null removes). Gated and journaled. */
 function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null, forceRaise = false }) {
   const { list } = overridesFile(ctx);
@@ -367,15 +380,12 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
     changes.push({ key: `overrides.${id}`, from, to });
   }
   const file = userPath(ctx.env, 'overrides');
-  const workspace = ctx.workspace;
   // an override is only judged where it applies: elsewhere its effect would read as nothing
   const here = workspaceId(ctx);
   const away = changes.find((c) => ((c.from || c.to)?.workspace ?? null) !== here);
   if (away) throw new Fail('OTHER_WORKSPACE', away.key);
-  // judged as if approved: the loader refuses an unapproved raise, and this is where it gets judged
-  const sim = (l) => load(ctx, { workspace, overlay: { [file]: overridesBody(l.map((o) => ({ ...o, approvedBy: 'human' }))) } });
-  const before = sim(current);
-  const after = sim(next);
+  const before = simOverrides(ctx, current);
+  const after = simOverrides(ctx, next);
   const known = new Set(before.errors.map((e) => `${e.id}|${e.key}`));
   const bad = after.errors.filter((e) => !known.has(`${e.id}|${e.key}`));
   if (bad.length || !before.effective || !after.effective) {
@@ -391,21 +401,21 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   const effect = effectSentence(rows, judged, expiresAt);
   const data = { changed: false, changeId: null, diff, effect, temporary: true, expiresAt, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
   const need = needsYes(judged, before.effective, 'session');
-  const g = gate(ctx, { op, bind: JSON.stringify(current), need, judged, data, summary: effect });
+  const g = gate(ctx, { op, bind: JSON.stringify(current), need, judged, data, summary: effect, scope: here || ctx.workspace || null });
   if ('done' in g) return g.done;
   pruneExpiredOverrides({ env: ctx.env, now: ctx.now });
   if (!same(live(ctx, overridesFile(ctx).list), current)) throw new Fail('CONFIG_CONCURRENT');
   const change = newChangeId(ctx.now);
   const roots = [userDir(ctx.env)];
+  const keep = (o) => (o.approvedBy === 'human' ? 'human' : g.approvedBy); // a yes once given is never downgraded
   const lines = changes.map((c, i) => JSON.stringify({
     schema: 'aipex/journal/1', id: `${change}-${i + 1}`, change, at: new Date(ctx.now).toISOString(), layer: 'session', key: c.key, from: c.from,
-    to: c.to && { ...c.to, approvedBy: g.approvedBy }, actor: actorOf(ctx), why, via: ctx.o.via || 'cli', approvedBy: g.approvedBy,
+    to: c.to && { ...c.to, approvedBy: keep(c.to) }, actor: actorOf(ctx), why, via: ctx.o.via || 'cli', approvedBy: g.approvedBy,
     raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness, expiresAt, revertOf, ...(ctx.o.via === 'skill' ? { saw: effect } : {}),
   }));
   writeGuarded(userPath(ctx.env, 'journal'), `${lines.join('\n')}\n`, roots, { append: true });
   const touched = new Set(edits.map((e) => e.id));
-  writeGuarded(file, overridesBody(next.map((o) => (touched.has(o.id) ? { ...o, approvedBy: g.approvedBy } : o))), roots);
-  g.spend();
+  writeGuarded(file, overridesBody(next.map((o) => (touched.has(o.id) ? { ...o, approvedBy: keep(o) } : o))), roots);
   const ids = edits.map((e) => e.id).join(', ');
   return out(ctx, { ...data, changed: true, changeId: change, overrideId: edits[0].id }, [effect, `${change} applied (${ids}). Undo: aipex undo ${change}`]);
 }
@@ -437,7 +447,7 @@ function setCmd(ctx, [key, raw]) {
   if (hasSecret([value, o.why])) throw new Fail('SECRET_IN_CONFIG', key);
   const layer = o.layer || (o.expires ? 'session' : 'user');
   if (layer === 'default') throw new Fail('LAYER_NOT_ALLOWED', key);
-  if (o.expires && layer === 'workspace') throw new Fail('LAYER_NOT_ALLOWED', key);
+  if (o.expires && layer !== 'session') throw new Fail('LAYER_NOT_ALLOWED', key); // temporary means a session override, never a file edit
   const op = ['set', key, value, layer, o.kinds || null];
   const frozen = /^freeze\.(rungs|classes|harnesses)$/.exec(key);
   if (frozen || key === 'allow') {
@@ -500,7 +510,10 @@ function undoCmd(ctx, [wanted, ...extra]) {
   const group = (e) => e.change || e.id;
   const reverted = new Set(journal.map((e) => e.revertOf).filter(Boolean));
   const open = journal.filter((e) => !e.revertOf && !reverted.has(group(e)) && !['expiry', 'migration'].includes(e.actor?.kind));
-  const id = wanted || (open.length ? group(open.at(-1)) : null);
+  // without an id: the last change that is this workspace's (overrides of another workspace are not ours to undo)
+  const here = workspaceId(ctx);
+  const mine = open.filter((e) => e.layer !== 'session' || ((e.to || e.from)?.workspace ?? null) === here);
+  const id = wanted || (mine.length ? group(mine.at(-1)) : null);
   const entries = open.filter((e) => group(e) === id);
   if (!entries.length) throw new Fail('UNKNOWN_CHANGE', id || 'last');
   const later = open.slice(open.indexOf(entries.at(-1)) + 1).filter((e) => entries.some((x) => x.key === e.key));
@@ -567,7 +580,7 @@ function profileCmd(ctx, [sub, a, b, ...extra]) {
     if (!PROFILES.includes(a)) edits[0] = ['policy.profile', 'custom'];
     if (hasSecret(edits)) throw new Fail('SECRET_IN_CONFIG', a);
     const layer = ctx.o.layer || (ctx.o.until ? 'session' : 'user');
-    if (!['user', 'workspace', 'session'].includes(layer) || (ctx.o.until && layer === 'workspace')) throw new Fail('LAYER_NOT_ALLOWED', 'policy.profile');
+    if (!['user', 'workspace', 'session'].includes(layer) || (ctx.o.until && layer !== 'session')) throw new Fail('LAYER_NOT_ALLOWED', 'policy.profile');
     for (const [key] of edits) { refuseKey(key); if (!specFor(key).layers.includes(layer)) throw new Fail('LAYER_NOT_ALLOWED', key); }
     const op = ['profile', a, layer, edits];
     if (layer === 'session') {
@@ -646,8 +659,7 @@ function overridesCmd(ctx, [sub, id, dur, ...extra]) {
   const m = /^(\d+)([mhd])$/.exec(dur);
   if (!m || !Number(m[1])) throw new Fail('EXPIRES_BAD', dur);
   const expiresAt = new Date(Date.parse(cur.expiresAt) + Number(m[1]) * UNIT[m[2]]).toISOString();
-  const raising = !!cur.allow || loadEffectiveConfig({ workspace: ctx.workspace, env: bare(ctx.env), now: ctx.now }).effective?.overrides.active.find((a) => a.id === id)?.raises !== false;
-  return writeOverrides(ctx, { edits: [{ id, to: { ...cur, expiresAt } }], op: ['extend', id, dur], why, expiresAt, forceRaise: raising });
+  return writeOverrides(ctx, { edits: [{ id, to: { ...cur, expiresAt } }], op: ['extend', id, dur], why, expiresAt, forceRaise: overrideRaises(ctx, cur) });
 }
 
 // ---- entry
@@ -680,6 +692,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const run = { config: sub === 'set' ? setCmd : null, explain: explainCmd, history: historyCmd, undo: undoCmd, profile: profileCmd, export: exportCmd, overrides: overridesCmd }[head];
   try {
     if (bad || !run) throw new Fail('USAGE');
+    if (hasSecret(o.why)) throw new Fail('SECRET_IN_CONFIG', 'why'); // every command, before anything is written
     return run(ctx, args);
   } catch (e) {
     if (!(e instanceof Fail)) throw e;
