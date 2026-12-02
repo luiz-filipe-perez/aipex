@@ -491,18 +491,20 @@ export const nowMs = (now, env) => {
   return Number.isFinite(t) ? t : Date.now();
 };
 
+const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
 /**
- * Where an override lives (B6): `null` is global and applies everywhere; otherwise it names a workspace, by the id
- * of its `.aipe/workspace.json` or, when there is none, by its resolved path. Gate and loader share this.
+ * Where an override lives (B6, B7): a workspace's real path, nothing else. The `id` of `.aipe/workspace.json` is
+ * returned for display only: anyone can write that file, so it never decides a scope. Gate and loader share this.
  */
 export function scopeOf(workspace) {
   let id = null;
-  const dir = workspace ? path.resolve(workspace) : null;
+  const dir = workspace ? real(workspace) : null;
   if (dir) try { const w = JSON.parse(fs.readFileSync(wsPath(dir, 'workspace'), 'utf8')); if (typeof w.id === 'string') id = w.id; } catch {}
-  return { id, dir, name: id || dir, has: (w) => w == null || (dir !== null && (w === dir || (id !== null && w === id))) };
+  return { id, dir, name: dir, has: (w) => w == null || (dir !== null && typeof w === 'string' && real(w) === dir) };
 }
 
-function build(preset, { workspace, env, at, includeUser = true, includeSession = true, overlay }) {
+function build(preset, { workspace, env, at, live = at, includeUser = true, includeSession = true, overlay }) {
   const ctx = newCtx(overlay);
   const m = merger(ctx);
   m.apply({ name: 'default', flat: flatten(defaults(preset), ctx, new Map(), [], true) });
@@ -535,8 +537,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
     m.freezeBase();
     for (const o of readOverrides(env, userDisplay('overrides'), ctx)) {
       if (!scope.has(o.workspace)) continue;
-      const exp = Date.parse(o.expiresAt);
-      if (!(exp > at)) continue;
+      if (!(Date.parse(o.expiresAt) > live)) continue;
       const set = isObj(o.set) ? Object.entries(o.set) : [];
       if (set.some(([k]) => /^(accounts|approvals|approvers)(\.|\[|$)/.test(k))) { ctx.err('LAYER_FORBIDDEN', `${o.id}.set`); continue; }
       const flat = flatten(nested(set), ctx);
@@ -598,7 +599,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
 
 /** 012 §5 visibility: one entry per override of this workspace that is still active. Reads only. */
 export function activeOverrides({ workspace = null, env = process.env, now } = {}) {
-  const at = nowMs(now, env);
+  const at = nowMs(now, {}); // AIPEX_NOW never reaches the loader (N22)
   const scope = scopeOf(workspace);
   return readOverrides(env, userDisplay('overrides'), newCtx()).filter((o) => scope.has(o.workspace) && Date.parse(o.expiresAt) > at);
 }
@@ -635,8 +636,9 @@ export function pruneExpiredOverrides({ env = process.env, now } = {}) {
  */
 export function loadEffectiveConfig({ workspace = null, env = process.env, now, overlay } = {}) {
   const at = nowMs(now, env);
-  let r = build('moderate', { workspace, env, at, overlay });
-  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') r = build(r.effective.preset, { workspace, env, at, overlay });
+  const live = nowMs(now, {}); // expiry reads the real clock: AIPEX_NOW never revives an expired override (N22)
+  let r = build('moderate', { workspace, env, at, live, overlay });
+  if (!r.ctx.errors.length && r.effective.preset !== 'moderate') r = build(r.effective.preset, { workspace, env, at, live, overlay });
   const { ctx, effective } = r;
   if (ctx.errors.length) return { ok: false, errors: ctx.errors, warnings: ctx.warnings };
   return { ok: true, effective: deepFreeze(effective), errors: [], warnings: ctx.warnings };

@@ -572,7 +572,7 @@ test('config: cortex keys tighten only from the workspace, keep hard bounds, and
   const ovFile = path.join(raise.env.AIPEX_HOME, 'state', 'overrides.json');
   fs.mkdirSync(path.dirname(ovFile), { recursive: true });
   fs.writeFileSync(ovFile, JSON.stringify({ overrides: [{ id: 'o1', workspace: null, expiresAt: '2026-11-25T00:00:00Z', set: { 'cortex.approval': 'leader-choice' } }] }));
-  const r = loadEffectiveConfig({ workspace: raise.ws, env: raise.env });
+  const r = loadEffectiveConfig({ workspace: raise.ws, env: raise.env, now: raise.env.AIPEX_NOW });
   assert.equal(r.ok, false);
   assert.ok(r.errors.some((x) => x.id === 'OVERRIDE_UNAPPROVED'));
 });

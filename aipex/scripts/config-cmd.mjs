@@ -35,6 +35,7 @@ const M = {
   OTHER_WORKSPACE: [3, '`{key}` belongs to another workspace: run this inside it (or with --workspace).', '`{key}` é de outro workspace: rode dentro dele (ou com --workspace).'],
   NO_STATE_DIR: [3, 'No AIPe workspace here for the workspace layer.', 'Não há workspace do AIPe aqui para a camada workspace.'],
   CONFIG_INVALID: [3, 'The configuration would not load with this change, so nothing was written.', 'A configuração não carregaria com essa mudança, então nada foi gravado.'],
+  CONFIG_BUSY: [9, 'Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'],
   CONFIG_CONCURRENT: [9, 'A file changed while this ran; run it again.', 'Um arquivo mudou durante a execução; rode de novo.'],
   EXPIRES_BAD: [2, '`{key}` is not a time in the future (30m, 2h, 1d, fri, eod, eow or ISO 8601).', '`{key}` não é um momento futuro (30m, 2h, 1d, fri, eod, eow ou ISO 8601).'],
   EXPIRES_TOO_LONG: [3, 'A temporary change lasts at most 7 days when it raises and 30 days when it lowers; for longer, use a normal edit (without --expires).', 'Uma mudança temporária dura no máximo 7 dias quando aumenta e 30 quando reduz; para mais, faça uma edição normal (sem --expires).'],
@@ -300,7 +301,7 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
   const hashes = Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.hash]));
   const g = gate(ctx, { op, bind: JSON.stringify(hashes), need: ctx.forceYes || needsYes(judged, before.effective, layer), judged, data, summary, scope: layer === 'workspace' ? ctx.workspace : null });
   if ('done' in g) return g.done;
-  pruneExpiredOverrides({ env: ctx.env, now: ctx.now });
+  pruneLocked(ctx);
   const w = applyChange({
     env: ctx.env, workspace, layer, now: ctx.now, tolerateExisting: true, revertOf,
     files: Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.next])), before: hashes,
@@ -314,6 +315,13 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
 
 // ---- overrides (012 §5)
 
+/** The pruning rewrites `overrides.json`, so it takes the writers' lock; held by another writer, it waits for the next write (N23). */
+function pruneLocked(ctx) {
+  const release = acquireLock(`${userPath(ctx.env, 'overrides')}.lock`, [userDir(ctx.env)]);
+  if (!release) return;
+  try { pruneExpiredOverrides({ env: ctx.env, now: ctx.now }); } finally { release(); }
+}
+
 const overridesFile = (ctx) => {
   const raw = readText(userPath(ctx.env, 'overrides'));
   if (raw === null) return { list: [] };
@@ -322,6 +330,8 @@ const overridesFile = (ctx) => {
 const overridesBody = (list) => `${JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: list }, null, 2)}\n`;
 const live = (ctx, list) => list.filter((o) => Date.parse(o.expiresAt) > ctx.now);
 /** The scope a new override gets: the workspace id, else its resolved path, else global (null) (B6). */
+/** Is the record's `workspace` this run's scope? Compared by real path, so a symlink and its target are one place (N21). */
+const inScope = (ctx, w) => (w == null ? !ctx.workspace : !!ctx.workspace && scopeOf(ctx.workspace).has(w));
 const scopeName = (ctx) => (ctx.workspace ? scopeOf(ctx.workspace).name : null);
 
 function readJournal(ctx) {
@@ -365,8 +375,8 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   const file = userPath(ctx.env, 'overrides');
   // an override is only judged where it applies: elsewhere its effect would read as nothing
   const here = scopeName(ctx);
-  // taking a global one away (it only lowers) is allowed from anywhere
-  const away = changes.find((c) => ((c.from || c.to)?.workspace ?? null) !== here && !(c.to === null && c.from?.workspace == null));
+  // taking a global one, or one whose workspace is gone, away (it only lowers) is allowed from anywhere
+  const away = changes.find((c) => !inScope(ctx, (c.from || c.to)?.workspace) && !(c.to === null && (c.from?.workspace == null || (typeof c.from.workspace === 'string' && !fs.existsSync(c.from.workspace)))));
   if (away) throw new Fail('OTHER_WORKSPACE', away.key);
   const removeOnly = edits.every((e) => e.to === null); // cancelling only lowers, so it never waits on the loader being whole (B6)
   const edited = new Set(edits.map((e) => e.id));
@@ -398,14 +408,14 @@ function writeOverrides(ctx, { edits, op, why, revertOf = null, expiresAt = null
   const span = Math.max(0, ...edits.filter((e) => e.to).map((e) => Date.parse(e.to.expiresAt) - Math.min(ctx.now, Date.now())));
   if (span > (judged.raises || global ? 7 : 30) * UNIT.d) throw new Fail('EXPIRES_TOO_LONG');
   const diff = changes.map((c) => ({ layer: 'session', key: c.key, from: c.from, to: c.to }));
-  const effect = effectSentence(rows, judged, expiresAt) + (global ? ' It is global (every workspace), so it needs your yes.' : '');
+  const effect = effectSentence(rows, judged, expiresAt) + (global ? ' It is global (every workspace), so it needs your yes.' : here ? ` It applies to the workspace ${here}.` : '');
   const data = { changed: false, changeId: null, diff, effect, temporary: true, expiresAt, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness };
   const need = needsYes(judged, before.effective || { accounts: [], policy: { permissiveness: {} } }, 'session') || global;
   const g = gate(ctx, { op, bind: JSON.stringify(current), need, judged, data, summary: effect, scope: here || ctx.workspace || null });
   if ('done' in g) return g.done;
   const roots = [userDir(ctx.env)];
   const release = acquireLock(`${file}.lock`, roots); // one writer at a time: check, write and post-check are one step (N19)
-  if (!release) throw new Fail('CONFIG_CONCURRENT');
+  if (!release) throw new Fail('CONFIG_BUSY');
   try {
     return commitOverrides();
   } finally { release(); }
@@ -529,8 +539,7 @@ function undoCmd(ctx, [wanted, ...extra]) {
   const reverted = new Set(journal.map((e) => e.revertOf).filter(Boolean));
   const open = journal.filter((e) => !e.revertOf && !reverted.has(group(e)) && !['expiry', 'migration'].includes(e.actor?.kind));
   // without an id: the last change that is this workspace's (overrides of another workspace are not ours to undo)
-  const here = scopeName(ctx);
-  const mine = open.filter((e) => e.layer !== 'session' || ((e.to || e.from)?.workspace ?? null) === here);
+  const mine = open.filter((e) => e.layer !== 'session' || inScope(ctx, (e.to || e.from)?.workspace));
   const id = wanted || (mine.length ? group(mine.at(-1)) : null);
   const entries = open.filter((e) => group(e) === id);
   if (!entries.length) throw new Fail('UNKNOWN_CHANGE', id || 'last');

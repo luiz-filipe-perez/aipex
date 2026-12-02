@@ -10,7 +10,7 @@ import { world, readJson, tree, readAll, tokenOf, NOW } from './onboard-fixture.
 import { cli, parseUntil } from '../scripts/config-cmd.mjs';
 import { loadEffectiveConfig, KEY_PATTERNS, nowMs } from '../scripts/lib/config-core.mjs';
 import { KEY_DOCS } from '../scripts/lib/config-keys.mjs';
-import { userPath, wsPath, userDir } from '../scripts/lib/paths.mjs';
+import { userPath, wsPath, userDir, aipeDir } from '../scripts/lib/paths.mjs';
 import { acquireLock } from '../scripts/lib/safe-fs.mjs';
 import { acct } from './fixtures/router/fixture.mjs';
 
@@ -25,7 +25,8 @@ function run(s, argv, { input, env, terminal = true } = {}) {
 const policy = (s) => readJson(userPath(s.env, 'policy'));
 const overrides = (s) => readJson(userPath(s.env, 'overrides'))?.overrides ?? [];
 const journal = (s) => { try { return fs.readFileSync(userPath(s.env, 'journal'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
-const eff = (s, env = {}) => loadEffectiveConfig({ workspace: s.ws, env: { ...s.env, ...env } }).effective;
+// the loader reads the real clock; a test moves it only with an explicit `now` (N22)
+const eff = (s, env = {}) => { const e = { ...s.env, ...env }; return loadEffectiveConfig({ workspace: s.ws, env: e, now: e.AIPEX_NOW }).effective; };
 const later = (ms) => ({ AIPEX_NOW: new Date(Date.parse(NOW) + ms).toISOString() });
 const set = (s, key, value, more = [], opts) => run(s, ['config', 'set', key, value, ...more], opts);
 
@@ -222,7 +223,7 @@ test('an override of another workspace is not touched from here; a clash with an
 
 test('SessionStart prints one line per active override', () => {
   const s = mk();
-  set(s, 'policy.profile', 'frugal', ['--expires', '2h']);
+  set(s, 'policy.profile', 'frugal', ['--expires', '2h'], { env: { AIPEX_NOW: '' } }); // the hook reads the real clock
   const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'role.mjs'), 'context', '--session', 's1'], { env: { ...s.env, PATH: process.env.PATH, NODE_TEST_CONTEXT: '1' }, encoding: 'utf8', input: '' });
   const text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   assert.match(text, /Override ov-1: policy\.profile="frugal" until .* \(set by you\)\./);
@@ -433,7 +434,7 @@ test('N11: a covered override cannot exist any more, so cancelling the approved 
   set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '1h'], { input: ['y'] });
   set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '2h'], { input: ['y'] }); // the copy needs its own yes (B4)
   assert.equal(run(s, ['overrides', 'cancel', 'ov-1']).code, 0);
-  const r = loadEffectiveConfig({ workspace: s.ws, env: s.env });
+  const r = loadEffectiveConfig({ workspace: s.ws, env: s.env, now: s.env.AIPEX_NOW });
   assert.deepEqual(r.errors, []);
   assert.equal(r.effective.policy.escalation.maxStepsUp, 5);
 });
@@ -464,7 +465,7 @@ test('B5: an override neutral by effect but a raise to the loader needs a yes an
 
 const other = (s) => { const d = path.join(s.root, 'ws2'); fs.mkdirSync(path.join(d, '.aipe'), { recursive: true }); return d; };
 const outside = (s) => ({ AIPEX_WORKSPACE: path.join(s.root, 'none'), CLAUDE_PROJECT_DIR: s.root }); // no workspace: the global scope
-const everywhere = (s) => [s.ws, null, other(s)].map((workspace) => loadEffectiveConfig({ workspace, env: s.env }));
+const everywhere = (s) => [s.ws, null, other(s)].map((workspace) => loadEffectiveConfig({ workspace, env: s.env, now: NOW }));
 
 test('B5 parity (B6): whatever the gate lets in without a yes, the loader loads in every scope, with a workspace of its own policy', () => {
   const cases = [['policy.escalation.maxStepsUp', '5'], ['policy.economics.useItOrLoseIt', 'true'], ['policy.mix.h-a.tolerance', '50'], ['policy.escalation.afterFailures', '1'],
@@ -478,7 +479,7 @@ test('B5 parity (B6): whatever the gate lets in without a yes, the loader loads 
       const r = set(s, key, value, ['--expires', '29d', '--via', 'skill', '--why', 'tune'], { env: where === null ? outside(s) : where });
       const all = everywhere(s);
       assert.ok(all.every((x) => x.ok), `${place} ${key}=${value} exit ${r.code}: ${JSON.stringify(all.map((x) => x.errors))}`);
-      if (r.code === 0) assert.ok(overrides(s).every((o) => o.approvedBy === 'none-needed' && (place === 'inside' ? o.workspace === 'ws-p' : false)), `${place} ${key}: a no-yes override is scoped to its workspace`);
+      if (r.code === 0) assert.ok(overrides(s).every((o) => o.approvedBy === 'none-needed' && (place === 'inside' ? o.workspace === fs.realpathSync(s.ws) : false)), `${place} ${key}: a no-yes override is scoped to its workspace`);
       else { gated += 1; assert.equal(overrides(s).length, 0, `${place} ${key} wrote nothing`); }
     }
   }
@@ -489,7 +490,7 @@ test('B6: with no workspace id the override is scoped by the resolved path and o
   const s = mk({ 'ws:policy': { escalation: { maxStepsUp: 5 } } });
   const r = set(s, 'policy.escalation.maxStepsUp', '5', ['--expires', '29d', '--via', 'skill', '--why', 'x']);
   assert.equal(r.code, 0, r.errs);
-  assert.equal(overrides(s)[0].workspace, path.resolve(s.ws));
+  assert.equal(overrides(s)[0].workspace, fs.realpathSync(s.ws));
   const [here, none, ws2] = everywhere(s);
   assert.ok(here.ok && none.ok && ws2.ok);
   assert.equal(here.effective.overrides.active.length, 1);
@@ -529,11 +530,11 @@ test('B6: cancel is always possible, even when the loader already refuses the re
   fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
   put([rec('ov-1', path.resolve(s.ws))]);
   fs.writeFileSync(wsPath(s.ws, 'policy'), JSON.stringify({ escalation: { maxStepsUp: 1 } })); // the workspace hardened afterwards
-  assert.equal(loadEffectiveConfig({ workspace: s.ws, env: s.env }).ok, false);
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env: s.env, now: NOW }).ok, false);
   const c = run(s, ['overrides', 'cancel', 'ov-1']);
   assert.equal(c.code, 0, c.out + c.errs);
   assert.equal(overrides(s).length, 0);
-  assert.ok(loadEffectiveConfig({ workspace: s.ws, env: s.env }).ok);
+  assert.ok(loadEffectiveConfig({ workspace: s.ws, env: s.env, now: NOW }).ok);
   put([rec('ov-2', null)]); // a global one cancels from inside a workspace too
   assert.equal(run(s, ['overrides', 'cancel', 'ov-2']).code, 0);
   assert.equal(overrides(s).length, 0);
@@ -582,7 +583,7 @@ test('N19: a second writer waits on the lock and fails closed; the first one fin
   assert.ok(release);
   const r = set(s, 'policy.caps.parallel.max', '1', ['--expires', '1h']);
   assert.equal(r.code, 9, r.out + r.errs);
-  assert.match(r.errs + r.out, /CONFIG_CONCURRENT/);
+  assert.match(r.errs + r.out, /CONFIG_BUSY.*another aipex process is writing/i); // N25
   assert.equal(overrides(s).length, 0);
   release();
   assert.equal(set(s, 'policy.caps.parallel.max', '1', ['--expires', '1h']).code, 0);
@@ -634,4 +635,59 @@ test('N14: AIPEX_NOW does not move the gate clock outside the test runner', () =
     const left = Date.parse(overrides(s)[0].expiresAt) - Date.now();
     assert.ok(left > 6 * 864e5 && left <= 7 * 864e5, String(left));
   } finally { process.env.NODE_TEST_CONTEXT = saved; }
+});
+
+// ---- QA 012 r5
+
+const scratch = (s, files = {}) => { const d = path.join(s.root, 'scratch'); fs.mkdirSync(aipeDir(d), { recursive: true }); for (const [n, v] of Object.entries(files)) fs.writeFileSync(path.join(aipeDir(d), n), JSON.stringify(v)); return d; };
+const raise5 = ['--expires', '29d', '--via', 'skill', '--why', 'x'];
+
+test('B7: a workspace.json id never scopes an override: a draft naming the real workspace\'s path changes nothing there', () => {
+  const s = mk();
+  const d = scratch(s, { 'policy.json': { caps: { parallel: { max: 1 } } }, 'workspace.json': { id: fs.realpathSync(s.ws) } });
+  const r = set(s, 'policy.caps.parallel.max', '1', [...raise5, '--workspace', d]);
+  assert.equal(r.code, 0, r.errs);
+  assert.equal(overrides(s)[0].workspace, fs.realpathSync(d));
+  assert.equal(eff(s).policy.caps.parallel.max, 3, 'the real workspace is untouched');
+  assert.equal(loadEffectiveConfig({ workspace: d, env: s.env, now: NOW }).effective.policy.caps.parallel.max, 1, 'it applies in the draft');
+  assert.match(r.out, /applies to the workspace/); // N24
+});
+
+test('N21: a symlink and its target are one workspace; an override of a workspace that is gone can be cancelled from anywhere', () => {
+  const s = mk({ 'ws:policy': { escalation: { maxStepsUp: 5 } } });
+  const link = path.join(s.root, 'link'); fs.symlinkSync(s.ws, link);
+  assert.equal(set(s, 'policy.escalation.maxStepsUp', '5', [...raise5, '--workspace', link]).code, 0);
+  assert.equal(overrides(s)[0].workspace, fs.realpathSync(s.ws));
+  assert.equal(run(s, ['overrides', 'cancel', 'ov-1']).code, 0);
+  assert.equal(overrides(s).length, 0);
+  fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
+  const gone = { id: 'ov-7', workspace: path.join(s.root, 'renamed'), set: { 'policy.profile': 'frugal' }, freeze: null, allow: null, createdAt: NOW, expiresAt: new Date(Date.parse(NOW) + 864e5).toISOString(), why: 'x', createdBy: 'ai', approvedBy: 'none-needed' };
+  fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: [gone] }));
+  assert.equal(run(s, ['overrides', 'cancel', 'ov-7']).code, 0);
+  assert.equal(overrides(s).length, 0);
+});
+
+test('N22: a test clock set back, even under NODE_TEST_CONTEXT, does not revive an expired override', () => {
+  const s = mk();
+  fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
+  const old = { id: 'ov-1', workspace: null, set: { 'policy.profile': 'frugal' }, freeze: null, allow: null, createdAt: '2020-01-01T00:00:00Z', expiresAt: '2020-01-02T00:00:00Z', why: 'x', createdBy: 'ai', approvedBy: 'none-needed' };
+  fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: [old] }));
+  const env = { ...s.env, AIPEX_NOW: '2020-01-01T12:00:00Z', NODE_TEST_CONTEXT: '1' };
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env }).effective.policy.profile, 'balanced');
+  assert.equal(loadEffectiveConfig({ workspace: s.ws, env, now: '2020-01-01T12:00:00Z' }).effective.policy.profile, 'frugal', 'only an explicit now moves the loader');
+});
+
+test('N23/N25: pruning waits for the writers\' lock, and a busy lock says another process is writing', () => {
+  const s = mk();
+  fs.mkdirSync(path.dirname(userPath(s.env, 'overrides')), { recursive: true });
+  const old = { id: 'ov-1', workspace: null, set: {}, freeze: null, allow: null, createdAt: '2020-01-01T00:00:00Z', expiresAt: '2020-01-02T00:00:00Z', why: 'x', createdBy: 'ai', approvedBy: 'none-needed' };
+  fs.writeFileSync(userPath(s.env, 'overrides'), JSON.stringify({ schema: 'aipex/overrides/1', version: 1, overrides: [old] }));
+  const release = acquireLock(`${userPath(s.env, 'overrides')}.lock`, [userDir(s.env)]);
+  assert.ok(release);
+  try {
+    assert.equal(set(s, 'policy.caps.parallel.max', '2').code, 0);
+    assert.equal(overrides(s).length, 1, 'the expired record is left for a write that holds the lock');
+  } finally { release(); }
+  assert.equal(set(s, 'policy.caps.parallel.max', '1').code, 0);
+  assert.equal(overrides(s).length, 0);
 });
