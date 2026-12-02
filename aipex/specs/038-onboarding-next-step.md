@@ -35,14 +35,14 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
 
 ## 5. Deferred (not implemented, with the reason)
 
-- **R2 (round 4, 2026-12-02; owner recommended yes in DECISOES item 4, taken as the go-ahead)** `init --dry-run` without a terminal and `init --answers-template` (F5, A4, A5, A8). The approval gate for a **real** write does not move.
+- **R2 (round 4, 2026-12-02; implemented on branch `w/dryrun`, **awaiting the owner's yes** in DECISOES item 4: the owner did not decide; with no answer the current refusal stands and this does not go to `main`)** `init --dry-run` without a terminal and `init --answers-template` (F5, A4, A5, A8). The approval gate for a **real** write does not move.
   - `init --dry-run` with no terminal is **read-only**: it validates, shows the diff or the pending questions, issues **no token**, writes **nothing** (no token file, no journal, no config), exit 0, `tokenIssued:false`. With a terminal it behaves as before (token to the terminal).
   - `init --answers <file> --dry-run` with no terminal: diff plus the line `[dry run] Read-only: no token was issued (no terminal). Nothing was written.`, exit 0. (Was exit 5 `NO_TERMINAL`.)
   - `init --dry-run` with no terminal and no `--answers`: nothing to diff; lists the assistants that still need a billing answer and points at `--answers-template`, exit 0.
   - `init --answers-template [--json]` prints an answers file to fill in: `schema`, one `accounts` row per detected assistant (all known when none is detected) with `billing` set to a placeholder that fails validation (billing is never prefilled, 010 A14), and a `_help` line. Needs no terminal, reads no secret, writes nothing. Combines with no other flag except `--json`/`--lang`/`--harness`.
   - `init` real (no `--dry-run`) with no terminal still exits 5 `NO_TERMINAL`; `--answers` without a valid token still exits 5.
 - Installer migrating the workspace layout (A2): **done in R6** (it already did; now pinned by a test and the conflict case says the command). The `--workspace`-less install writing into the current folder (A3) is unchanged.
-- R2 (round 4): implemented, see §2. Not done: naming the bad answer key in every error (the validator already carries `key`).
+- R2 (round 4): implemented, see §2 and §5. Not done: naming the bad answer key in every error (the validator already carries `key`).
 - `status` "Router: not set up" after `init` (A7): needs its own repro.
 
 ## 6. Out of scope

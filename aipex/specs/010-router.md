@@ -504,7 +504,7 @@ F1b
 - A19. The quick path asks exactly one question per detected account (billing, with the plan for a subscription) and stores `moderate`; each of the ten full-path answers changes exactly the keys of 4.2.
 - A20. After onboarding, the workspace directory holds no billing, account, label or approver (grep); the ledger holds none either.
 - A21. `--answers` without a valid approval token writes nothing and exits 5.
-- A22. (038 R2) `init --dry-run` (with or without `--answers`) with no terminal exits 0, issues no token, writes nothing; `init --answers-template` prints a fillable answers file; `init` real with no terminal exits 5.
+- A21b. (038 R2) `init --dry-run` (with or without `--answers`) with no terminal exits 0, issues no token, writes nothing; `init --answers-template` prints a fillable answers file; `init` real with no terminal exits 5.
 
 F2 and F3 (contract level; detailed fixtures in their slices)
 - A22. Band `minimum` keeps the account at the minimum shape (one front, class one step down, `decelerate` filled, reason `DECELERATE`); at `limit` with `parallelLive` equal to `maxFronts` the account is removed; all removed by a front or a provider block exits 11 wait with `brake` (owner decision 2026-11-25).

@@ -108,6 +108,7 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (o.answers) {
     if (o.dryRun) {
       const issued = issueApproval(changeId, { env, now, bind: bindOf(files), ...(terminal ? { terminal } : {}) });
+      if (!issued.ok && issued.id !== 'NO_TERMINAL') return fail(5, issued.id);
       if (!issued.ok) { // 038 R2: with no terminal a dry run is read-only: the diff, no token, nothing written
         data.tokenIssued = false;
         if (o.json) emit(true, data, []); else log(onboardText('DRY_NO_TOKEN', lang));
@@ -245,8 +246,8 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
 const accountOf = (files, h) => (Array.isArray(files.accounts.obj.accounts) ? files.accounts.obj.accounts : []).find((e) => e && e.harness === h && !e.identifier) || null;
 
 /** `--answers-template`: an answers file to fill in. Billing is never prefilled (010 A14), so it fails validation until chosen. */
-function template({ detected, known, lang, o, log, emit }) {
-  const rows = (detected.length ? detected : known).map((h) => ({ harness: h, billing: `CHOOSE ONE OF: ${BILLING_KINDS.join(' | ')}` }));
+function template({ detected, known, files, lang, o, log, emit }) {
+  const rows = (detected.length ? detected : known).filter((h) => !answeredByPerson(accountOf(files, h))).map((h) => ({ harness: h, billing: `CHOOSE ONE OF: ${BILLING_KINDS.join(' | ')}` }));
   const t = { schema: ANSWERS_SCHEMA, _help: onboardText('TEMPLATE_HELP', lang), accounts: rows };
   if (o.json) emit(true, { template: t }, []); else log(JSON.stringify(t, null, 2));
   return 0;
@@ -286,7 +287,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       answers = raw;
       changeId = answersChangeId(raw);
     } else {
-      if (o.template) return template({ detected, known, lang, o, log, emit });
+      if (o.template) return template({ detected, known, files, lang, o, log, emit });
       const reader = makeReader(input);
       if (!reader && o.dryRun) { // 038 R2: nothing to diff without answers; say what is pending and where the template is
         const pending = detected.filter((h) => !answeredByPerson(accountOf(files, h)));

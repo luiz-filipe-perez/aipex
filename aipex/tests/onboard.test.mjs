@@ -332,6 +332,13 @@ test('R2: --answers-template prints a fillable file, no terminal, zero writes; i
   fs.writeFileSync(f, JSON.stringify(t));
   assert.equal(runInit(s, ['--answers', f, '--dry-run'], { terminal: false }).code, 0);
   assert.equal(runInit(s, ['--answers-template', '--answers', f], { terminal: false }).code, 2);
+  assert.ok(JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'schemas', 'answers.schema.json'), 'utf8')).properties._help); // N1: the template's _help is in the published schema
+  // N2: an already answered account is not listed again
+  const g = path.join(s.root, 'one.json');
+  fs.writeFileSync(g, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  assert.equal(runInit(s, ['--answers', g, '--dry-run']).code, 0);
+  assert.equal(runInit(s, ['--answers', g], { env: { AIPEX_HUMAN_APPROVAL: tokenOf(s) } }).code, 0);
+  assert.deepEqual(JSON.parse(runInit(s, ['--answers-template'], { terminal: false }).out).accounts.map((a) => a.harness), ['h-b']);
   assert.equal(runInit(s, ['--answers-template', '--dry-run'], { terminal: false }).code, 2);
 });
 

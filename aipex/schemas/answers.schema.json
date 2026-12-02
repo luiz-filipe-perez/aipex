@@ -9,6 +9,7 @@
   "additionalProperties": false,
   "properties": {
     "schema": { "const": "aipex/answers/1", "x-risk": "neutral" },
+    "_help": { "type": "string", "x-risk": "neutral" },
     "harnesses": { "type": "object", "properties": { "disabled": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false, "x-risk": "raises-spend" },
     "leadership": { "type": "object", "properties": { "mode": { "enum": ["strongest", "multimodel"] }, "harness": { "type": ["string", "null"] }, "harnesses": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false, "x-risk": "raises-spend" },
     "preset": { "enum": ["conservative", "moderate", "liberal"], "x-risk": "raises-permissiveness" },
