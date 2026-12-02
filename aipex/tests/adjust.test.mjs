@@ -9,6 +9,8 @@ import { world, tokenOf, tree } from './onboard-fixture.mjs';
 import { cli } from '../scripts/adjust.mjs';
 import { wsPath, userPath } from '../scripts/lib/paths.mjs';
 import { parseFile, renderItem, classify, effective, injection, normalize, positive, approvalHash, isoOk, KINDS } from '../scripts/lib/adjust-core.mjs';
+import { CTRL } from '../scripts/lib/adjust-core.mjs';
+const CTRL_TEST = (c) => CTRL.test(c);
 import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
 
 const ROLE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'role.mjs');
@@ -239,7 +241,7 @@ test('B4 undo: add/pause/resume print a command that exists; others say pending,
   assert.doesNotMatch(a.out, /aipex undo/);
   assert.equal(run(s, ['pause', 'adj-1', '--json']).json().data.undo, 'aipex adjust resume adj-1');
   assert.equal(run(s, ['resume', 'adj-1', '--json']).json().data.undo, 'aipex adjust pause adj-1');
-  assert.equal(run(s, ['remove', 'adj-1', '--json']).json().data.undo.startsWith('pending (Spec 012 undo)'), true);
+  assert.match(run(s, ['remove', 'adj-1', '--json']).json().data.undo, /^aipex adjust add "Use pnpm for this project\." \(aipex undo does not cover adjustments\)/); // P7: no "pending"
   assert.equal(lines(local(s)).length, 0);
   addK(s, 'Use pnpm for this project.', 'package-manager'); assert.equal(run(s, ['remove', 'adj-2']).code, 0); // the printed inverse really works
 });
@@ -472,7 +474,7 @@ test('r3 N2 an approval is bound to the workspace folder: a copied id, a missing
   assert.match(run(t, ['list']).out, /awaiting your yes/);
 });
 
-test('QA-013 r4 N1: variation selectors, U+034F, U+3164 and U+2800 in a team line drop the item; output shows them escaped', () => {
+test('QA-013 r4 N1: variation selectors, U+034F and U+3164 in a team line drop the item; output shows them escaped', () => {
   const s = mk();
   const vs = String.fromCodePoint(0xfe00, 0xe0100, 0xe01ef, 0x34f, 0x3164);
   assert.doesNotMatch(vs, /[\x20-\x7e]/);
@@ -494,4 +496,16 @@ test('QA-013 r4 N5: a malformed line stops only its own id and writes to its own
   assert.equal(run(s, ['add', 'Use small functions.', '--kind', 'tone'], { input: ['y'] }).code, 0, 'a local write is not blocked by the team file');
   const id = (JSON.parse(run(s, ['list', '--json']).out).data.items.find((i) => i.source === 'local') || {}).id;
   assert.equal(run(s, ['promote', id], { input: ['y'] }).code, 3, 'a write to the team file is blocked');
+});
+
+test('QA r5 N4 N5 N7: honest CTRL comment, malformed ids count in maxId, VS16 gets its own message', () => {
+  const core = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'scripts', 'lib', 'adjust-core.mjs'), 'utf8');
+  assert.doesNotMatch(core, /braille blank hide/); // N4: the comment no longer claims U+2800
+  for (const c of ['\ufe0f', '\u034f', '\u3164']) assert.ok(CTRL_TEST(c), c);
+  const s = mk(); // N5
+  SEED(s, '- adj-1 | active | rule: Docs in docs/.\u2028x\n', team);
+  assert.equal(run(s, ['add', 'Use small functions.', '--kind', 'tone'], { input: ['y'] }).code, 0);
+  assert.equal(lines(local(s))[0].split(' | ')[0], '- adj-2');
+  const r = run(mk(), ['add', 'Great job \u{1F44D}\ufe0f', '--kind', 'tone'], { input: ['y'] }); // N7
+  assert.equal(r.code, 3); assert.match(r.errs, /invisible/); assert.doesNotMatch(r.errs, /1 to \d+ characters/);
 });

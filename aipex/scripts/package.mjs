@@ -124,6 +124,10 @@ function buildPackage(ch, src, meta, compat, dropped = []) {
       files.set(f, /^skills\/[^/]+\/SKILL\.md$/.test(f) ? Buffer.from(fmt(b.toString('utf8'))) : b);
     }
   }
+  // QA r5 N3: after the symlink filter, at least one agent and one skill must really be in the package
+  for (const [d, re] of [['agents', /^agents\/[^/]+\.md$/], ['skills', /^skills\/[^/]+\/SKILL\.md$/]]) {
+    if (![...files.keys()].some((f) => re.test(f))) throw Object.assign(new Error(`no ${d} left to package (all missing, empty or symlinked)`), { file: d });
+  }
   return files;
 }
 
