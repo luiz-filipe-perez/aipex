@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { userDir, userPath, wsPath, userDisplay } from './lib/paths.mjs';
+import { userDir, userPath, wsPath, userDisplay, stateDir } from './lib/paths.mjs';
+import { parseFile, renderFile, renderItem, MAX_ACTIVE } from './lib/adjust-core.mjs';
+import { workspaceId, rootOf } from './lib/adjust-io.mjs';
 import { writeGuarded, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange } from './lib/config-write.mjs';
@@ -45,6 +47,9 @@ const M = {
   APPROVAL_REQUIRED: [5, 'This needs your yes. Run it at a terminal, or run it with --dry-run at a terminal and repeat with AIPEX_HUMAN_APPROVAL=<token>. Nothing was written.', 'Isto precisa do seu sim. Rode num terminal, ou rode com --dry-run num terminal e repita com AIPEX_HUMAN_APPROVAL=<token>. Nada foi gravado.'],
   APPROVAL_INVALID: [5, 'The approval token is not valid for this change. Nothing was written.', 'O token de aprovação não vale para esta mudança. Nada foi gravado.'],
   UNDO_UNSUPPORTED: [7, '`{key}` cannot be undone by this command (accounts and catalog changes keep a snapshot in your user state folder).', '`{key}` não pode ser desfeita por este comando (mudanças de conta e catálogo guardam uma cópia na sua pasta de estado de usuário).'],
+  ADJ_UNDO_SCOPE: [3, '`{key}` is not an adjustment of this workspace, or its file is not one of the two adjustment files: nothing was touched.', '`{key}` não é um ajuste deste workspace, ou o arquivo dele não é um dos dois arquivos de ajustes: nada foi tocado.'],
+  ADJ_UNDO_CHANGED: [9, '`{key}` changed since that adjustment (or the file cannot be read, or the restored item would not fit); undo would overwrite it, so nothing was written.', '`{key}` mudou depois desse ajuste (ou o arquivo não pode ser lido, ou o item restaurado não caberia); desfazer sobrescreveria, então nada foi gravado.'],
+  ADJ_UNDO_APPROVE: [7, '`{key}` has no line change to undo (an approval or a no-op edit); use `aipex adjust pause` or `remove`.', '`{key}` não tem mudança de linha para desfazer (uma aprovação ou edição sem efeito); use `aipex adjust pause` ou `remove`.'],
   IMPORT_BAD: [3, '`{key}` is not a valid AIPEx preset file (a plain regular JSON file under 64 KB, schema aipex/preset/1).', '`{key}` não é um arquivo de preset válido do AIPEx (um JSON comum, regular, com menos de 64 KB, schema aipex/preset/1).'],
   IMPORT_KEY: [3, '`{key}` is not a setting a preset may carry.', '`{key}` não é uma configuração que um preset pode trazer.'],
   SCHEMA_NEWER: [3, '`{key}` was written by a newer AIPEX. Update before editing.', '`{key}` foi escrito por uma versão mais nova do AIPEX. Atualize antes de editar.'],
@@ -540,17 +545,64 @@ function historyCmd(ctx, rest) {
   return out(ctx, { changes: list }, list.length ? list.map((e) => `${e.at}  ${e.change || e.id}  ${e.layer}  ${e.key}  ${JSON.stringify(e.from)} -> ${JSON.stringify(e.to)}  ${e.actor?.kind}${e.revertOf ? `  (reverts ${e.revertOf})` : ''}${e.why ? `  "${e.why}"` : ''}`) : ['No changes. / Nenhuma mudança.']);
 }
 
+const isAdj = (e) => e.key.startsWith('adjustments.');
+/** An adjustment entry is ours only for this workspace id AND real folder, the same binding the approvals use (013 §3.6). */
+const ownAdj = (ctx, e) => !!ctx.workspace && e.workspace === workspaceId(ctx.workspace) && e.root === rootOf(ctx.workspace);
+
+/** 012 §3 undo of an adjustment: revert one item line from the journal's `from`, only if the line is still the journal's `to`. */
+function undoAdjust(ctx, id, entries, why) {
+  const adj = entries.filter((x) => x.via === 'adjust');
+  const e = adj.find((x) => x.layer === 'workspace') || adj[0]; // a team change also echoes in the user journal
+  if (!e || adj.some((x) => x.key !== e.key)) throw new Fail('UNDO_UNSUPPORTED', id);
+  const itemId = e.key.slice(12);
+  const name = e.file === 'adjustments.md' ? 'adjustments' : e.file === 'adjustments.local.md' ? 'adjustmentsLocal' : null; // positive list, never a path from the journal
+  if (!name || !/^adj-\d+$/.test(itemId) || !ownAdj(ctx, e) || e.layer !== (name === 'adjustments' ? 'workspace' : 'user')) throw new Fail('ADJ_UNDO_SCOPE', e.key);
+  if (e.from === e.to) throw new Fail('ADJ_UNDO_APPROVE', e.key);
+  const ws = ctx.workspace; const file = wsPath(ws, name);
+  let st = null;
+  try { st = fs.lstatSync(file); } catch { /* absent file: an undone remove restores it */ }
+  let real = false;
+  try { real = fs.realpathSync(stateDir(ws)) === path.join(rootOf(ws), path.basename(stateDir(ws))); } catch { /* no state folder */ }
+  if ((st && (st.isSymbolicLink() || !st.isFile())) || !real) throw new Fail('ADJ_UNDO_SCOPE', e.key);
+  const raw = readText(file) ?? '';
+  const parsed = parseFile(raw);
+  const item = parsed.items.find((x) => x.id === itemId);
+  if (parsed.errors.length || (item ? renderItem(item) : null) !== e.to) throw new Fail('ADJ_UNDO_CHANGED', e.key);
+  let back = null;
+  if (e.from !== null) {
+    const p = typeof e.from === 'string' ? parseFile(e.from) : null;
+    if (!p || p.errors.length || p.items.length !== 1 || p.items[0].id !== itemId || renderItem(p.items[0]) !== e.from) throw new Fail('ADJ_UNDO_SCOPE', e.key);
+    back = p.items[0];
+  }
+  const rest = parsed.items.filter((x) => x.id !== itemId);
+  const items = back ? (item ? parsed.items.map((x) => (x.id === itemId ? back : x)) : [...rest, back]) : rest;
+  const body = renderFile(raw, items);
+  if (parseFile(body).errors.length || items.filter((x) => x.state === 'active').length > MAX_ACTIVE) throw new Fail('ADJ_UNDO_CHANGED', e.key);
+  const team = e.layer === 'workspace';
+  const summary = `undo ${id}: ${e.key} (${team ? 'team' : 'local'}): ${e.to ?? '(absent)'} -> ${e.from ?? '(removed)'}`;
+  const data = { changed: false, changeId: null, key: e.key, file: e.file, from: e.to, to: e.from };
+  const g = gate(ctx, { op: ['undo', id], bind: `adjust-undo:${sha(raw)}`, need: team, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: ws });
+  if ('done' in g) return g.done;
+  if (sha(readText(file) ?? '') !== sha(raw)) throw new Fail('CONFIG_CONCURRENT');
+  const changeId = `adj-undo-${sha(JSON.stringify([id, e.key, body])).slice(0, 12)}`;
+  const entry = { schema: 'aipex/journal/1', id: `${changeId}-1`, change: changeId, at: new Date(ctx.now).toISOString(), layer: e.layer, key: e.key, file: e.file, workspace: e.workspace, root: e.root, from: e.to, to: e.from, actor: actorOf(ctx), why, via: 'undo', approvedBy: g.approvedBy, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: id };
+  writeGuarded(team ? wsPath(ws, 'journal') : userPath(ctx.env, 'journal'), `${JSON.stringify(entry)}\n`, [team ? stateDir(ws) : userDir(ctx.env)], { append: true });
+  writeGuarded(file, body, [stateDir(ws)]);
+  return out(ctx, { ...data, changed: true, changeId }, [summary, `${changeId} applied (${e.file}). A restored or edited item waits for your yes: aipex adjust approve ${itemId}`]);
+}
+
 function undoCmd(ctx, [wanted, ...extra]) {
   if (extra.length) throw new Fail('USAGE');
   const journal = readJournal(ctx);
   const group = (e) => e.change || e.id;
   const reverted = new Set(journal.map((e) => e.revertOf).filter(Boolean));
-  const open = journal.filter((e) => !e.revertOf && !reverted.has(group(e)) && !['expiry', 'migration'].includes(e.actor?.kind));
+  const open = journal.filter((e) => !e.revertOf && !reverted.has(group(e)) && e.via !== 'expiry' && !['expiry', 'migration'].includes(e.actor?.kind));
   // without an id: the last change that is this workspace's (overrides of another workspace are not ours to undo)
-  const mine = open.filter((e) => e.layer !== 'session' || inScope(ctx, (e.to || e.from)?.workspace));
+  const mine = open.filter((e) => (isAdj(e) ? ownAdj(ctx, e) : e.layer !== 'session' || inScope(ctx, (e.to || e.from)?.workspace)));
   const id = wanted || (mine.length ? group(mine.at(-1)) : null);
   const entries = open.filter((e) => group(e) === id);
   if (!entries.length) throw new Fail('UNKNOWN_CHANGE', id || 'last');
+  if (isAdj(entries[0])) return undoAdjust(ctx, id, entries, ctx.o.why || `undo ${id}`);
   const later = open.slice(open.indexOf(entries.at(-1)) + 1).filter((e) => entries.some((x) => x.key === e.key));
   if (later.length) {
     ctx.warnings.push({ id: 'UNDO_CONFLICT', message: `${later.map((e) => `${group(e)} (${e.key})`).join(', ')} changed the same key later; undoing overwrites it. / A mesma chave mudou depois; desfazer sobrescreve.` });

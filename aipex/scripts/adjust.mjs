@@ -62,10 +62,9 @@ function parseArgs(argv) {
   return o;
 }
 
-// `aipex undo` exists (Spec 012) but refuses adjustments keys (UNDO_UNSUPPORTED, exit 7): print the inverse `aipex adjust` command that works.
-const undoHint = (op, it, from) => (op === 'approve' ? `aipex adjust edit ${it.id} --rule "<text>" (a changed rule needs a new yes) or remove ${it.id}` : op === 'add' ? `aipex adjust remove ${it.id}` : op === 'pause' ? `aipex adjust resume ${it.id}` : op === 'resume' ? `aipex adjust pause ${it.id}`
-  : op === 'remove' ? `aipex adjust add '${it.rule.replace(/'/g, "'\\''")}' (aipex undo does not cover adjustments); the removed line is in the journal: ${from || 'none'}`
-  : `restore the previous line by hand (aipex undo does not cover adjustments): ${from || 'none'}`);
+// Spec 012 §3: `aipex undo <change-id>` reverts any of these; add/pause/resume keep their cheaper inverse `aipex adjust` command.
+const undoHint = (op, it, id) => (op === 'approve' ? `aipex adjust edit ${it.id} --rule "<text>" (a changed rule needs a new yes) or remove ${it.id}` : op === 'add' ? `aipex adjust remove ${it.id}` : op === 'pause' ? `aipex adjust resume ${it.id}` : op === 'resume' ? `aipex adjust pause ${it.id}`
+  : `aipex undo ${id}`);
 
 export function cli(argv, { log: rawLog = console.log, err: rawErr = console.error, env = process.env, input, terminal } = {}) {
   const log = (x) => rawLog(safe(x)); const elog = (x) => rawErr(safe(x)); // nothing reaches the terminal with a raw control character
@@ -243,7 +242,7 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
     if (!cur.split(/\r?\n/).includes('adjustments.local.md')) writeGuarded(gi, upsertBlock(cur, SH_BEGIN, SH_END, IGNORED.join('\n')), [stateDir(ws)]);
   }
   if (token && approved) consumeApproval(changeId, token, { env, now: at, bind: `adjust:${hash}` });
-  const data = { id: target.id, file: path.relative(ws, file).split(path.sep).join('/'), line: to, changeId, undo: undoHint(op, target, from), expired: expired.map((e) => e.id), ...(toSource ? { source: toSource } : {}) };
+  const data = { id: target.id, file: path.relative(ws, file).split(path.sep).join('/'), line: to, changeId, undo: undoHint(op, target, changeId), expired: expired.map((e) => e.id), ...(toSource ? { source: toSource } : {}) };
   if (json) emit(true, data, [], null, eff.notices.map((n) => ({ id: 'ADJ_OVERRIDE', message: n })));
   else if (!o.quiet) { log(`${op} ${data.id}: ${data.file}`); if (to) log(to); log(`undo: ${data.undo}`); for (const n of after.notices) log(`notice: ${n}`); }
   return 0;

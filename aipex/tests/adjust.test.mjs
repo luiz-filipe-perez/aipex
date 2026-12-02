@@ -234,14 +234,14 @@ test('B3 writer refuses U+2028/U+2029/U+0085/zero-width/controls in every field;
   assert.match(c, /adj-2: Docs in docs\//);
 });
 
-test('B4 undo: add/pause/resume print a command that exists; others say pending, never `aipex undo`', () => {
+test('B4 undo hint: add/pause/resume print their cheap inverse; remove, edit and promote name `aipex undo <change>`', () => {
   const s = mk();
   const a = addK(s, 'Use pnpm for this project.', 'package-manager');
   assert.match(a.out, /undo: aipex adjust remove adj-1/);
-  assert.doesNotMatch(a.out, /aipex undo/);
   assert.equal(run(s, ['pause', 'adj-1', '--json']).json().data.undo, 'aipex adjust resume adj-1');
   assert.equal(run(s, ['resume', 'adj-1', '--json']).json().data.undo, 'aipex adjust pause adj-1');
-  assert.match(run(s, ['remove', 'adj-1', '--json']).json().data.undo, /^aipex adjust add 'Use pnpm for this project\.' \(aipex undo does not cover adjustments\)/); // P7: no "pending"
+  const rm = run(s, ['remove', 'adj-1', '--json']).json().data;
+  assert.equal(rm.undo, `aipex undo ${rm.changeId}`);
   assert.equal(lines(local(s)).length, 0);
   addK(s, 'Use pnpm for this project.', 'package-manager'); assert.equal(run(s, ['remove', 'adj-2']).code, 0); // the printed inverse really works
 });
@@ -510,9 +510,9 @@ test('QA r5 N4 N5 N7: honest CTRL comment, malformed ids count in maxId, VS16 ge
   assert.equal(r.code, 3); assert.match(r.errs, /invisible/); assert.doesNotMatch(r.errs, /1 to \d+ characters/);
 });
 
-test('B4b undo hint for remove is shell safe (QA r5 N2)', () => {
+test('B4b the remove hint is `aipex undo <change>` and needs no shell quoting of the rule (QA r5 N2)', () => {
   const s = mk();
   const ad = addY(s, "Don't use $HOME paths."); assert.equal(ad.code, 0, ad.out + ad.errs);
   const r = run(s, ['remove', 'adj-1', '--json']);
-  assert.match(r.json().data.undo, /aipex adjust add 'Don'\\''t use \$HOME paths\.'/);
+  assert.match(r.json().data.undo, /^aipex undo adj-remove-[0-9a-f]{12}$/);
 });

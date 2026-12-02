@@ -46,7 +46,7 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 | Spec:section | Item | What is missing | Size |
 |---|---|---|---|
 | [012](012-config-management.md) | `config get/unset/edit/migrate`, `reset`, `import`, `validate`, doctor configuration findings and `--fix-safe`, editor in `profile create`, `undo` of account and catalog changes, schema files with `x-layers`/`x-risk` | Not built; `aipex/schemas/` holds only `answers` and `effective` | M |
-| [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | `aipex undo` is spec 012's and not built | S |
+| [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | built on w/undo: `aipex undo <change-id>` reverts adjustments (012 §3) | S |
 | [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi (alpha) | Need the owner's accounts; adapters stay at `usage: none` | M |
 | [032](032-marketplace-packaging.md) | Live `**verify**` fields, publishing | Open questions Q1/Q2/Q4/Q5 (public name)/Q7 (marketplace accounts) | M |
 | [029](029-fork-of-aipe.md) §8 | First real sync PR (step 12), rename or archive of the old repository (step 10), first contribution to AIPe (step 13) | The merge itself and the owner's calls | M |
