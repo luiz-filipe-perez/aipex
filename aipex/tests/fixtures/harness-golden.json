@@ -218,6 +218,7 @@
     "scripts/runtime-gc.mjs",
     "scripts/spend.mjs",
     "scripts/status.mjs",
+    "scripts/sync-check.mjs",
     "scripts/sync-upstream.mjs",
     "scripts/value.mjs"
   ]

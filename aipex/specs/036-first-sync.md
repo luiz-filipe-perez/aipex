@@ -1,6 +1,6 @@
 # 036: the first sync of an AIPe tag
 
-Status: draft. Related: [029](029-fork-of-aipe.md) §5, §8 step 12, §10 A5, A11, [035](035-contract-check.md), [026](026-sync-upstream.md) (a different "upstream", the policy folder). Spec only; no merge is done by this spec. Every command below is a plan for a later session with the owner's yes.
+Status: runbook + check implemented (§7 open question 1 answered: runbook, no sync script). The merge itself is still not done. Related: [029](029-fork-of-aipe.md) §5, §8 step 12, §10 A5, A11, [035](035-contract-check.md), [026](026-sync-upstream.md) (a different "upstream", the policy folder). Spec only; no merge is done by this spec. Every command below is a plan for a later session with the owner's yes.
 
 ## 1. Problem
 
@@ -25,7 +25,7 @@ Known gap found while writing: today the clone has no `upstream` remote (the exi
 2. **Pick the target tag.** The newest `v*` tag on `upstream/main`, not on `dev` (029 §5.1, owner decision 6). The PR title names it.
 3. **Branch.** `git switch -c sync/aipe-<tag> main`.
 4. **Merge.** `git merge --no-ff <tag>`. Never rebase, never squash (029 §5.2): the merge commit is the record of what was absorbed. If Git reports conflicts, stop and use the table of 029 §5.4; resolve in favor of upstream for files in `UPSTREAM.md`'s edit table, then re-apply the one-line guard.
-5. **Re-check the 029 §3.3 edits.** `release.yml` still guarded by `github.repository == 'blpsoares/aipe'`, `dependabot.yml` still `open-pull-requests-limit: 0`, `bunfig.toml` still ignores `aipex/**`. A merge that silently reverts a guard is the highest-risk outcome (029 R3), so this is a test, not a glance (see §5, T3).
+5. **Re-check the 029 §3.3 edits.** `release.yml` still guarded by `github.repository == 'blpsoares/aipe'`, `dependabot.yml` still `open-pull-requests-limit: 0`, `bunfig.toml` still ignores `aipex/**`. A merge that silently reverts a guard is the highest-risk outcome (029 R3), so this is a test, not a glance (see §5, T3): `node aipex/scripts/sync-check.mjs` after the merge.
 6. **Rewrite `UPSTREAM.md`** in the same PR: tag, commit, date, compatibility line "AIPEx x.y.z tested against AIPe a.b.c", the edits table, carried patches.
 7. **Gate 1, AIPe's own** (029 §5.6 item 1): `bun install`, `bun run typecheck`, `bun test`, `bun run build:host`, boot smoke. Runs from AIPe's `ci.yml` on the PR; the runbook also lists the local commands.
 8. **Gate 2, AIPEx's own**: `cd aipex && npm test` on Node 18 and current (`UPSTREAM.md` already names the new tag, so its contract check, 035 R6, compares with it), plus `node scripts/contract-check.mjs --tag <new-tag>` from `aipex/`, and `tests/budget.test.mjs`.
@@ -75,7 +75,7 @@ Whether the flow needs a helper script (`scripts/sync-tag.mjs` that runs steps 3
 
 ## 7. Open questions
 
-1. **Runbook or script?** Proposed: runbook first (this file), a script only if the second sync repeats the same manual steps.
+1. **Runbook or script?** Decided: runbook (§3 of this file) plus one read-only check, `aipex/scripts/sync-check.mjs` (T3 guards present, T4/A5 commit is an ancestor; run from `aipex/`, exit 0 `sync ok`, 4 on a problem). Steps 3 to 5 stay manual git; tests are `tests/sync.test.mjs` (T1 to T6). A script for the steps only if the second sync repeats them.
 2. **First target.** Is there a tag newer than v1.19.0 at the time of the first sync? If not, the first run is a rehearsal: the same flow merging the already-imported v1.19.0 should be a no-op, which also proves P5. Proposed: do the rehearsal first, in a throwaway clone, before the owner is asked for anything.
 3. **`ba0c7f4` is a commit, not a tag.** Proposed: the first real sync moves `UPSTREAM.md` to a tag; the sentence "Last synced AIPe commit" stays for traceability.
 4. **Remote name.** The clone's current remote `aipex` points at a local path. Proposed: leave it alone; `upstream` is added beside it, and the runbook names `origin` and `upstream` only.
