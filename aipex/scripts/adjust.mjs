@@ -9,11 +9,12 @@ import { lang as envLang } from './lib/common-i18n.mjs';
 import { wsPath, userPath, stateDir, userDir } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { nowMs } from './lib/config-core.mjs';
+import { redact } from './lib/report-core.mjs';
 import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.mjs';
 import { makeReader, makeAsk } from './lib/onboard-ask.mjs';
 import { SH_BEGIN, SH_END, upsertBlock } from './lib/blocks.mjs';
 import { IGNORED } from './migrate.mjs';
-import { parseFile, renderFile, renderItem, classify, effective, injection, isExpired, parseRoute, MAX_ACTIVE, MAX_RULE } from './lib/adjust-core.mjs';
+import { parseFile, renderFile, renderItem, classify, effective, injection, isExpired, parseRoute, CTRL, MAX_ACTIVE, MAX_RULE } from './lib/adjust-core.mjs';
 
 const USAGE = 'usage: aipex adjust add <rule> [--why text] [--until time] [--route "preferHarness=a,b kinds=k"] [--asked-by who] [--quote text]\n'
   + '       aipex adjust list [--effective] | show <id> | edit <id> [--rule R] [--why W] [--until T|none] [--route R|none]\n'
@@ -57,6 +58,10 @@ function parseArgs(argv) {
   }
   return o;
 }
+
+// Spec 012's `aipex undo` does not exist yet (STATUS-AUDIT): print the inverse that works today, or say it is pending.
+const undoHint = (op, it, from) => (op === 'add' ? `aipex adjust remove ${it.id}` : op === 'pause' ? `aipex adjust resume ${it.id}` : op === 'resume' ? `aipex adjust pause ${it.id}`
+  : `pending (Spec 012 undo); the previous line is in the journal: ${from || 'none'}`);
 
 export function cli(argv, { log = console.log, err: elog = console.error, env = process.env, input, terminal } = {}) {
   const o = parseArgs(argv.slice(1));
@@ -111,11 +116,13 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
   const chk = (r) => { const c = classify(r); if (c.kind === 'refuse') return fail(3, err(c.id)); if (c.kind === 'config') return fail(3, err(c.id)); if (c.kind === 'yes') needs = true; return null; };
   const setUntil = (it, v) => { if (v === 'none') it.until = null; else if (/^\d{4}-\d{2}-\d{2}(T[\d:.+Z-]+)?$/.test(v) && !Number.isNaN(Date.parse(v))) it.until = v; else return false; return true; };
   const setRoute = (it, v) => { if (v === 'none') { it.route = null; it.routeText = null; return true; } const r = parseRoute(v); if (!r) return false; it.route = r; it.routeText = v; return true; };
-  const oneLine = (s) => !/[\r\n|]/.test(s);
+  const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
+  const secretIn = (...vs) => vs.some((v) => v !== undefined && redact(v) !== v);
 
   if (verb === 'add') {
     rule = o.pos[0].trim();
     if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule) || [o.why, o.askedBy, o.quote, o.route].some((v) => v !== undefined && !oneLine(v))) return fail(3, err('ADJ_RULE_LENGTH'));
+    if (secretIn(o.why, o.askedBy, o.quote)) return fail(3, err('ADJ_REFUSE_SECRET'));
     const c = chk(rule); if (c !== null) return c;
     const it = { id: `adj-${maxId + 1}`, state: 'active', rule, why: o.why || '', askedBy: o.askedBy || 'owner', quote: o.quote || '', date: today, until: null, route: null, routeText: null };
     if (o.until && !setUntil(it, o.until)) return fail(3, err('ADJ_BAD_DATE'));
@@ -139,7 +146,7 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
       else {
         op = 'edit';
         if (o.rule !== undefined) { rule = o.rule.trim(); if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule)) return fail(3, err('ADJ_RULE_LENGTH')); const c = chk(rule); if (c !== null) return c; target.rule = rule; }
-        if (o.why !== undefined) { if (!oneLine(o.why)) return fail(3, err('ADJ_RULE_LENGTH')); target.why = o.why; }
+        if (o.why !== undefined) { if (!oneLine(o.why)) return fail(3, err('ADJ_RULE_LENGTH')); if (secretIn(o.why)) return fail(3, err('ADJ_REFUSE_SECRET')); target.why = o.why; }
         if (o.until !== undefined && !setUntil(target, o.until)) return fail(3, err('ADJ_BAD_DATE'));
         if (o.route !== undefined && !setRoute(target, o.route)) return fail(3, err('ADJ_BAD_ROUTE'));
         if (o.rule === undefined && o.why === undefined && o.until === undefined && o.route === undefined) return fail(2, err('USAGE'));
@@ -199,7 +206,7 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
     if (!cur.split(/\r?\n/).includes('adjustments.local.md')) writeGuarded(gi, upsertBlock(cur, SH_BEGIN, SH_END, IGNORED.join('\n')), [stateDir(ws)]);
   }
   if (token && approved) consumeApproval(changeId, token, { env, now: at, bind: `adjust:${hash}` });
-  const data = { id: target.id, file: path.relative(ws, file).split(path.sep).join('/'), line: to, changeId, undo: `aipex undo ${changeId}`, expired: expired.map((e) => e.id), ...(toSource ? { source: toSource } : {}) };
+  const data = { id: target.id, file: path.relative(ws, file).split(path.sep).join('/'), line: to, changeId, undo: undoHint(op, target, from), expired: expired.map((e) => e.id), ...(toSource ? { source: toSource } : {}) };
   if (json) emit(true, data, [], null, eff.notices.map((n) => ({ id: 'ADJ_OVERRIDE', message: n })));
   else if (!o.quiet) { log(`${op} ${data.id}: ${data.file}`); if (to) log(to); log(`undo: ${data.undo}`); for (const n of after.notices) log(`notice: ${n}`); }
   return 0;

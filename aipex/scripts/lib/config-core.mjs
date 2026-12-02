@@ -540,7 +540,7 @@ function build(preset, { workspace, env, at, includeUser = true, includeSession 
     accounts,
     approvals: { approvers, allowances: allowances.sort((a, b) => (a.id < b.id ? -1 : 1)) },
     overrides: { active: active.sort((a, b) => (a.id < b.id ? -1 : 1)), freeze },
-    preferences: loadPreferences(workspace, nowMs(undefined, env)), // 016 §3.4: from the 013 parser
+    preferences: loadPreferences(workspace, nowMs(undefined, env), env), // 016 §3.4: from the 013 parser
     ...(Object.keys(ctx.unknown).length ? { 'x-unknown': ctx.unknown } : {}),
     provenance, warnings: ctx.warnings,
   };

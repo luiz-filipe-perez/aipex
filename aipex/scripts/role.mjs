@@ -419,7 +419,7 @@ function cmdContext(argv) {
   }
   // 013 §4: active adjustments (id + rule only) get min(1,000, 1,200 minus the envelope) characters.
   const envelope = lines.join('\n');
-  const adj = loadAdjustments(ws, Date.now(), Math.min(1000, MAX_CTX - envelope.length - 1));
+  const adj = loadAdjustments(ws, nowMs(undefined, process.env), Math.min(1000, MAX_CTX - envelope.length - 1), process.env);
   const { text, over } = fitContext(adj ? `${envelope}\n${adj}` : envelope, (o) => T('ctxOver', o));
   if (over) process.stderr.write(`aipex: OVER_BUDGET SessionStart additionalContext ${over.actual} > ${over.limit} (+${over.excess})\n`);
   out({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
