@@ -58,6 +58,8 @@ git clone https://github.com/luiz-filipe-perez/aipex
 node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
+
+Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it.
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
 `--uninstall --purge` (see below), `--lang en|pt`, `--scope user|project`,
 `--workspace <dir>`, `--harness claude,codex,gemini` (default `claude`; `--harness auto` picks every harness

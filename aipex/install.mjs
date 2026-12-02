@@ -67,6 +67,8 @@ const T = {
     noHarness: "--harness auto found no harness (no CLI on PATH, no ~/.claude, ~/.codex or ~/.gemini, no such folder in the workspace). Pass --harness claude,codex,gemini explicitly.",
     autoPick: "auto:",
     needUninstall: "--purge needs --uninstall",
+    shim: "shim:", shimForeign: "exists and is not an AIPEx shim; left untouched", shimWin: "not supported on Windows yet",
+    pathOk: "PATH: ok", pathMissing: "PATH: missing; add this line to your shell profile yourself (AIPEx never edits it):", needInstallNotUninstall: "--install cannot be combined with --uninstall",
     guardNote: "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
   },
   pt: {
@@ -85,6 +87,8 @@ const T = {
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
     noHarness: "--harness auto nao achou nenhum harness (sem CLI no PATH, sem ~/.claude, ~/.codex ou ~/.gemini, sem essa pasta no workspace). Passe --harness claude,codex,gemini explicitamente.",
     autoPick: "auto:", needUninstall: "--purge exige --uninstall",
+    shim: "atalho:", shimForeign: "existe e nao e um atalho do AIPEx; nao foi tocado", shimWin: "ainda nao suportado no Windows",
+    pathOk: "PATH: ok", pathMissing: "PATH: faltando; ponha voce mesmo esta linha no seu perfil do shell (o AIPEx nunca o edita):", needInstallNotUninstall: "--install nao combina com --uninstall",
     guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
   },
 };
@@ -372,6 +376,43 @@ export function detectHarnesses(ws, env = process.env) {
   return found;
 }
 
+const SHIM_MARK = "# aipex-shim";
+const shq = (p) => `'${p.replace(/'/g, `'\\''`)}'`;
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+
+/** Spec 008 §2 shim: `<bin>/aipex` for --install, removed by --uninstall. Never touches a shell profile. */
+export function applyShim(opts, msg, env = process.env) {
+  if (process.platform === "win32") return opts.log(`${msg.shim} ${msg.shimWin}`);
+  const home = env.HOME || "";
+  const bin = env.AIPEX_BIN_DIR || (home && path.join(home, ".local", "bin"));
+  if (!bin) throw new UsageError("HOME is not set; set AIPEX_BIN_DIR");
+  const file = path.join(path.resolve(bin), "aipex");
+  let st = null;
+  try { st = fs.lstatSync(file); } catch { /* absent */ }
+  const ours = st && st.isFile() && fs.readFileSync(file, "utf8").includes(SHIM_MARK);
+  if (opts.uninstall) {
+    if (!ours) return;
+    if (opts.dry) return opts.log(`${msg.dry} ${msg.shim} ${msg.removed} ${file}`);
+    removeGuarded(file, [path.dirname(file)]);
+    return opts.log(`${msg.shim} ${msg.deleted} ${file}`);
+  }
+  if (st && !ours) return opts.log(`${msg.shim} ${file} ${msg.shimForeign}`);
+  const target = realOr(fileURLToPath(import.meta.url));
+  const body = `#!/bin/sh\n${SHIM_MARK}\nf=${shq(target)}\n` +
+    `[ -f "$f" ] || { echo "aipex: $f not found; run the installer again" >&2; exit 127; }\nexec node "$f" "$@"\n`;
+  if (ours && fs.readFileSync(file, "utf8") === body) opts.log(`${msg.shim} ${msg.unchanged} ${file}`);
+  else if (opts.dry) opts.log(`${msg.dry} ${msg.shim} ${msg.wrote} ${file}`);
+  else {
+    writeGuarded(file, body, [path.dirname(file)], { mode: 0o755 });
+    opts.log(`${msg.shim} ${msg.wrote} ${file}`);
+  }
+  const dir = realOr(path.dirname(file));
+  const onPath = (env.PATH || "").split(path.delimiter).some((d) => d && path.isAbsolute(d) && realOr(d) === dir);
+  if (onPath) return opts.log(msg.pathOk);
+  const shown = home && path.dirname(file).startsWith(path.join(home, path.sep)) ? `$HOME${path.dirname(file).slice(home.length)}` : path.dirname(file);
+  opts.log(`${msg.pathMissing}\n  export PATH="${shown}:$PATH"`);
+}
+
 export function parseArgs(argv, msg = T.en) {
   const o = { harness: ["claude"], dry: false, uninstall: false, workspace: process.cwd(), lang: undefined, scope: "user" };
   const val = (i, a) => {
@@ -384,6 +425,7 @@ export function parseArgs(argv, msg = T.en) {
     if (a === "--dry-run") o.dry = true;
     else if (a === "--uninstall") o.uninstall = true;
     else if (a === "--purge") o.purge = true;
+    else if (a === "--install") o.install = true;
     else if (a === "--workspace") {
       o.workspace = path.resolve(val(i, a)), i++;
       if (!fs.existsSync(o.workspace)) throw new UsageError(`${msg.noWs}: ${o.workspace}`);
@@ -394,12 +436,13 @@ export function parseArgs(argv, msg = T.en) {
     else throw new UsageError(`${msg.badFlag}: ${a}`);
   }
   if (o.purge && !o.uninstall) throw new UsageError(msg.needUninstall);
+  if (o.install && o.uninstall) throw new UsageError(msg.needInstallNotUninstall);
   return o;
 }
 
 
 export const COMMANDS = {
-  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge]",
+  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (also puts an aipex shim on PATH)",
   init: "first-run setup: accounts, limits, router (needs a person at a terminal)",
   status: "where am I: role, config, limits, router, cortex; ends with the next step",
   doctor: "check the setup; --budget, --json",
@@ -499,6 +542,7 @@ export function run(argv, log = console.log) {
     if (o.uninstall) uninstallState(ws, opts, msg);
     else applyLayout(ws, opts, msg);
   }
+  if (o.install || o.uninstall) applyShim(opts, msg);
   log(opts.pending ? msg.donePending : msg.done);
   return opts.code;
 }
