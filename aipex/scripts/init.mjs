@@ -4,8 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { lang as envLang } from './lib/common-i18n.mjs';
-import { nowMs } from './lib/config-core.mjs';
+import { nowMs, loadEffectiveConfig } from './lib/config-core.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
+import { catalogGapFixable } from './lib/route-core.mjs';
 import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.mjs';
 import { readUserFiles, lastJournaled, applyChange } from './lib/config-write.mjs';
 import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
@@ -125,7 +126,14 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
   if (o.answers) consumeApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now, bind: bindOf(files) }); // spent only once the write held
   data.written = true; data.changeId = w.id;
-  if (o.json) emit(true, data, []); else log(onboardText('SAVED', lang, { id: w.id }));
+  if (o.json) emit(true, data, []);
+  else {
+    log(onboardText('SAVED', lang, { id: w.id }));
+    // 038 R8: when the catalog still has a gap the user can fill, end with the command that fills it
+    const cat = loadCatalog({ env });
+    const eff = cat.ok ? loadEffectiveConfig({ workspace: null, env }) : null;
+    if (eff && eff.ok && catalogGapFixable(eff.effective, cat.catalog)) log(onboardText('NEXT_CATALOG', lang));
+  }
   return 0;
 }
 

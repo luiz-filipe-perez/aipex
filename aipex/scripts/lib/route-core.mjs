@@ -130,6 +130,18 @@ export function catalogGaps(effective, catalog) {
   return CLASSES.filter((c) => used.has(c) && !has(c)).map((c) => ({ class: c, kinds: used.get(c).sort() }));
 }
 
+/**
+ * A13: true when a gap can be filled from the catalog: an enabled harness whose launch has a model argument has a
+ * rung with no model. A gap behind harnesses with no model argument (Spec 020 §3.2) is expected and unfixable.
+ */
+export function catalogGapFixable(effective, catalog) {
+  if (!catalogGaps(effective, catalog).length) return false;
+  const off = disabledHarnesses(effective);
+  const enabled = new Set(effective.accounts.map((a) => a.harness).filter((h) => !off.has(h)));
+  const hasFlag = (h) => { const L = ((catalog.harnesses || {})[h] || {}).launch; return !!(L && Array.isArray(L.model) && L.model.length); };
+  return (catalog.rungs || []).some((r) => enabled.has(r.harness) && usable(r) && !r.model && hasFlag(r.harness));
+}
+
 /** The kind's static floor class after `policy.kinds` and the silent floor, before any profile shift (030 §3.3); `owner` when `policy.kinds` sets it. */
 export function staticFloorOf(kind, silent, effective) {
   const e = { ...effective, policy: { ...effective.policy, profile: 'custom' } };

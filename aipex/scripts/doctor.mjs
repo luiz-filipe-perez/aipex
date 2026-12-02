@@ -10,7 +10,7 @@ import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
-import { catalogGaps } from './lib/route-core.mjs';
+import { catalogGaps, catalogGapFixable } from './lib/route-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
 import { pruneSnapshots } from './lib/snapshots.mjs';
@@ -81,7 +81,11 @@ export function limitsFindings({ effective, observations, rungs, now, manualCaps
   for (const p of priceInversions(rungs, today, 14)) {
     out.push(finding('PRICE_INVERSION_AHEAD', { account: null, rungs: [p.a, p.b], class: p.class, date: p.date }, { date: p.date }));
   }
-  if (catalog) for (const g of catalogGaps(effective, catalog)) out.push(finding('CATALOG_GAP', { account: null, class: g.class, kinds: g.kinds }));
+  if (catalog) {
+    // A13: a gap behind harnesses with no model argument cannot be filled from the catalog: an expected note, not a warning.
+    const severity = catalogGapFixable(effective, catalog) ? 'warn' : 'info';
+    for (const g of catalogGaps(effective, catalog)) out.push({ ...finding('CATALOG_GAP', { account: null, class: g.class, kinds: g.kinds }), severity });
+  }
   return out;
 }
 

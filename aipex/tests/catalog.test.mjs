@@ -95,7 +95,7 @@ test('doctor: CATALOG_GAP for a class with no model on any enabled harness', () 
     const r = run(doctor, ['--json'], { ...s.env, AIPEX_NOW: '2026-11-24T10:00:00Z', AIPEX_WORKSPACE: s.ws });
     return JSON.parse(r.out).data.findings.filter((f) => f.id === 'CATALOG_GAP');
   };
-  const codex = doc([{ harness: 'codex', label: 'c', billing: 'api-personal', answeredBy: 'human' }]);
+  const codex = doc([{ harness: 'cursor', label: 'c', billing: 'api-personal', answeredBy: 'human' }]); // A13: codex has models now; cursor has no model argument
   assert.deepEqual(codex.map((f) => f.class), ['fast', 'standard', 'reasoning']);
   assert.ok(codex[0].kinds.includes('sweep') && codex[0].message_en && codex[0].message_pt);
   assert.deepEqual(doc([{ harness: 'claude', label: 'c', billing: 'subscription', plan: 'claude-pro', answeredBy: 'human' }]), []);

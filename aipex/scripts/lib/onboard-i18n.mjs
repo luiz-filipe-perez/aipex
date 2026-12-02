@@ -46,6 +46,7 @@ const M = {
   DIFF_NONE: ['Nothing to change.', 'Nada a mudar.'],
   KEPT: ['kept (your edit)', 'mantido (sua edição)'],
   SAVED: ['Saved as change {id}.', 'Salvo como mudança {id}.'],
+  NEXT_CATALOG: ['Next: aipex catalog refresh --review', 'Próximo passo: aipex catalog refresh --review'],
   DRY: ['[dry run] Nothing was written.', '[simulação] Nada foi gravado.'],
   TOKEN_SENT: ['A single-use token was written to your terminal. Run the same command without --dry-run, with AIPEX_HUMAN_APPROVAL=<token>.', 'Um token de uso único foi escrito no seu terminal. Rode o mesmo comando sem --dry-run, com AIPEX_HUMAN_APPROVAL=<token>.'],
   // errors

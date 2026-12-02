@@ -8,7 +8,7 @@ import { userPath, wsPath } from './lib/paths.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
-import { routerStatus as defaultRouterStatus } from './lib/route-core.mjs';
+import { routerStatus as defaultRouterStatus, catalogGapFixable } from './lib/route-core.mjs';
 import { parseLedger, usageOf } from './lib/ledger-core.mjs';
 import { idleTokensOf } from './lib/spend-core.mjs';
 import { buildLedgerSummary } from './route.mjs';
@@ -95,6 +95,7 @@ function buildConfigSection(eff, catalog) {
     overrides: { active: active.length, nextExpiry: expiries[0] ?? null },
     fingerprint: typeof e.fingerprint === 'string' ? e.fingerprint.slice(0, 15) : null,
     pause: !!e.policy.pause,
+    catalogGapFixable: !!(catalog && catalogGapFixable(e, catalog)), // 038 R8: drives the Next line
   };
 }
 
@@ -133,6 +134,7 @@ function computeVerdict({ config, limits, layout, doctor, agentistics }) {
   return 'ok';
 }
 
+export const CATALOG_FILL = 'aipex catalog refresh --review';
 function formatHuman(data, lang, wsFlag = null) {
   const L = (id, vars) => stText(id, lang, vars);
   const label = (id) => L(id);
@@ -233,6 +235,7 @@ function formatHuman(data, lang, wsFlag = null) {
   if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: wsFlag ? `aipex migrate --workspace ${wsFlag}` : 'aipex migrate' }));
   else if (lay.newer) lines.push(L('ST_NEXT', { cmd: L('ST_UPDATE_AIPEX') }));
   else if (unset) lines.push(L('ST_NEXT', { cmd: 'aipex init' }));
+  if (data.config.catalogGapFixable) lines.push(L('ST_NEXT', { cmd: CATALOG_FILL }));
 
   return lines;
 }
