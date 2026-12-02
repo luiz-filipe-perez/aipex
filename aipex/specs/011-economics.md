@@ -90,6 +90,24 @@ An API ceiling extends the existing per-account `accounts[id].hardLimit` contrac
 
 `aipex spend report --period week|month [--lang en|pt] [--md|--json]` prints to stdout the spend view, leverage per subscription, idle units, ceiling use and the five largest fronts. Nothing is written to disk in v1. A report holds no prompt text, label or contact, and obeys the 2 KB-per-line privacy of the ledger.
 
+### 3.7 Week digest and the ledger switch (amendment, idea #5)
+
+`aipex spend --week [--json]`, read-only, current week (Monday of the person's timezone to today, the window of `report --period week`). It cannot be combined with `--by`, `--front`, `--since` or `--until` (`USAGE`, exit 2). It prints:
+
+1. one summary line: `since .. until`, tasks, tokens split into **reported** and **estimated**, reference cost per currency, `unpriced`;
+2. `By class:` and `By harness:`, one line per key (same row shape as §3.2), at most 10 lines each.
+
+"Reported" is an outcome whose `estimated` is not `true` (the person or the harness gave the tokens); "estimated" is `--estimated` (the number is a guess) or an outcome with no token count. The split is counted per task and per token total; it never mixes the two into one unlabeled figure. JSON: `data.schema` `aipex/spend-week/1` with `since`, `until`, `generatedAt`, `priceDate`, `tasks`, `tokens`, `reported: { tasks, tokens }`, `estimated: { tasks, tokens }`, `referenceCostByCurrency`, `unpriced`, `skippedLines`, `byClass[]`, `byHarness[]`, `caveats[]`. Key order is fixed and rows are sorted by key, so two runs over the same ledger are byte-identical apart from `generatedAt`. `skippedLines` counts non-blank ledger lines that are not a JSON object with a `t` string: a corrupt ledger loses those lines and nothing else, and an empty or missing ledger gives zeros and `NO_OUTCOME`, exit 0.
+
+**Turning the ledgers on.** Two ledgers feed the numbers and neither needs a switch to read:
+
+| Ledger | What fills it | Switch |
+|---|---|---|
+| router ledger (`<ws>/.aipex/router/ledger.jsonl`) | `aipex route` writes the decision; the person or the leader closes each task with `aipex route outcome --id <decision> --result ok --tokens <n> [--input-tokens <n> --output-tokens <n>] [--estimated]` | none; it fills as soon as `route` is used and outcomes are recorded |
+| value ledger (`~/.aipex/state/value.jsonl`, [028](028-net-value-ledger.md)) | `aipex value record` at task close | `aipex value on` (needs the yes of 012 §4.3) |
+
+`docs/TOKENS.md` carries this same recipe. `aipex status` shows the line `Ledger:` ([024](024-status.md) §3.3): the count of routed tasks with an outcome and the value entries per group; when both value groups (`before`, `after`) hold at least `value.minSample` (10) entries it adds the reminder to run `aipex value compare` and `aipex spend --week`. No file is written, no network, no SessionStart text.
+
 ## 4. Limits
 
 - Reads the ledger; never reads inside `route` ([010](010-router.md) §8). The pure `route` receives `idleTokens` and ceilings through the existing `ledgerSummary` input, no seventh input.
@@ -115,6 +133,10 @@ An API ceiling extends the existing per-account `accounts[id].hardLimit` contrac
 - E12. Money never moves silently: no code path turns a `use-it` line, a leverage figure or a ceiling into a billing or plan change, or into use of extra usage credits.
 - E13. No report or envelope holds a billing label, account login, prompt text or absolute path; the static check of [010](010-router.md) A20 covers it.
 - E14. Every price in a test fixture is invented; no price number appears in code (grep).
+- E15. `spend --week` on a fixture with reported and estimated outcomes splits tasks and tokens exactly; `reported + estimated` equals the total.
+- E16. `spend --week` with a missing or empty ledger exits 0 with zeros and `NO_OUTCOME`; with garbage lines mixed in it still sums the valid ones and reports `skippedLines`.
+- E17. `spend --week --json` has the fixed key order of §3.7 and is byte-identical across two runs once `generatedAt` is removed; combining `--week` with `--by`, `--front`, `--since` or `--until` exits 2.
+- E18. `status` prints `Ledger: n tasks` (en and pt) with zero and with data; the reminder appears only when both value groups have at least 10 entries; `status --json` carries `ledger`; the verdict does not change.
 
 ## 6. Test plan
 

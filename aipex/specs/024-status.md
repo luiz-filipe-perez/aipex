@@ -56,6 +56,7 @@ Each section is `{ "state": "ok" | "absent" | "unavailable" | "skipped", "reason
 | `cortex` | the `cortex status` library function (023 §3.7) | live count and caps, consults in 14 days, tokens, band, nudge code | no ledger: `absent` |
 | `layout` | `layout.json` of workspace and user tree (015 §4) | `workspace` and `user` layout numbers, `migrationPending: bool` (older than the code's layout), `LEGACY_PATH_PRESENT` flag | no `layout.json`: layout `0`, `migrationPending: true` |
 | `doctor` | the fixed in-process doctor check set below (012 §8, 015 §4.5) | counts `{ error, warn, info }`, ids of the first three errors then warnings, `skipped` count | a check branch needs a subprocess: counted in `skipped`, never run |
+| `ledger` (amendment, 011 §3.7) | router ledger and `value.jsonl`, read-only | `{ tasks, value: { enabled, entries, before, after }, ready }`: `tasks` = routed outcomes, `ready` = both value groups at or above `value.minSample` | no workspace and no value file: `absent`; never changes the verdict |
 | `agentistics` | effective `agentistics.mode` and signals S1, S2 (019 §3.1) | `state: active\|absent\|unavailable`, `mode`, `detected: bool`, `signals: { S1: bool, S2: bool\|skipped }`, `liveSessions` (from S2 or `unknown`) | mode `off`: `state: absent`; no `agentop`: `signals.S2: false`, no warning in `auto`, warning in `on` (`AGENTISTICS_UNAVAILABLE`) |
 
 "Live fronts" counts leader and manager records whose id is in `liveIds()` (004, 019 §3.2); without S2 it uses the same unconfigured fallback `roster` uses and the field carries `"basis": "registry"` so a stale record is not mistaken for a live one.
@@ -68,7 +69,7 @@ The in-process doctor allowlist is fixed for this spec: `CONFLICT_LAYERS`, `WORK
 
 ### 3.3 Human output
 
-First line is the verdict, the rest are one line per section, in this order, each starting with a fixed label (`Role`, `Config`, `Limits`, `Router`, `Cortex`, `Layout`, `Doctor`, `Agentistics`). Absent sections print `<Label>: not set up` once; limits print at most four accounts then `+N more, see aipex limits`. Every human account line includes freshness: `fresh` with its age, `stale` with its age, or `none (no reading)`; a no-reading line also states the reason when no routed work explains it.
+First line is the verdict, the rest are one line per section, in this order, each starting with a fixed label (`Role`, `Config`, `Limits`, `Router`, `Cortex`, `Ledger`, `Layout`, `Doctor`, `Agentistics`). Absent sections print `<Label>: not set up` once; limits print at most four accounts then `+N more, see aipex limits`. Every human account line includes freshness: `fresh` with its age, `stale` with its age, or `none (no reading)`; a no-reading line also states the reason when no routed work explains it.
 
 ```
 Status: attention (1 account near its limit, 2 warnings)
