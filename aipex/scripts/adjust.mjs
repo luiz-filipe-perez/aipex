@@ -14,8 +14,8 @@ import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.m
 import { makeReader, makeAsk } from './lib/onboard-ask.mjs';
 import { SH_BEGIN, SH_END, upsertBlock } from './lib/blocks.mjs';
 import { IGNORED } from './migrate.mjs';
-import { parseFile, renderFile, renderItem, classify, effective, injection, isExpired, isoOk, parseRoute, positive, approvalHash, KINDS, CTRL, MAX_ACTIVE, MAX_RULE } from './lib/adjust-core.mjs';
-import { workspaceId, approvals } from './lib/adjust-io.mjs';
+import { parseFile, renderFile, renderItem, classify, effective, injection, isExpired, isoOk, parseRoute, positive, approvalHash, safe, KINDS, CTRL, MAX_ACTIVE, MAX_RULE } from './lib/adjust-core.mjs';
+import { workspaceId, approvals, isApproved, rootOf } from './lib/adjust-io.mjs';
 
 const USAGE = 'usage: aipex adjust add <rule> [--why text] [--until time] [--kind tone|format|language|naming|commit-style|docs-style|package-manager] [--route "preferHarness=a,b kinds=k"] [--asked-by who] [--quote text]\n'
   + '       aipex adjust list [--effective] | show <id> | edit <id> [--rule R] [--kind K|none] [--why W] [--until T|none] [--route R|none]\n'
@@ -65,7 +65,8 @@ function parseArgs(argv) {
 const undoHint = (op, it, from) => (op === 'approve' ? `aipex adjust edit ${it.id} --rule "<text>" (a changed rule needs a new yes) or remove ${it.id}` : op === 'add' ? `aipex adjust remove ${it.id}` : op === 'pause' ? `aipex adjust resume ${it.id}` : op === 'resume' ? `aipex adjust pause ${it.id}`
   : `pending (Spec 012 undo); the previous line is in the journal: ${from || 'none'}`);
 
-export function cli(argv, { log = console.log, err: elog = console.error, env = process.env, input, terminal } = {}) {
+export function cli(argv, { log: rawLog = console.log, err: rawErr = console.error, env = process.env, input, terminal } = {}) {
+  const log = (x) => rawLog(safe(x)); const elog = (x) => rawErr(safe(x)); // nothing reaches the terminal with a raw control character
   const o = parseArgs(argv.slice(1));
   const verb = argv[0];
   const lang = (o && o.lang) || envLang(env);
@@ -86,7 +87,7 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
   if (bad && verb !== 'list') return fail(3, err(bad.id));
   const eff = effective(parsed.local.items, parsed.team.items, at);
   const wsId = workspaceId(ws); const ap = approvals(ws, env, wsId);
-  const okd = (i) => ap.get(i.id) === approvalHash(wsId, i);
+  const okd = (i) => isApproved(ap, wsId, i);
   const view = (i) => ({ id: i.id, source: i.source, state: i.state, expired: i.expired, approved: okd(i), kind: i.kind, rule: i.rule, why: i.why, askedBy: i.askedBy, quote: i.quote, date: i.date, until: i.until, route: i.route, overrides: i.overrides, conflict: i.conflict });
   const warn = [...parsed.local.errors.map((e) => ({ ...e, file: 'adjustments.local.md' })), ...parsed.team.errors.map((e) => ({ ...e, file: 'adjustments.md' }))];
 
@@ -118,10 +119,12 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
   // The gate: a rule of a closed --kind made only of that kind's vocabulary needs no yes; any other free text does. Keyword advice
   // (classify) only refuses the obvious (secret, command, config key) and says what it guesses; it never lets text in.
   let auto = false; let hint = null;
-  const chk = (r, kind) => {
+  const chk = (r, kind, route) => {
     if (redact(r) !== r) return fail(3, err('ADJ_REFUSE_SECRET'));
-    if (positive(r, kind)) { auto = true; return null; }
-    const c = classify(r); if (c.kind === 'refuse' || c.kind === 'config') return fail(3, err(c.id));
+    const c = classify(r); // advice that refuses wins over a positive match (QA-013-r3 N4)
+    if (c.kind === 'refuse') return fail(3, err(c.id));
+    if (!route && positive(r, kind)) { auto = true; return null; }
+    if (c.kind === 'config') return fail(3, err(c.id));
     needs = true; hint = c.kind === 'yes' ? 'git, verification or other people' : 'free text'; return null;
   };
   const setKind = (it, v) => { if (v === 'none') it.kind = ''; else if (KINDS.includes(v)) it.kind = v; else return false; return true; };
@@ -135,7 +138,7 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
     if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule) || [o.why, o.askedBy, o.quote, o.route].some((v) => v !== undefined && !oneLine(v))) return fail(3, err('ADJ_RULE_LENGTH'));
     if (secretIn(o.why, o.askedBy, o.quote)) return fail(3, err('ADJ_REFUSE_SECRET'));
     if (o.kind !== undefined && !KINDS.includes(o.kind)) return fail(3, err('ADJ_BAD_KIND'));
-    const c = chk(rule, o.kind); if (c !== null) return c;
+    const c = chk(rule, o.kind, o.route); if (c !== null) return c;
     const it = { id: `adj-${maxId + 1}`, state: 'active', rule, kind: o.kind || '', why: o.why || '', askedBy: o.askedBy || 'owner', quote: o.quote || '', date: today, until: null, route: null, routeText: null };
     if (o.until && !setUntil(it, o.until)) return fail(3, err('ADJ_BAD_DATE'));
     if (o.route && !setRoute(it, o.route)) return fail(3, err('ADJ_BAD_ROUTE'));
@@ -149,19 +152,19 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
       source = 'team'; items = parsed.team.items.map((i) => ({ ...i }));
       const it = { ...f.it, id: parsed.team.items.some((x) => x.id === f.it.id) ? `adj-${maxId + 1}` : f.it.id };
       if (items.some((x) => x.rule.toLowerCase() === it.rule.toLowerCase())) return fail(3, err('ADJ_DUPLICATE'));
-      { const c = chk(it.rule, it.kind); if (c !== null) return c; }
+      { const c = chk(it.rule, it.kind, it.routeText); if (c !== null) return c; }
       items.push(it); target = it; to = renderItem(it); needs = true; toSource = 'team';
     } else {
       source = f.source; items = parsed[source].items.map((i) => ({ ...i })); target = items.find((x) => x.id === f.it.id); from = renderItem(target);
       if (source === 'team') needs = true;
-      if (verb === 'approve') { op = 'approve'; const c = chk(target.rule, target.kind); if (c !== null) return c; needs = true; }
-      else if (verb === 'pause' || verb === 'resume') { target.state = verb === 'pause' ? 'paused' : 'active'; if (verb === 'resume') { const c = chk(target.rule, target.kind); if (c !== null) return c; } }
+      if (verb === 'approve') { op = 'approve'; const c = chk(target.rule, target.kind, target.routeText); if (c !== null) return c; needs = true; auto = false; }
+      else if (verb === 'pause' || verb === 'resume') { target.state = verb === 'pause' ? 'paused' : 'active'; if (verb === 'resume') { const c = chk(target.rule, target.kind, target.routeText); if (c !== null) return c; } }
       else if (verb === 'remove') items = items.filter((x) => x !== target);
       else {
         op = 'edit';
         if (o.kind !== undefined && !setKind(target, o.kind)) return fail(3, err('ADJ_BAD_KIND'));
         if (o.rule !== undefined) { rule = o.rule.trim(); if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule)) return fail(3, err('ADJ_RULE_LENGTH')); target.rule = rule; }
-        if (o.rule !== undefined || o.kind !== undefined) { const c = chk(target.rule, target.kind); if (c !== null) return c; }
+        if (o.rule !== undefined || o.kind !== undefined) { const c = chk(target.rule, target.kind, target.routeText); if (c !== null) return c; auto = false; needs = source === 'team'; hint = null; }
         if (o.why !== undefined) { if (!oneLine(o.why)) return fail(3, err('ADJ_RULE_LENGTH')); if (secretIn(o.why)) return fail(3, err('ADJ_REFUSE_SECRET')); target.why = o.why; }
         if (o.until !== undefined && !setUntil(target, o.until)) return fail(3, err('ADJ_BAD_DATE'));
         if (o.route !== undefined && !setRoute(target, o.route)) return fail(3, err('ADJ_BAD_ROUTE'));
@@ -212,16 +215,16 @@ export function cli(argv, { log = console.log, err: elog = console.error, env = 
   if (sha(read(file) ?? '') !== hash) return fail(9, err('ADJ_CONCURRENT'));
   // approvals live in the USER journal only (QA-013-r2 B2): the entry carries the hash of workspace + kind + rule; remove revokes.
   const approver = approved ? 'human' : auto ? `policy:${(target && target.kind) || 'closed-kind'}` : 'none-needed';
-  const grants = target && ['add', 'edit', 'resume', 'promote', 'approve'].includes(op);
-  const appr = op === 'remove' ? null : grants ? approvalHash(wsId, target) : undefined;
-  const iso = new Date(at).toISOString();
-  const ent = (n, id, f, t, why, via, layer, ap) => JSON.stringify({ schema: 'aipex/journal/1', id: `${changeId}-${n}`, change: changeId, at: iso, layer, key: `adjustments.${id}`, file: path.basename(file), workspace: wsId, from: f, to: t, actor: { kind: 'human', label: 'cli' }, why, via, approvedBy: approver, approval: ap, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: null });
+  const grants = target && ['add', 'resume', 'promote', 'approve'].includes(op); // an edit never grants: it revokes, the item waits for a new yes (QA-013-r3 B2)
+  const appr = op === 'remove' || op === 'edit' ? null : grants ? approvalHash(wsId, target) : undefined;
+  const iso = new Date(at).toISOString(); const root = rootOf(ws);
+  const ent = (n, id, f, t, why, via, layer, ap) => JSON.stringify({ schema: 'aipex/journal/1', id: `${changeId}-${n}`, change: changeId, at: iso, layer, key: `adjustments.${id}`, file: path.basename(file), workspace: wsId, root, from: f, to: t, actor: { kind: 'human', label: 'cli' }, why, via, approvedBy: approver, approval: ap, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: null });
   const toUser = writeSource === 'local' || op === 'approve';
   const layer = toUser ? 'user' : 'workspace';
   const lines = expired.map((e, n) => ent(`e${n + 1}`, e.id, e.from, e.from.replace(' | active | ', ' | paused | '), 'expiry', 'expiry', layer));
   if (op !== 'edit' || from !== to || appr !== undefined) lines.push(ent('1', target.id, from, to, (target && target.why) || `adjust ${op}`, 'adjust', layer, toUser ? appr : undefined));
   writeGuarded(toUser ? userPath(env, 'journal') : wsPath(ws, 'journal'), `${lines.join('\n')}\n`, [toUser ? userDir(env) : stateDir(ws)], { append: true });
-  if (!toUser && typeof appr === 'string') writeGuarded(userPath(env, 'journal'), `${ent('u1', target.id, from, to, 'approval of the author', 'adjust', 'user', appr)}\n`, [userDir(env)], { append: true });
+  if (!toUser && appr !== undefined) writeGuarded(userPath(env, 'journal'), `${ent('u1', target.id, from, to, 'approval of the author', 'adjust', 'user', appr)}\n`, [userDir(env)], { append: true });
   if (op !== 'approve') writeGuarded(file, renderFile(raw[writeSource] ?? '', items), [stateDir(ws)]);
   if (writeSource === 'local' && op !== 'approve') {
     const gi = wsPath(ws, 'gitignore'); const cur = read(gi) ?? '';
