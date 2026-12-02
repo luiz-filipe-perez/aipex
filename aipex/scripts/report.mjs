@@ -17,13 +17,34 @@ const USAGE = [
 const FLAGS = { kind: 'kind', class: 'cls', confidence: 'confidence', code: 'code', command: 'command', summary: 'summary', output: 'output' };
 const ID = /^[0-9a-f]{12}$/;
 
-const REPO = JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).repository;
+// Repository for the prefilled link: read at send time, tolerant of a missing/odd plugin.json (034 N4).
+const repoUrl = () => {
+  try {
+    const r = JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')).repository;
+    const u = typeof r === 'string' ? r : r && r.url;
+    return typeof u === 'string' && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+$/.test(u.replace(/\.git$/, '')) ? u.replace(/\.git$/, '') : null;
+  } catch { return null; }
+};
 // 034 §3 R4: informative owner notice for the Agentistics adapter (the model calls agentistics_session_notify with it).
-// Only the id, class and a command; never the report body. It is not a question and never blocks.
-const notice = (r, env) => env.AGENTOP_MANAGED_ID
-  ? `AIPEx drafted a ${r.kind || 'bug'} report ${r.id} (${r.cls}); nothing was sent. Read it with: aipex report show ${r.id}` : null;
-// Prefilled GitHub issue link: opening it sends nothing; the owner presses submit. Body capped to keep the URL usable.
-const issueLink = (r, title, body) => `${REPO}/issues/new?labels=${r.kind === 'enhancement' ? 'enhancement' : 'bug'}&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body.slice(0, 4000))}`;
+// Only the validated id plus whitelisted class and kind; never the report body or raw JSON fields. Never a question.
+const CLS = new Set(['hard', 'flow', 'friction']);
+const notice = (r, id, env) => env.AGENTOP_MANAGED_ID
+  ? `AIPEx drafted ${r.kind === 'enhancement' ? 'an enhancement' : 'a bug'} report ${id} (${CLS.has(r.cls) ? r.cls : '?'}); nothing was sent. Read it with: aipex report show ${id}` : null;
+// Prefilled GitHub issue link: opening it sends nothing; the owner presses submit. The whole URL is capped (~7 KB, the
+// limit browsers and GitHub honour); cuts are by code point on well-formed text. Any failure omits only the link.
+const URL_MAX = 7000;
+const wellFormed = (s) => String(s).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD'); // toWellFormed needs Node 20
+const cut = (s, n) => Array.from(wellFormed(s)).slice(0, n).join('');
+export function issueLink(r, title, body) {
+  try {
+    const repo = repoUrl();
+    if (!repo) return null;
+    const head = `${repo}/issues/new?labels=${r.kind === 'enhancement' ? 'enhancement' : 'bug'}&title=${encodeURIComponent(cut(title, 120))}&body=`;
+    let n = 4000, b;
+    do { b = encodeURIComponent(cut(body, n)); n = Math.floor(n * 0.8); } while (head.length + b.length > URL_MAX && n > 0);
+    return head.length + b.length > URL_MAX ? null : head + b;
+  } catch { return null; }
+}
 
 const md = (r) => [
   `# [${r.cls}] ${r.code || 'AIPEx problem'}`, '',
@@ -57,7 +78,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (old) { log(json ? JSON.stringify({ ...old, duplicate: true }) : `report ${r.id} already drafted`); return 0; }
     writeGuarded(path.join(dir, `${r.id}.json`), `${JSON.stringify(r, null, 2)}\n`, roots);
     writeGuarded(path.join(dir, `${r.id}.md`), md(r), roots);
-    const n = r.askToSend ? notice(r, env) : null;
+    const n = r.askToSend ? notice(r, r.id, env) : null;
     log(json ? JSON.stringify({ ...r, notice: n }) : `${n ? `notice: ${n}\n` : ''}report ${r.id} drafted${r.askToSend ? '; ask the owner once whether to send it (aipex report send)' : '; stays a draft'}`);
     return 0;
   }
@@ -76,9 +97,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const text = redact(md(r)); // redact again: the file may have been edited by hand
   if (sub === 'show') { log(text.trimEnd()); return 0; }
   writeGuarded(path.join(dir, `${r.id}.md`), text, roots); // the file --body-file points at is the text shown
-  const title = redact(`[${r.cls}] ${r.code || r.summary.slice(0, 60)}`).replace(/["$`\\]/g, '');
-  const n = notice(r, env);
-  log(`${text.trimEnd()}\n\n# Not sent. The owner reads the text above and, with a yes, runs:\ngh issue create --label ${r.kind === 'enhancement' ? 'enhancement' : 'bug'} --title "${title}" --body-file ${path.relative(ws, path.join(dir, `${r.id}.md`))}\n# Without gh: open this prefilled link (nothing is sent until the owner submits):\n${issueLink(r, title, text)}${n ? `\n# Agentistics notice (informative): ${n}` : ''}`);
+  const title = redact(`[${r.cls}] ${r.code || r.summary.slice(0, 60)}`).replace(/["$`\\!]/g, '').replace(/\s+/g, ' ');
+  const n = notice(r, id, env);
+  const link = issueLink(r, title, text);
+  log(`${text.trimEnd()}\n\n# Not sent. The owner reads the text above and, with a yes, runs:\ngh issue create --label ${r.kind === 'enhancement' ? 'enhancement' : 'bug'} --title "${title}" --body-file ${path.relative(ws, path.join(dir, `${r.id}.md`))}${link ? `\n# Without gh: open this prefilled link (nothing is sent until the owner submits):\n${link}` : ''}${n ? `\n# Agentistics notice (informative): ${n}` : ''}`);
   return 0;
 }
 
