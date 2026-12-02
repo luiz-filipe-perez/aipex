@@ -20,6 +20,9 @@ One line per doc. Paths are relative to this file. Status of each spec: [specs/R
 - UX: [037](../specs/037-cli-discoverability.md) CLI help, [038](../specs/038-onboarding-next-step.md) next step, [039](../specs/039-layout-consistency.md) layout (draft), [040](../specs/040-approval-messages.md) approvals, [041](../specs/041-error-usability.md) errors.
 - Records: [ROADMAP](../specs/ROADMAP.md) queue after phase 2; [STATUS-AUDIT](../specs/STATUS-AUDIT.md) spec vs code; [COHERENCE](../specs/COHERENCE.md) cross-doc fixes; [RELEASE-0.2.0-GATES](../specs/RELEASE-0.2.0-GATES.md) gates; [PHASE2-CODE-CHANGES](../specs/PHASE2-CODE-CHANGES.md) code changes by slice; [DOCS-SWEEP](DOCS-SWEEP.md) this docs pass.
 
+## Owner (`OWNER/`)
+- [RELEASE-V0.2.0](OWNER/RELEASE-V0.2.0.md) release notes and gate checklist; [DECISOES](OWNER/DECISOES.md) open owner decisions; [MENSAGEM-BRYAN](OWNER/MENSAGEM-BRYAN.md) draft message to the AIPe author; [CHANGELOG](../CHANGELOG.md).
+
 ## Method (`../method/`, [index](../method/README.md))
 - [leadership](../method/leadership.md) leader/manager roles; [leadership-handoff](../method/leadership-handoff.md) passing the baton; [handoff-template](../method/handoff-template.md) prototype handoff.
 - [dispatch](../method/dispatch.md) role, model class and brief for workers; [agentistics-adapter](../method/agentistics-adapter.md) mirroring to Agentistics.
