@@ -267,3 +267,127 @@ test('schemas: policy and config schemas carry x-layers and x-risk on every prop
     assert.deepEqual(onDisk, schema, `${file} is stale: run node scripts/gen-schemas.mjs`);
   }
 });
+
+// ---- QA-012-rest round: B1 and N1-N6 (hostile)
+const TOK = 'ghp_abcdefghijklmnopqrstuvwxyz0123';
+const esc = (o) => JSON.stringify({ schema: 'aipex/preset/1', version: 1, ...o }).split('ghp_').join('\\u0067hp_'); // the file text never holds `ghp_`
+const hasTok = (dir) => tree(dir) && JSON.stringify(Object.entries(tree(dir))).includes(TOK);
+
+test('B1: a secret hidden behind a \\u escape is refused by validate and import, in values and key names; nothing is written', () => {
+  const cases = {
+    neverUse: { policy: { neverUse: [TOK] } },
+    prefer: { policy: { harnesses: { prefer: { [TOK]: 'x', claude: [TOK] } } } },
+    mixWindow: { policy: { mix: { claude: { window: TOK } } } },
+    mixKey: { policy: { mix: { [TOK]: { window: '7d' } } } },
+    leadership: { policy: { leadership: { harness: TOK } } },
+    brakeExtra: { policy: { brakes: [{ action: 'limit', window: '5h', atPct: 80, note: TOK }] } },
+    topName: { name: TOK },
+  };
+  for (const [name, body] of Object.entries(cases)) {
+    const s = mk({ 'user:policy': { caps: { parallel: { max: 1 } } } });
+    const f = preset(s, esc(body), `${name}.json`);
+    assert.ok(!fs.readFileSync(f, 'utf8').includes('ghp_'), `${name}: the file text is clean`);
+    for (const layer of ['workspace', 'user']) {
+      const before = tree(s.root);
+      const v = run(s, ['validate', '--file', f, '--layer', layer, '--json']);
+      assert.equal(v.code, 3, `${name} validate: ${v.out}`);
+      assert.ok(v.json().errors.some((e) => e.id === 'SECRET_IN_CONFIG'), `${name} validate: ${v.out}`);
+      const r = run(s, ['import', f, '--layer', layer, '--json'], { input: ['y', 'y'] });
+      assert.equal(r.code, 3, `${name} ${layer}: ${r.out}${r.errs}`);
+      assert.ok(r.json().errors.some((e) => e.id === 'SECRET_IN_CONFIG'), `${name} ${layer}: ${r.out}`);
+      assert.deepEqual(tree(s.root), before, `${name} ${layer}: nothing written`);
+    }
+    assert.ok(!hasTok(s.root), `${name}: no token in policy.json, journal or anywhere`);
+    assert.deepEqual(journal(s), []);
+  }
+});
+
+test('B1: validate on existing files finds an escaped secret in the decoded object', () => {
+  const s = mk();
+  fs.writeFileSync(userPath(s.env, 'policy'), '{"schema":"aipex/policy/1","version":1,"neverUse":["\\u0067hp_abcdefghijklmnopqrstuvwxyz0123"]}');
+  const v = run(s, ['validate', '--json']);
+  assert.equal(v.code, 3);
+  assert.ok(v.json().errors.some((e) => e.id === 'SECRET_IN_CONFIG'), v.out);
+});
+
+test('N1: config set refuses a secret in the key name; nothing is written', () => {
+  const s = mk({ 'user:policy': { caps: { parallel: { max: 1 } } } });
+  const before = tree(s.root);
+  const r = run(s, ['config', 'set', `policy.mix.${TOK}.window`, '7d', '--json'], { input: ['y', 'y'] });
+  assert.equal(r.code, 3, r.out + r.errs);
+  assert.deepEqual(tree(s.root), before);
+});
+
+test('N2: doctor --fix-safe with state/snapshots as a link exits 3 with a message, no exception, nothing outside deleted', () => {
+  const s = mk();
+  const outside = path.join(s.root, 'outside-snaps');
+  fs.mkdirSync(path.join(outside, 'ch-20200101T000000-0001'), { recursive: true });
+  for (let i = 0; i < 25; i++) fs.mkdirSync(path.join(outside, `ch-20200101T000000-${String(i + 2).padStart(4, '0')}`));
+  const base = userPath(s.env, 'snapshots');
+  fs.rmSync(base, { recursive: true, force: true });
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  fs.symlinkSync(outside, base);
+  const errs = [];
+  let code;
+  assert.doesNotThrow(() => { code = doctor(['--fix-safe'], { log: () => {}, err: (x) => errs.push(x), env: { ...s.env } }); });
+  assert.equal(code, 3);
+  assert.match(errs.join('\n'), /link|outside|link ou/i);
+  assert.equal(fs.readdirSync(outside).length, 26);
+});
+
+test('N3: a version that is not exactly 1 (a string, 0, 1.5, null) is refused everywhere and never rewritten as v1', () => {
+  for (const v of ['"2"', '"1"', '2', '0', '1.5', 'null', 'true']) {
+    const s = mk();
+    const f = userPath(s.env, 'policy');
+    const text = `{"schema":"aipex/policy/1","version":${v},"caps":{"parallel":{"max":1}}}`;
+    fs.writeFileSync(f, text);
+    const set = run(s, ['config', 'set', 'policy.caps.parallel.max', '2', '--json'], { input: ['y', 'y'] });
+    assert.equal(set.code, 3, `${v}: ${set.out}${set.errs}`);
+    assert.equal(fs.readFileSync(f, 'utf8'), text, `${v}: file untouched`);
+    const val = run(s, ['validate', '--json']);
+    assert.equal(val.code, 3, `${v}: ${val.out}`);
+    const mig = run(s, ['config', 'migrate', '--json']);
+    assert.equal(mig.code, 3, `${v}: ${mig.out}`);
+  }
+});
+
+test('N4: read-only commands do not claim they wrote nothing', () => {
+  const s = mk();
+  fs.writeFileSync(userPath(s.env, 'policy'), '{"schema":"aipex/policy/1","version":"2"}');
+  const g = run(s, ['config', 'get', 'policy.profile', '--json']);
+  const v = run(s, ['validate', '--json']);
+  for (const r of [g, v]) assert.doesNotMatch(r.out + r.errs, /nothing was written|nada foi gravado/i);
+  const s2 = mk();
+  fs.writeFileSync(userPath(s2.env, 'policy'), `{"schema":"aipex/policy/1","version":1,"neverUse":["\\u0067hp_abcdefghijklmnopqrstuvwxyz0123"]}`);
+  assert.doesNotMatch(run(s2, ['validate', '--json']).out, /nothing was written/i);
+});
+
+test('N5: policy.brakes refuses unknown fields (command, note) in import and in config set', () => {
+  const s = mk();
+  const f = preset(s, { policy: { brakes: [{ action: 'limit', window: '5h', atPct: 80, command: 'rm -rf /' }] } });
+  const before = tree(s.root);
+  const r = run(s, ['import', f, '--json'], { input: ['y', 'y'] });
+  assert.notEqual(r.code, 0, r.out);
+  assert.deepEqual(tree(s.root), before);
+  const set = run(s, ['config', 'set', 'policy.brakes', '[{"action":"limit","window":"5h","atPct":80,"command":"x"}]', '--json'], { input: ['y', 'y'] });
+  assert.notEqual(set.code, 0, set.out);
+  assert.ok(!JSON.stringify(Object.values(tree(s.root))).includes('rm -rf'));
+});
+
+test('N6: import refuses a link in a parent folder and a file that grows past 64 KB after the size check', () => {
+  const s = mk();
+  const real = path.join(s.root, 'realdir');
+  fs.mkdirSync(real);
+  fs.writeFileSync(path.join(real, 'p.json'), JSON.stringify({ schema: 'aipex/preset/1', version: 1, policy: { caps: { parallel: { max: 1 } } } }));
+  fs.symlinkSync(real, path.join(s.root, 'linkdir'));
+  const before = tree(s.root);
+  const viaLink = run(s, ['import', path.join(s.root, 'linkdir', 'p.json'), '--json'], { input: ['y', 'y'] });
+  assert.equal(viaLink.code, 3, viaLink.out + viaLink.errs);
+  assert.deepEqual(tree(s.root), before);
+  const ok = run(s, ['import', path.join(real, 'p.json'), '--json'], { input: ['y', 'y'] });
+  assert.equal(ok.code, 0, `the real path still works: ${ok.out}${ok.errs}`);
+  // a file bigger than the cap is refused (the read itself is capped, not only the stat)
+  const big = path.join(s.root, 'big.json');
+  fs.writeFileSync(big, `{"schema":"aipex/preset/1","version":1,"name":"${'a'.repeat(70 * 1024)}"}`);
+  assert.equal(run(s, ['import', big, '--json'], { input: ['y', 'y'] }).code, 3);
+});

@@ -160,12 +160,13 @@ function readLayer(file, display, ctx) {
   try { j = JSON.parse(text); } catch { ctx.err('VAL_JSON', display); return null; }
   if (!isObj(j)) { ctx.err('VAL_JSON', display); return null; }
   const m = typeof j.schema === 'string' && /\/(\d+)$/.exec(j.schema);
-  if ((m && Number(m[1]) > 1) || (typeof j.version === 'number' && j.version > 1)) { ctx.err('SCHEMA_NEWER', display); return null; }
+  if ((m && Number(m[1]) > 1) || (j.version !== undefined && j.version !== 1)) { ctx.err('SCHEMA_NEWER', display); return null; }
   const { schema, version, ...rest } = j;
   return rest;
 }
 
 /** 017 §3.7: validates one brake list and converts `atPct` to `reserveUnits`. */
+const BRAKE_FIELDS = ['action', 'window', 'blocked', 'atPct', 'reserveUnits', 'maxFronts', 'pace'];
 function normBrakes(v, key, ctx) {
   if (!Array.isArray(v)) return ctx.err('VAL_TYPE', key);
   const out = [];
@@ -175,6 +176,7 @@ function normBrakes(v, key, ctx) {
     if (!isObj(b) || !ACTIONS.includes(b.action)) return ctx.err('VAL_ENUM', `${k}.action`);
     if (b.blocked !== true && typeof b.window !== 'string') return ctx.err('VAL_TYPE', `${k}.window`);
     if ('atPct' in b && 'reserveUnits' in b) return ctx.err('VAL_ONEOF', k);
+    if (Object.keys(b).some((x) => !BRAKE_FIELDS.includes(x))) return ctx.err('UNKNOWN_KEY', `${k}.${Object.keys(b).find((x) => !BRAKE_FIELDS.includes(x))}`);
     const n = { ...b };
     if ('atPct' in n) {
       if (typeof n.atPct !== 'number' || n.atPct < 0 || n.atPct > 100) return ctx.err('VAL_RANGE', `${k}.atPct`);

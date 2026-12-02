@@ -154,7 +154,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const lang = o.lang || envLang(env);
   if (o.budget) return budgetReport({ o, lang, env, log, err });
   // 012 §8: --fix-safe removes only expired backups; it never touches a configuration value (caps, billing, permissiveness)
-  const fixed = o.fixSafe ? pruneSnapshots({ env, now: nowMs(undefined, env) }) : null;
+  let fixed = null;
+  if (o.fixSafe) {
+    try { fixed = pruneSnapshots({ env, now: nowMs(undefined, env) }); } catch {
+      err(lang === 'pt' ? 'Não limpei as cópias: a pasta de cópias é um link ou está fora da pasta do usuário.' : 'Snapshots were not cleaned: the snapshots folder is a link or outside the user folder.');
+      return 3;
+    }
+  }
   if (fixed && !o.json) log(lang === 'pt' ? `Cópias antigas removidas: ${fixed.length}` : `Old snapshots removed: ${fixed.length}`);
   const ws = findWorkspace(env);
   const r = loadEffectiveConfig({ workspace: ws, env });

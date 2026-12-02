@@ -30,11 +30,11 @@ const M = {
   ACCOUNT_KEY: [7, '`{key}` is a fact about your account: it is answered by you with `aipex account add`, never set here.', '`{key}` é um fato da sua conta: quem responde é você, com `aipex account add`, nunca por aqui.'],
   PAUSE_KEY: [7, 'Only `aipex pause` and `aipex resume` change `{key}`.', 'Só `aipex pause` e `aipex resume` mudam `{key}`.'],
   EXEC_KEY: [7, '`{key}` runs a command: edit your user config.json by hand.', '`{key}` executa um comando: edite à mão o seu config.json de usuário.'],
-  SECRET_IN_CONFIG: [3, 'The value of `{key}` looks like a secret, so nothing was written.', 'O valor de `{key}` parece um segredo, então nada foi gravado.'],
+  SECRET_IN_CONFIG: [3, 'The value of `{key}` looks like a secret, so it is refused.', 'O valor de `{key}` parece um segredo, então é recusado.'],
   FILE_UNREADABLE: [3, '`{key}` is not readable JSON; fix or delete it.', '`{key}` não é um JSON legível; corrija ou apague.'],
   OTHER_WORKSPACE: [3, '`{key}` belongs to another workspace: run this inside it (or with --workspace).', '`{key}` é de outro workspace: rode dentro dele (ou com --workspace).'],
   NO_STATE_DIR: [3, 'No AIPe workspace here for the workspace layer.', 'Não há workspace do AIPe aqui para a camada workspace.'],
-  CONFIG_INVALID: [3, 'The configuration would not load with this change, so nothing was written.', 'A configuração não carregaria com essa mudança, então nada foi gravado.'],
+  CONFIG_INVALID: [3, 'The configuration would not load with this change, so it is refused.', 'A configuração não carregaria com essa mudança, então é recusada.'],
   CONFIG_BUSY: [9, 'Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'],
   CONFIG_CONCURRENT: [9, 'A file changed while this ran; run it again.', 'Um arquivo mudou durante a execução; rode de novo.'],
   EXPIRES_BAD: [2, '`{key}` is not a time in the future (30m, 2h, 1d, fri, eod, eow or ISO 8601).', '`{key}` não é um momento futuro (30m, 2h, 1d, fri, eod, eow ou ISO 8601).'],
@@ -253,7 +253,7 @@ function readFiles(ctx, layer) {
     const raw = readText(file);
     let obj = {};
     if (raw !== null) {
-      try { const j = JSON.parse(raw); if (!isObj(j)) throw new Error('shape'); const { schema, version, ...rest } = j; if (Number.isInteger(version) && version > 1) throw new Fail('SCHEMA_NEWER', `${name}.json`); obj = rest; } catch (e) { throw e instanceof Fail ? e : new Fail('FILE_UNREADABLE', `${name}.json`); }
+      try { const j = JSON.parse(raw); if (!isObj(j)) throw new Error('shape'); const { schema, version, ...rest } = j; if (version !== undefined && version !== 1) throw new Fail('SCHEMA_NEWER', `${name}.json`); obj = rest; } catch (e) { throw e instanceof Fail ? e : new Fail('FILE_UNREADABLE', `${name}.json`); }
     }
     files[name] = { file, obj, next: clone(obj), hash: raw === null ? null : sha(raw), changed: false };
   }
@@ -477,7 +477,7 @@ function setCmd(ctx, [key, raw]) {
   const { o } = ctx;
   if (o.via === 'skill' && !o.why) throw new Fail('WHY_REQUIRED');
   const value = parseValue(raw);
-  if (hasSecret([value, o.why])) throw new Fail('SECRET_IN_CONFIG', key);
+  if (hasSecret([key, value, o.why])) throw new Fail('SECRET_IN_CONFIG', key);
   const layer = o.layer || (o.expires ? 'session' : 'user');
   if (layer === 'default') throw new Fail('LAYER_NOT_ALLOWED', key);
   if (o.expires && layer !== 'session') throw new Fail('LAYER_NOT_ALLOWED', key); // temporary means a session override, never a file edit
@@ -745,6 +745,7 @@ function checkPreset(raw, layer, name) {
   if (SECRET.test(raw)) return bad('SECRET_IN_CONFIG', name);
   let j;
   try { j = JSON.parse(raw); } catch { return bad('IMPORT_BAD', name); }
+  if (hasSecret(j)) return bad('SECRET_IN_CONFIG', name); // the decoded object: values and key names, past any \uXXXX escape
   if (!isObj(j) || j.schema !== 'aipex/preset/1' || j.version !== 1 || Object.keys(j).some((k) => !PRESET_TOP.includes(k))) return bad('IMPORT_BAD', name);
   if ((j.name !== undefined && !NAME.test(j.name)) || (j.extends !== undefined && !PROFILES.includes(j.extends))) return bad('IMPORT_BAD', name);
   const edits = []; const errors = [];
@@ -766,10 +767,17 @@ const checkCode = (errors) => (errors.some((e) => e.id === 'LAYER_NOT_ALLOWED') 
 function readPreset(file) {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(file)) throw new Fail('IMPORT_BAD', file);
   const p = path.resolve(file);
-  let st;
-  try { st = fs.lstatSync(p); } catch { throw new Fail('IMPORT_BAD', file); }
-  if (!st.isFile() || st.size > MAX_PRESET) throw new Fail('IMPORT_BAD', file); // a symlink is not a regular file to lstat
-  return readText(p);
+  let fd;
+  try {
+    if (fs.realpathSync(p) !== p) throw new Error('link'); // a link in the file or in any parent folder
+    fd = fs.openSync(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > MAX_PRESET) throw new Error('shape');
+    const buf = Buffer.alloc(MAX_PRESET + 1);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0); // same descriptor: what was checked is what is read
+    if (n > MAX_PRESET) throw new Error('size');
+    return buf.toString('utf8', 0, n);
+  } catch { throw new Fail('IMPORT_BAD', file); } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch { /* closed */ } }
 }
 
 function importCmd(ctx, [file, ...extra]) {
@@ -799,8 +807,9 @@ function validateCmd(ctx, rest) {
       for (const n of names) {
         const raw = readText(layer === 'workspace' ? wsPath(ctx.workspace, n) : userPath(ctx.env, n));
         if (raw === null) continue;
-        if (SECRET.test(raw)) errors.push(errorOf('SECRET_IN_CONFIG', `${layer}/${n}.json`));
-        try { const v = JSON.parse(raw).version; if (Number.isInteger(v) && v > 1) errors.push(errorOf('SCHEMA_NEWER', `${layer}/${n}.json`)); } catch { /* the loader reported it */ }
+        let j = null; try { j = JSON.parse(raw); } catch { /* the loader reported it */ }
+        if (SECRET.test(raw) || hasSecret(j)) errors.push(errorOf('SECRET_IN_CONFIG', `${layer}/${n}.json`));
+        if (j && j.version !== undefined && j.version !== 1) errors.push(errorOf('SCHEMA_NEWER', `${layer}/${n}.json`));
       }
     }
   }
@@ -817,7 +826,7 @@ function migrateCmd(ctx, rest) {
       const raw = readText(layer === 'workspace' ? wsPath(ctx.workspace, n) : userPath(ctx.env, n));
       if (raw === null) continue;
       let v = null; try { v = JSON.parse(raw).version; } catch { /* unreadable: validate says so */ }
-      const status = v === 1 ? 'current' : v === undefined ? 'unversioned' : Number.isInteger(v) && v > 1 ? 'newer' : 'old'; // a hand-written file without a version is read as version 1
+      const status = v === 1 ? 'current' : v === undefined ? 'unversioned' : Number.isInteger(v) && v < 1 ? 'old' : 'newer'; // a hand-written file without a version is read as version 1
       if (status === 'newer' || status === 'old') errors.push(errorOf(status === 'newer' ? 'SCHEMA_NEWER' : 'SCHEMA_OLD', `${layer}/${n}.json`));
       files.push({ layer, file: `${n}.json`, version: v, status });
     }
