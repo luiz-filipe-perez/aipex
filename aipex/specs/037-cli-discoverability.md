@@ -8,7 +8,7 @@ After install there is no `aipex` on PATH, `--help` is an error, no screen lists
 
 ## 2. Decision (smallest that fixes it)
 
-- **R1 No shim.** The installer writes nothing outside the workspace and the runtime folder for this (008 §2). Instead `aipex --help` ends with the exact line to run (`node "<install.mjs>" <command>`) and an `alias` line to paste into the shell profile. (A real shim, `npm i -g` and a Windows `.cmd` stay open: they write outside the workspace and need the owner's yes under 008.)
+- **R1 No shim.** The installer writes nothing outside the workspace and the runtime folder for this (008 §2). Instead `aipex --help` ends with the exact line to run (`node "<install.mjs>" <command>`) and an `alias` line to paste into the shell profile. (Superseded in part: 008 now has an opt-in `--install` that writes a POSIX shim `<bin>/aipex` and reports `PATH: ok|missing`; the help line and alias stay as the fallback. `npm i -g` and the Windows `.cmd` stay open.)
 - **R2 Help.** `aipex --help`, `-h` and `help` print one screen from one table (`COMMANDS`, a command and a line each) and exit 0. A first word that is not a command and not a flag is `unknown command: X.` with `Did you mean: ...?` when one is within edit distance 2 or a prefix, then `Run \`aipex --help\` for the list.` (exit 2).
 - **R3 Routing.** `aipex release-check [--suite] [--json]` runs `scripts/release-check.mjs` unchanged. `aipex role` with anything but `assert` prints `usage: aipex role assert ...` (exit 2).
 - **R4 Global flags.** `--lang` and `--workspace` (with values) before a known command are moved after it. `status` accepts `--workspace <dir>`. Installer flags (`--workspace` with no command) are untouched.

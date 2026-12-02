@@ -56,12 +56,30 @@ no subprocess, no network, and `AGENTS.md`/`GEMINI.md` do not count (the install
 installer logs each pick and its reason (`auto: codex (PATH codex)`). Zero detected is a `UsageError` (exit 2)
 that asks for an explicit `--harness`; it never falls back to `claude`.
 
+**Shim on PATH (amendment, idea #2 of [IDEIAS-POS-V1](../docs/IDEIAS-POS-V1.md)).** `--install` is an explicit
+opt-in flag (the default run stays as above and writes no shim; `--install` with `--uninstall` is a `UsageError`).
+With it, after the normal install, the installer writes one POSIX shell file `<bin>/aipex`, mode 0755, where
+`<bin>` is `$AIPEX_BIN_DIR` if set, else `$HOME/.local/bin` (created if missing). The shim is `#!/bin/sh`, carries
+the marker line `# aipex-shim`, and runs `exec node '<this install.mjs, real path>' "$@"` (the path single-quoted,
+so spaces and quotes are safe); if that file is gone it prints `aipex: <path> not found; run the installer again` to
+stderr and exits 127. Then it logs `shim: <file>` and `PATH: ok` or `PATH: missing`. `ok` means `<bin>` is an entry of
+`$PATH` (compared after resolving to real paths; empty or relative entries never match). When missing it prints the one line
+to add, `export PATH="<bin>:$PATH"` (with `$HOME` in place of the home folder when `<bin>` is under it), and
+**never reads or edits `.bashrc`, `.profile` or any shell profile**. Rules for the target file:
+absent or an earlier AIPEx shim (has the marker, regular file): written, so a second run is a no-op
+(`unchanged`) and a moved install updates the path; anything else (a file without the marker, a symlink of any kind,
+a directory) is **never overwritten**: it logs `shim: <file> exists and is not an AIPEx shim; left untouched` and the
+installer exits 0 with a warning, not an error. `--dry-run` reports and writes nothing. `--uninstall` removes
+`<bin>/aipex` only when it is a regular file with the marker (otherwise leaves it), and leaves `<bin>` in place.
+On Windows (`win32`) `--install` logs `shim: not supported on Windows yet` and writes nothing; the `.cmd` shim waits
+for idea 13. This is the only write outside the workspace and `AIPEX_HOME`, and it happens only with `--install`.
+
 Harnesses beyond `claude`, `codex` and `gemini` follow the Tier 1/Tier 2 adapter
 contract of [Spec 020](020-harness-contract.md).
 
 ## 3. Limits
 
-- No push, PR, global hook edit or write outside the target workspace/runtime.
+- No push, PR, global hook edit or write outside the target workspace/runtime, except the `--install` shim above and nothing else (never a shell profile).
 - Existing config is never overwritten.
 - Dry run writes nothing and still reports Claude commands.
 - Unknown harnesses are reported but do not select another harness.
@@ -73,6 +91,11 @@ contract of [Spec 020](020-harness-contract.md).
 hook append/uninstall, config preservation, dry run, plain folders, exit 2,
 global hooks, top-level exit ordering, Husky, clone-path absence, runtime
 copy/fallback and cleanup of empty files.
+
+Shim criteria (`aipex/tests/install-shim.test.mjs`, isolated HOME): `--install` creates an executable shim that runs
+`aipex status`/`--help` through node; second run is `unchanged`; `PATH: ok` with the bin dir on PATH, `PATH: missing` plus the
+export line without it and with an empty `PATH`; a foreign file and a symlink (dangling or not) stay untouched; a path with
+spaces and a quote works; `--dry-run` writes nothing; `--uninstall` removes only an AIPEx shim; no shell profile in HOME changes.
 
 ## 5. Gaps
 
