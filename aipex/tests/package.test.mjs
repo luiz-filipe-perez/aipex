@@ -17,7 +17,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = (p = 'aipex-pkg-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
 const w = (root, rel, text) => { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 
-const chunk = (type, data = Buffer.alloc(0)) => { const h = Buffer.alloc(4); h.writeUInt32BE(data.length); return Buffer.concat([h, Buffer.from(type, 'latin1'), data, Buffer.alloc(4)]); };
+const crcOf = (b) => { let c = 0xffffffff; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return (c ^ 0xffffffff) >>> 0; };
+const chunk = (type, data = Buffer.alloc(0), { crc } = {}) => { const h = Buffer.alloc(4); h.writeUInt32BE(data.length); const t = Buffer.concat([Buffer.from(type, 'latin1'), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc ?? crcOf(t)); return Buffer.concat([h, t, c]); };
 const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const pngWith = (...extra) => Buffer.concat([SIG, chunk('IHDR', Buffer.alloc(13)), ...extra, chunk('IDAT'), chunk('IEND')]);
 const PNG = pngWith();
@@ -130,6 +131,7 @@ test('build: second run is byte-identical and `all` builds all channels with an 
 
 test('build: rebuilding replaces the previous package (no stale files)', () => {
   const src = fixture(); const out = tmp();
+  w(src, 'agents/keep.md', '---\nname: keep\ndescription: Stays.\n---\nk\n');
   run(['package', 'gemini', '--source', src, '--out', out]);
   fs.rmSync(path.join(src, 'agents/scout.md'));
   run(['package', 'gemini', '--source', src, '--out', out]);
@@ -333,11 +335,12 @@ test('icon: a symlinked icon (or assets folder) is dropped with a warning, never
     else { fs.mkdirSync(path.join(src, 'assets')); fs.symlinkSync(path.join(outside, 'icon.png'), path.join(src, link)); }
     for (const ch of ['cursor', 'copilot']) {
       const r = run([ch, '--source', src, '--out', out, '--json']);
+      if (link === 'assets') { assert.equal(r.code, 3, r.out); continue; } // QA-032-r3 N5: a symlinked folder is an error
       assert.equal(r.code, 0, r.out);
       assert.ok(JSON.parse(r.out).warnings.some((x) => x.id === 'PKG_SYMLINK_DROPPED' && x.message_en.includes('assets/icon.png')), r.out);
       assert.ok(!fs.existsSync(path.join(out, ch, 'assets/icon.png')));
     }
-    assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'cursor/.cursor-plugin/plugin.json'), 'utf8')).logo, undefined);
+    if (link !== 'assets') assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'cursor/.cursor-plugin/plugin.json'), 'utf8')).logo, undefined);
   }
 });
 
@@ -362,12 +365,23 @@ test('source symlinks: an agent file, a source folder and the template are never
   const outside = tmp(); w(outside, 'zz.md', '---\nname: zz\ndescription: Outside.\n---\nx\n');
   const src = fixture(); const out = tmp();
   fs.symlinkSync(path.join(outside, 'zz.md'), path.join(src, 'agents/zz.md'));
-  fs.rmSync(path.join(src, 'method'), { recursive: true }); fs.symlinkSync(outside, path.join(src, 'method'));
   const r = run(['all', '--source', src, '--out', out, '--json']);
   assert.equal(r.code, 0, r.out);
-  const dropped = JSON.parse(r.out).warnings.map((x) => x.message_en).join('\n');
-  assert.match(dropped, /agents\/zz\.md/); assert.match(dropped, /^method /m);
-  assert.ok(!Object.keys(tree(out)).some((f) => /zz|method/.test(f)));
+  assert.match(JSON.parse(r.out).warnings.map((x) => x.message_en).join('\n'), /agents\/zz\.md/);
+  assert.ok(!Object.keys(tree(out)).some((f) => /zz/.test(f)));
+  // QA-032-r3 N5: a whole source folder that is a symlink is an error, like skills; agents or skills missing is one too
+  for (const d of ['method', 'schemas', 'scripts', 'bin', 'assets', 'agents', 'skills']) {
+    const s2 = fixture(); fs.mkdirSync(path.join(s2, 'assets'), { recursive: true });
+    fs.rmSync(path.join(s2, d), { recursive: true }); fs.symlinkSync(outside, path.join(s2, d));
+    const x = run(['cursor', '--source', s2, '--out', tmp(), '--json']);
+    assert.equal(x.code, 3, d); assert.ok(JSON.parse(x.out).errors.some((e) => e.id === 'PKG_SOURCE_FILE' && e.message_en.includes(d)), d);
+  }
+  for (const d of ['agents', 'skills']) {
+    const s2 = fixture(); fs.rmSync(path.join(s2, d), { recursive: true });
+    const x = run(['gemini', '--source', s2, '--out', tmp(), '--json']);
+    assert.equal(x.code, 3, d); assert.ok(JSON.parse(x.out).errors.some((e) => e.id === 'PKG_SOURCE_FILE'), d);
+  }
+  { const s2 = fixture(); fs.rmSync(path.join(s2, 'agents/scout.md')); assert.equal(run(['gemini', '--source', s2, '--out', tmp(), '--json']).code, 3); }
   const frag = path.join(src, 'templates/AGENTS.fragment.md');
   fs.rmSync(frag); fs.symlinkSync(path.join(outside, 'zz.md'), frag);
   const t = run(['gemini', '--source', src, '--out', tmp()]);
@@ -472,4 +486,36 @@ test('adapter gate: a channel without an adapter record exits 3 naming spec 031 
   }
   assert.match(err.join('\n'), /031/);
   assert.deepEqual(fs.readdirSync(out), []);
+});
+
+test('QA-032 r3 N1: a multi-line name or description is one JSON string, never broken YAML', () => {
+  for (const d of ['>-\n  Reads code\n  and never edits.', '|\n  Reads code\n  and never edits.', 'Reads code\n  and never edits.']) {
+    const q = quoteFrontMatterValues(`---\nname: a\ndescription: ${d}\n---\nb\n`);
+    assert.match(q, /\ndescription: "Reads code and never edits\."\n---/, d);
+  }
+  // the checker refuses a continuation after a quoted description, so `--check` never says ok on it
+  const bad = checkPackageFiles('cursor', { files: { '.cursor-plugin/plugin.json': '{"name":"n","version":"1.0.0"}', 'agents/a.md': '---\nname: "a"\ndescription: "Reads code"\n  and never edits.\n---\nb\n' }, links: [], bytes: {} }, { name: 'n', version: '1.0.0' });
+  assert.ok(bad.some((p) => p.code === 'PKG_FRONTMATTER' && /another line/.test(p.detail)), JSON.stringify(bad));
+});
+
+test('QA-032 r3 N2 N3: the icon message says why; chunk shape, order, sizes and CRC are checked', () => {
+  const r = checkPackageFiles('cursor', { files: { '.cursor-plugin/plugin.json': '{"name":"n","version":"1.0.0"}', 'assets/icon.png': pngWith(chunk('tEXt', Buffer.from('x'))).toString('latin1') }, links: [], bytes: {} }, { name: 'n', version: '1.0.0' });
+  const p = r.find((x) => x.code === 'PKG_ICON'); assert.ok(p);
+  assert.match(packageMessage('PKG_ICON', p).message_en, /tEXt/); assert.match(packageMessage('PKG_ICON', p).message_pt, /tEXt/);
+  const bad = (...b) => { const src = fixture(); w(src, 'assets/icon.png', Buffer.concat(b)); const o = run(['cursor', '--source', src, '--out', tmp(), '--json']); return o.code === 3 && o.out.includes('PKG_ICON'); };
+  assert.ok(bad(SIG, chunk('IHDR', Buffer.alloc(13)), chunk('bKGD', Buffer.alloc(60)), chunk('IDAT'), chunk('IEND')), 'bKGD of 60 bytes');
+  assert.ok(bad(SIG, chunk('IHDR', Buffer.alloc(13)), chunk('IDAT'), chunk('IEND'), chunk('IDAT'), chunk('IEND')), 'IEND in the middle');
+  assert.ok(bad(SIG, chunk('IDAT'), chunk('IHDR', Buffer.alloc(13)), chunk('IEND')), 'IHDR not first');
+  assert.ok(bad(SIG, chunk('IHDR', Buffer.alloc(13), { crc: 1 }), chunk('IDAT'), chunk('IEND')), 'bad CRC');
+  assert.ok(bad(SIG, chunk('IHDR', Buffer.alloc(13)), chunk('IDAT')), 'no IEND');
+});
+
+test('QA-032 r3 N4: escaped Windows paths, percent-encoded e-mail, double spaces and file names are found', () => {
+  const hits = (files) => privacyFindings(files).length;
+  assert.ok(hits({ 'a.js': 'x = "C:\\\\Users\\\\ana\\\\x"' }) > 0);
+  assert.ok(hits({ 'a.md': 'mail ana%40corp.example' }) > 0);
+  assert.ok(privacyFindings({ 'a.md': 'by Luiz   Filipe  Perez' }, { author: 'Luiz Filipe Perez' }).length > 0);
+  assert.ok(privacyFindings({ 'method/luizperez-notes.md': 'clean' }, { deny: ['luizperez'] }).length > 0);
+  assert.ok(privacyFindings({ 'method/Luiz Filipe Perez.md': 'clean' }, { author: 'Luiz Filipe Perez' }).length > 0);
+  assert.equal(hits({ 'a.md': 'nothing 100% private' }), 0);
 });

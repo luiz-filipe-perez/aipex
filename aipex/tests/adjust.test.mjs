@@ -471,3 +471,27 @@ test('r3 N2 an approval is bound to the workspace folder: a copied id, a missing
   ids(t); assert.doesNotMatch(ctxOf(t), /adj-1: /);
   assert.match(run(t, ['list']).out, /awaiting your yes/);
 });
+
+test('QA-013 r4 N1: variation selectors, U+034F, U+3164 and U+2800 in a team line drop the item; output shows them escaped', () => {
+  const s = mk();
+  const vs = String.fromCodePoint(0xfe00, 0xe0100, 0xe01ef, 0x34f, 0x3164);
+  assert.doesNotMatch(vs, /[\x20-\x7e]/);
+  for (const bad of [vs, '\ufe0f', '\u034f', '\u3164', '\ud83d\udd1c\udb40\udd00']) {
+    SEED(s, `- adj-4 | active | rule: Docs live in docs/.${bad}\n`, team);
+    assert.equal(parseFile(fs.readFileSync(team(s), 'utf8')).items.length, 0, JSON.stringify(bad));
+    assert.doesNotMatch(ctxOf(s), /adj-4: /);
+    assert.equal(run(s, ['approve', 'adj-4'], { input: ['y'] }).code, 3);
+  }
+  const r = run(mk(), ['add', `Docs live in docs/.${String.fromCodePoint(0xfe00)}`], { input: ['y'] }); assert.equal(r.code, 3);
+});
+
+test('QA-013 r4 N5: a malformed line stops only its own id and writes to its own file', () => {
+  const s = mk();
+  SEED(s, '- adj-1 | active | rule: Use pnpm.\n- adj-2 | active | rule: Docs in docs/.\u2028x\n', team);
+  assert.equal(run(s, ['show', 'adj-2']).code, 3);
+  assert.equal(run(s, ['show', 'adj-1']).code, 0);
+  assert.equal(run(s, ['approve', 'adj-1'], { input: ['y'] }).code, 0, 'approve writes the user journal, not the team file');
+  assert.equal(run(s, ['add', 'Use small functions.', '--kind', 'tone'], { input: ['y'] }).code, 0, 'a local write is not blocked by the team file');
+  const id = (JSON.parse(run(s, ['list', '--json']).out).data.items.find((i) => i.source === 'local') || {}).id;
+  assert.equal(run(s, ['promote', id], { input: ['y'] }).code, 3, 'a write to the team file is blocked');
+});

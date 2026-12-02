@@ -101,8 +101,12 @@ function buildPackage(ch, src, meta, compat, dropped = []) {
 
   const fmt = (text) => quoteFrontMatterValues(filterFrontMatter(text, rule.fm));
   const agentsDir = path.join(src, 'agents');
+  // QA-032-r3 N5: a symlinked source folder or a missing/empty agents or skills folder is an error, not a quiet gap
   if (viaLink(src, 'agents')) throw Object.assign(new Error('it is a symlink'), { file: 'agents' });
-  else if (fs.existsSync(agentsDir)) {
+  if (viaLink(src, 'assets')) throw Object.assign(new Error('it is a symlink'), { file: 'assets' });
+  if (!fs.existsSync(path.join(src, 'skills'))) throw Object.assign(new Error('it is missing'), { file: 'skills' });
+  if (!fs.existsSync(agentsDir) || !fs.readdirSync(agentsDir).some((n) => n.endsWith('.md'))) throw Object.assign(new Error('it is missing or has no .md file'), { file: 'agents' });
+  {
     for (const n of fs.readdirSync(agentsDir).sort()) {
       if (!n.endsWith('.md')) continue;
       if (viaLink(src, `agents/${n}`)) { dropped.push(`agents/${n}`); continue; }
@@ -111,8 +115,7 @@ function buildPackage(ch, src, meta, compat, dropped = []) {
     }
   }
   for (const d of COPY_DIRS) {
-    if (viaLink(src, d) && d === 'skills') throw Object.assign(new Error('it is a symlink'), { file: d });
-    if (viaLink(src, d)) { dropped.push(d); continue; }
+    if (viaLink(src, d)) throw Object.assign(new Error('it is a symlink'), { file: d });
     if (!fs.existsSync(path.join(src, d))) continue;
     const w = walk(src, d);
     dropped.push(...w.links);

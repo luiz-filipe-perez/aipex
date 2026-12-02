@@ -25,18 +25,29 @@ const ICON = 'assets/icon.png';
 const PNG_SIGNATURE = '\x89PNG\r\n\x1a\n';
 const PNG_CHUNKS = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'pHYs', 'bKGD', 'sBIT']);
 /** Icon (latin1 text of the file) -> why it is refused, or null. Only pixel and colour chunks are allowed: no text, EXIF or profile can carry private data. */
+const PNG_SIZES = { IHDR: [13], gAMA: [4], pHYs: [9], sRGB: [1], cHRM: [32], bKGD: [1, 2, 6], sBIT: [1, 2, 3, 4], IEND: [0] };
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (t, from, to) => { let c = 0xffffffff; for (let i = from; i < to; i++) c = CRC_TABLE[(c ^ t.charCodeAt(i)) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+/** Icon (latin1 text of the file) -> why it is refused, or null. Only pixel and colour chunks are allowed, in shape: IHDR first, IEND last, fixed sizes for the small ones, a good CRC. No text, EXIF or profile can carry private data. */
 export function pngProblem(t) {
   if (!t.startsWith(PNG_SIGNATURE)) return 'not a PNG';
-  let i = 8; let seenEnd = false;
+  let i = 8; let first = true; let seenEnd = false;
   while (i < t.length) {
+    if (seenEnd) return 'data after IEND';
     if (i + 12 > t.length) return 'truncated chunk';
     const len = ((t.charCodeAt(i) << 24) | (t.charCodeAt(i + 1) << 16) | (t.charCodeAt(i + 2) << 8) | t.charCodeAt(i + 3)) >>> 0;
     const type = t.slice(i + 4, i + 8);
     if (!PNG_CHUNKS.has(type)) return `chunk ${JSON.stringify(type)} is not allowed`;
-    i += 12 + len;
+    if (first !== (type === 'IHDR')) return first ? 'IHDR is not the first chunk' : 'a second IHDR';
+    if (i + 12 + len > t.length) return 'truncated chunk';
+    if (PNG_SIZES[type] && !PNG_SIZES[type].includes(len)) return `chunk ${type} has a wrong size`;
+    if (type === 'PLTE' && (len % 3 || len > 768 || !len)) return 'chunk PLTE has a wrong size';
+    const crc = ((t.charCodeAt(i + 8 + len) << 24) | (t.charCodeAt(i + 9 + len) << 16) | (t.charCodeAt(i + 10 + len) << 8) | t.charCodeAt(i + 11 + len)) >>> 0;
+    if (crc !== crc32(t, i + 4, i + 8 + len)) return `chunk ${type} has a bad CRC`;
+    first = false; i += 12 + len;
     if (type === 'IEND') seenEnd = true;
   }
-  return i === t.length && seenEnd ? null : 'truncated or trailing data';
+  return seenEnd ? null : 'truncated or trailing data';
 }
 export const SIZE_MAX = 2 * 1024 * 1024;
 export const CONTEXT_MAX_LINES = 40; // Spec 014 `block` cap, same as the installer block
@@ -73,13 +84,19 @@ export function filterFrontMatter(text, allowed) {
 export function quoteFrontMatterValues(text) {
   const m = FM_RE.exec(text);
   if (!m) return text;
-  const lines = m[1].split('\n').map((line) => {
+  const src = m[1].split('\n'); const lines = [];
+  for (let n = 0; n < src.length; n++) {
+    const line = src[n];
     const k = /^([A-Za-z][\w-]*):\s+(.*)$/.exec(line);
-    if (!k) return line;
-    if (IDENT_KEYS.includes(k[1])) return quotedOk(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`;
-    if (/^["'[{|>]/.test(k[2]) || !yamlUnsafe(k[2])) return line;
-    return `${k[1]}: ${JSON.stringify(k[2])}`;
-  });
+    if (!k) { lines.push(line); continue; }
+    if (IDENT_KEYS.includes(k[1])) {
+      // QA-032-r3 N1: `>-`, `|` or a continuation line becomes one JSON string on one line, never broken YAML
+      const cont = []; while (n + 1 < src.length && /^\s+\S/.test(src[n + 1])) cont.push(src[++n].trim());
+      if (!cont.length) { lines.push(quotedOk(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`); continue; }
+      lines.push(`${k[1]}: ${JSON.stringify([k[2].replace(/^[|>][+-]?\d*$/, ''), ...cont].filter(Boolean).join(' '))}`); continue;
+    }
+    lines.push(/^["'[{|>]/.test(k[2]) || !yamlUnsafe(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`);
+  }
   return `---\n${lines.join('\n')}\n---\n${text.slice(m[0].length)}`;
 }
 // name and description are always emitted as a quoted string: no plain-scalar guessing (QA-032 r2 N1)
@@ -130,7 +147,7 @@ export function compatNote(upstreamText, { postFork }) {
 const PATTERNS = [
   [/\/home\/[A-Za-z0-9._-]+/, 'home path'],
   [/\/Users\/[A-Za-z0-9._-]+/, 'home path'],
-  [/[A-Za-z]:\\Users\\/, 'home path'],
+  [/[A-Za-z]:\\{1,2}Users\\{1,2}/, 'home path'],
   [/[\w.+-]+@[\w-]+\.[\w.-]*[A-Za-z]/, 'email'],
   [/\\home\\[A-Za-z0-9._-]+/i, 'home path'],
   [/\\\\wsl[.$]/i, 'WSL path'],
@@ -143,15 +160,18 @@ const PATTERNS = [
  * a JSON manifest (principle 6: those two fields only, by name).
  */
 export function privacyFindings(files, { author, repository, deny = [] } = {}) {
-  const out = []; const terms = [...deny, author, repository].filter((t) => typeof t === 'string' && t.trim()).map((t) => t.toLowerCase());
+  const out = []; const terms = [...deny, author, repository].filter((t) => typeof t === 'string' && t.trim()).map((t) => t.toLowerCase().trim().replace(/\s+/g, ' '));
   for (const [file, raw] of Object.entries(files)) {
     let text = raw;
     if (file.endsWith('.json')) {
       try { const o = JSON.parse(raw); if (o && typeof o === 'object') { delete o.author; delete o.repository; text = JSON.stringify(o); } } catch { /* scanned as text */ }
     }
-    for (const [re, label] of PATTERNS) if (re.test(text) || re.test(file)) out.push({ file, detail: label });
-    const low = text.toLowerCase();
-    for (const t of terms) if (low.includes(t)) out.push({ file, detail: 'private term' });
+    // QA-032-r3 N4: also look at the text with percent-escapes decoded once and spaces folded, and at the file name for terms
+    let dec = text; try { dec = decodeURIComponent(text); } catch { /* not percent-encoded */ }
+    for (const [re, label] of PATTERNS) if (re.test(text) || re.test(dec) || re.test(file)) out.push({ file, detail: label });
+    const fold = (x) => x.toLowerCase().replace(/\s+/g, ' ');
+    const hay = [fold(text), fold(dec), fold(file)];
+    for (const t of terms) if (hay.some((h) => h.includes(t))) out.push({ file, detail: 'private term' });
   }
   return out;
 }
@@ -190,7 +210,10 @@ export function checkPackageFiles(channel, { files, links = [], bytes = {} }, me
       const fm = parseFrontMatter(text);
       const extra = fm.keys.filter((k) => !rule.fm.includes(k));
       if (extra.length) add('PKG_FRONTMATTER', { file: f, detail: `field ${extra.join(', ')} not allowed` });
+      let prevIdent = false;
       for (const l of fm.head.split('\n').slice(1, -2)) {
+        if (prevIdent && /^\s+\S/.test(l)) { add('PKG_FRONTMATTER', { file: f, detail: 'name or description continues on another line (YAML)' }); continue; }
+        prevIdent = IDENT_KEYS.includes(/^([A-Za-z][\w-]*):/.exec(l)?.[1]);
         const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);
         const key = /^([A-Za-z][\w-]*):/.exec(l);
         if (k && key && IDENT_KEYS.includes(key[1]) && !quotedOk(k[1])) add('PKG_FRONTMATTER', { file: f, detail: `${key[1]} is not a quoted string (YAML)` });
