@@ -83,8 +83,10 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   const files = { local: wsPath(ws, 'adjustmentsLocal'), team: wsPath(ws, 'adjustments') };
   const raw = { local: read(files.local), team: read(files.team) };
   const parsed = { local: parseFile(raw.local), team: parseFile(raw.team) };
-  const bad = [...parsed.local.errors, ...parsed.team.errors][0];
-  if (bad && verb !== 'list') return fail(3, err(bad.id));
+  // QA-013-r4 N5: a malformed line stops only what it touches: the item it names, or a write to its own file
+  const badAt = (f) => parsed[f].errors[0];
+  const badRef = needId ? [...parsed.local.errors, ...parsed.team.errors].find((e) => e.ref === o.pos[0]) : null;
+  if (badRef) return fail(3, err(badRef.id));
   const eff = effective(parsed.local.items, parsed.team.items, at);
   const wsId = workspaceId(ws); const ap = approvals(ws, env, wsId);
   const okd = (i) => isApproved(ap, wsId, i);
@@ -134,6 +136,7 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   const secretIn = (...vs) => vs.some((v) => v !== undefined && redact(v) !== v);
 
   if (verb === 'add') {
+    if (badAt('local')) return fail(3, err(badAt('local').id));
     rule = o.pos[0].trim();
     if (!rule || Array.from(rule).length > MAX_RULE || !oneLine(rule) || [o.why, o.askedBy, o.quote, o.route].some((v) => v !== undefined && !oneLine(v))) return fail(3, err('ADJ_RULE_LENGTH'));
     if (secretIn(o.why, o.askedBy, o.quote)) return fail(3, err('ADJ_REFUSE_SECRET'));
@@ -149,12 +152,14 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
     if (!f) return fail(6, err('ADJ_UNKNOWN'));
     if (verb === 'promote') {
       if (f.source !== 'local') return fail(3, err('ADJ_UNKNOWN'));
+      if (badAt('team')) return fail(3, err(badAt('team').id));
       source = 'team'; items = parsed.team.items.map((i) => ({ ...i }));
       const it = { ...f.it, id: parsed.team.items.some((x) => x.id === f.it.id) ? `adj-${maxId + 1}` : f.it.id };
       if (items.some((x) => x.rule.toLowerCase() === it.rule.toLowerCase())) return fail(3, err('ADJ_DUPLICATE'));
       { const c = chk(it.rule, it.kind, it.routeText); if (c !== null) return c; }
       items.push(it); target = it; to = renderItem(it); needs = true; toSource = 'team';
     } else {
+      if (verb !== 'approve' && badAt(f.source)) return fail(3, err(badAt(f.source).id));
       source = f.source; items = parsed[source].items.map((i) => ({ ...i })); target = items.find((x) => x.id === f.it.id); from = renderItem(target);
       if (source === 'team') needs = true;
       if (verb === 'approve') { op = 'approve'; const c = chk(target.rule, target.kind, target.routeText); if (c !== null) return c; needs = true; auto = false; }
