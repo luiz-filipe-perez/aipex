@@ -120,7 +120,7 @@ All commands accept `--json` (stable machine output, one document on stdout, hum
 | `aipex profile create <name> [--extends balanced]` | New `custom` profile at user layer, opens an editor on the overrides only |
 | `aipex reset [--layer L] [--keys glob] [--all-state]` | Reset a layer or keys to the layer below. Always takes a backup snapshot first. Requires `--yes` or an interactive confirm |
 | `aipex history [--since 30d] [--key k] [--layer L]` | The journal (section 3) |
-| `aipex undo [<change-id>] [--dry-run]` | Reverts one change (default: last). If later changes touched the same key, shows the conflict and asks |
+| `aipex undo [<change-id>] [--dry-run]` | Reverts one change (default: last). Also an adjustment change (§3). If later changes touched the same key, shows the conflict and asks |
 | `aipex export [--out file] [--preset-name n]` | Writes a shareable preset. Strips every personal fact (see 4.3) |
 | `aipex import <file\|url-free path> [--layer workspace\|user] [--dry-run]` | Validates, rejects anything the target layer may not hold, shows diff, applies after a yes |
 | `aipex validate [--layer L] [--file f]` | Schema and cross-file checks. No writes |
@@ -183,6 +183,7 @@ One line per change:
 Rules:
 - `actor.kind=ai` always carries the `why` the AI proposed and the sentence the human saw.
 - `undo` writes a new entry with `revertOf` set; history is append-only, never rewritten.
+- **Undo of adjustments (013 A7, decided 2026-12-02 option b).** `undo <change-id>` (or the last change) accepts the journal entries of keys `adjustments.adj-N` (`via: adjust`; `expiry` entries are time-driven and never undone). It reverts only the item line: the journal carries `file`, `from` and `to` (the rendered line, `null` when absent). Rules: (1) the entry must belong to this workspace (`workspace` id and `root` real path equal), else `ADJ_UNDO_SCOPE` (exit 3); (2) the target is always `adjustments.local.md` or `adjustments.md` built from `paths.mjs`, chosen by the entry's `file` against that positive list, never a path read from the journal, and a file whose real path leaves the workspace state folder is refused (`ADJ_UNDO_SCOPE`); (3) the current line of that id must equal `to` (absent when `to` is `null`), else `ADJ_UNDO_CHANGED` (exit 9, nothing written): undo never overwrites a later edit; (4) `from` must parse as a valid item line with the same id, else `ADJ_UNDO_SCOPE`; (5) the team file needs a human yes through the §4.3 gate, the local file does not; `--dry-run` writes nothing; (6) it never grants an approval: a restored or re-edited item waits for `aipex adjust approve`, as after any edit; (7) the undo is journaled with `revertOf` and the file hash is re-checked before the write (exit 9). `approve` (from equals to) is not undone: `ADJ_UNDO_APPROVE` (exit 7, use `aipex adjust pause` or `remove`). A second `undo` of the same id finds nothing open (`UNKNOWN_CHANGE`, exit 6), so undo is idempotent.
 - Before any multi-key write or `reset`, a snapshot goes to `state/snapshots/<id>/` in the user directory (Spec 015 §3.2; retention: last 20, or 90 days).
 - Journal write failure aborts the config write (journal first, then file, then confirm).
 - Writes are atomic: temp file, fsync, rename. A hash of the pre-read file guards against concurrent edits (exit 9).

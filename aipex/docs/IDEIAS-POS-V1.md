@@ -52,6 +52,7 @@ How to read the score: **value** to the user (1-5) x **cost** (1 cheap - 5 dear)
 - **What:** `undo` reads the journal (file, old value, new value) and reverts the last adjustment.
 - **Evidence:** spec 013 A7; ROADMAP §1.2; DECISOES item 3 (recommended after v0.2.0).
 - **Spec sketch:** 012 `undo` accepts `adjust:*` ids; refuses if the file changed since.
+- **Status:** built on w/undo (spec 012 §3, 013 A7).
 - **Hours:** 4.
 
 ### 5. Spend observability

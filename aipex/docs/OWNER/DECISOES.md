@@ -6,7 +6,7 @@ Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líd
 |---:|---|---|
 | 1 | **Decidido (a):** nome `aipex`; contas de marketplace adiadas. Publica só na v1 | publicar em marketplace |
 | 2 | **Decidido:** Q2 desligado, Q5 só relatório, Q8 sim (linha em `status`) | nada |
-| 3 | **Decidido (b):** `undo` reverte ajustes; entra depois da tag v0.2.0 | fechar a spec 013 |
+| 3 | **Decidido (b):** `undo` reverte ajustes; entra depois da tag v0.2.0 (**feito em 03/12, depois da tag**) | nada |
 | 4 | **Decidido (c):** `init --dry-run` + `--answers-template` aprovados (código nesta linha) | nada |
 | 5 | **Decidido (a):** subir para 0.2.0 e tag `aipex-v0.2.0` quando os gates fecharem | G5f e a tag |
 | 6 | **Decidido (a):** arquivar o antigo, só depois do 1º release e do aviso ao Bryan (feito pelo PE) | anúncio e URLs de instalação |
