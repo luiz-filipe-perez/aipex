@@ -64,7 +64,7 @@ function parseArgs(argv) {
 
 // `aipex undo` exists (Spec 012) but refuses adjustments keys (UNDO_UNSUPPORTED, exit 7): print the inverse `aipex adjust` command that works.
 const undoHint = (op, it, from) => (op === 'approve' ? `aipex adjust edit ${it.id} --rule "<text>" (a changed rule needs a new yes) or remove ${it.id}` : op === 'add' ? `aipex adjust remove ${it.id}` : op === 'pause' ? `aipex adjust resume ${it.id}` : op === 'resume' ? `aipex adjust pause ${it.id}`
-  : op === 'remove' ? `aipex adjust add "${it.rule}" (aipex undo does not cover adjustments); the removed line is in the journal: ${from || 'none'}`
+  : op === 'remove' ? `aipex adjust add '${it.rule.replace(/'/g, "'\\''")}' (aipex undo does not cover adjustments); the removed line is in the journal: ${from || 'none'}`
   : `restore the previous line by hand (aipex undo does not cover adjustments): ${from || 'none'}`);
 
 export function cli(argv, { log: rawLog = console.log, err: rawErr = console.error, env = process.env, input, terminal } = {}) {
@@ -136,7 +136,7 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   const setUntil = (it, v) => { if (v === 'none') it.until = null; else if (isoOk(v)) it.until = v; else return false; return true; };
   const setRoute = (it, v) => { if (v === 'none') { it.route = null; it.routeText = null; return true; } const r = parseRoute(v); if (!r) return false; it.route = r; it.routeText = v; return true; };
   const ruleCode = (...v) => (v.some((x) => typeof x === 'string' && CTRL.test(x)) ? 'ADJ_RULE_INVISIBLE' : 'ADJ_RULE_LENGTH'); // QA r5 N7: say "invisible", not "length"
-const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
+  const oneLine = (s) => !CTRL.test(s) && !s.includes('|');
   const secretIn = (...vs) => vs.some((v) => v !== undefined && redact(v) !== v);
 
   if (verb === 'add') {

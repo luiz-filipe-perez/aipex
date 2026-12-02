@@ -241,7 +241,7 @@ test('B4 undo: add/pause/resume print a command that exists; others say pending,
   assert.doesNotMatch(a.out, /aipex undo/);
   assert.equal(run(s, ['pause', 'adj-1', '--json']).json().data.undo, 'aipex adjust resume adj-1');
   assert.equal(run(s, ['resume', 'adj-1', '--json']).json().data.undo, 'aipex adjust pause adj-1');
-  assert.match(run(s, ['remove', 'adj-1', '--json']).json().data.undo, /^aipex adjust add "Use pnpm for this project\." \(aipex undo does not cover adjustments\)/); // P7: no "pending"
+  assert.match(run(s, ['remove', 'adj-1', '--json']).json().data.undo, /^aipex adjust add 'Use pnpm for this project\.' \(aipex undo does not cover adjustments\)/); // P7: no "pending"
   assert.equal(lines(local(s)).length, 0);
   addK(s, 'Use pnpm for this project.', 'package-manager'); assert.equal(run(s, ['remove', 'adj-2']).code, 0); // the printed inverse really works
 });
@@ -508,4 +508,11 @@ test('QA r5 N4 N5 N7: honest CTRL comment, malformed ids count in maxId, VS16 ge
   assert.equal(lines(local(s))[0].split(' | ')[0], '- adj-2');
   const r = run(mk(), ['add', 'Great job \u{1F44D}\ufe0f', '--kind', 'tone'], { input: ['y'] }); // N7
   assert.equal(r.code, 3); assert.match(r.errs, /invisible/); assert.doesNotMatch(r.errs, /1 to \d+ characters/);
+});
+
+test('B4b undo hint for remove is shell safe (QA r5 N2)', () => {
+  const s = mk();
+  const ad = addY(s, "Don't use $HOME paths."); assert.equal(ad.code, 0, ad.out + ad.errs);
+  const r = run(s, ['remove', 'adj-1', '--json']);
+  assert.match(r.json().data.undo, /aipex adjust add 'Don'\\''t use \$HOME paths\.'/);
 });

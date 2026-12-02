@@ -22,3 +22,8 @@ test('W3: no merge, push, branch, tag creation or checkout of a ref', () => {
   assert.doesNotMatch(code, /git (merge|push|rebase|reset|commit|branch|tag|checkout)\b/);
   assert.doesNotMatch(code, /gh (pr|release|api)\b/);
 });
+
+test('W4: a fork with issues disabled gets a job summary and exit 0, not a failure', () => {
+  assert.match(code, /if ! gh issue create /);
+  assert.match(code, /GITHUB_STEP_SUMMARY/);
+});

@@ -45,4 +45,8 @@ jobs:
             echo
             echo "Sync by merge in a \`sync/aipe-$latest\` branch and a pull request (spec 029 §5.2). This job did not merge anything."
           } > body.md
-          gh issue create --title "$title" --body-file body.md
+          # Forks often have issues turned off: fall back to the job summary and still exit 0
+          if ! gh issue create --title "$title" --body-file body.md; then
+            { echo "### $title"; echo; echo "Could not open an issue (issues may be disabled in this fork)."; echo; cat body.md; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+            echo "::warning::$title (issue not created; see job summary)"
+          fi

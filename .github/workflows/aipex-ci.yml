@@ -31,3 +31,22 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
         working-directory: aipex
+  # Informative only (spec 022 gate 3 evidence); the owner's approval of the gate is still required.
+  windows:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the synced AIPe tag
+        shell: bash
+        run: |
+          tag=$(sed -n 's/.*Last synced AIPe tag *| *\([^ |]*\).*/\1/p' UPSTREAM.md)
+          test -n "$tag"
+          git fetch --no-tags https://github.com/blpsoares/aipe.git "+refs/tags/$tag:refs/tags/$tag"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      - run: npm test
+        working-directory: aipex

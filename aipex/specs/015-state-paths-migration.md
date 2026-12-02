@@ -74,7 +74,7 @@ So the real risk is not phase-1 code. It is the designs for 010 and 019, which w
 | `.gitignore` | 015 / installer | committed | The ignore list for the rows marked "ignored" (3.4). |
 | `.migrate/<id>/` | 015 / migrate | ignored | Per-run backup and report (section 4). |
 
-Also in `handoffs/` (owner 018, §3.9; `aipex/scripts/handoff.mjs:57-59`): the packet `<id>.json`, its optional rendering `<id>.md` and a transient `<id>.lock`. Transient locks of a migration run (`.aipex/.migrate.lock`, `~/.aipex/state/.migrate.lock`, protocol 4.3.1; `aipex/scripts/lib/paths.mjs:16,27`) are not table rows and are covered by no ignore row (COHERENCE.md P3). These are prose, not rows, because the path test (P1) pins the tables to one row per helper entry.
+Also in `handoffs/` (owner 018, §3.9; `aipex/scripts/handoff.mjs:57-59`): the packet `<id>.json`, its optional rendering `<id>.md` and a transient `<id>.lock`. Transient locks of a migration run (`.aipex/.migrate.lock`, `~/.aipex/state/.migrate.lock`, protocol 4.3.1; `aipex/scripts/lib/paths.mjs:16,27`) are not table rows; `.migrate.lock` and `handoffs/*.lock` are ignored by two extra `.aipex/.gitignore` lines (COHERENCE.md P3). These are prose, not rows, because the path test (P1) pins the tables to one row per helper entry.
 
 Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists nothing: the effective configuration is computed from the layers on every call and passed to the router as an object (decision D2); there is no cache file.
 
@@ -113,7 +113,7 @@ Nothing else may be created. A top-level `roles/` is not part of the layout; if 
 
 ### 3.4 Ignore list
 
-The installer writes `.aipex/.gitignore` (a nested file, so the repository's root `.gitignore` is never edited) with exactly the rows marked "ignored" in 3.1: `adjustments.local.md`, `roles/`, `router/`, `cortex/`, `upstream/`, `nay/`, `reports/`, `.migrate/`. It uses a managed block, so user lines survive re-runs. Decided by author; owner may override.
+The installer writes `.aipex/.gitignore` (a nested file, so the repository's root `.gitignore` is never edited) with exactly the rows marked "ignored" in 3.1: `adjustments.local.md`, `roles/`, `router/`, `cortex/`, `upstream/`, `nay/`, `reports/`, `.migrate/`, plus `.migrate.lock` and `handoffs/*.lock`. It uses a managed block, so user lines survive re-runs. Decided by author; owner may override.
 
 ### 3.5 One file name, two layers
 

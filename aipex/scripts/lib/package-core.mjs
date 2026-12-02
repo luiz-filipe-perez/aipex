@@ -97,7 +97,8 @@ export function quoteFrontMatterValues(text) {
       if (!cont.length) { lines.push(quotedOk(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`); continue; }
       // a quoted value broken over two lines: the outer quotes go, the one-line JSON string is the only emitted form
       const head = k[2].replace(/^[|>](?:[+-]?\d*|\d+[+-])$/, '');
-      const joined = [head, ...cont].filter(Boolean).join(' ').replace(/^(["'])([\s\S]*)\1$/, '$2');
+      let joined = [head, ...cont].filter(Boolean).join(' ');
+      if (/^["']/.test(k[2])) joined = joined.replace(/^(["'])([\s\S]*)\1$/, '$2'); // only a value that started quoted loses its outer quotes (QA r5 N1)
       lines.push(`${k[1]}: ${JSON.stringify(joined)}`); continue;
     }
     lines.push(/^["'[{|>]/.test(k[2]) || !yamlUnsafe(k[2]) ? line : `${k[1]}: ${JSON.stringify(k[2])}`);
