@@ -1,4 +1,4 @@
-// Spec 032 v1 (Gemini channel): `aipex package gemini|all`. Invented fixtures; temp dirs only; no network.
+// Spec 032: `aipex package gemini|cursor|copilot|all`. Invented fixtures; temp dirs only; no network.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,10 +7,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  parseFrontMatter, filterFrontMatter, quoteFrontMatterValues, geminiManifest, versionProblems, unsafePath, privacyFindings,
-  compatNote, GEMINI_FIELDS,
+  parseFrontMatter, filterFrontMatter, quoteFrontMatterValues, geminiManifest, pluginManifest, versionProblems, unsafePath, privacyFindings,
+  compatNote, checkPackageFiles, GEMINI_FIELDS, PLUGIN_FIELDS,
 } from '../scripts/lib/package-core.mjs';
-import { cli, checkGemini } from '../scripts/package.mjs';
+import { cli, checkGemini, checkPackage } from '../scripts/package.mjs';
 import { packageMessage, PACKAGE_CODES } from '../scripts/lib/package-i18n.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,12 +113,12 @@ test('build: writes dist/gemini from the sources, filters front matter, renders 
   assert.deepEqual(checkGemini(g, { name: 'demo-addon', version: '1.2.3' }), []);
 });
 
-test('build: second run is byte-identical and `all` builds only channels with an adapter (P1)', () => {
+test('build: second run is byte-identical and `all` builds all channels with an adapter (P1)', () => {
   const src = fixture(); const a = tmp(); const b = tmp();
   assert.equal(run(['package', 'all', '--source', src, '--out', a]).code, 0);
   assert.equal(run(['package', 'all', '--source', src, '--out', b]).code, 0);
   assert.deepEqual(tree(a), tree(b));
-  assert.deepEqual(fs.readdirSync(a), ['gemini']);
+  assert.deepEqual(fs.readdirSync(a).sort(), ['copilot', 'cursor', 'gemini']);
   const mt = fs.statSync(path.join(a, 'gemini/GEMINI.md')).mtimeMs;
   assert.equal(mt, fs.statSync(path.join(b, 'gemini/GEMINI.md')).mtimeMs);
 });
@@ -131,13 +131,45 @@ test('build: rebuilding replaces the previous package (no stale files)', () => {
   assert.ok(!fs.existsSync(path.join(out, 'gemini/agents/scout.md')));
 });
 
-test('adapter gate: cursor and copilot exit 3 naming spec 031 (principle 8)', () => {
+test('cursor: builds .cursor-plugin/plugin.json, rules/aipex.mdc, icon, filtered agents and skills', () => {
+  const src = fixture();
+  fs.mkdirSync(path.join(src, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(src, 'assets/icon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]));
+  const out = tmp();
+  const r = run(['package', 'cursor', '--source', src, '--out', out]);
+  assert.equal(r.code, 0, r.err + r.out);
+  const c = path.join(out, 'cursor');
+  const man = JSON.parse(fs.readFileSync(path.join(c, '.cursor-plugin/plugin.json'), 'utf8'));
+  assert.equal(man.name, 'demo-addon'); assert.equal(man.version, '1.2.3');
+  assert.equal(man.author, 'Ada Example'); assert.equal(man.license, 'MIT');
+  assert.equal(man.repository, 'https://example.invalid/ada/demo');
+  assert.equal(man.logo, 'assets/icon.png');
+  assert.ok(fs.existsSync(path.join(c, 'assets/icon.png')));
+  const rule = fs.readFileSync(path.join(c, 'rules/aipex.mdc'), 'utf8');
+  assert.match(rule, /alwaysApply: false/); assert.match(rule, /## Demo/); assert.doesNotMatch(rule, /\{\{RUNTIME\}\}/);
+  assert.equal(fs.readFileSync(path.join(c, 'agents/scout.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\n---\nScout body.\n');
+  assert.equal(fs.readFileSync(path.join(c, 'skills/alpha/SKILL.md'), 'utf8'), '---\nname: alpha\ndescription: Alpha skill.\n---\nBody A.\n');
+  assert.deepEqual(checkPackage('cursor', c, { name: 'demo-addon', version: '1.2.3' }), []);
+  // mutating logo to missing file or path escape fails checkPackage
+  const bad = tmp(); fs.cpSync(c, bad, { recursive: true });
+  fs.rmSync(path.join(bad, 'assets/icon.png'));
+  assert.ok(checkPackage('cursor', bad, { name: 'demo-addon', version: '1.2.3' }).some((p) => p.code === 'PKG_MISSING_FILE'));
+});
+
+test('copilot: builds plugin.json, copilot-instructions.md, .agent.md roles without Claude model/effort', () => {
   const src = fixture(); const out = tmp();
-  for (const ch of ['cursor', 'copilot']) {
-    const r = run(['package', ch, '--source', src, '--out', out]);
-    assert.equal(r.code, 3); assert.match(r.err, /031/);
-  }
-  assert.deepEqual(fs.readdirSync(out), []);
+  const r = run(['package', 'copilot', '--source', src, '--out', out]);
+  assert.equal(r.code, 0, r.err + r.out);
+  const cp = path.join(out, 'copilot');
+  const man = JSON.parse(fs.readFileSync(path.join(cp, 'plugin.json'), 'utf8'));
+  assert.equal(man.name, 'demo-addon'); assert.equal(man.version, '1.2.3');
+  assert.equal(man.logo, undefined);
+  const inst = fs.readFileSync(path.join(cp, 'copilot-instructions.md'), 'utf8');
+  assert.match(inst, /## Demo/); assert.doesNotMatch(inst, /\{\{RUNTIME\}\}/);
+  assert.ok(!fs.existsSync(path.join(cp, 'agents/scout.md')));
+  assert.equal(fs.readFileSync(path.join(cp, 'agents/scout.agent.md'), 'utf8'), '---\nname: scout\ndescription: Looks around.\ntools: Read, Grep\n---\nScout body.\n');
+  assert.deepEqual(checkPackage('copilot', cp, { name: 'demo-addon', version: '1.2.3' }), []);
+  assert.equal(checkPackageFiles('unknown', { files: {} }, { name: 'demo-addon', version: '1.2.3' })[0].code, 'PKG_ADAPTER_MISSING');
 });
 
 test('usage: unknown channel or none exits 2', () => {
@@ -223,17 +255,24 @@ test('hygiene: a build leaves the source untouched and .gitignore matches dist/ 
   assert.ok(gi.includes('dist/'));
 });
 
-test('real repo: package gemini --check passes, build is deterministic, source checkout unchanged', () => {
+test('real repo: package all --check passes, build is deterministic, source checkout unchanged', () => {
   const o1 = tmp(); const o2 = tmp();
-  const r = run(['package', 'gemini', '--source', REPO, '--out', o1]);
+  const r = run(['package', 'all', '--source', REPO, '--out', o1, '--json']);
   assert.equal(r.code, 0, r.err + r.out);
-  assert.equal(run(['package', 'gemini', '--source', REPO, '--out', o2]).code, 0);
+  assert.deepEqual(JSON.parse(r.out).data.channels.sort(), ['copilot', 'cursor', 'gemini']);
+  assert.equal(run(['package', 'all', '--source', REPO, '--out', o2]).code, 0);
   assert.deepEqual(tree(o1), tree(o2));
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
-  const man = JSON.parse(fs.readFileSync(path.join(o1, 'gemini/gemini-extension.json'), 'utf8'));
-  assert.equal(man.version, pkg.version);
-  assert.ok(Object.keys(man).every((k) => GEMINI_FIELDS.includes(k)));
-  assert.equal(run(['package', 'gemini', '--check', '--source', REPO, '--json']).code, 0);
+  const gman = JSON.parse(fs.readFileSync(path.join(o1, 'gemini/gemini-extension.json'), 'utf8'));
+  const cman = JSON.parse(fs.readFileSync(path.join(o1, 'cursor/.cursor-plugin/plugin.json'), 'utf8'));
+  const pman = JSON.parse(fs.readFileSync(path.join(o1, 'copilot/plugin.json'), 'utf8'));
+  assert.equal(gman.version, pkg.version);
+  assert.equal(cman.version, pkg.version);
+  assert.equal(pman.version, pkg.version);
+  assert.ok(Object.keys(gman).every((k) => GEMINI_FIELDS.includes(k)));
+  assert.ok(Object.keys(cman).every((k) => PLUGIN_FIELDS.includes(k)));
+  assert.ok(Object.keys(pman).every((k) => PLUGIN_FIELDS.includes(k)));
+  assert.equal(run(['package', 'all', '--check', '--source', REPO, '--json']).code, 0);
 });
 
 test('K4: GEMINI.md carries the same managed block text the installer renders', async () => {

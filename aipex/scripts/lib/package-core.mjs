@@ -1,9 +1,25 @@
 // Spec 032 §3: pure helpers for `aipex package` (no fs, env or clock): front matter, manifest, version and path
-// rules, compat note, privacy search. The v1 channel is Gemini; Cursor and Copilot wait on Spec 031 (principle 8).
+// rules, compat note, privacy search. Channels: gemini, cursor, copilot.
 export const GEMINI_FIELDS = Object.freeze(['name', 'version', 'description', 'contextFileName']);
-// Front matter a Gemini extension may carry on skills and agents. `tools` and `model` hold Claude-only values
-// (tool and model names differ per harness, 020 §3.1) and `effort` is unknown to Gemini: all three are dropped, not guessed.
+export const PLUGIN_FIELDS = Object.freeze(['name', 'version', 'description', 'author', 'license', 'repository', 'logo']);
+// Front matter allowed per channel (020 §3.1, 032 §3.2-3.4). Claude-only `model`/`effort` are omitted, not guessed.
 export const GEMINI_FM = Object.freeze(['name', 'description']);
+export const CURSOR_FM = Object.freeze(['name', 'description']);
+export const COPILOT_FM = Object.freeze(['name', 'description', 'tools']);
+export const CHANNEL_RULES = Object.freeze({
+  gemini: {
+    manifestPath: 'gemini-extension.json', fields: GEMINI_FIELDS, required: ['name', 'version', 'contextFileName'],
+    fileFields: ['contextFileName'], fm: GEMINI_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'GEMINI.md', quoteYaml: true,
+  },
+  cursor: {
+    manifestPath: '.cursor-plugin/plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],
+    fileFields: ['logo'], fm: CURSOR_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'rules/aipex.mdc', quoteYaml: false,
+  },
+  copilot: {
+    manifestPath: 'plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],
+    fileFields: ['logo'], fm: COPILOT_FM, agentRe: /^agents\/[^/]+\.agent\.md$/, contextPath: 'copilot-instructions.md', quoteYaml: false,
+  },
+});
 export const SIZE_MAX = 2 * 1024 * 1024;
 export const CONTEXT_MAX_LINES = 40; // Spec 014 `block` cap, same as the installer block
 export const DESC_MAX = 300;
@@ -51,6 +67,16 @@ const yamlUnsafe = (v) => /: |:$| #/.test(v);
 export function geminiManifest(meta, compat) {
   const desc = [meta.description, compat].filter(Boolean).join(' ');
   return { name: meta.name, version: meta.version, description: desc, contextFileName: 'GEMINI.md' };
+}
+
+export function pluginManifest(meta, compat, { logo } = {}) {
+  const desc = [meta.description, compat].filter(Boolean).join(' ');
+  const m = { name: meta.name, version: meta.version, description: desc };
+  if (meta.author) m.author = meta.author;
+  if (meta.license) m.license = meta.license;
+  if (meta.repository) m.repository = meta.repository;
+  if (logo) m.logo = logo;
+  return m;
 }
 
 /** Principle 2 / 3.6: one version. `manifest` is optional (checked on a built package). Problems name the field. */
@@ -104,39 +130,45 @@ export function privacyFindings(files, { author, repository, deny = [] } = {}) {
   return out;
 }
 
-/** Problems of a built Gemini package read as `{ path: text }` plus the symlink and size facts (the shell gathers them). */
-export function checkGeminiFiles({ files, links = [], bytes = {} }, meta, { aipeSkills = [] } = {}) {
+/** Problems of a built package for `channel` read as `{ path: text }` plus symlink and size facts. */
+export function checkPackageFiles(channel, { files, links = [], bytes = {} }, meta, { aipeSkills = [] } = {}) {
+  const rule = CHANNEL_RULES[channel];
+  if (!rule) return [{ code: 'PKG_ADAPTER_MISSING', channel }];
   const p = [];
   const add = (code, extra = {}) => p.push({ code, ...extra });
-  const man = (() => { try { return JSON.parse(files['gemini-extension.json']); } catch { return null; } })();
-  if (!man || typeof man !== 'object') add('PKG_MANIFEST', { file: 'gemini-extension.json', detail: 'missing or not valid JSON' });
+  const man = (() => { try { return JSON.parse(files[rule.manifestPath]); } catch { return null; } })();
+  if (!man || typeof man !== 'object') add('PKG_MANIFEST', { file: rule.manifestPath, detail: 'missing or not valid JSON' });
   else {
-    for (const k of Object.keys(man)) if (!GEMINI_FIELDS.includes(k)) add('PKG_MANIFEST', { file: 'gemini-extension.json', detail: `field ${k} is not recorded for this channel` });
-    for (const k of ['name', 'version', 'contextFileName']) if (typeof man[k] !== 'string' || !man[k]) add('PKG_MANIFEST', { file: 'gemini-extension.json', detail: `${k} missing` });
-    if (man.name !== meta.name) add('PKG_MANIFEST', { file: 'gemini-extension.json', detail: `name ${man.name} differs from ${meta.name}` });
+    for (const k of Object.keys(man)) if (!rule.fields.includes(k)) add('PKG_MANIFEST', { file: rule.manifestPath, detail: `field ${k} is not recorded for this channel` });
+    for (const k of rule.required) if (typeof man[k] !== 'string' || !man[k]) add('PKG_MANIFEST', { file: rule.manifestPath, detail: `${k} missing` });
+    if (man.name !== meta.name) add('PKG_MANIFEST', { file: rule.manifestPath, detail: `name ${man.name} differs from ${meta.name}` });
     for (const v of versionProblems({ plugin: meta.version, pkg: meta.version, manifest: man.version })) add('PKG_VERSION', v);
-    if (typeof man.contextFileName === 'string') {
-      if (unsafePath(man.contextFileName)) add('PKG_PATH_ESCAPE', { file: man.contextFileName });
-      else if (!(man.contextFileName in files)) add('PKG_MISSING_FILE', { file: man.contextFileName });
+    for (const k of rule.fileFields) {
+      if (typeof man[k] === 'string') {
+        if (unsafePath(man[k])) add('PKG_PATH_ESCAPE', { file: man[k] });
+        else if (!(man[k] in files)) add('PKG_MISSING_FILE', { file: man[k] });
+      }
     }
   }
   for (const l of links) add('PKG_PATH_ESCAPE', { file: l });
   let total = 0;
-  for (const [f, n] of Object.entries(bytes)) { total += n; }
+  for (const n of Object.values(bytes)) total += n;
   if (total > SIZE_MAX) add('PKG_SIZE', { detail: `${(total / 1048576).toFixed(1)} MB` });
   let descs = 0;
   for (const [f, text] of Object.entries(files)) {
-    if (text.includes('\0')) add('PKG_BINARY', { file: f });
-    const isAgent = /^agents\/[^/]+\.md$/.test(f); const isSkill = /^skills\/[^/]+\/SKILL\.md$/.test(f);
+    if (f !== 'assets/icon.png' && text.includes('\0')) add('PKG_BINARY', { file: f });
+    const isAgent = rule.agentRe.test(f); const isSkill = /^skills\/[^/]+\/SKILL\.md$/.test(f);
     if (isAgent || isSkill) {
       const fm = parseFrontMatter(text);
-      const extra = fm.keys.filter((k) => !GEMINI_FM.includes(k));
+      const extra = fm.keys.filter((k) => !rule.fm.includes(k));
       if (extra.length) add('PKG_FRONTMATTER', { file: f, detail: `field ${extra.join(', ')} not allowed` });
-      for (const l of fm.head.split('\n').slice(1, -2)) {
-        const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);
-        if (k && !/^["'[{|>]/.test(k[1]) && yamlUnsafe(k[1])) add('PKG_FRONTMATTER', { file: f, detail: 'unquoted value that YAML cannot parse' });
+      if (rule.quoteYaml) {
+        for (const l of fm.head.split('\n').slice(1, -2)) {
+          const k = /^[A-Za-z][\w-]*:\s+(.*)$/.exec(l);
+          if (k && !/^["'[{|>]/.test(k[1]) && yamlUnsafe(k[1])) add('PKG_FRONTMATTER', { file: f, detail: 'unquoted value that YAML cannot parse' });
+        }
       }
-      for (const k of GEMINI_FM) if (!fm.fields[k]) add('PKG_FRONTMATTER', { file: f, detail: `field ${k} missing` });
+      for (const k of ['name', 'description']) if (!fm.fields[k]) add('PKG_FRONTMATTER', { file: f, detail: `field ${k} missing` });
       if (fm.fields.description) {
         descs += fm.fields.description.length;
         if (fm.fields.description.length > DESC_MAX) add('PKG_CONTEXT_BUDGET', { file: f, detail: `description ${fm.fields.description.length} over ${DESC_MAX}` });
@@ -145,10 +177,12 @@ export function checkGeminiFiles({ files, links = [], bytes = {} }, meta, { aipe
     }
   }
   if (descs > DESC_TOTAL_MAX) add('PKG_CONTEXT_BUDGET', { file: 'descriptions', detail: `combined ${descs} over ${DESC_TOTAL_MAX}` });
-  const ctxName = man && typeof man.contextFileName === 'string' ? man.contextFileName : 'GEMINI.md';
+  const ctxName = (channel === 'gemini' && man && typeof man.contextFileName === 'string') ? man.contextFileName : rule.contextPath;
   if (typeof files[ctxName] === 'string') {
     const lines = files[ctxName].replace(/\n+$/, '').split('\n').length;
     if (lines > CONTEXT_MAX_LINES) add('PKG_CONTEXT_BUDGET', { file: ctxName, detail: `${lines} lines over ${CONTEXT_MAX_LINES}` });
   }
   return p;
 }
+
+export const checkGeminiFiles = (pkg, meta, opts) => checkPackageFiles('gemini', pkg, meta, opts);

@@ -31,7 +31,7 @@ States: **implemented** (the spec's contract has code and tests), **partial** (p
 |---|---|---|
 | 030 F4 learning | implemented | `scripts/learn.mjs`, `scripts/lib/learn-core.mjs`, `learn-io.mjs`, route input `learnedFloors` in `route-core.mjs`; tests `learn-core`, `learn-cli`, `route-f3-cli` |
 | 031 tier 2 live verification | **partial** | Adapters at `usage: none`, gate test and matrix (`harness-adapters.mjs:31-46`, `tests/tier2-verification.test.mjs`); live meters not run (they need the owner's accounts) |
-| 032 marketplace packaging | **partial** | `aipex package gemini` only (`scripts/package.mjs`, `scripts/lib/package-core.mjs`, `tests/package.test.mjs`); Cursor and Copilot builders do not exist (commit `5589305`: v1 builds only channels with a builder) |
+| 032 marketplace packaging | **partial** | `aipex package gemini|cursor|copilot|all` offline builders implemented (`scripts/package.mjs`, `scripts/lib/package-core.mjs`, `tests/package.test.mjs`) | Live `**verify**` fields (§6 step 1), publishing (§6 step 5), and open questions (public name Q5, marketplace accounts Q7, Q1/Q2/Q4) remain pending |
 | 033 role declare and verify | implemented | `scripts/role-assert.mjs`, `scripts/lib/role-assert-core.mjs`, `install.mjs:401`, `tests/role-assert.test.mjs`; QA by another model still pending as the README says |
 | 035 contract check | implemented | `scripts/contract-check.mjs`, `tests/contract.test.mjs`; QA 035 resolved (`ed5f8ad`) |
 | 036 first sync | implemented (runbook and check); merge itself not done | `scripts/sync-check.mjs`, `tests/sync.test.mjs`; QA 036 resolved (`d8c7408`) |
