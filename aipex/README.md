@@ -127,7 +127,7 @@ answers, never from a reading. `aipex doctor [--json]` reports `LIMITS_STALE`, `
 
 ### Project adjustments
 
-`aipex adjust add|list|show|edit|pause|resume|remove|promote` keeps short, visible project habits ("use pnpm") in `.aipex/adjustments.local.md` (yours, git-ignored) or `.aipex/adjustments.md` (team, every write needs a human yes). Active rules reach the session as `id: rule` lines (at most 15, 1,000 characters). Every change is journaled; a rule that is a command, a secret, a config key or a silent check-off is refused. The `adjust-chat` skill drives it from conversation. Spec 013.
+`aipex adjust add|list|show|edit|pause|resume|remove|promote|approve` keeps short, visible project habits ("use pnpm") in `.aipex/adjustments.local.md` (yours, git-ignored) or `.aipex/adjustments.md` (team, every write needs a human yes). Only a rule of a closed `--kind` (`tone|format|language|naming|commit-style|docs-style|package-manager`) in plain words is saved without a yes; any other free text needs one. Active rules reach the session as `id: rule` lines (at most 15, 1,000 characters), and only after your own approval is in your user journal: a team item shows "awaiting your yes" until `aipex adjust approve <id>`. Every change is journaled; a rule that is a command, a secret, a config key or a silent check-off is refused. The `adjust-chat` skill drives it from conversation. Spec 013.
 
 ### Model router
 

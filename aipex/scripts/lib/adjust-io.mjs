@@ -1,38 +1,33 @@
 // Spec 013: read side shared by the SessionStart hook and the effective-config loader. Tolerant: any failure is "none".
+// Gate (QA-013-r2): an item is injected only if the USER's own journal (outside the repo) holds an approval for its
+// workspace, id and hash (rule + kind). The repo's files and journal never count; unapproved items are listed, not injected.
 import fs from 'node:fs';
 import { wsPath, userPath } from './paths.mjs';
-import { parseFile, effective, injection, preferences, classify } from './adjust-core.mjs';
+import { parseFile, effective, injection, preferences, approvalHash } from './adjust-core.mjs';
 
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
-/** Rules a human said yes to, from the journals (`approvedBy: human`). */
-function approvedRules(ws, env) {
-  const set = new Set();
-  for (const f of [userPath(env, 'journal'), wsPath(ws, 'journal')]) for (const l of read(f).split('\n')) {
-    try { const e = JSON.parse(l); if (e.approvedBy === 'human' && e.to) for (const it of parseFile(e.to).items) set.add(it.rule.toLowerCase()); } catch {}
+export function workspaceId(ws) { try { const w = JSON.parse(read(wsPath(ws, 'workspace'))); return typeof w.id === 'string' ? w.id : null; } catch { return null; } }
+/** `id -> approved hash` from the user journal, this workspace only; the last entry carrying `approval` wins (null = revoked). */
+export function approvals(ws, env, wsId = workspaceId(ws)) {
+  const m = new Map();
+  for (const l of read(userPath(env, 'journal')).split('\n')) {
+    try { const e = JSON.parse(l); if (e.workspace === wsId && typeof e.key === 'string' && e.key.startsWith('adjustments.') && (e.approval === null || typeof e.approval === 'string')) m.set(e.key.slice(12), e.approval); } catch {}
   }
-  return set;
+  return m;
 }
-/** Re-applies `classify` on read (013 §3.5): refusals and config are dropped; a `yes` rule needs its journaled human yes. */
-function vet(list, approved) {
-  const keep = []; let dropped = 0;
-  for (const it of list) {
-    const k = classify(it.rule).kind;
-    if (it.state !== 'active' || k === 'ok' || (k === 'yes' && approved.has(it.rule.toLowerCase()))) keep.push(it); else dropped++;
-  }
-  return { keep, dropped };
-}
-function view(ws, at, env = process.env, vetted = true) {
+function view(ws, at, env = process.env) {
   if (!ws) return null;
-  const l = parseFile(read(wsPath(ws, 'adjustmentsLocal')));
-  const t = parseFile(read(wsPath(ws, 'adjustments')));
-  if (l.errors.length || t.errors.length) return null; // a malformed file is read as a whole or not at all (013 §3.1)
-  if (!vetted) return { eff: effective(l.items, t.items, at), dropped: 0 };
-  const ap = approvedRules(ws, env); const a = vet(l.items, ap); const b = vet(t.items, ap);
-  return { eff: effective(a.keep, b.keep, at), dropped: a.dropped + b.dropped };
+  const files = [['adjustments.local.md', parseFile(read(wsPath(ws, 'adjustmentsLocal')))], ['adjustments.md', parseFile(read(wsPath(ws, 'adjustments')))]];
+  const wsId = workspaceId(ws); const ap = approvals(ws, env, wsId);
+  let pending = 0;
+  const keep = (list) => list.filter((it) => { if (it.state !== 'active') return true; if (ap.get(it.id) === approvalHash(wsId, it)) return true; pending++; return false; });
+  const [l, t] = files.map(([, p]) => keep(p.items));
+  const notes = files.flatMap(([f, p]) => p.errors.map((e) => `${e.id} ${f}:${e.line} ignored: aipex adjust list`));
+  return { eff: effective(l, t, at), pending, notes };
 }
 /** The SessionStart block (framed `id: rule` lines) within `cap` characters, or ''. */
 export function loadAdjustments(ws, at, cap, env = process.env) {
-  try { const v = view(ws, at, env); return v ? injection(v.eff, cap, v.dropped).text : ''; } catch { return ''; }
+  try { const v = view(ws, at, env); return v ? injection(v.eff, cap, v.pending, v.notes).text : ''; } catch { return ''; }
 }
 /** Spec 016 `preferences[]`. */
 export function loadPreferences(ws, at, env = process.env) {
