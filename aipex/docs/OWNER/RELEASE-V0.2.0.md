@@ -1,6 +1,6 @@
 # AIPEx v0.2.0: notas e checklist do dono
 
-Rascunho preparado em 2026-12-02. **Nada aqui foi executado**: não existe tag, release, push nem publicação. Tudo marcado **só com seu sim** espera você.
+Rascunho preparado em 2026-12-02; versão subida para 0.2.0 na branch `w/release` (commit local de versão, **sem tag, release nem publicação**). O PE disse sim ao item 5(a) de [DECISOES](DECISOES.md): tag `aipex-v0.2.0` quando os gates fecharem. Tudo marcado **só com seu sim** espera você.
 Fonte dos fatos: [STATUS-AUDIT](../../specs/STATUS-AUDIT.md), [ROADMAP](../../specs/ROADMAP.md), [RELEASE-0.2.0-GATES](../../specs/RELEASE-0.2.0-GATES.md). Lista curta de mudanças: [CHANGELOG](../../CHANGELOG.md). Suas decisões abertas: [DECISOES](DECISOES.md).
 
 ## 1. Notas da versão (texto para o GitHub Release)
@@ -46,11 +46,34 @@ Resultado esperado hoje: nenhum `FAIL`; G3, G4 e G6 aparecem como `OWNER`/`SKIPP
 | G5f versões iguais | **WARN**: README fala em v0.2.0, `package.json` e `plugin.json` dizem 0.1.0 | subir os dois para 0.2.0 (ver seção 3, passo 1). Decisão em [DECISOES](DECISOES.md) item 5 | `node aipex/scripts/release-check.mjs` deve mostrar `PASS G5f` |
 | G6 QA independente e aprovação | **seu**: há QA independente do trabalho recente em `qa-reports/`; a aprovação e o nome da tag são seus | seu "sim" por escrito | nenhum |
 
+### Resultado dos gates na branch `w/release` (2026-12-02, versão 0.2.0)
+
+`agentop run --rm -- node scripts/release-check.mjs --suite` → *ready: nenhum gate falhou*. `contract-check` → `contract ok`; `sync-check` → `sync ok`.
+
+| Gate | Resultado |
+|---|---|
+| G1 suíte | **verde**: 1053 testes, Node 24 e Node 18 (sob `agentop run`) |
+| G2 E2E descartável | **verde** |
+| G3 Windows | **do dono**: não rodou. O README já declara "testada apenas em Linux" |
+| G4 `claude plugin validate .` | **pulado** (sem `claude` no `PATH` do sandbox). Rodar onde ele existe |
+| G5a contrato, G5b sincronização | **verde** |
+| G5c saída golden do instalador | **verde** (golden regenerado: só mudou a versão no caminho do runtime e nos hashes) |
+| G5d `git diff --check`, G5e privacidade da árvore | **verde** |
+| G5f versões iguais | **verde**: `package.json`, `plugin.json` e READMEs em 0.2.0. Falta só conferir o histórico e a lista de nomes de empresa (dono) |
+| G6 QA independente + aprovação + tag | **do dono**: o seu "sim" quando G3, G4 e G5 (nomes) fecharem |
+
+**Tag, só quando G3, G4 e a varredura de nomes de empresa estiverem resolvidos** (o PE ou o líder roda; nada disso foi executado):
+
+```bash
+git tag -a aipex-v0.2.0 -m "AIPEx v0.2.0"
+git push origin aipex-v0.2.0
+```
+
 ## 3. Passos de publicação (**só com seu sim**)
 
 Atenção ao nome da tag: o fork já tem a tag `v0.2.0`, **que é do AIPe**. Use `aipex-v0.2.0` para não colidir.
 
-1. **Subir a versão** (commit local, sem push). Troque `0.1.0` por `0.2.0` em `aipex/package.json` e em `aipex/.claude-plugin/plugin.json`; passe `[Unreleased]` do `aipex/CHANGELOG.md` para `[0.2.0] - AAAA-MM-DD`. Depois:
+1. **Subir a versão** (**já feito** na branch `w/release`; descrição abaixo é o que foi feito). Troque `0.1.0` por `0.2.0` em `aipex/package.json` e em `aipex/.claude-plugin/plugin.json`; passe `[Unreleased]` do `aipex/CHANGELOG.md` para `[0.2.0] - AAAA-MM-DD`. Depois:
    ```bash
    cd aipex && agentop run --rm -- npm test && node scripts/release-check.mjs --suite
    git add -A && git commit -m "chore(aipex): release 0.2.0"

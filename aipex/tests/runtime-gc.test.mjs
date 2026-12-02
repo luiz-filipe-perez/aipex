@@ -319,9 +319,9 @@ test('G10: install pins plain folder without .aipe/, dry-run writes no pin or gu
 test('G11: aipex doctor reports RUNTIME_OLD as info only and removes nothing', () => {
   const w = setupWorld();
   makeRuntime(w.env, '0.0.1');
-  makeRuntime(w.env, '0.2.0');
-  makeRuntime(w.env, '0.3.0');
-  writePins(w.env, { schema: PIN_SCHEMA, pins: { '0.0.1': [], '0.2.0': [], '0.3.0': [] }, guard: [] });
+  makeRuntime(w.env, '0.7.0');
+  makeRuntime(w.env, '0.8.0');
+  writePins(w.env, { schema: PIN_SCHEMA, pins: { '0.0.1': [], '0.7.0': [], '0.8.0': [] }, guard: [] });
 
   const out = [];
   const code = doctorCli(['--json'], { log: (s) => out.push(s), err: () => {}, env: w.env });

@@ -6,7 +6,19 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Candidate for v0.2.0 (hidden prerelease). Not tagged. Rename this heading and add the date when the owner tags it.
+Nothing yet.
+
+## [0.2.0] - 2026-12-02
+
+Pre-release. The tag `aipex-v0.2.0` is created by the owner (or the leader) once the gates close ([RELEASE-V0.2.0](docs/OWNER/RELEASE-V0.2.0.md)). Only what is on `main` is listed.
+
+### Added since the first candidate (2026-12-02)
+- Owner decisions recorded in [DECISOES](docs/OWNER/DECISOES.md), including item 5(a): go to 0.2.0 and tag `aipex-v0.2.0` when the gates close.
+- `aipex init --dry-run` works read-only without a terminal, and `aipex init --answers-template` prints the answers file ([038](specs/038-onboarding-next-step.md) R2); a real `init` without a terminal still refuses.
+- Catalog rows per harness (A13): codex and gemini rows (`verified: false`), `CATALOG_GAP` as an info note when it cannot be fixed, and a next-step line that points to the user catalog ([010](specs/010-router.md), [012](specs/012-config-management.md)).
+- `aipex` on the PATH: `install.mjs --install` writes an opt-in `aipex` shim in `~/.local/bin`, reports PATH `ok|missing`, and `--uninstall` removes it (POSIX; [008](specs/008-installer.md)).
+- `aipex spend --week`: weekly digest (reported vs estimated, by class and harness), a Ledger line in `status`, and a ledger recipe in TOKENS.md ([011](specs/011-economics.md) §3.7).
+- Docs coherence pass: `--help` lists the real `--workspace` commands, catalog docs match A13, readable `NO_STATE_DIR` text, PT/EN parity.
 
 ### Added
 - Model router: `aipex route` (floors, accounts, catalog, `catalog refresh`/`apply`) and `aipex status` ([010](specs/010-router.md), [024](specs/024-status.md)).
@@ -26,6 +38,7 @@ Candidate for v0.2.0 (hidden prerelease). Not tagged. Rename this heading and ad
 - Learning is off by default (`enabled: false`, window 28 days) ([030](specs/030-f4-learning.md) §7 Q2).
 
 ### Known limits
+- Coming later: undo of adjustments (`aipex undo` still prints the inverse command) is not in this release.
 - Partial: spec 012 (`config edit`, `reset --all-state`, doctor configuration findings, undo of account and catalog changes), 013 (`aipex undo` does not revert adjustments), 031 (no live usage meters, every harness is `usage: none`), 032 (no publishing), 029 (first real sync, rename of the old repository).
 - Not tested on Windows. Plugin manifest check (`claude plugin validate`) not re-run on the current tree.
 - `init --dry-run` without a terminal and `init --answers-template` ([038](specs/038-onboarding-next-step.md) R2): decided by the PE on 2026-12-02 (yes); a real `init` without a terminal still refuses.
