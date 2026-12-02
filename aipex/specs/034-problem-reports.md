@@ -1,6 +1,6 @@
 # 034: problem reports (bugs, flow defects, friction)
 
-Status: implemented (2026-12-02: redaction, draft core, CLI, skill, third slice §6). Sending stays with the owner by design. Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
+Status: implemented (2026-12-02: redaction, draft core, CLI, skill, third slice §6). Plain `send` still sends nothing; §7 adds the opt-in `send --issue` behind a human gate (amended 2026-12-02, idea 6). Related: [033](033-role-declare-verify.md), [019](019-agentistics-adapter.md), [016](016-effective-config.md). Paths are relative to `aipex/`.
 
 ## 1. Problem
 
@@ -42,3 +42,17 @@ Confidence is `certain`, `likely` or `suspected`.
 - **Prefilled link.** `send` also prints `<repository>/issues/new?labels=...&title=...&body=...` (repository from `.claude-plugin/plugin.json`, body redacted and capped at 4000 characters). Nothing is sent until the owner opens it and submits.
 - **R7.** `draft --kind enhancement` (default `bug`): own id, label `enhancement` in the `gh` command and the link.
 - **Triggers** in `skills/report/SKILL.md` follow R1 by class (done in slice 2) plus the notice and `--kind` steps.
+
+## 7. Fourth slice: `report send <id> --issue` (opens an issue in the fork)
+
+Plain `send` is unchanged. `--issue` is the only path in AIPEx that leaves the machine for a report, so it is gated three ways.
+
+- **Target.** Fixed constant `luiz-filipe-perez/aipex-fork` (passed as `gh issue create --repo`), never read from config, env or the draft file. Label `bug` or `enhancement` from the report kind.
+- **Order.** (1) `reports.enabled: false` → exit 4. (2) Build the body (below) and run the suspicious-pattern check; a hit → exit 7, nothing shown as sendable, nothing sent. (3) `gh` missing or not authenticated (`gh auth status`) → **safe queue**: print the final text, the manual `gh issue create --repo ... --body-file ...` command and the prefilled link, send nothing, exit 6; no token is issued. (4) Without `AIPEX_HUMAN_APPROVAL`: issue a single-use token (012 §4.3) bound to the sha256 of repo + label + title + body, written to the interactive terminal only; the text is printed so the owner reads it; no terminal → exit 5, nothing stored. (5) With a valid token for exactly this text: consume it, run `gh` once, print the issue URL, exit 0. A token for different text (draft edited in between) is refused, exit 5. Never in away mode: there is no terminal then, so (4) refuses.
+- **Body.** Built from the draft, redacted again right before the send, laid out with the section headings of `.github/ISSUE_TEMPLATE` (`bug_report.md` for `bug`, `feature_request.md` for `enhancement`; headings copied as constants, a test compares them with the files). Sections the draft cannot fill say `Not provided.`. Anything the draft does not hold (paths, e-mail, tokens, hostnames) is never added; AIPEx adds only its own version and OS family.
+- **Suspicious check** after redaction (R3 limits stay): refuse if the body still holds `/home/`, `/Users/`, `C:\Users`, `\\wsl`, an `@` inside an address-like word, a URL with credentials, a 32+ character run of letters and digits, or if `redact(body) !== body` (not idempotent). A refusal is a fix-the-draft message, not a bypass.
+- **Injection.** `gh` is run with an argument array (no shell). The body goes through `--body-file` (the same redacted `.md`), never as an argument. In the body `@` becomes `&#64;` (no pings), `<` becomes `&lt;` (no HTML), `#<digits>` is not linked (`#&#8203;` is not used; `&#35;` instead), and a run of three or more backticks inside user text is broken so a fence cannot be closed early. The title is one line, shell-free, 120 characters.
+- **Owner notice.** Informative only; the issue URL is printed. Failure of `gh` after consuming the token prints its stderr (redacted) and exits 1; asking again needs a new token.
+- **Tests** use a stub `gh` first in `PATH` and an isolated `HOME`; no test reaches the network.
+
+Exit codes of `send --issue`: 0 sent, 1 `gh` failed, 4 reports disabled, 5 no yes (no terminal, no token or a token for other text), 6 queued (no `gh` or not signed in), 7 suspicious pattern.
