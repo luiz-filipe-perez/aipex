@@ -1,4 +1,4 @@
-# Status audit of specs 010-023, 029 and 034
+# Status audit of specs 010-023, 029, 034 and 037-041
 
 Status: record, 2026-12-02, branch `w/spec-status` at `d8c7408`. Documentation only; no code changed.
 
@@ -35,3 +35,7 @@ States: **implemented** (the spec's contract has code and tests), **partial** (p
 | 033 role declare and verify | implemented | `scripts/role-assert.mjs`, `scripts/lib/role-assert-core.mjs`, `install.mjs:401`, `tests/role-assert.test.mjs`; QA by another model still pending as the README says |
 | 035 contract check | implemented | `scripts/contract-check.mjs`, `tests/contract.test.mjs`; QA 035 resolved (`ed5f8ad`) |
 | 036 first sync | implemented (runbook and check); merge itself not done | `scripts/sync-check.mjs`, `tests/sync.test.mjs`; QA 036 resolved (`d8c7408`) |
+| 037 CLI discoverability | implemented | `install.mjs` (`COMMANDS`, `helpText`, `hoistGlobals`, release-check and `role` routing), `scripts/status.mjs` (`--workspace`); tests `ux-037-041.test.mjs` | No PATH shim (writes outside the workspace; needs the owner's yes under 008); help is English only |
+| 038 onboarding next step | partial | `scripts/status.mjs` (`Next:` line), `limits`, `adjust`, `report` empty states, `install.mjs` (workspace check, pending line, purge note); tests `ux-037-041.test.mjs` | `init` dry run without a terminal and `--answers-template` (gate, with 040); installer migrating the workspace (A2); A3, A7 |
+| 040 approval messages | partial | `scripts/config-cmd.mjs` (gated dry run exits 5 without a terminal), `scripts/adjust.mjs` (reason in `NEEDS_YES`); tests `ux-037-041.test.mjs` | One wording for `pause`, `init`, `catalog`, `account` (R3); no gate changed |
+| 041 error usability | partial | `report-core.mjs`, `report.mjs`, `route-core.mjs` (`KIND_UNKNOWN` lists kinds), `account.mjs`, `release-check.mjs` (G4); tests `ux-037-041.test.mjs`, `release-check.test.mjs` | Other `*_UNKNOWN` lists, `agentistics` double usage, `config show --effective` grouping, `package --check` wording |

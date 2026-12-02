@@ -36,6 +36,8 @@ Documentation entry points: [AGENTS.md](AGENTS.md) and [specs/README.md](specs/R
 
 **First time?** Follow [Getting started](docs/GETTING-STARTED.md) (Português: [guia](docs/GUIA-INICIO.md)).
 
+No `aipex` on your PATH? The installer does not add one. Run `node <folder>/install.mjs --help` for the command list and the exact line to run or alias (`aipex --help` once aliased). Checks before a release: `aipex release-check`.
+
 Requires Node 18 or newer. Works on Linux, macOS and Windows. **Note for v0.2.0:** tested only on Linux; Windows (`win32`) execution has not been tested yet and is scheduled for a subsequent release (such as v0.2.1).
 
 **Claude Code** (plugin, user-wide):
