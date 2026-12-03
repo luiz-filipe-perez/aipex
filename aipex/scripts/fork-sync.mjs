@@ -9,6 +9,7 @@ import { checkEdits, checkAncestor } from './sync-check.mjs';
 import { checkContract, readUpstream } from './contract-check.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { inside } from './lib/paths.mjs';
+import { redact } from './lib/report-core.mjs';
 
 const defaultTree = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
@@ -64,7 +65,11 @@ function validateOutPath(tree, out, fail) {
   return null;
 }
 
-const USAGE = 'usage: node scripts/fork-sync.mjs propose [--tree <dir>] [--tag <tag>] [--fetch] [--out <file>] [--json]';
+const USAGE = [
+  'usage:',
+  '  node scripts/fork-sync.mjs propose [--tree <dir>] [--tag <tag>] [--fetch] [--out <file>] [--json]',
+  '  node scripts/fork-sync.mjs candidates [--tree <dir>] [--base <rev>] [--export <dir>] [--json]',
+].join('\n');
 
 function formatDraft({ tag, oldTag, oldSha, branch, e2Root, e2Github, e7Skills, syncSkipped }) {
   const lines = [
@@ -87,9 +92,7 @@ function formatDraft({ tag, oldTag, oldSha, branch, e2Root, e2Github, e7Skills, 
   return lines.join('\n');
 }
 
-export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out = null } = {}) {
-  const fail = (code, errorId, message, extra = {}) => ({ ok: false, code, errorId, message, ...extra });
-
+function checkRepoRoot(tree, fail) {
   if (!fs.existsSync(path.join(tree, 'UPSTREAM.md'))) {
     return fail(3, 'NO_UPSTREAM_MD', `${tree}: no UPSTREAM.md, not a fork tree`);
   }
@@ -100,6 +103,240 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
   } catch {
     return fail(3, 'NOT_GIT_ROOT', `${tree} is not a git repository`);
   }
+  return null;
+}
+
+function validateExportDir(exportDir, fail) {
+  if (exportDir === null || exportDir === undefined) return null;
+  if (typeof exportDir !== 'string' || !exportDir.trim()) {
+    return fail(2, 'INVALID_EXPORT_DIR', 'invalid --export directory');
+  }
+  const resolved = path.resolve(exportDir);
+  let st = null;
+  try {
+    st = fs.lstatSync(resolved);
+  } catch (e) {
+    if (e.code !== 'ENOENT') return fail(4, 'EXPORT_UNWRITABLE', `cannot inspect --export directory: ${e.message}`);
+  }
+  if (st) {
+    if (st.isSymbolicLink()) return fail(4, 'EXPORT_SYMLINK', `--export destination must not be a symlink: ${resolved}`);
+    if (!st.isDirectory()) return fail(4, 'EXPORT_NOT_DIR', `--export destination is not a directory: ${resolved}`);
+    try { fs.accessSync(resolved, fs.constants.W_OK); } catch {
+      return fail(4, 'EXPORT_UNWRITABLE', `--export directory is not writable: ${resolved}`);
+    }
+    return null;
+  }
+  const parentDir = path.dirname(resolved);
+  let parentStat;
+  try { parentStat = fs.statSync(parentDir); } catch {
+    return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory does not exist: ${parentDir}`);
+  }
+  if (!parentStat.isDirectory()) {
+    return fail(4, 'EXPORT_NOT_DIR', `--export parent is not a directory: ${parentDir}`);
+  }
+  try { fs.accessSync(parentDir, fs.constants.W_OK); } catch {
+    return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory is not writable: ${parentDir}`);
+  }
+  return null;
+}
+
+const INTERNAL_HOST_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet|ts\.net)\b/i;
+const PRIVATE_IP_RE = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/;
+const AIPEX_STATE_RE = new RegExp('(?:~\\/|\\$HOME\\/|\\/)?\\.' + 'aipex/');
+
+/** Spec 029 §7.4 + §7.5: check patch text for personal paths, emails, tokens, internal hosts, and .aipex/ paths. */
+export function checkPatchPrivacy(patchText) {
+  // Strip only the single mbox author header `From: Name <email>` before the blank line so the commit's own author email does not false-positive.
+  const headerEnd = patchText.indexOf('\n\n');
+  const head = headerEnd === -1 ? patchText : patchText.slice(0, headerEnd);
+  const body = headerEnd === -1 ? '' : patchText.slice(headerEnd);
+  const filteredHead = head.replace(/^From:\s.*$/m, '');
+  const textToCheck = `${filteredHead}${body}`;
+
+  const reasons = [];
+  const redacted = redact(textToCheck);
+  if (redacted !== textToCheck) {
+    if ((redacted.includes('<token>') && !textToCheck.includes('<token>')) ||
+        (redacted.includes('<secret>') && !textToCheck.includes('<secret>'))) {
+      reasons.push('token_or_secret');
+    }
+    if (redacted.includes('<email>') && !textToCheck.includes('<email>')) {
+      reasons.push('email');
+    }
+    if (redacted.includes('<path>') && !textToCheck.includes('<path>')) {
+      reasons.push('personal_path');
+    }
+  }
+  if (INTERNAL_HOST_RE.test(textToCheck) || PRIVATE_IP_RE.test(textToCheck)) {
+    reasons.push('internal_host');
+  }
+  if (AIPEX_STATE_RE.test(textToCheck)) {
+    reasons.push('aipex_state_path');
+  }
+  return { ok: reasons.length === 0, reasons };
+}
+
+function parseUpstreamTrailer(commitBody) {
+  const paragraphs = String(commitBody || '').trim().split(/\r?\n\r?\n/);
+  const lastPara = paragraphs[paragraphs.length - 1] || '';
+  let value = null;
+  for (const line of lastPara.split(/\r?\n/)) {
+    const m = line.match(/^Upstream:\s*(.+?)\s*$/i);
+    if (m) value = m[1].toLowerCase();
+  }
+  return value || 'fork-only';
+}
+
+function slugifySubject(subject) {
+  const slug = String(subject || 'patch')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50);
+  return slug || 'patch';
+}
+
+function formatAuthorMessageDraft({ baseTag, baseSha, exported, rejected }) {
+  const lines = [
+    '# Draft message to the AIPe author (local only — not sent)',
+    '',
+    `Base: \`${baseTag || baseSha}\` (\`${baseSha}\`).`,
+    '',
+    'Hi Bryan,',
+    '',
+    'I would like to propose the following small, generic patch(es) from our fork for AIPe (`dev` branch).',
+    'Before opening a PR, I wanted to check if these make sense for AIPe:',
+    '',
+    ...exported.map((p, i) => `${i + 1}. **${p.subject}** (\`${path.basename(p.patchPath)}\`)`),
+    '',
+  ];
+  if (rejected.length) {
+    lines.push('<!-- Note: the following candidate(s) were held back by local privacy checks and NOT exported: -->');
+    for (const r of rejected) {
+      lines.push(`<!-- - ${r.shortSha} ${redact(r.subject)} (${r.reasons.join(', ')}) -->`);
+    }
+    lines.push('');
+  }
+  lines.push('Best,', '[your name]', '');
+  return lines.join('\n');
+}
+
+export function listCandidates(tree = defaultTree, { base = null, exportDir = null } = {}) {
+  const fail = (code, errorId, message, extra = {}) => ({ ok: false, code, errorId, message, ...extra });
+
+  const rootErr = checkRepoRoot(tree, fail);
+  if (rootErr) return rootErr;
+
+  const exportErr = validateExportDir(exportDir, fail);
+  if (exportErr) return exportErr;
+
+  if (base !== null && base !== undefined && (typeof base !== 'string' || !base.trim() || base.startsWith('-'))) {
+    return fail(2, 'BAD_BASE_COMMIT', `invalid --base revision: ${base}`);
+  }
+
+  const { tag: baseTag } = readUpstream(tree);
+  const upstreamSha = (read(path.join(tree, 'UPSTREAM.md')) || '').match(/Last synced AIPe commit\s*\|\s*`([0-9a-f]{7,40})`/)?.[1] || null;
+  const baseRev = base || upstreamSha;
+  if (!baseRev) {
+    return fail(3, 'NO_BASE_COMMIT', 'base commit not found in UPSTREAM.md; pass --base <rev>');
+  }
+
+  let baseSha;
+  try {
+    baseSha = git(tree, ['rev-parse', '--verify', '-q', `${baseRev}^{commit}`]);
+  } catch {
+    return fail(4, 'BAD_BASE_COMMIT', `base commit not found: ${baseRev}`);
+  }
+
+  const shas = git(tree, ['rev-list', '--reverse', '--no-merges', `${baseSha}..HEAD`])
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const candidates = [];
+  for (const sha of shas) {
+    const files = git(tree, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', sha])
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const touchesOutsideAipex = files.some((f) => !f.startsWith('aipex/'));
+    if (!touchesOutsideAipex) continue;
+
+    const rawMsg = git(tree, ['show', '-s', '--format=%s%x1e%b', sha]);
+    const sep = rawMsg.indexOf('\x1e');
+    const subject = (sep === -1 ? rawMsg : rawMsg.slice(0, sep)).trim();
+    const body = sep === -1 ? '' : rawMsg.slice(sep + 1);
+    if (parseUpstreamTrailer(body) !== 'candidate') continue;
+
+    candidates.push({
+      sha,
+      shortSha: sha.slice(0, 7),
+      subject,
+      files: files.filter((f) => !f.startsWith('aipex/')),
+    });
+  }
+
+  if (!exportDir || candidates.length === 0) {
+    return {
+      ok: true,
+      code: 0,
+      baseSha,
+      baseTag: base ? null : baseTag,
+      candidates,
+      exported: [],
+      rejected: [],
+      draftPath: null,
+      message: candidates.length === 0
+        ? 'no upstream candidate commits found'
+        : `found ${candidates.length} upstream candidate commit(s)`,
+    };
+  }
+
+  const resolvedExport = path.resolve(exportDir);
+  const exported = [];
+  const rejected = [];
+  let seq = 1;
+  for (const c of candidates) {
+    const patchText = git(tree, ['format-patch', '-1', '--stdout', c.sha]) + '\n';
+    const privacy = checkPatchPrivacy(patchText);
+    if (!privacy.ok) {
+      rejected.push({ sha: c.sha, shortSha: c.shortSha, subject: c.subject, reasons: privacy.reasons });
+      continue;
+    }
+    const num = String(seq++).padStart(4, '0');
+    const patchPath = path.join(resolvedExport, `${num}-${slugifySubject(c.subject)}.patch`);
+    writeGuarded(patchPath, patchText, [resolvedExport]);
+    exported.push({ sha: c.sha, shortSha: c.shortSha, subject: c.subject, patchPath });
+  }
+
+  let draftPath = null;
+  if (exported.length > 0) {
+    const draftText = formatAuthorMessageDraft({ baseTag: base ? null : baseTag, baseSha, exported, rejected });
+    const draftPrivacy = checkPatchPrivacy(draftText);
+    if (draftPrivacy.ok) {
+      draftPath = path.join(resolvedExport, 'MESSAGE-DRAFT.md');
+      writeGuarded(draftPath, draftText, [resolvedExport]);
+    }
+  }
+
+  return {
+    ok: true,
+    code: 0,
+    baseSha,
+    baseTag: base ? null : baseTag,
+    candidates,
+    exported,
+    rejected,
+    draftPath,
+    message: `exported ${exported.length} patch(es), rejected ${rejected.length} for privacy`,
+  };
+}
+
+export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out = null } = {}) {
+  const fail = (code, errorId, message, extra = {}) => ({ ok: false, code, errorId, message, ...extra });
+
+  const rootErr = checkRepoRoot(tree, fail);
+  if (rootErr) return rootErr;
 
   try {
     git(tree, ['rev-parse', '--verify', '-q', 'refs/heads/main']);
@@ -269,7 +506,8 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
 }
 
 export function cli(argv, { log = console.log, err = console.error } = {}) {
-  if (!argv.length || argv[0] !== 'propose') {
+  const sub = argv[0];
+  if (sub !== 'propose' && sub !== 'candidates') {
     err(USAGE);
     return 2;
   }
@@ -277,23 +515,29 @@ export function cli(argv, { log = console.log, err = console.error } = {}) {
   let tag = null;
   let fetch = false;
   let out = null;
+  let base = null;
+  let exportDir = null;
   let json = false;
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') json = true;
-    else if (a === '--fetch') fetch = true;
     else if (a === '--tree' && argv[i + 1] !== undefined) tree = path.resolve(argv[++i]);
-    else if (a === '--tag' && argv[i + 1] !== undefined) tag = argv[++i];
-    else if (a === '--out' && argv[i + 1] !== undefined) out = argv[++i];
+    else if (sub === 'propose' && a === '--fetch') fetch = true;
+    else if (sub === 'propose' && a === '--tag' && argv[i + 1] !== undefined) tag = argv[++i];
+    else if (sub === 'propose' && a === '--out' && argv[i + 1] !== undefined) out = argv[++i];
+    else if (sub === 'candidates' && a === '--base' && argv[i + 1] !== undefined) base = argv[++i];
+    else if (sub === 'candidates' && a === '--export' && argv[i + 1] !== undefined) exportDir = argv[++i];
     else { err(USAGE); return 2; }
   }
 
-  const res = proposeSync(tree, { tag, fetch, out });
+  const res = sub === 'propose'
+    ? proposeSync(tree, { tag, fetch, out })
+    : listCandidates(tree, { base, exportDir });
   if (json) {
     const errors = res.ok ? [] : [{ id: res.errorId, message_en: res.message }];
     log(JSON.stringify({
       ok: res.ok,
-      command: 'fork-sync propose',
+      command: `fork-sync ${sub}`,
       schemaVersion: 1,
       data: res,
       warnings: [],

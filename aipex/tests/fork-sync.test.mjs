@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { proposeSync, cli } from '../scripts/fork-sync.mjs';
+import { proposeSync, listCandidates, cli } from '../scripts/fork-sync.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GUARD = "github.repository == 'blpsoares/aipe' && ";
@@ -290,4 +290,122 @@ test('A6: CLI --json emits Spec 012 envelope and handles exit codes 0, 2, 3, 4',
   assert.equal(env1.ok, true);
   assert.equal(env1.data.draftPath, customOut);
   assert.equal(fs.existsSync(customOut), true);
+});
+
+test('029 §7.5 C1-C4: candidates lists only non-aipex commits with Upstream: candidate and exports clean patches + draft', () => {
+  const { fork } = setup();
+  put(fork, 'aipex/only-aipex.txt', 'internal\n');
+  commit(fork, 'chore(aipex): internal change\n\nUpstream: candidate');
+
+  put(fork, 'src/no-trailer.ts', 'export const a = 1;\n');
+  commit(fork, 'fix: without trailer');
+
+  put(fork, 'src/fork-only.ts', 'export const b = 2;\n');
+  commit(fork, 'fix: fork only\n\nUpstream: fork-only');
+
+  put(fork, 'src/clean-contrib.ts', 'export const c = 3;\n');
+  commit(fork, 'fix(cli): clean upstream helper\n\nUpstream: candidate');
+
+  const exportDir = path.join(tmp(), 'out-patches');
+  const res = listCandidates(fork, { exportDir });
+  assert.equal(res.ok, true);
+  assert.equal(res.code, 0);
+  assert.equal(res.candidates.length, 1);
+  assert.equal(res.candidates[0].subject, 'fix(cli): clean upstream helper');
+  assert.equal(res.exported.length, 1);
+  assert.equal(res.rejected.length, 0);
+  assert.equal(fs.existsSync(res.exported[0].patchPath), true);
+  assert.match(fs.readFileSync(res.exported[0].patchPath, 'utf8'), /clean-contrib\.ts/);
+  assert.ok(res.draftPath);
+  assert.equal(fs.existsSync(res.draftPath), true);
+  assert.match(fs.readFileSync(res.draftPath, 'utf8'), /clean upstream helper/);
+});
+
+test('029 §7.5 C2: privacy check rejects candidate with email, personal path, token, internal host, or .aipex/ path without writing', () => {
+  const { fork } = setup();
+  const sampleEmail = ['alice', 'company.com'].join('@');
+  const sampleHomePath = ['', 'home', 'alice', 'secret', 'file'].join('/');
+  const sampleStatePath = ['~', '.aipex', 'state.json'].join('/');
+
+  put(fork, 'src/leak-email.ts', `const contact = "${sampleEmail}";\n`);
+  commit(fork, 'fix: leak email\n\nUpstream: candidate');
+
+  put(fork, 'src/leak-path.ts', `const p = "${sampleHomePath}";\n`);
+  commit(fork, 'fix: leak path\n\nUpstream: candidate');
+
+  put(fork, 'src/leak-host.ts', 'const h = "https://api.corp.internal/v1";\n');
+  commit(fork, 'fix: leak internal host\n\nUpstream: candidate');
+
+  put(fork, 'src/leak-aipex.ts', `const s = "${sampleStatePath}";\n`);
+  commit(fork, 'fix: leak aipex state\n\nUpstream: candidate');
+
+  const exportDir = path.join(tmp(), 'privacy-out');
+  const res = listCandidates(fork, { exportDir });
+  assert.equal(res.ok, true);
+  assert.equal(res.code, 0);
+  assert.equal(res.candidates.length, 4);
+  assert.equal(res.exported.length, 0);
+  assert.equal(res.rejected.length, 4);
+  assert.ok(res.rejected[0].reasons.includes('email'));
+  assert.ok(res.rejected[1].reasons.includes('personal_path'));
+  assert.ok(res.rejected[2].reasons.includes('internal_host'));
+  assert.ok(res.rejected[3].reasons.includes('aipex_state_path'));
+  assert.equal(res.draftPath, null);
+  assert.equal(fs.existsSync(exportDir), false, 'no patch or draft directory should be created when all are rejected');
+});
+
+test('029 §7.5 C5: no candidates exits 0 with empty list and writes nothing', () => {
+  const { fork } = setup();
+  const exportDir = path.join(tmp(), 'empty-out');
+  const res = listCandidates(fork, { exportDir });
+  assert.equal(res.ok, true);
+  assert.equal(res.code, 0);
+  assert.deepEqual(res.candidates, []);
+  assert.deepEqual(res.exported, []);
+  assert.deepEqual(res.rejected, []);
+  assert.equal(res.draftPath, null);
+  assert.equal(fs.existsSync(exportDir), false);
+});
+
+test('029 §7.5 C6-C7: --export to symlink/file/invalid path refused before writing; --json emits 012 envelope', () => {
+  const { fork } = setup();
+  const run = (argv) => {
+    const out = [];
+    const errs = [];
+    const code = cli(argv, { log: (x) => out.push(x), err: (x) => errs.push(x) });
+    return { code, out, errs };
+  };
+
+  const targetDir = tmp();
+  const linkPath = path.join(tmp(), 'sym-dir');
+  fs.symlinkSync(targetDir, linkPath);
+  const symRes = run(['candidates', '--tree', fork, '--export', linkPath, '--json']);
+  assert.equal(symRes.code, 4);
+  const symEnv = JSON.parse(symRes.out.join('\n'));
+  assert.equal(symEnv.ok, false);
+  assert.equal(symEnv.command, 'fork-sync candidates');
+  assert.equal(symEnv.schemaVersion, 1);
+  assert.equal(symEnv.errors[0].id, 'EXPORT_SYMLINK');
+  assert.deepEqual(fs.readdirSync(targetDir), []);
+
+  const regFile = path.join(tmp(), 'not-a-dir');
+  fs.writeFileSync(regFile, 'x');
+  const fileRes = run(['candidates', '--tree', fork, '--export', regFile]);
+  assert.equal(fileRes.code, 4);
+
+  const missingParent = path.join(tmp(), 'missing-parent', 'out');
+  const missingRes = run(['candidates', '--tree', fork, '--export', missingParent]);
+  assert.equal(missingRes.code, 4);
+
+  const emptyArg = run(['candidates', '--tree', fork, '--export', '']);
+  assert.equal(emptyArg.code, 2);
+
+  const okEmpty = run(['candidates', '--tree', fork, '--json']);
+  assert.equal(okEmpty.code, 0);
+  const env = JSON.parse(okEmpty.out.join('\n'));
+  assert.equal(env.ok, true);
+  assert.equal(env.command, 'fork-sync candidates');
+  assert.equal(env.schemaVersion, 1);
+  assert.equal(env.needsApproval, null);
+  assert.deepEqual(env.data.candidates, []);
 });
