@@ -228,6 +228,29 @@ for (const [name, summary] of Object.entries(R3)) {
     assert.equal(t.sent(), null);
   });
 }
+const V = 'abcdefghijklmnop';
+const R4 = {
+  'token value 2 lines later': `token\nsee below\n${V}`, 'token value 3 lines later': `token\na\nb\n${V}`, 'es clave': `clave: ${V}`, 'es contraseña': `contraseña\n${V}`, 'es llave': `llave ${V}`,
+  'fr mot de passe': `mot de passe\n${V}`, 'fr clé': `clé ${V}`, 'fr jeton': `jeton: ${V}`, 'de Passwort': `Passwort\n\n${V}`, 'de Kennwort': `Kennwort ${V}`,
+  'de Schlüssel': `Schlüssel ${V}`, 'de Geheimnis': `Geheimnis: ${V}`, 'it chiave': `chiave ${V}`, 'it segreto': `segreto\n${V}`,
+  'mark + cyrillic + digit in a word': `p\u0301\u0441\u0301a5ssword\n${V}`,
+};
+for (const [name, summary] of Object.entries(R4)) {
+  test(`r3 B1: ${name} is refused (exit 7), stub not called`, () => {
+    const t = setup(); const id = t.draft();
+    const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), summary }));
+    assert.equal(t.run(['send', id, '--issue']), 7);
+    assert.equal(t.token(), undefined);
+    assert.equal(creates(t).length, 0);
+  });
+}
+test('r3 B1: prose in other languages passes', () => {
+  for (const summary of ['La clave del problema es el orden de los pasos', 'le mot de passe oublié ne marche pas', 'das Passwort ändern geht nicht', 'la chiave inglese e il segreto della cucina', 'Привет, это просто текст', 'token\nline\nline\nline\nthe value is far away and short']) {
+    const b = issueBody({ kind: 'bug', cls: 'hard', confidence: 'certain', code: 'X', summary, output: 'exit 2', env: {} });
+    assert.equal(b.bad, false, summary);
+  }
+});
 test('r2 B1: look-alike letters get a clear message', () => {
   const t = setup(); const id = t.draft();
   const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);

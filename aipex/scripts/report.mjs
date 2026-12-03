@@ -75,10 +75,11 @@ const norm = (s) => String(s).normalize('NFKC').replace(/[\u00AD\u200B-\u200F\u2
 const dec = (s) => s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
 // QA r2 B1: no finite look-alike table. A word that mixes Latin letters with Cyrillic, Greek, IPA or Latin Extended-B letters is refused outright.
 const MIXED = /(?=[\p{L}\p{M}]*[A-Za-z])[\p{L}\p{M}]*[\p{Script=Cyrillic}\p{Script=Greek}\u0180-\u02AF]/u;
-const HINT = /key|token|secret|passw(?:or)?d|passwd|pwd|senha|segredo|credential|auth|bearer|cookie|session/gi;
+// en/pt plus es, fr, de, it hint words (QA r3 B1). The value may sit on the hint line or on the 3 lines after it.
+const HINT = /key|token|secret|passw(?:or)?[dt]|pwd|senha|segredo|credential|auth|bearer|cookie|session|clave|contrase[ñn]a|llave|mot de passe|(?<![\p{L}])cl[eé](?![\p{L}])|jeton|kennwort|schl(?:ü|ue?)ssel|geheimnis|segreto|chiave/giu;
 const VALUE = /[A-Za-z0-9_+\/=.-]{16,}|[:=]\s*\S{16,}/;
-// A hint word followed, on its line or on the next, by a 16+ character blob or a value after ':'/'='. No digit needed (fail closed).
-const blobNearHint = (t) => { const ls = t.split('\n'); return ls.some((l, i) => [...l.matchAll(HINT)].some((m) => VALUE.test(l.slice(m.index + m[0].length)) || VALUE.test(ls[i + 1] || ''))); };
+// A hint word followed, on its line or on the next 3, by a 16+ character blob or a value after ':'/'='. No digit needed (fail closed).
+const blobNearHint = (t) => { const ls = t.split('\n'); return ls.some((l, i) => [...l.matchAll(HINT)].some((m) => VALUE.test(l.slice(m.index + m[0].length)) || ls.slice(i + 1, i + 4).some((x) => VALUE.test(x)))); };
 // Host/connection context only, so "version 10.1.2.3" is prose. Host suffixes only after a hostname label ("nas.local", not "the .local setting").
 const IP = '(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2})(?![\\d.]*\\d)';
 const INTERNAL = [
@@ -94,7 +95,8 @@ const EXTRA = [
 // a short secret with no hint word and an arbitrary public hostname cannot be told from prose; the owner reads the text.
 const looksSensitive = (text) => {
   const n = norm(text), d1 = norm(dec(n)), d2 = norm(dec(d1));
-  if ([n, d1, d2].some((f) => MIXED.test(f))) return 'it has look-alike non-Latin letters inside a Latin word (caracteres não latinos de aparência enganosa)';
+  // Marks and digits are dropped first, so p + combining mark + Cyrillic + digit inside a word is still one mixed word.
+  if ([n, d1, d2].some((f) => MIXED.test(f.replace(/[\p{M}\p{Nd}]/gu, '')))) return 'it has look-alike non-Latin letters inside a Latin word (caracteres não latinos de aparência enganosa)';
   return [n, d1, d2].some((f) => SUSPICIOUS.some((re) => re.test(f)) || EXTRA.some((re) => re.test(f)) || redact(f) !== f || blobNearHint(f)) ? 'it still looks like it holds a path, address, token or long key after redaction' : '';
 };
 export function issueBody(r) {
