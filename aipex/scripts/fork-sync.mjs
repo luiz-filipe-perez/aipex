@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { checkEdits, checkAncestor } from './sync-check.mjs';
 import { checkContract, readUpstream } from './contract-check.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
+import { inside } from './lib/paths.mjs';
 
 const defaultTree = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
@@ -15,6 +16,53 @@ const git = (tree, args) => execFileSync('git', ['-C', tree, ...args], {
   encoding: 'utf8',
   stdio: ['ignore', 'pipe', 'pipe'],
 }).trim();
+
+function isSimpleTagName(tree, tag) {
+  if (typeof tag !== 'string' || !tag.length || tag.startsWith('-')) return false;
+  if (/[\s^~:?*\[\\\x00-\x1f\x7f]/.test(tag) || tag.includes('..') || tag.includes('@{') || tag.includes('//')) return false;
+  if (tag.startsWith('/') || tag.endsWith('/') || tag.startsWith('.') || tag.endsWith('.')) return false;
+  try {
+    git(tree, ['check-ref-format', `refs/tags/${tag}`]);
+    git(tree, ['check-ref-format', '--branch', `sync/aipe-${tag}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function validateOutPath(tree, out, fail) {
+  if (out === null || out === undefined) return null;
+  if (typeof out !== 'string' || !out.trim()) return fail(2, 'INVALID_OUT', 'invalid --out path');
+  const draftPath = path.resolve(out);
+  const parentDir = path.dirname(draftPath);
+  let parentStat;
+  try { parentStat = fs.statSync(parentDir); } catch {
+    return fail(4, 'OUT_UNWRITABLE', `--out parent directory does not exist: ${parentDir}`);
+  }
+  if (!parentStat.isDirectory()) {
+    return fail(4, 'OUT_UNWRITABLE', `--out parent is not a directory: ${parentDir}`);
+  }
+  try { fs.accessSync(parentDir, fs.constants.W_OK); } catch {
+    return fail(4, 'OUT_UNWRITABLE', `--out parent directory is not writable: ${parentDir}`);
+  }
+  let destStat = null;
+  try { destStat = fs.lstatSync(draftPath); } catch (e) {
+    if (e.code !== 'ENOENT') return fail(4, 'OUT_UNWRITABLE', `cannot inspect --out path: ${e.message}`);
+  }
+  if (destStat) {
+    if (destStat.isSymbolicLink()) return fail(4, 'OUT_SYMLINK', `--out destination must not be a symlink: ${draftPath}`);
+    if (!destStat.isFile()) return fail(4, 'OUT_NOT_FILE', `--out destination is not a regular file: ${draftPath}`);
+  }
+  const realTree = fs.realpathSync(tree);
+  const realDraft = path.join(fs.realpathSync(parentDir), path.basename(draftPath));
+  if (inside(realDraft, realTree)) {
+    const rel = path.relative(realTree, realDraft);
+    if (rel && !rel.startsWith('..') && git(tree, ['ls-files', '--', rel]) !== '') {
+      return fail(4, 'OUT_TRACKED', `--out refuses to overwrite git-tracked file: ${rel}`);
+    }
+  }
+  return null;
+}
 
 const USAGE = 'usage: node scripts/fork-sync.mjs propose [--tree <dir>] [--tag <tag>] [--fetch] [--out <file>] [--json]';
 
@@ -63,9 +111,22 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
     return fail(4, 'DIRTY_TREE', 'working tree is dirty; commit or stash changes before proposing sync');
   }
 
-  const startRef = (() => {
-    try { return git(tree, ['symbolic-ref', '--short', '-q', 'HEAD']); } catch { return 'main'; }
-  })();
+  if (tag !== null && tag !== undefined && !isSimpleTagName(tree, tag)) {
+    return fail(2, 'BAD_TAG', `invalid tag name: ${tag}`);
+  }
+
+  const outError = validateOutPath(tree, out, fail);
+  if (outError) return outError;
+
+  let startBranch = null;
+  try {
+    startBranch = git(tree, ['symbolic-ref', '--short', '-q', 'HEAD']);
+  } catch { /* detached HEAD */ }
+  const startSha = git(tree, ['rev-parse', 'HEAD']);
+  const restoreStart = () => {
+    if (startBranch) git(tree, ['switch', '-q', startBranch]);
+    else git(tree, ['switch', '--detach', '-q', startSha]);
+  };
 
   if (fetch) {
     try {
@@ -97,6 +158,9 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
       .map((s) => s.trim())
       .filter(Boolean);
     targetTag = tags[0] || null;
+    if (targetTag && !isSimpleTagName(tree, targetTag)) {
+      return fail(2, 'BAD_TAG', `invalid tag name: ${targetTag}`);
+    }
   }
 
   const isAncestorOfMain = (t) => {
@@ -125,7 +189,11 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
     return fail(4, 'BRANCH_EXISTS', `branch ${branch} already exists`, { tag: targetTag, branch });
   }
 
-  git(tree, ['switch', '-q', '-c', branch, 'main']);
+  try {
+    git(tree, ['switch', '-q', '-c', branch, 'main']);
+  } catch (e) {
+    return fail(4, 'BRANCH_CREATE_FAILED', `could not create branch ${branch}: ${e.message}`, { tag: targetTag, branch });
+  }
 
   try {
     git(tree, ['merge', '--no-ff', '--no-edit', `refs/tags/${targetTag}`]);
@@ -135,7 +203,7 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
       conflicts = git(tree, ['diff', '--name-only', '--diff-filter=U']).split('\n').map((s) => s.trim()).filter(Boolean);
     } catch { /* ignore */ }
     try { git(tree, ['merge', '--abort']); } catch { /* ignore */ }
-    try { git(tree, ['switch', '-q', startRef]); } catch { /* ignore */ }
+    try { restoreStart(); } catch { /* ignore */ }
     try { git(tree, ['branch', '-D', branch]); } catch { /* ignore */ }
     return fail(
       4,
@@ -149,17 +217,27 @@ export function proposeSync(tree = defaultTree, { tag = null, fetch = false, out
   const syncProblems = [...checkEdits(tree), ...checkAncestor(tree, syncSkipped)];
   const contractRes = checkContract(tree, { tag: targetTag });
   if (syncProblems.length || !contractRes.ok || contractRes.unreadable) {
-    return fail(4, 'CHECK_FAILED', 'post-merge checks failed', {
-      tag: targetTag,
-      branch,
-      syncProblems,
-      contract: contractRes,
-    });
+    const back = startBranch || `--detach ${startSha}`;
+    return fail(
+      4,
+      'CHECK_FAILED',
+      `post-merge checks failed; branch ${branch} kept for inspection (remove with: git switch ${back} && git branch -D ${branch})`,
+      {
+        tag: targetTag,
+        branch,
+        syncProblems,
+        contract: contractRes,
+      },
+    );
   }
 
-  const e2Root = git(tree, ['diff', targetTag, 'HEAD', '--stat', '--', '.', ':!aipex', ':!NOTICE', ':!UPSTREAM.md', ':!.github']);
-  const e2Github = git(tree, ['diff', targetTag, 'HEAD', '--stat', '--', '.github']);
-  const e7Skills = oldTag ? git(tree, ['diff', '--name-status', oldTag, targetTag, '--', 'skills/']) : '';
+  const tagRef = `refs/tags/${targetTag}`;
+  const e2Root = git(tree, ['diff', tagRef, 'HEAD', '--stat', '--', '.', ':!aipex', ':!NOTICE', ':!UPSTREAM.md', ':!.github']);
+  const e2Github = git(tree, ['diff', tagRef, 'HEAD', '--stat', '--', '.github']);
+  const hasOldTag = oldTag && isSimpleTagName(tree, oldTag) && (() => {
+    try { git(tree, ['rev-parse', '--verify', '-q', `refs/tags/${oldTag}^{commit}`]); return true; } catch { return false; }
+  })();
+  const e7Skills = hasOldTag ? git(tree, ['diff', '--name-status', `refs/tags/${oldTag}`, tagRef, '--', 'skills/']) : '';
 
   const draft = formatDraft({
     tag: targetTag,

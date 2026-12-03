@@ -154,7 +154,7 @@ test('A4: dirty working tree is refused before creating a branch or merging', ()
   assert.throws(() => g(fork, 'rev-parse', '--verify', '-q', 'refs/heads/sync/aipe-v2.0.0'));
 });
 
-test('post-merge check failure: colliding skill fails contract-check C1 with exit 4', () => {
+test('post-merge check failure: colliding skill fails contract-check C1 with exit 4 and keeps sync branch for inspection (N5)', () => {
   const { up, fork } = setup();
   releaseTag(up, 'v2.0.0', (d) => put(d, 'skills/mine/SKILL.md', 'collision'));
   fetchLocal(fork);
@@ -164,6 +164,94 @@ test('post-merge check failure: colliding skill fails contract-check C1 with exi
   assert.equal(res.code, 4);
   assert.equal(res.errorId, 'CHECK_FAILED');
   assert.ok(res.contract.failures.some((f) => f.id === 'C1'));
+  assert.equal(g(fork, 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'sync/aipe-v2.0.0');
+  assert.ok(g(fork, 'rev-parse', '--verify', '-q', 'refs/heads/sync/aipe-v2.0.0').trim());
+  assert.match(res.message, /git branch -D sync\/aipe-v2\.0\.0/);
+});
+
+test('N1/N2: invalid --tag values are rejected cleanly with BAD_TAG (exit 2) and unknown valid tag returns TAG_NOT_FOUND (exit 4)', () => {
+  const { fork } = setup();
+  for (const bad of ['v1.0.0^{}', 'v2.0.0^{}', 'v2.0.0~1', 'a:b', 'v1..v2', 'a b', '-x', '--output=/tmp/evil', '']) {
+    const res = proposeSync(fork, { tag: bad });
+    assert.equal(res.ok, false, `expected failure for ${JSON.stringify(bad)}`);
+    assert.equal(res.code, 2, `expected exit 2 for ${JSON.stringify(bad)}`);
+    assert.equal(res.errorId, 'BAD_TAG');
+    assert.equal(cli(['propose', '--tree', fork, '--tag', bad], { log: () => {}, err: () => {} }), 2);
+  }
+  const missing = proposeSync(fork, { tag: 'v9.9.9' });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, 4);
+  assert.equal(missing.errorId, 'TAG_NOT_FOUND');
+});
+
+test('N3/N4: --out is validated before creating branch (missing parent, unwritable dir, symlink, tracked file)', () => {
+  const { up, fork } = setup();
+  releaseTag(up, 'v2.0.0', (d) => put(d, 'README.md', 'b\n'));
+  fetchLocal(fork);
+  const noBranch = () => assert.throws(() => g(fork, 'rev-parse', '--verify', '-q', 'refs/heads/sync/aipe-v2.0.0'));
+
+  // Missing parent directory
+  const missingParent = proposeSync(fork, { out: path.join(tmp(), 'missing', 'draft.md') });
+  assert.equal(missingParent.ok, false);
+  assert.equal(missingParent.code, 4);
+  noBranch();
+
+  // Destination is an existing directory
+  const dirOut = proposeSync(fork, { out: tmp() });
+  assert.equal(dirOut.ok, false);
+  assert.equal(dirOut.code, 4);
+  noBranch();
+
+  // Destination is a symlink
+  const linkDir = tmp();
+  const target = path.join(linkDir, 'real.md');
+  const linkPath = path.join(linkDir, 'link.md');
+  fs.writeFileSync(target, 'keep');
+  fs.symlinkSync(target, linkPath);
+  const symOut = proposeSync(fork, { out: linkPath });
+  assert.equal(symOut.ok, false);
+  assert.equal(symOut.code, 4);
+  assert.equal(symOut.errorId, 'OUT_SYMLINK');
+  assert.equal(fs.readFileSync(target, 'utf8'), 'keep');
+  noBranch();
+
+  // Destination is a git-tracked file inside tree
+  const trackedOut = proposeSync(fork, { out: path.join(fork, 'README.md') });
+  assert.equal(trackedOut.ok, false);
+  assert.equal(trackedOut.code, 4);
+  assert.equal(trackedOut.errorId, 'OUT_TRACKED');
+  assert.equal(fs.readFileSync(path.join(fork, 'README.md'), 'utf8'), 'a\n');
+  noBranch();
+
+  // Unwritable parent directory (when not running as root)
+  if (process.getuid && process.getuid() !== 0) {
+    const roDir = tmp();
+    fs.chmodSync(roDir, 0o555);
+    after(() => { try { fs.chmodSync(roDir, 0o755); } catch {} });
+    const roOut = proposeSync(fork, { out: path.join(roDir, 'draft.md') });
+    assert.equal(roOut.ok, false);
+    assert.equal(roOut.code, 4);
+    noBranch();
+  }
+});
+
+test('N6: merge conflict from detached HEAD returns to exact starting commit, not main', () => {
+  const { up, fork } = setup();
+  g(fork, 'checkout', '-q', '--detach', 'HEAD');
+  put(fork, 'extra.txt', 'detached commit\n');
+  commit(fork, 'detached');
+  const startSha = g(fork, 'rev-parse', 'HEAD').trim();
+
+  releaseTag(up, 'v2.0.0', (d) => put(d, '.github/workflows/release.yml', 'jobs:\n  one:\n    if: false\n'));
+  fetchLocal(fork);
+
+  const res = proposeSync(fork);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 4);
+  assert.equal(res.errorId, 'MERGE_CONFLICT');
+  assert.equal(g(fork, 'rev-parse', 'HEAD').trim(), startSha);
+  assert.throws(() => g(fork, 'symbolic-ref', '-q', 'HEAD'), 'HEAD should remain detached');
+  assert.throws(() => g(fork, 'rev-parse', '--verify', '-q', 'refs/heads/sync/aipe-v2.0.0'));
 });
 
 test('A5: fork-sync.mjs never uses push, gh, rebase, squash, or git tag', () => {
