@@ -232,7 +232,7 @@ const V = 'abcdefghijklmnop';
 const R4 = {
   'token value 2 lines later': `token\nsee below\n${V}`, 'token value 3 lines later': `token\na\nb\n${V}`, 'es clave': `clave: ${V}`, 'es contraseña': `contraseña\n${V}`, 'es llave': `llave ${V}`,
   'fr mot de passe': `mot de passe\n${V}`, 'fr clé': `clé ${V}`, 'fr jeton': `jeton: ${V}`, 'de Passwort': `Passwort\n\n${V}`, 'de Kennwort': `Kennwort ${V}`,
-  'de Schlüssel': `Schlüssel ${V}`, 'de Geheimnis': `Geheimnis: ${V}`, 'it chiave': `chiave ${V}`, 'it segreto': `segreto\n${V}`,
+  'de Schlüssel': `Schlüssel ${V}`, 'de Geheimnis': `Geheimnis: ${V}`, 'it chiave': `chiave ${V}`, 'it segreto': `segreto\n${V}`, 'it parola d\'ordine': `parola d'ordine: ${V}`, 'it parola d’ordine': `parola d’ordine ${V}`,
   'mark + cyrillic + digit in a word': `p\u0301\u0441\u0301a5ssword\n${V}`,
 };
 for (const [name, summary] of Object.entries(R4)) {

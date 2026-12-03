@@ -76,7 +76,7 @@ const dec = (s) => s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decode
 // QA r2 B1: no finite look-alike table. A word that mixes Latin letters with Cyrillic, Greek, IPA or Latin Extended-B letters is refused outright.
 const MIXED = /(?=[\p{L}\p{M}]*[A-Za-z])[\p{L}\p{M}]*[\p{Script=Cyrillic}\p{Script=Greek}\u0180-\u02AF]/u;
 // en/pt plus es, fr, de, it hint words (QA r3 B1). The value may sit on the hint line or on the 3 lines after it.
-const HINT = /key|token|secret|passw(?:or)?[dt]|pwd|senha|segredo|credential|auth|bearer|cookie|session|clave|contrase[ñn]a|llave|mot de passe|(?<![\p{L}])cl[eé](?![\p{L}])|jeton|kennwort|schl(?:ü|ue?)ssel|geheimnis|segreto|chiave/giu;
+const HINT = /key|token|secret|passw(?:or)?[dt]|pwd|senha|segredo|credential|auth|bearer|cookie|session|clave|contrase[ñn]a|llave|mot de passe|(?<![\p{L}])cl[eé](?![\p{L}])|jeton|kennwort|schl(?:ü|ue?)ssel|geheimnis|segreto|chiave|parola d['’]ordine/giu;
 const VALUE = /[A-Za-z0-9_+\/=.-]{16,}|[:=]\s*\S{16,}/;
 // A hint word followed, on its line or on the next 3, by a 16+ character blob or a value after ':'/'='. No digit needed (fail closed).
 const blobNearHint = (t) => { const ls = t.split('\n'); return ls.some((l, i) => [...l.matchAll(HINT)].some((m) => VALUE.test(l.slice(m.index + m[0].length)) || ls.slice(i + 1, i + 4).some((x) => VALUE.test(x)))); };
