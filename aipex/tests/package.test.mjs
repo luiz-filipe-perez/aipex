@@ -204,7 +204,7 @@ test('upstream gate: pre-fork note, post-fork requires UPSTREAM.md (3.6)', () =>
 });
 
 test('source root is configurable by flag and by AIPEX_PACKAGE_SOURCE; fork layout aipex/ works', () => {
-  const root = tmp('aipex-fork-'); const src = fixture();
+  const root = tmp('aipex-pkg-'); const src = fixture();
   fs.cpSync(src, path.join(root, 'aipex'), { recursive: true });
   const o1 = tmp(); const o2 = tmp();
   assert.equal(run(['package', 'gemini', '--source', path.join(root, 'aipex'), '--out', o1]).code, 0);

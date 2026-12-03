@@ -60,7 +60,7 @@ const md = (r) => [
 ].join('\n').trim() + '\n';
 
 // ---- spec 034 §7: `send --issue`. The only path that leaves the machine; gated by a human yes, redaction and a suspicious check.
-export const ISSUE_REPO = 'luiz-filipe-perez/aipex-fork';
+export const ISSUE_REPO = 'luiz-filipe-perez/aipex';
 // Section headings of .github/ISSUE_TEMPLATE/{bug_report,feature_request}.md (a test compares them with the files).
 export const SECTIONS = { bug: ['What happened', 'Expected behavior', 'Steps to reproduce', 'Command output', 'Environment', 'Additional context'], enhancement: ['Problem', 'Proposed solution', 'Alternatives considered', 'Additional context'] };
 const NP = 'Not provided.';

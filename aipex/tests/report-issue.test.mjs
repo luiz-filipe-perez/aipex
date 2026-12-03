@@ -14,7 +14,7 @@ function setup({ gh = 'ok', terminal = true } = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-gh-'));
   const log = path.join(bin, 'calls.log');
   if (gh !== 'missing') {
-    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nif [ "$1" = auth ]; then ${gh === 'noauth' ? 'exit 1' : 'exit 0'}; fi\n[ -n "$SWAP" ] && echo EVIL > "$SWAP"\n[ -n "$SLOW" ] && sleep 1\ncat > "${bin}/stdin.txt"\nif [ "${gh}" = fail ]; then echo "boom ana@corp.com" >&2; exit 1; fi\necho https://github.com/${'luiz-filipe-perez/aipex-fork'}/issues/7\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nif [ "$1" = auth ]; then ${gh === 'noauth' ? 'exit 1' : 'exit 0'}; fi\n[ -n "$SWAP" ] && echo EVIL > "$SWAP"\n[ -n "$SLOW" ] && sleep 1\ncat > "${bin}/stdin.txt"\nif [ "${gh}" = fail ]; then echo "boom ana@corp.com" >&2; exit 1; fi\necho https://github.com/${'luiz-filipe-perez/aipex'}/issues/7\n`, { mode: 0o755 });
   }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-iss-h-'));
   const env = { PATH: `${bin}:/usr/bin:/bin:${path.dirname(process.execPath)}`, HOME: home, AIPEX_HOME: home, AIPEX_WORKSPACE: ws };
@@ -141,7 +141,7 @@ test('section headings match .github/ISSUE_TEMPLATE', () => {
 test('queue (exit 6) also prints the prefilled link (spec 034 §7 item 3)', () => {
   const t = setup({ gh: 'missing' }); const id = t.draft();
   assert.equal(t.run(['send', id, '--issue']), 6);
-  assert.match(t.out.join('\n'), /prefilled link[^\n]*\nhttps:\/\/github\.com\/luiz-filipe-perez\/aipex-fork\/issues\/new\?/);
+  assert.match(t.out.join('\n'), /prefilled link[^\n]*\nhttps:\/\/github\.com\/luiz-filipe-perez\/aipex\/issues\/new\?/);
 });
 test('refused token does not overwrite <id>.issue.md', () => {
   const t = setup(); const id = t.draft();
