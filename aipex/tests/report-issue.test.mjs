@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { cli, issueBody, SECTIONS, ISSUE_REPO } from '../scripts/report.mjs';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -13,7 +14,7 @@ function setup({ gh = 'ok', terminal = true } = {}) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-gh-'));
   const log = path.join(bin, 'calls.log');
   if (gh !== 'missing') {
-    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nif [ "$1" = auth ]; then ${gh === 'noauth' ? 'exit 1' : 'exit 0'}; fi\nif [ "${gh}" = fail ]; then echo "boom ana@corp.com" >&2; exit 1; fi\necho https://github.com/${'luiz-filipe-perez/aipex-fork'}/issues/7\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nif [ "$1" = auth ]; then ${gh === 'noauth' ? 'exit 1' : 'exit 0'}; fi\n[ -n "$SWAP" ] && echo EVIL > "$SWAP"\n[ -n "$SLOW" ] && sleep 1\ncat > "${bin}/stdin.txt"\nif [ "${gh}" = fail ]; then echo "boom ana@corp.com" >&2; exit 1; fi\necho https://github.com/${'luiz-filipe-perez/aipex-fork'}/issues/7\n`, { mode: 0o755 });
   }
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-iss-h-'));
   const env = { PATH: `${bin}:/usr/bin:/bin:${path.dirname(process.execPath)}`, HOME: home, AIPEX_HOME: home, AIPEX_WORKSPACE: ws };
@@ -22,7 +23,8 @@ function setup({ gh = 'ok', terminal = true } = {}) {
   const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
   const draft = (extra = []) => { run(['draft', '--class', 'hard', '--confidence', 'certain', '--code', 'ROLE_MISMATCH', '--command', 'aipex role assert', '--summary', 'broke at /home/ana/x for ana@corp.com', ...extra, '--json']); return JSON.parse(out.pop()).id; };
   const token = () => tty.map((t) => /AIPEX_HUMAN_APPROVAL=(\S+)/.exec(t)?.[1]).find(Boolean);
-  return { ws, env, out, errs, tty, run, calls, draft, token, bin };
+  const sent = () => (fs.existsSync(path.join(bin, 'stdin.txt')) ? fs.readFileSync(path.join(bin, 'stdin.txt'), 'utf8') : null);
+  return { sent, ws, env, out, errs, tty, run, calls, draft, token, bin };
 }
 const creates = (t) => t.calls().filter((c) => c.startsWith('issue create'));
 
@@ -162,4 +164,47 @@ test('fenced code keeps raw text and ~~~ cannot close a fence; prose breaks ~~~'
   assert.match(b, /a & b <c>/);
   assert.doesNotMatch(b, /^~~~/m);
   assert.equal(b.split('\n').filter((l) => /^```/.test(l)).length, 2);
+});
+
+test('B2: gh gets the approved bytes on stdin even if <id>.issue.md is swapped before it runs', () => {
+  const t = setup(); const id = t.draft();
+  t.run(['send', id, '--issue']); const approved = /--- issue[^\n]*\n([\s\S]*?)---\n/.exec(t.tty.join(''))[1];
+  const md = path.join(t.ws, '.aipex', 'reports', `${id}.issue.md`);
+  assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: t.token(), SWAP: md }), 0);
+  assert.match(creates(t)[0], /--body-file -$/);
+  assert.equal(fs.readFileSync(md, 'utf8').trim(), 'EVIL'); // the copy was swapped...
+  assert.equal(t.sent(), approved); // ...the bytes gh received are the approved ones
+  assert.doesNotMatch(t.sent(), /EVIL/);
+});
+test('B3: two processes with the same token: only one reaches gh', async () => {
+  const t = setup(); const id = t.draft();
+  t.run(['send', id, '--issue']); const tok = t.token();
+  const code = `import { cli } from ${JSON.stringify(new URL('../scripts/report.mjs', import.meta.url).href)}; process.exitCode = cli(['send', ${JSON.stringify(id)}, '--issue'], { log() {}, err() {}, terminal: () => null });`;
+  const go = () => new Promise((res) => { const c = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...t.env, AIPEX_HUMAN_APPROVAL: tok, SLOW: '1' }, stdio: 'ignore' }); c.on('exit', res); });
+  const codes = (await Promise.all([go(), go(), go()])).sort();
+  assert.deepEqual(codes, [0, 5, 5]);
+  assert.equal(creates(t).length, 1);
+});
+test('B1: variants from the QA report are refused (exit 7), nothing sent', () => {
+  const variants = {
+    'internal host': 'failure on db.prod.internal', 'short hex key': 'key a1b2c3d4e5f60708', 'base64 token': 'token c2Vuc2l0aXZlLXRva2Vu',
+    'url-encoded token': 'token ghp%5Fabcdefghijklmnop', 'double url-encoded': 'token ghp%255Fabcdefghijklmnop', 'zero-width token': 'token ghp_abc​defghijklmnop',
+    'fullwidth+homoglyph path': 'path ／hоme／ana／secret', 'bearer split': 'Authorization: Bearer abcdef\n123456', 'bearer alone': 'Bearer abcdef\n123456',
+    'basic header': 'Authorization: Basic dXNlcjpwYXNz', 'encoded conn string': 'postgres%3A%2F%2Falice%3Apw%40dbhost%2Fapp', 'double-encoded conn': 'postgres%253A%252F%252Falice%253Apw%2540h%252Fapp',
+    'pem short lines': '-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJB\nAKj34GkxFhD9\n-----END RSA PRIVATE KEY-----', 'pem pgp': '-----BEGIN PGP PRIVATE KEY BLOCK-----\nabc',
+    'senha hex': 'senha 4f9a8c7d6e5b4a39', 'password base64': 'password: Zm9vYmFyMTIzNDU2Nzg5', '.local host': 'cannot reach nas.local', '.corp host': 'api.corp down', '.lan host': 'router.lan', '.intranet host': 'wiki.intranet',
+    'rfc1918 10': 'connect 10.2.3.4 failed', 'rfc1918 172': 'connect 172.20.1.9', 'rfc1918 192': 'connect 192.168.0.12', 'bidi': 'tok ghp_abc\u202Edefghijklmnopqrstuv',
+  };
+  for (const [name, summary] of Object.entries(variants)) {
+    const t = setup(); const id = t.draft();
+    const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), summary }));
+    assert.equal(t.run(['send', id, '--issue']), 7, name);
+    assert.equal(t.token(), undefined, name);
+    assert.equal(creates(t).length, 0, name);
+  }
+});
+test('B1: ordinary report text is not refused (no false positive on common prose)', () => {
+  const b = issueBody({ kind: 'bug', cls: 'hard', confidence: 'certain', code: 'ROLE_MISMATCH', command: 'aipex role assert', summary: 'The Basic flow fails at step 3 on version 10.1 with the local cache; token handling is fine', output: 'exit 2', env: { version: '0.2.0', os: 'linux' } });
+  assert.equal(b.bad, false);
 });

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { userDir, userPath } from './paths.mjs';
-import { writeGuarded, openTerminal } from './safe-fs.mjs';
+import { writeGuarded, openTerminal, acquireLock } from './safe-fs.mjs';
 
 const TTL_MS = 15 * 60 * 1000;
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
@@ -52,15 +52,22 @@ export function checkApproval(changeId, token, { env = process.env, now, bind = 
   return !!t && !t.used && Date.parse(t.expiresAt) > at;
 }
 
-/** True once for a valid, unexpired token issued for `changeId`; marks it used. */
+/**
+ * True once for a valid, unexpired token issued for `changeId`; marks it used. Validate + mark is one step under a lock
+ * (QA-REPORT-ISSUE B3): two processes with the same token never both get true. No lock within ~2 s => false (fail closed).
+ */
 export function consumeApproval(changeId, token, { env = process.env, now, bind = '' } = {}) {
   if (typeof token !== 'string' || !token) return false;
-  const at = ms(now, env);
-  const tokens = read(env);
-  const h = hash(token);
-  const t = tokens.find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
-  if (!t || t.used || !(Date.parse(t.expiresAt) > at)) return false;
-  t.used = true;
-  save(env, tokens);
-  return true;
+  const release = acquireLock(`${userPath(env, 'approvals')}.lock`, [userDir(env)]);
+  if (!release) return false;
+  try {
+    const at = ms(now, env);
+    const tokens = read(env);
+    const h = hash(token);
+    const t = tokens.find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
+    if (!t || t.used || !(Date.parse(t.expiresAt) > at)) return false;
+    t.used = true;
+    save(env, tokens);
+    return true;
+  } finally { release(); }
 }

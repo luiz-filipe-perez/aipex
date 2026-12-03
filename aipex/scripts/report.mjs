@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { wsPath, stateDir } from './lib/paths.mjs';
 import { writeGuarded, openTerminal } from './lib/safe-fs.mjs';
-import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
+import { issueApproval, consumeApproval } from './lib/approvals.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { makeReport, redact } from './lib/report-core.mjs';
 
@@ -68,11 +68,31 @@ const version = () => { try { return JSON.parse(fs.readFileSync(new URL('../pack
 const safeText = (t, code = false) => code ? String(t ?? '').replace(/(`|~){3,}/g, (m) => m[0] + ' ' + m[0] + ' ' + m[0]) : String(t ?? '').replace(/&/g, '&amp;').replace(/#(?=\d)/g, '&#35;').replace(/@/g, '&#64;').replace(/</g, '&lt;').replace(/(`|~){3,}/g, (m) => m[0] + ' ' + m[0] + ' ' + m[0]);
 const SUSPICIOUS = [/\/home\//i, /\/Users\//i, /[A-Za-z]:[\\/]Users/i, /\\\\wsl/i, /\/root\b/, /(?<![\w.])~\//, /[\w.+-]+@[\w-]+\.[\w.-]+/, /\w+:\/\/[^\s/@]+:[^\s/@]*@/, /[A-Za-z0-9]{32,}/, /(?=[A-Za-z0-9_+\/-]*\d)(?=[A-Za-z0-9_+\/-]*[A-Za-z])[A-Za-z0-9_+\/-]{32,}/];
 const URL_CRED = /\w+:\/\/[^\s/@]+:[^\s/@]*@/;
+// QA-REPORT-ISSUE B1: every check also runs on a normalised and a URL-decoded form (one and two passes), so zero-width
+// characters, fullwidth slashes, common look-alike letters and %XX escapes cannot hide a secret. Known limit (spec 034 §7):
+// a short secret with no hint word and an arbitrary public hostname cannot be told from prose; the owner reads the text.
+const HOMOGLYPH = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'к': 'k', 'м': 'm', 'н': 'h', 'т': 't', 'в': 'b', 'ɡ': 'g', 'ο': 'o', 'α': 'a', 'ρ': 'p', 'ν': 'v', 'ι': 'i', 'κ': 'k', 'τ': 't', 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'Ѕ': 'S' };
+const norm = (s) => String(s).normalize('NFKC').replace(/[­​-‏‪-‮⁠-⁤⁦-⁩﻿]|[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/[^\u0000-\u007F]/g, (c) => HOMOGLYPH[c] || c);
+const dec = (s) => s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
+const HINT = /key|token|secret|passw(?:or)?d|passwd|pwd|senha|credential|auth/i;
+const INTERNAL = [
+  /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet)(?![\w-])/i,
+  /(?<![\d.])(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})(?![\d])/,
+];
+const EXTRA = [
+  /\b(?:proxy-)?authorization\s*:/i, /\bBearer\s+(?!<token>)\S/i, /\bBasic\s+(?=[A-Za-z0-9+\/]*[\d])[A-Za-z0-9+\/]{8,}={0,2}/,
+  /-----BEGIN [A-Z ]*PRIVATE KEY/, /[a-z][a-z0-9+.-]*:\/\/[^\s/@]+:[^\s/@]*@/i, ...INTERNAL,
+];
+const blobNearHint = (t) => t.split('\n').some((l) => HINT.test(l) && (l.match(/[A-Za-z0-9+\/_=-]{16,}/g) || []).some((m) => /\d/.test(m)));
+const looksSensitive = (text) => {
+  const n = norm(text), d1 = norm(dec(n)), d2 = norm(dec(d1));
+  return [n, d1, d2].some((f) => SUSPICIOUS.some((re) => re.test(f)) || EXTRA.some((re) => re.test(f)) || redact(f) !== f || blobNearHint(f));
+};
 export function issueBody(r) {
   const kind = r.kind === 'enhancement' ? 'enhancement' : 'bug';
   const text = redact(md(r));
   // URL credentials are tested on the raw text too: redaction turns the password into <email> but leaves the user name.
-  const bad = SUSPICIOUS.some((re) => re.test(text)) || redact(text) !== text || URL_CRED.test(md(r));
+  const bad = looksSensitive(text) || URL_CRED.test(md(r));
   const f = (x) => safeText(redact(x));
   const fence = (x) => (x ? `\`\`\`\n${safeText(redact(x), true)}\n\`\`\`` : NP);
   const meta = `Class: ${f(r.cls)}; confidence: ${f(r.confidence)}; code: ${f(r.code) || 'none'}. AIPEx ${version()} on ${os.platform()}.`;
@@ -105,9 +125,10 @@ function sendIssue(r, ctx) {
     log(`${body.trimEnd()}\n\n# Not sent. Title: ${t}\n# Repository: ${ISSUE_REPO}, label ${kind}. If you read the text above and say yes, run again with AIPEX_HUMAN_APPROVAL set to the token printed in your terminal.`);
     return 0;
   }
-  if (!checkApproval(changeId, token, { env, bind }) || !consumeApproval(changeId, token, { env, bind })) { err('report: the approval token is not valid for this exact text. Nothing was sent.'); return 5; }
-  writeGuarded(file, body, roots); // only now: a refused token leaves no side effect
-  const x = spawnSync('gh', ['issue', 'create', '--repo', ISSUE_REPO, '--label', kind, '--title', t, '--body-file', file], { env, encoding: 'utf8', timeout: 60000 });
+  if (!consumeApproval(changeId, token, { env, bind })) { err('report: the approval token is not valid for this exact text. Nothing was sent.'); return 5; }
+  // The approved string goes to gh on stdin: no file can be swapped between the yes and the send (QA B2). <id>.issue.md is only a copy to read.
+  try { writeGuarded(file, body, roots); } catch { /* the copy is informative; never blocks the send */ }
+  const x = spawnSync('gh', ['issue', 'create', '--repo', ISSUE_REPO, '--label', kind, '--title', t, '--body-file', '-'], { env, encoding: 'utf8', timeout: 60000, input: body });
   if (x.error || x.status !== 0) { err(`report: gh failed: ${redact(`${x.stderr || x.error?.message || ''}`).trim()}`); return 1; }
   log(`issue opened: ${redact(x.stdout).trim()}`);
   return 0;
