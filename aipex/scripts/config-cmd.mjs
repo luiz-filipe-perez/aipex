@@ -607,10 +607,13 @@ function undoAdjust(ctx, id, entries, why) {
   // `approval: null` in the USER journal revokes any earlier yes: the restored line waits for `aipex adjust approve`.
   try {
     writeGuarded(file, body, [stateDir(ws)]);
+    const logs = []; // [path, roots, text before]: each journal is put back if a later write fails (QA-UNDO-r2 R2-1)
+    const append = (jp, line, roots) => { logs.push([jp, roots, readText(jp)]); writeGuarded(jp, `${JSON.stringify(line)}\n`, roots, { append: true }); };
     try {
-      writeGuarded(team ? wsPath(ws, 'journal') : userPath(ctx.env, 'journal'), `${JSON.stringify(entry)}\n`, [team ? stateDir(ws) : userDir(ctx.env)], { append: true });
-      if (team) writeGuarded(userPath(ctx.env, 'journal'), `${JSON.stringify({ ...entry, id: `${changeId}-u1`, layer: 'user' })}\n`, [userDir(ctx.env)], { append: true });
+      if (team) append(userPath(ctx.env, 'journal'), { ...entry, id: `${changeId}-u1`, layer: 'user' }, [userDir(ctx.env)]); // the team journal goes last
+      append(team ? wsPath(ws, 'journal') : userPath(ctx.env, 'journal'), entry, [team ? stateDir(ws) : userDir(ctx.env)]);
     } catch (err) {
+      for (const [jp, roots, was] of logs.reverse()) { try { if (was === null) removeGuarded(jp, roots); else writeGuarded(jp, was, roots); } catch { /* best effort */ } }
       if (existed) writeGuarded(file, raw, [stateDir(ws)]); else removeGuarded(file, [stateDir(ws)]);
       throw err;
     }

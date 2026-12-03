@@ -200,3 +200,18 @@ test('N5: undo without an id skips an approval entry and takes the last undoable
   assert.equal(undo(s, ['undo']).code, 0);
   assert.doesNotMatch(read(local(s)) || '', /adj-1/);
 });
+
+test('R2-1: a team undo whose user-journal echo cannot be written changes nothing, and works once fixed', { skip: process.getuid?.() === 0 }, () => {
+  const s = mk();
+  adj(s, [...PNPM]);
+  adj(s, ['promote', 'adj-1'], { input: ['y'] });
+  const p = adj(s, ['pause', 'adj-1', '--json'], { input: ['y'] }).json().data;
+  const uj = userPath(s.env, 'journal'); const tj = wsPath(s.ws, 'journal');
+  const snap = () => [read(team(s)), read(tj), read(uj)];
+  const before = snap();
+  fs.chmodSync(uj, 0o444);
+  let r; try { r = undo(s, ['undo', p.changeId], { input: ['y'] }); } finally { fs.chmodSync(uj, 0o644); }
+  assert.equal(r.code, 3, r.errs); assert.match(r.errs, /ADJ_UNDO_WRITE/);
+  assert.deepEqual(snap(), before);
+  assert.equal(undo(s, ['undo', p.changeId], { input: ['y'] }).code, 0);
+});
