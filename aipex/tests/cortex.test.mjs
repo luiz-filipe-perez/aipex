@@ -6,6 +6,7 @@ process.env.TZ = 'Etc/GMT+3'; // local time is UTC-3: local midnight is 03:00Z, 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -843,6 +844,18 @@ test('A24: install.mjs dispatches cortex as a subprocess', () => {
   const body = JSON.parse(r.stdout);
   assert.equal(body.ok, true);
   assert.equal(body.command, 'cortex status');
+});
+
+test('A15: the CLI runs from a copy in a folder with space, quote and percent in its name', () => {
+  const s = world({ roles: [] });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex a"b%25c '));
+  const copy = path.join(dir, 'aipex');
+  fs.cpSync(ROOT, copy, { recursive: true, filter: (f) => !/[\\/](tests|node_modules|\.git)([\\/]|$)/.test(f) });
+  for (const argv of [['install.mjs', 'cortex', 'status', '--json'], [path.join('scripts', 'cortex.mjs'), 'status', '--json']]) {
+    const r = spawnSync(process.execPath, [path.join(copy, ...argv.slice(0, 1)), ...argv.slice(1)], { env: s.env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).command, 'cortex status');
+  }
 });
 
 test('usage errors with --json return a 012 envelope', () => {
