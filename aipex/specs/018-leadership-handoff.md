@@ -253,6 +253,25 @@ When a session swaps due to a usage limit, context cap, account switch, harness/
   - For `leader`/`manager` (unless `--no-inherit` or the predecessor is not in `roles/`): without Agentistics, runs core `role.mjs inherit --session <new> --from <from.session>`; with Agentistics, delegates to `aipex agentistics handoff --session <new> --from <from.session>` so the native step engine runs without duplication, preserves `task`/`subtask`/`group`/`leads`, and recommends `session.switchAccount` on limit swaps.
   - Emits a compact structured resume brief (`buildResumeBrief`) avoiding rework.
 
+### 3.10 Automatic handoff (`aipex handoff auto`)
+
+Command: `aipex handoff auto [options] [--queue <text|file>...] [--state <text|file>] [--json]`. Subcommand `auto` fits the existing verb-based `aipex handoff <save|show|check|claim|resume>` CLI and `handoff.<subcommand>` Spec 012 envelope without overloading `save`.
+
+In a single call, `auto` composes `save` and produces everything needed for a leader or manager handover:
+- **(a) Durable packet:** writes `<ws>/.aipex/handoffs/<id>.json` (and `<id>.md` with `--render-md`) using the same `save` contract and validations as §3.9. If `--id` is omitted, generates a valid slug `auto-<epochMs>` (honoring `AIPEX_NOW`).
+- **(b) Live workers:** populates `liveWorkers[]` from the workspace role registry (`roles/`, active subordinates of `from.session` with `live: null` when liveness is unknown) and, when the Spec 019 adapter is active (`agentistics.mode !== 'off'` and the read-only probe `agentop session ls --json` answers), filters registry subordinates by running status and merges any other running worker sessions reported by `agentop session ls --json` (`live: true`). With `agentistics.mode: off`, `agentop` is never invoked.
+- **(c) Queue and state:** accepts `--queue <text|file>` (repeatable) and `--state <text|file>` in addition to `save` work flags (`--summary`, `--in-progress`, `--next`, `--done`, `--input`). When an argument names an existing file, it must be a regular file inside the workspace (`readRegularIn`); otherwise it is treated as inline text. Persists `queue[]` in `packet.work.queue` when non-empty.
+- **(d) Successor line:** outputs `successorCommand` (`aipex handoff resume --id <id> --session <NEW>`) and `successorLine` (`aipex handoff resume --id <id> --session <NEW> (packet: <path>)`). In human mode (without `--json`), stdout prints `successorLine`.
+- **No session lifecycle changes:** `auto` NEVER closes, opens, or adopts sessions; session lifecycle stays with the human or the Spec 019 adapter.
+- **Output:** Spec 012 JSON envelope (`command: "handoff.auto"`, `schemaVersion: 1`) with `--json`, containing `packet`, `path`, `mdPath` (when `--render-md`), `liveWorkers`, `queue`, `state`, `successorCommand`, `successorLine`, and `agentistics: { active, cli }`.
+
+Acceptance criteria (§3.10):
+1. `aipex handoff auto --json` writes `<ws>/.aipex/handoffs/<id>.json` (via `save`), returns exit 0 with Spec 012 envelope `command: "handoff.auto"`, and prints `successorLine` in non-JSON mode.
+2. Without Agentistics (or with `agentistics.mode: off`), `auto` never starts `agentop` and populates `liveWorkers[]` from `roles/` with `live: null`.
+3. With Agentistics (`agentop session ls --json` stub on `PATH` and `mode !== 'off'`), `auto` runs only `agentop session ls --json` (no session open/close/adopt), filters/merges running workers with `live: true`, and includes them in `liveWorkers[]` and `packet.subordinates`.
+4. `--queue <text|file>` and `--state <text|file>` accept both inline text and workspace-contained regular files; paths escaping the workspace or symlinks are refused (exit 2) without writing.
+5. Nothing is written outside `<workspace>` / `AIPEX_HOME`, and no real session command is ever invoked.
+
 ## 4. Limits
 
 - `role.mjs` runs no state-changing adapter command and opens no network connection. The only processes it may start are the user-level `liveSessionsCommand` (`role.mjs:107-116`) or, when that is unset and `agentistics.mode` is not `off`, the read-only probe `agentop session ls --json` (Spec 019 §3.2; no shell, 5 s).
