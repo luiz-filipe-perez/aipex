@@ -206,11 +206,12 @@ A reviewer other than the author runs a search over the diff and the PR text for
    - `Upstream: candidate` — eligible to contribute back to AIPe.
    - `Upstream: fork-only` — stays in the fork.
    - Missing `Upstream:` trailer defaults to `fork-only`. If multiple `Upstream:` trailers exist, the last one wins.
+   - Both the trailer key (`Upstream:`) and its value (`candidate`, `fork-only`) are matched case-insensitively (e.g., `upstream: CANDIDATE`).
 2. **Scope filter.** Only commits that touch at least one file outside `aipex/` can be candidates. A commit whose changed paths all start with `aipex/` is never a candidate, even if it carries `Upstream: candidate`.
 3. **Command.** `node scripts/fork-sync.mjs candidates [--tree <dir>] [--base <rev>] [--export <dir>] [--json]`. Added as a subcommand of `scripts/fork-sync.mjs` (instead of a new script) because `fork-sync.mjs` already owns local-only fork git operations against `UPSTREAM.md` and the 012 JSON envelope.
 4. **Base resolution.** When `--base` is omitted, the base commit is read from `UPSTREAM.md` (`Last synced AIPe commit`). Non-merge commits in `<base>..HEAD` are inspected in chronological order. Missing `UPSTREAM.md`, non-git root, or missing base commit exits `3` or `4` without writing anything.
 5. **Patch export (`--export <dir>`).**
-   - Validates `<dir>` before any write: rejects empty path (exit `2`), symlink (exit `4`), non-directory (exit `4`), or unwritable parent/destination (exit `4`).
+   - Validates `<dir>` before any write: rejects empty path (exit `2`), symlink on the destination or any ancestor (realpath mismatch against the expected lexical path, exit `4`), non-directory (exit `4`), unwritable parent/destination (exit `4`), or a destination inside the repository root (exit `4`).
    - When there are no candidates, exits `0` with an empty list and writes nothing.
    - For each candidate, generates `git format-patch` in memory and runs the §7.4 privacy check over the patch (subject, body, and diff; excluding only the mbox `From:` author header from email matching): personal home paths, e-mails, tokens/secrets (reusing `scripts/lib/report-core.mjs` `redact` rules), internal hosts/private IPs (`.internal`, `.local`, `.corp`, `.lan`, `.intranet`, `.ts.net`, RFC1918), and `.aipex/` state paths.
    - A patch that fails the privacy check is **not** written to disk and is listed in `rejected` with the matched reason(s).
@@ -224,8 +225,12 @@ A reviewer other than the author runs a search over the diff and the PR text for
 3. A commit touching only files under `aipex/` is never listed as a candidate, even with `Upstream: candidate`.
 4. A commit without an `Upstream:` trailer or with `Upstream: fork-only` is never listed as a candidate.
 5. With no candidates, the command exits `0` with an empty `candidates` list and writes nothing.
-6. `--export <dir>` targeting a symlink, existing regular file, or unwritable/invalid path is refused before writing anything.
+6. `--export <dir>` targeting a symlink (including an ancestor symlink), existing regular file, path inside the repository root, or unwritable/invalid path is refused before writing anything.
 7. `--json` emits a single spec-012 envelope; no network, push, PR, or email command is ever invoked.
+
+**Known limits (7.5):**
+- Personal names (e.g., an owner's name in file contents or filenames) are not detected by the privacy check (consistent with spec 034).
+- A mixed commit touching both `aipex/` and files outside `aipex/` exports the full `git format-patch` diff, including its `aipex/` hunks.
 
 ## 8. Plan and authorizations
 
