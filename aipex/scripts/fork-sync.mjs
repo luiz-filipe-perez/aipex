@@ -106,36 +106,52 @@ function checkRepoRoot(tree, fail) {
   return null;
 }
 
-function validateExportDir(exportDir, fail) {
+function validateExportDir(exportDir, tree, fail) {
   if (exportDir === null || exportDir === undefined) return null;
   if (typeof exportDir !== 'string' || !exportDir.trim()) {
     return fail(2, 'INVALID_EXPORT_DIR', 'invalid --export directory');
   }
   const resolved = path.resolve(exportDir);
-  let st = null;
-  try {
-    st = fs.lstatSync(resolved);
-  } catch (e) {
-    if (e.code !== 'ENOENT') return fail(4, 'EXPORT_UNWRITABLE', `cannot inspect --export directory: ${e.message}`);
+  let cur = resolved;
+  const missingParts = [];
+  let curStat = null;
+  for (;;) {
+    try {
+      curStat = fs.lstatSync(cur);
+      break;
+    } catch (e) {
+      if (e.code !== 'ENOENT') return fail(4, 'EXPORT_UNWRITABLE', `cannot inspect --export directory: ${e.message}`);
+    }
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    missingParts.push(path.basename(cur));
+    cur = up;
   }
-  if (st) {
-    if (st.isSymbolicLink()) return fail(4, 'EXPORT_SYMLINK', `--export destination must not be a symlink: ${resolved}`);
-    if (!st.isDirectory()) return fail(4, 'EXPORT_NOT_DIR', `--export destination is not a directory: ${resolved}`);
+  if (!curStat) return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory does not exist: ${path.dirname(resolved)}`);
+
+  const realAncestor = fs.realpathSync(cur);
+  if (curStat.isSymbolicLink() || realAncestor !== cur) {
+    return fail(4, 'EXPORT_SYMLINK', `--export destination must not be or traverse a symlink: ${resolved}`);
+  }
+  if (missingParts.length === 0) {
+    if (!curStat.isDirectory()) return fail(4, 'EXPORT_NOT_DIR', `--export destination is not a directory: ${resolved}`);
     try { fs.accessSync(resolved, fs.constants.W_OK); } catch {
       return fail(4, 'EXPORT_UNWRITABLE', `--export directory is not writable: ${resolved}`);
     }
-    return null;
+  } else {
+    if (missingParts.length > 1) {
+      return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory does not exist: ${path.dirname(resolved)}`);
+    }
+    if (!curStat.isDirectory()) {
+      return fail(4, 'EXPORT_NOT_DIR', `--export parent is not a directory: ${cur}`);
+    }
+    try { fs.accessSync(cur, fs.constants.W_OK); } catch {
+      return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory is not writable: ${cur}`);
+    }
   }
-  const parentDir = path.dirname(resolved);
-  let parentStat;
-  try { parentStat = fs.statSync(parentDir); } catch {
-    return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory does not exist: ${parentDir}`);
-  }
-  if (!parentStat.isDirectory()) {
-    return fail(4, 'EXPORT_NOT_DIR', `--export parent is not a directory: ${parentDir}`);
-  }
-  try { fs.accessSync(parentDir, fs.constants.W_OK); } catch {
-    return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory is not writable: ${parentDir}`);
+  const realExport = missingParts.length ? path.join(realAncestor, ...missingParts.reverse()) : realAncestor;
+  if (inside(realExport, fs.realpathSync(tree))) {
+    return fail(4, 'EXPORT_INSIDE_REPO', `--export destination must be outside the repository: ${resolved}`);
   }
   return null;
 }
@@ -143,9 +159,18 @@ function validateExportDir(exportDir, fail) {
 const INTERNAL_HOST_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet|ts\.net)\b/i;
 const PRIVATE_IP_RE = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/;
 const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-const YAML_SECRET_RE = /\b(?:password|passwd|secret|api[_-]?key|token)\s*:\s*['"]?[^\s'"#]{4,}/i;
+const YAML_SECRET_RE = /\b(?:password|passwd|secret|api[_-]?key|token)\s*:\s*['"]?([^\s'"#;,]{4,})/gi;
 const URL_CRED_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i;
 const AIPEX_STATE_RE = new RegExp('(?:~\\/|\\$HOME\\/|\\/)?\\.' + 'aipex/');
+
+function hasYamlSecret(text) {
+  YAML_SECRET_RE.lastIndex = 0;
+  for (let m; (m = YAML_SECRET_RE.exec(text)) !== null;) {
+    const val = m[1];
+    if (/\d/.test(val) || val.length >= 20 || (/[+/=_.-]/.test(val) && val.length >= 8)) return true;
+  }
+  return false;
+}
 
 /** Spec 029 §7.4 + §7.5: check patch text for personal paths, emails, tokens, internal hosts, and .aipex/ paths. */
 export function checkPatchPrivacy(patchText) {
@@ -171,7 +196,7 @@ export function checkPatchPrivacy(patchText) {
     }
   }
   if (!reasons.includes('token_or_secret') &&
-      (PRIVATE_KEY_RE.test(textToCheck) || YAML_SECRET_RE.test(textToCheck) || URL_CRED_RE.test(textToCheck))) {
+      (PRIVATE_KEY_RE.test(textToCheck) || hasYamlSecret(textToCheck) || URL_CRED_RE.test(textToCheck))) {
     reasons.push('token_or_secret');
   }
   if (INTERNAL_HOST_RE.test(textToCheck) || PRIVATE_IP_RE.test(textToCheck)) {
@@ -234,7 +259,7 @@ export function listCandidates(tree = defaultTree, { base = null, exportDir = nu
   const rootErr = checkRepoRoot(tree, fail);
   if (rootErr) return rootErr;
 
-  const exportErr = validateExportDir(exportDir, fail);
+  const exportErr = validateExportDir(exportDir, tree, fail);
   if (exportErr) return exportErr;
 
   if (base !== null && base !== undefined && (typeof base !== 'string' || !base.trim() || base.startsWith('-'))) {

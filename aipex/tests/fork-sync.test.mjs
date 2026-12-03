@@ -422,3 +422,83 @@ test('QA-CONTRIB B1: privacy check blocks private key, yaml password and url cre
   }
   assert.equal(checkPatchPrivacy('From: a\n\n+const x = 1;\n').ok, true);
 });
+
+test('QA-CONTRIB N3: --export refuses symlink in ancestor directory before writing', () => {
+  const { fork } = setup();
+  put(fork, 'shared.txt', 'ok\n');
+  commit(fork, 'fix: clean change\n\nUpstream: candidate');
+
+  const outside = tmp();
+  const realBase = tmp();
+  const subLink = path.join(realBase, 'sub');
+  fs.symlinkSync(outside, subLink);
+
+  const nonExistentLeaf = path.join(subLink, 'deeper');
+  const r1 = listCandidates(fork, { exportDir: nonExistentLeaf });
+  assert.equal(r1.ok, false);
+  assert.equal(r1.code, 4);
+  assert.equal(r1.errorId, 'EXPORT_SYMLINK');
+  assert.deepEqual(fs.readdirSync(outside), []);
+
+  fs.mkdirSync(path.join(outside, 'existing'));
+  const existingLeaf = path.join(subLink, 'existing');
+  const r2 = listCandidates(fork, { exportDir: existingLeaf });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 4);
+  assert.equal(r2.errorId, 'EXPORT_SYMLINK');
+  assert.deepEqual(fs.readdirSync(path.join(outside, 'existing')), []);
+});
+
+test('QA-CONTRIB N4: --export inside repository root is refused before writing', () => {
+  const { fork } = setup();
+  put(fork, 'shared.txt', 'ok\n');
+  commit(fork, 'fix: clean change\n\nUpstream: candidate');
+
+  const inSub = path.join(fork, 'exported-patches');
+  const r1 = listCandidates(fork, { exportDir: inSub });
+  assert.equal(r1.ok, false);
+  assert.equal(r1.code, 4);
+  assert.equal(r1.errorId, 'EXPORT_INSIDE_REPO');
+  assert.equal(fs.existsSync(inSub), false);
+
+  const r2 = listCandidates(fork, { exportDir: fork });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 4);
+  assert.equal(r2.errorId, 'EXPORT_INSIDE_REPO');
+});
+
+test('QA-CONTRIB N5: Upstream trailer key and value are matched case-insensitively', () => {
+  const { fork } = setup();
+  put(fork, 'a.txt', 'a\n');
+  commit(fork, 'fix: upper value\n\nupstream: CANDIDATE');
+  put(fork, 'b.txt', 'b\n');
+  commit(fork, 'fix: overridden\n\nUpstream: candidate\nUPSTREAM: Fork-Only');
+
+  const res = listCandidates(fork);
+  assert.equal(res.ok, true);
+  assert.equal(res.candidates.length, 1);
+  assert.equal(res.candidates[0].subject, 'fix: upper value');
+});
+
+test('QA-CONTRIB false positive: YAML/TS type annotations pass while real secrets stay blocked', () => {
+  for (const okBody of [
+    '\n\n+token: string\n',
+    '\n\n+interface A { token: string; password?: string; }\n',
+    '\n\n+api_key: number;\n',
+    '\n\n+secret: TokenPayload;\n',
+  ]) {
+    const r = checkPatchPrivacy(`From: a${okBody}`);
+    assert.equal(r.ok, true, `expected ok for: ${okBody}`);
+  }
+  for (const badBody of [
+    '\n\n+password: hunter2xyz\n',
+    '\n\n+api_key: abc12345\n',
+    '\n\n+token: xyz98765\n',
+    '\n\n+secret: "s3cretvalue"\n',
+    '\n\n+secret: my_super_secret\n',
+  ]) {
+    const r = checkPatchPrivacy(`From: a${badBody}`);
+    assert.equal(r.ok, false, `expected block for: ${badBody}`);
+    assert.ok(r.reasons.includes('token_or_secret'), badBody);
+  }
+});
