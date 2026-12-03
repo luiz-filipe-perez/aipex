@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { cli } from '../scripts/report.mjs';
 
 function setup() {
@@ -136,4 +137,16 @@ test('a symlinked <id>.json (outside the reports folder) is refused: not read, n
   assert.equal(t.run('send', id, '--issue'), 3);
   assert.equal(t.run('list', '--json'), 0);
   assert.equal(t.out.length, 1); assert.equal(t.out[0], '[]');
+});
+
+test('a FIFO named <id>.json is refused without blocking (QA-NOTA4 r1 B1)', { skip: process.platform === 'win32', timeout: 5000 }, () => {
+  const t = setup(); t.run(...D);
+  const id = JSON.parse(t.out[0]).id;
+  const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+  fs.rmSync(f); execFileSync('mkfifo', [f]);
+  t.out.length = 0; t.errs.length = 0;
+  assert.equal(t.run('show', id), 3);
+  assert.equal(t.run('send', id, '--issue'), 3);
+  assert.equal(t.run('list', '--json'), 0);
+  assert.equal(t.out[0], '[]');
 });
