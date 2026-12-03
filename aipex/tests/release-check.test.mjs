@@ -67,8 +67,8 @@ test("privacy: made-up names are safe (exact, anchored list)", () => {
 });
 test("privacy: real names, e-mails and paths are found, even when they end like a placeholder", () => {
   for (const bad of [at("joao.silva", "gmail.com"), at("maria", "gmail.com"), at("felix", "hotmail.com"), at("abreu", "empresa.com.br"), at("joaosilva+x", "gmail.com"),
-    at("test", "realco.com.br"), at("me", "realco.com.br"), at("user", "gmail.com"), at("ana", "gmail.com"), "mailto:" + at("maria.souza", "realco.com.br"),
-    at("joao", "corporativo.realco.com.br"), at("joao", "corpbank.com.br"), at("joao", "foo.test.com.br"), at("jana", "corp.co"), at("ana.x", "corp.co"), "joao%40" + "gmail.com",
+    at("test", "example.com.br"), at("me", "example.com.br"), at("user", "gmail.com"), at("ana", "gmail.com"), "mailto:" + at("maria.souza", "example.com.br"),
+    at("joao", "corporativo.example.com.br"), at("joao", "corpbank.com.br"), at("joao", "foo.test.com.br"), at("jana", "corp.co"), at("ana.x", "corp.co"), "joao%40" + "gmail.com",
     h + "carlos/x", h + "anabelle/x", h + "corp-joao", h + "Joao", h + os.userInfo().username,
     cu("joaosilva"), cu("joaosilva", "\\\\"), cu("corp-joaosilva"), cu("joaosilva") + "\\Documents",
     wsl("joaosilva"), wsl("joaosilva", "\\\\"), wsl("carlos", "\\", "$")])
