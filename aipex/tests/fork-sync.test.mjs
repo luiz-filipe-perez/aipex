@@ -517,3 +517,40 @@ test('QA-NOTAS r1 D1: dangling symlink as --export destination exits 4 without a
   fs.symlinkSync(path.join(out, 'nowhere'), path.join(out, 'dangling'));
   assert.equal(cli(['candidates', '--tree', repo, '--export', path.join(out, 'dangling', 'x')], { log: () => {}, err: () => {} }), 4);
 });
+
+test('QA-NOTAS r3: new secret keys, unquoted INI/env assignments, Bearer header, and common code allowlist', () => {
+  const blocked = [
+    'bearer: abcdefgh1234',
+    'authorization: "custom-secret-val"',
+    'credentials: "my_secret_creds"',
+    'signing_key: abcdefghijkl',
+    'master_key = "abcdefghijkl"',
+    'auth_token: abcdefghijkl',
+    'auth: abcdefghijkl',
+    'aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    'password = hunter2',
+    'signing_key = abcdefgh1234',
+    'api_key = abcdefghijklmnop',
+    'master_key = abcdefghijklmnop',
+    'Authorization: Bearer mysecrettoken123',
+  ];
+  for (const line of blocked) {
+    const r = checkPatchPrivacy(`From: a\n\n+${line}\n`);
+    assert.equal(r.ok, false, `expected block for: ${line}`);
+    assert.ok(r.reasons.includes('token_or_secret'), line);
+  }
+
+  const allowed = [
+    'token: string',
+    'secretKey?: string',
+    'const token = parseToken(x)',
+    "password = ''",
+    'credentials: Credentials',
+    'author: johndoe123',
+    'Authorization: Bearer <token>',
+  ];
+  for (const line of allowed) {
+    const r = checkPatchPrivacy(`From: a\n\n+${line}\n`);
+    assert.equal(r.ok, true, `expected allow for: ${line}`);
+  }
+});

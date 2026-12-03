@@ -162,18 +162,21 @@ function validateExportDir(exportDir, tree, fail) {
 const INTERNAL_HOST_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet|ts\.net)\b/i;
 const PRIVATE_IP_RE = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/;
 const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-const SECRET_KEY = '[\\w-]*(?:password|passwd|pwd|passphrase|secret(?:[_-]?key)?|api[_-]?key|access[_-]?key|token|private[_-]?key)';
-// `key: value` (any value) or `key = "value"` / `key = 'value'` (quoted only, so plain code assignments pass).
-const YAML_SECRET_RE = new RegExp(`\\b${SECRET_KEY}\\s*(?::=?\\s*['"]?|=\\s*['"])([^\\s'"#;,]{4,})`, 'gi');
-const TRIVIAL_VALUES = new Set(['string', 'number', 'boolean', 'bool', 'null', 'none', 'true', 'false', 'undefined', 'any', 'unknown', 'never', 'void', 'object', 'required', 'optional', 'redacted', 'secret', 'token', 'password', 'example', 'changeme']);
+const SECRET_KEY = '(?:[\\w-]*(?:password|passwd|pwd|passphrase|secret(?:[_-]?key)?|api[_-]?key|access[_-]?key|token|private[_-]?key|bearer|authorization|credentials?|signing[_-]?key|master[_-]?key)|auth)';
+// `key: value` / `key := value` (any 4+ char value), `key = "value"` / `key = 'value'`, or unquoted `key = value` (digit or 16+ chars).
+const YAML_SECRET_RE = new RegExp(`\\b${SECRET_KEY}\\s*(?:(?::=?\\s*['"]?|=\\s*['"])([^\\s'"#;,]{4,})|(=)\\s*([^\\s'"#;,]{4,}))`, 'gi');
+const TRIVIAL_VALUES = new Set(['string', 'number', 'boolean', 'bool', 'null', 'none', 'true', 'false', 'undefined', 'any', 'unknown', 'never', 'void', 'object', 'required', 'optional', 'redacted', 'secret', 'token', 'password', 'example', 'changeme', 'bearer']);
 const URL_CRED_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i;
 const AIPEX_STATE_RE = new RegExp('(?:~\\/|\\$HOME\\/|\\/)?\\.' + 'aipex/');
 
 function hasYamlSecret(text) {
   YAML_SECRET_RE.lastIndex = 0;
   for (let m; (m = YAML_SECRET_RE.exec(text)) !== null;) {
-    const val = m[1];
-    if (!TRIVIAL_VALUES.has(val.toLowerCase()) && !/^[<${(]/.test(val) && !/^[A-Z][a-z]+(?:[A-Z][a-z]+)+;?$/.test(val)) return true;
+    const unquotedEq = Boolean(m[2]);
+    const val = m[1] ?? m[3];
+    if (TRIVIAL_VALUES.has(val.toLowerCase()) || /^[<${(]/.test(val) || /^[A-Z][a-z]+(?:[A-Z][a-z]+)*;?$/.test(val)) continue;
+    if (unquotedEq && !/\d/.test(val) && val.length < 16) continue;
+    return true;
   }
   return false;
 }
