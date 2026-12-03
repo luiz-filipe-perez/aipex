@@ -162,9 +162,9 @@ function validateExportDir(exportDir, tree, fail) {
 const INTERNAL_HOST_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet|ts\.net)\b/i;
 const PRIVATE_IP_RE = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/;
 const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-const SECRET_KEY = '[\\w-]*(?:password|passwd|secret|api[_-]?key|apikey|token|private[_-]?key)';
+const SECRET_KEY = '[\\w-]*(?:password|passwd|pwd|passphrase|secret(?:[_-]?key)?|api[_-]?key|access[_-]?key|token|private[_-]?key)';
 // `key: value` (any value) or `key = "value"` / `key = 'value'` (quoted only, so plain code assignments pass).
-const YAML_SECRET_RE = new RegExp(`\\b${SECRET_KEY}\\s*(?::\\s*['"]?|=\\s*['"])([^\\s'"#;,]{4,})`, 'gi');
+const YAML_SECRET_RE = new RegExp(`\\b${SECRET_KEY}\\s*(?::=?\\s*['"]?|=\\s*['"])([^\\s'"#;,]{4,})`, 'gi');
 const TRIVIAL_VALUES = new Set(['string', 'number', 'boolean', 'bool', 'null', 'none', 'true', 'false', 'undefined', 'any', 'unknown', 'never', 'void', 'object', 'required', 'optional', 'redacted', 'secret', 'token', 'password', 'example', 'changeme']);
 const URL_CRED_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i;
 const AIPEX_STATE_RE = new RegExp('(?:~\\/|\\$HOME\\/|\\/)?\\.' + 'aipex/');
