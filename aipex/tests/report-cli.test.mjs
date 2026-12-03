@@ -124,3 +124,16 @@ test('N3: hostile cls/kind/id in an edited JSON never reach the notice', () => {
   assert.match(line, new RegExp(`a bug report ${id} \\(\\?\\)`));
   assert.doesNotMatch(line, /ana|ghp_|corp/);
 });
+test('a symlinked <id>.json (outside the reports folder) is refused: not read, not listed, not sent', () => {
+  const t = setup(); t.run(...D);
+  const id = JSON.parse(t.out[0]).id;
+  const dir = path.join(t.ws, '.aipex', 'reports');
+  const outside = path.join(t.ws, 'outside.json');
+  fs.copyFileSync(path.join(dir, `${id}.json`), outside);
+  fs.rmSync(path.join(dir, `${id}.json`)); fs.symlinkSync(outside, path.join(dir, `${id}.json`));
+  t.out.length = 0; t.errs.length = 0;
+  assert.equal(t.run('show', id), 3);
+  assert.equal(t.run('send', id, '--issue'), 3);
+  assert.equal(t.run('list', '--json'), 0);
+  assert.equal(t.out.length, 1); assert.equal(t.out[0], '[]');
+});

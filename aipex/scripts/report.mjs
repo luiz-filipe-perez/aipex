@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { wsPath, stateDir } from './lib/paths.mjs';
-import { writeGuarded, openTerminal } from './lib/safe-fs.mjs';
+import { writeGuarded, openTerminal, readRegularIn } from './lib/safe-fs.mjs';
 import { issueApproval, consumeApproval } from './lib/approvals.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { makeReport, redact } from './lib/report-core.mjs';
@@ -154,7 +154,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!ws) { err('report: no AIPe workspace found'); return 3; }
   const dir = wsPath(ws, 'reports');
   const roots = [stateDir(ws)];
-  const read = (id) => { try { return JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`), 'utf8')); } catch { return null; } };
+  const read = (id) => { try { return JSON.parse(readRegularIn(path.join(dir, `${id}.json`), dir)); } catch { return null; } };
 
   if (sub === 'draft') {
     const cfg = loadEffectiveConfig({ workspace: ws, env });

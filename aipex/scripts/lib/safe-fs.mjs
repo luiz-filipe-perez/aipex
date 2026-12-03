@@ -29,6 +29,20 @@ export function writeGuarded(file, data, roots, { append = false, exclusive = fa
 }
 
 /**
+ * Reads `file` as text only when it is a regular file (not a symlink) whose realpath stays inside `dir`; throws otherwise.
+ * One descriptor: the checks and the read look at the same inode, so a swap after the check cannot redirect the read.
+ */
+export function readRegularIn(file, dir) {
+  if (fs.lstatSync(file).isSymbolicLink()) throw new Error(`refusing to read a symlink: ${file}`);
+  if (!inside(fs.realpathSync(file), fs.realpathSync(dir))) throw new Error(`refusing to read outside ${dir}: ${file}`);
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new Error(`not a regular file: ${file}`);
+    return fs.readFileSync(fd, 'utf8');
+  } finally { fs.closeSync(fd); }
+}
+
+/**
  * The interactive terminal (`/dev/tty`, the Windows console), never stdout or stderr: a writer that writes
  * once and closes, or null when the process has no terminal (Spec 012 §4.3).
  */
