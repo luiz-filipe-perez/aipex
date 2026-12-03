@@ -44,7 +44,7 @@ Related: [010](010-router.md) §3.3, §3.9, §6.1, §7 (kinds, ledger, ladder, d
 | `outcome` | `result` (`ok`/`retry`/`failed`), `qa` (`pass`/`reject`), `cause` (new enum, §3.2.1), `tokens`, `minutes`, `cost`, `estimated` | |
 | `cortex.open`, `cortex.close` | `trigger`, `at`, usage | `decision.consult` and `unit` |
 
-An `outcome` with no matching `decision` is dropped and counted (`ORPHAN_OUTCOME`). Lines are read with the 015 safe reader; a malformed line is skipped and counted, never fatal. No prompt text, path, label or billing is in these lines (010 §3.9), so none can reach the output.
+An `outcome` with no matching `decision` is dropped and counted (the `orphans` count in `learn-core.mjs`). Lines are read with the 015 safe reader; a malformed line is skipped and counted, never fatal. No prompt text, path, label or billing is in these lines (010 §3.9), so none can reach the output.
 
 ### 3.2 Cell, failure and unit of evidence
 
