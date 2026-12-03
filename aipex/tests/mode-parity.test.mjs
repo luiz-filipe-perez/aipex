@@ -45,7 +45,7 @@ function makeWorld() {
     return { code: r.status, stdout: r.stdout || '', stderr: r.stderr || '', out: (r.stdout || '') + (r.stderr || '') };
   };
 
-  return { standaloneEnv, agentisticsEnv, run };
+  return { ws, standaloneEnv, agentisticsEnv, run };
 }
 
 function stripModeFields(cmd, envelope) {
@@ -55,6 +55,11 @@ function stripModeFields(cmd, envelope) {
     delete copy.data.role;
     if (copy.data.router && copy.data.router.liveFronts) {
       delete copy.data.router.liveFronts.basis;
+      delete copy.data.router.liveFronts.count;
+    }
+    if (copy.data.router && copy.data.router.caps && copy.data.router.caps.parallel) {
+      delete copy.data.router.caps.parallel.used;
+      delete copy.data.router.caps.parallel.hit;
     }
   }
   if (cmd === 'route' && copy.data && typeof copy.data.id === 'string') {
@@ -107,4 +112,29 @@ test('P3: status human output reports Mode: standalone|agentistics on the Agenti
   const onLines = on.stdout.split('\n').filter((l) => l.startsWith('Agentistics:'));
   assert.equal(onLines.length, 1, `expected 1 Agentistics line, got ${onLines.length}:\n${on.stdout}`);
   assert.match(onLines[0], /Mode: agentistics/);
+});
+
+test('P2 (N1 & N4): registered leader diverges only in liveFronts.count; explicit --session makes data.role identical', () => {
+  const w = makeWorld();
+  const rolesDir = path.join(w.ws, '.aipex', 'roles');
+  fs.mkdirSync(rolesDir, { recursive: true });
+  fs.writeFileSync(path.join(rolesDir, 'lead-offline.json'), JSON.stringify({ id: 'lead-offline', role: 'leader' }));
+
+  const off = w.run(['status', '--json'], w.standaloneEnv);
+  const on = w.run(['status', '--json'], w.agentisticsEnv);
+  assert.equal(on.code, off.code, off.out + on.out);
+  const offJson = JSON.parse(off.stdout);
+  const onJson = JSON.parse(on.stdout);
+  assert.equal(offJson.data.router.liveFronts.count, 1);
+  assert.equal(onJson.data.router.liveFronts.count, 0);
+  assert.deepEqual(stripModeFields('status', onJson), stripModeFields('status', offJson));
+
+  const offExplicit = w.run(['status', '--session', 'lead-offline', '--json'], w.standaloneEnv);
+  const onExplicit = w.run(['status', '--session', 'lead-offline', '--json'], w.agentisticsEnv);
+  assert.equal(onExplicit.code, offExplicit.code, offExplicit.out + onExplicit.out);
+  const offExpJson = JSON.parse(offExplicit.stdout);
+  const onExpJson = JSON.parse(onExplicit.stdout);
+  assert.equal(offExpJson.data.role.state, 'ok');
+  assert.deepEqual(onExpJson.data.role, offExpJson.data.role);
+  assert.deepEqual(stripModeFields('status', onExpJson), stripModeFields('status', offExpJson));
 });

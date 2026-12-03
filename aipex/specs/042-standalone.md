@@ -39,8 +39,10 @@ Read-only commands MUST behave identically with and without Agentistics ([019](0
 **Comparison:** Run each command in an identical workspace (with `.aipe/`, git, and a declared account) without Agentistics (no `AGENTOP_MANAGED_ID`, no `agentop` on `PATH`) and with Agentistics (`AGENTOP_MANAGED_ID` set and a stub `agentop` answering `session ls --json`). Both runs compare:
 - **Exit code:** exact match.
 - **`--json` envelope:** exact deep equality after stripping mode-defined fields:
-  - `status`: `data.agentistics` (mode, signals, live session count), `data.role` (when neither `--session` nor `AIPEX_SESSION_ID` is passed, because `AGENTOP_MANAGED_ID` is the last fallback per [019](019-agentistics-adapter.md) §3.1), and `data.router.liveFronts.basis` (`"probe"` vs `"registry"`).
+  - `status`: `data.agentistics` (mode, signals, live session count), `data.role` (when neither `--session` nor `AIPEX_SESSION_ID` is passed, because `AGENTOP_MANAGED_ID` is the last fallback per [019](019-agentistics-adapter.md) §3.1), `data.router.liveFronts` (`basis` `"probe"` vs `"registry"`, and `count` derived from probe vs registry), and `data.router.caps.parallel.{used,hit}` (derived from `liveFronts.count`).
   - `route`: `data.id` (per-run random suffix).
+
+Write commands are outside the read-only matrix; notably, `report new` emits an owner `notice` only when `AGENTOP_MANAGED_ID` is set ([019](019-agentistics-adapter.md), [034](034-problem-reports.md) R4), which is an intentional mode difference.
 
 **Status mode line:** Human `status` output states the mode on its existing `Agentistics:` line (`Mode: standalone` or `Mode: agentistics`), reusing that line rather than adding a second one.
 
