@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { cli } from '../scripts/report.mjs';
+import { userPath } from '../scripts/lib/paths.mjs';
 
 function setup() {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rep-'));
@@ -149,4 +150,19 @@ test('a FIFO named <id>.json is refused without blocking (QA-NOTA4 r1 B1)', { sk
   assert.equal(t.run('send', id, '--issue'), 3);
   assert.equal(t.run('list', '--json'), 0);
   assert.equal(t.out[0], '[]');
+});
+
+test('send --issue: a token store that cannot be written is APPROVAL_STORE (exit 5), not "no terminal"; nothing sent', () => {
+  const t = setup(); t.run(...D);
+  const id = JSON.parse(t.out[0]).id;
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rep-bin-'));
+  fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexit 0\n', { mode: 0o755 }); // gh "signed in"; it is never asked to create anything
+  const env = { ...t.env, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  fs.mkdirSync(userPath(t.env, 'approvals'), { recursive: true }); // a directory where the token store file should be
+  const errs = []; let shown = '';
+  const code = cli(['send', id, '--issue'], { log: () => {}, err: (s) => errs.push(s), env, terminal: () => (s) => { shown += s; } });
+  assert.equal(code, 5);
+  assert.match(errs.join('\n'), /^APPROVAL_STORE: /);
+  assert.doesNotMatch(errs.join('\n'), /there is none here/);
+  assert.doesNotMatch(shown, /AIPEX_HUMAN_APPROVAL=/, 'no token was shown');
 });

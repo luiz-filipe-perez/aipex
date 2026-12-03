@@ -56,7 +56,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const say = o.json ? err : log; // with --json stdout carries the envelope only
   if (o.dryRun) {
     const issued = issueApproval(changeId, { env, now, bind: `policy:${files.policy.hash}`, ...(terminal ? { terminal } : {}) });
-    if (!issued.ok) return fail(5, 'OWNER_ORDER_REQUIRED');
+    if (!issued.ok) return fail(5, issued.id === 'APPROVAL_STORE' ? 'APPROVAL_STORE' : 'OWNER_ORDER_REQUIRED');
     data.tokenIssued = true;
     if (o.json) emit(true, data, [], { id: changeId, summary: `policy.pause ${from} -> ${to}`, raisesSpend: !to, raisesPermissiveness: false });
     else { log(onboardText(to ? 'PAUSE_PLAN' : 'RESUME_PLAN', lang)); log(onboardText('TOKEN_SENT', lang)); }

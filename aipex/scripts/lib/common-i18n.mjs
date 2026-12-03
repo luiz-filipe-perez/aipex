@@ -11,6 +11,8 @@ export const LAYOUT_NEWER_EN = 'The state layout was written by a newer AIPEx. U
 export const LAYOUT_NEWER_PT = 'O layout do estado foi escrito por um AIPEx mais novo. Atualize o AIPEx; não rode `aipex migrate`.';
 export const NO_TERMINAL_EN = 'Approval needs a terminal: this needs your yes, and no terminal is attached, so no token was issued. Run it in a terminal of your own.';
 export const NO_TERMINAL_PT = 'A aprovação precisa de um terminal: isto precisa do seu sim e não há terminal, então nenhum token foi emitido. Rode num terminal seu.';
+export const APPROVAL_STORE_EN = 'The approval token could not be saved (the AIPEX user folder is not writable), so no token was issued and nothing was written.';
+export const APPROVAL_STORE_PT = 'Não foi possível guardar o token de aprovação (a pasta de usuário do AIPEX não aceita escrita), então nenhum token foi emitido e nada foi gravado.';
 
 export function makeT(tables, env = process.env) {
   const l = lang(env);

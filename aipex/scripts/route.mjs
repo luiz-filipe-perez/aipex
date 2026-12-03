@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
-import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, NO_TERMINAL_EN, NO_TERMINAL_PT } from './lib/common-i18n.mjs';
+import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
 import { userPath, wsPath, stateDir } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
@@ -50,6 +50,7 @@ const TEXT = {
   APPROVAL_TOKEN_SENT: ['This decision needs its approver. A single-use token was written to the terminal; run again with AIPEX_HUMAN_APPROVAL=<token>.',
     'Esta decisão precisa de quem aprova. Um token de uso único foi escrito no terminal; rode de novo com AIPEX_HUMAN_APPROVAL=<token>.'],
   NO_TERMINAL: [NO_TERMINAL_EN, NO_TERMINAL_PT],
+  APPROVAL_STORE: [APPROVAL_STORE_EN, APPROVAL_STORE_PT],
   OUTCOME_NOT_DISPATCHED: ['This decision dispatched nothing (it waited, or an order of the owner stopped it), so it has no outcome.', 'Esta decisão não despachou nada (esperou, ou uma ordem do dono parou), então não tem resultado.'],
   BRAKE: ['Wait: nothing opens now, and the work is not refused. Keep the unit queued and route it again when a front frees or at the reset.',
     'Espere: nada abre agora, e o trabalho não foi recusado. Mantenha a unidade na fila e roteie de novo quando uma frente liberar ou no reinício.'],
@@ -207,7 +208,7 @@ export function approveCmd(o, env, now, terminal) {
     const token = env.AIPEX_HUMAN_APPROVAL;
     if (!token) {
       const issued = issueApproval(o.id, { env, now, ...(terminal ? { terminal } : {}) });
-      throw new Exit(5, issued.ok ? 'APPROVAL_TOKEN_SENT' : 'NO_TERMINAL');
+      throw new Exit(5, issued.ok ? 'APPROVAL_TOKEN_SENT' : issued.id);
     }
     if (!consumeApproval(o.id, token, { env, now })) throw new Exit(5, 'APPROVAL_INVALID');
     const eff = loadEffectiveConfig({ workspace: ws, env }) /* real clock (N22) */;

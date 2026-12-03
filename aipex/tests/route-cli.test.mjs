@@ -175,3 +175,15 @@ test('install.mjs dispatches route and catalog', () => {
   const saved = console.error; console.error = () => {};
   try { assert.equal(aipex(['catalog', 'bogus'], (x) => lines.push(x)), 2); assert.equal(aipex(['route', '--bogus'], (x) => lines.push(x)), 2); } finally { console.error = saved; }
 });
+
+test('route approve: a token store that cannot be written is APPROVAL_STORE (exit 5), not NO_TERMINAL; nothing recorded', () => {
+  const s = env0({ accounts: [acct('h-a', 'api-company', { approver: 'flagship' })], approvers: { flagship: { label: 'budget owner' } },
+    policy: { kinds: { design: { class: 'frontier' } } } });
+  const id = run(s, ['--kind', 'design', '--json']).json().data.id;
+  fs.mkdirSync(userPath(s.env, 'approvals'), { recursive: true }); // a directory where the token store file should be
+  let screen = '';
+  const r = run(s, ['approve', '--id', id, '--quote', 'x', '--json'], { terminal: () => (t) => { screen += t; } });
+  assert.deepEqual([r.code, r.json().errors[0].id], [5, 'APPROVAL_STORE']);
+  assert.equal(screen, '');
+  assert.ok(!ledger(s).some((l) => l.t === 'approval'));
+});

@@ -9,6 +9,7 @@ import { findWorkspace } from './lib/common-workspace.mjs';
 import { wsPath, stateDir } from './lib/paths.mjs';
 import { writeGuarded, openTerminal, readRegularIn } from './lib/safe-fs.mjs';
 import { issueApproval, consumeApproval } from './lib/approvals.mjs';
+import { APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { makeReport, redact } from './lib/report-core.mjs';
 
@@ -133,7 +134,7 @@ function sendIssue(r, ctx) {
     const show = terminal && terminal(); // the owner reads the exact text on the terminal itself, not only in what the model relays
     if (show) show(`\n--- issue for ${ISSUE_REPO} (${kind}): ${t}\n${body}---\n`);
     const issued = issueApproval(changeId, { env, bind, ...(terminal ? { terminal } : {}) });
-    if (!issued.ok) { err('report: sending needs your yes at a terminal; there is none here, so nothing was sent. Run aipex report send --issue yourself in a terminal.'); return 5; }
+    if (!issued.ok) { err(issued.id === 'APPROVAL_STORE' ? `APPROVAL_STORE: ${APPROVAL_STORE_EN} / ${APPROVAL_STORE_PT}` : 'report: sending needs your yes at a terminal; there is none here, so nothing was sent. Run aipex report send --issue yourself in a terminal.'); return 5; }
     log(`${body.trimEnd()}\n\n# Not sent. Title: ${t}\n# Repository: ${ISSUE_REPO}, label ${kind}. If you read the text above and say yes, run again with AIPEX_HUMAN_APPROVAL set to the token printed in your terminal.`);
     return 0;
   }

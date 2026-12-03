@@ -293,3 +293,15 @@ test('apply reads user catalog once between bind and write, and usage errors wit
   assert.equal(j.schemaVersion, 1);
   assert.equal(j.errors[0].id, 'USAGE');
 });
+
+test('apply --dry-run: a token store that cannot be written is APPROVAL_STORE (exit 5), not NO_TERMINAL; nothing written', () => {
+  const { env } = world();
+  const id = review(env);
+  fs.mkdirSync(userPath(env, 'approvals'), { recursive: true }); // a directory where the token store file should be
+  let sent = '';
+  const r = run(['apply', id, '--dry-run', '--json'], env, { terminal: () => (s) => { sent += s; } });
+  assert.equal(r.code, 5);
+  assert.equal(r.json().errors[0].id, 'APPROVAL_STORE');
+  assert.equal(sent, '');
+  assert.equal(read(userPath(env, 'catalog')), null);
+});
