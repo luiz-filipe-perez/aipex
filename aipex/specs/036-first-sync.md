@@ -81,3 +81,38 @@ Open question 1 is resolved (§7 q1): the flow stays a documented runbook and no
 4. **Remote name.** The clone's current remote `aipex` points at a local path. Proposed: leave it alone; `upstream` is added beside it, and the runbook names `origin` and `upstream` only.
 5. **Who runs gate 1 locally** if bun is absent on the machine? Proposed: CI result is enough evidence (E3); the local commands are a convenience.
 6. **Conflict in `aipex/`-adjacent root files** (`NOTICE`, `UPSTREAM.md`, `.github/README.md`) if AIPe adds the same name: rename the fork's file and record it (029 §5.4 row 3). Proposed: no rule beyond that until it happens.
+
+## 8. Propose, local only
+
+Follow-up to §7 q1 (idea 9 of `docs/IDEIAS-POS-V1.md`, local half only): automates steps 2–5 and 8 of §3 locally without touching the network (unless `--fetch` is explicitly passed) and without pushing or opening a PR.
+
+- **Command:** `node aipex/scripts/fork-sync.mjs propose [--tree <dir>] [--tag <tag>] [--fetch] [--out <file>] [--json]` (or from `aipex/`: `node scripts/fork-sync.mjs propose ...`).
+- **Why this name:** `scripts/fork-sync.mjs` is named for syncing the AIPEx fork repository against AIPe tags, distinct from `scripts/sync-upstream.mjs` (`aipex sync-upstream`), which syncs a user workspace's policy folder.
+
+### 8.1 Local flow (steps 2–5 and 8 of §3)
+
+1. **Preconditions:** `--tree` (default: repository root) must be a git repository root with `UPSTREAM.md`, a `main` branch, and a clean working tree (`git status --porcelain` empty). A dirty working tree or dirty `main` is refused (exit 4, `DIRTY_TREE`).
+2. **Optional fetch:** Only when `--fetch` is passed, run `git fetch upstream --tags` and `git fetch upstream main`. Without `--fetch`, never touch the network.
+3. **Pick target tag (§3 step 2):** If `--tag <tag>` is passed, verify it exists locally; otherwise pick the newest `v*` tag reachable from `upstream/main` (`git tag --merged upstream/main --list 'v*' --sort=-v:refname`). If no `v*` tag is newer than `UPSTREAM.md`'s `Last synced AIPe tag` or the chosen tag is already an ancestor of `main` (`git merge-base --is-ancestor <tag> main`), nothing is needed: exit 0 (`status: "up_to_date"`) without creating a branch or draft.
+4. **Branch (§3 step 3):** Create `sync/aipe-<tag>` from `main` (`git switch -c sync/aipe-<tag> main`). If `sync/aipe-<tag>` already exists, refuse (exit 4, `BRANCH_EXISTS`).
+5. **Merge (§3 step 4):** Run `git merge --no-ff --no-edit <tag>`. Never rebase, never squash. On merge conflict: capture conflicting files (`git diff --name-only --diff-filter=U`), run `git merge --abort` so no half-merge remains, switch back to the starting branch and delete `sync/aipe-<tag>`, report the conflicting files (`MERGE_CONFLICT`, exit 4), and write no draft.
+6. **Checks (§3 steps 5 and 8):** Run `sync-check` (`checkEdits` + `checkAncestor`) and `contract-check` (`checkContract(tree, { tag })`). If either fails, report the failures and exit 4 (`CHECK_FAILED`).
+7. **PR draft:** Write a text/Markdown draft file (default: `<git-dir>/sync-propose-<tag>.md` via `safe-fs.mjs` so the working tree stays clean, or `--out <file>`) containing §4 evidences **E1**, **E2**, **E4** (local checks only: `sync-check` and `contract-check`), **E5** (`none`), and **E7**, each with the exact command and its result.
+
+### 8.2 Prohibitions
+
+The command **never** runs `git push`, never opens a PR, never invokes `gh`, never modifies `main`, never creates a git tag, and never touches the network unless `--fetch` is explicitly passed.
+
+### 8.3 Output and exit codes
+
+- `--json` emits one Spec 012 envelope: `{ ok, command: "fork-sync propose", schemaVersion: 1, data, warnings, errors, needsApproval: null }`.
+- Exit codes: `0` success or up-to-date, `2` usage error, `3` tree unreadable or missing `UPSTREAM.md`, `4` dirty tree, branch exists, merge conflict, or check failure.
+
+### 8.4 Acceptance criteria
+
+1. **A1 (Clean sync + draft):** Given a clean fork repo with `UPSTREAM.md` and a newer `v*` tag on `upstream/main` with no conflicts, `propose` creates `sync/aipe-<tag>` from `main`, merges `--no-ff`, passes `sync-check` and `contract-check`, and writes the PR draft containing E1, E2, E4 (local), E5, and E7 with commands and results (exit 0).
+2. **A2 (Conflict safety):** When `git merge --no-ff <tag>` conflicts, `propose` aborts the merge (`git merge --abort`), leaves no half-merge or dirty state, reports the conflicting file(s) (`MERGE_CONFLICT`, exit 4), and writes no PR draft.
+3. **A3 (Up-to-date):** When no `v*` tag on `upstream/main` is newer than `UPSTREAM.md` (or the tag is already an ancestor of `main`), `propose` exits 0 without creating a branch or draft.
+4. **A4 (Dirty tree refused):** When the working tree has uncommitted changes, `propose` refuses before creating any branch or merging (exit 4, `DIRTY_TREE`).
+5. **A5 (No forbidden operations):** `fork-sync.mjs` never executes `push`, `gh`, `rebase`, `squash`, `tag`, or `fetch` without `--fetch`, and never modifies `main`.
+6. **A6 (Spec 012 envelope):** `--json` returns a valid Spec 012 envelope (`ok`, `command`, `schemaVersion: 1`, `data`, `warnings`, `errors`, `needsApproval: null`) for success, up-to-date, and error cases.
