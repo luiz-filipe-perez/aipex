@@ -30,8 +30,8 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
 - **A5** `--uninstall --purge` outside a workspace says there is nothing to purge.
 - **A6** Install in a workspace with a legacy tree leaves `layout.json` at 1 in both trees; with a conflict it ends with the `Next: aipex migrate --workspace` line and exit 3.
 - **A7** `run(['--workspace','/nope','status'])` throws a usage error (exit 2); `Next:` carries `--workspace <dir>` when given.
-- **A9** `init --dry-run` and `init --answers f --dry-run` with no terminal exit 0, issue no token and leave the user folder byte-identical (tree and file contents); `init --answers-template` prints valid JSON with `schema` and one account per detected assistant, exit 0; `init` real with no terminal still exits 5 and writes nothing.
 - **A8** `init` then `route --kind docs` with only `codex` answered (and only `gemini`) exits 0 and names a model; with a user catalog that nulls a codex model, `init` and `status` end with that catalog `Next:` line and `doctor` warns `CATALOG_GAP`; with only `cursor` answered `doctor` shows `CATALOG_GAP` as `info`, exits 0, and no `Next:` mentions the catalog.
+- **A9** `init --dry-run` and `init --answers f --dry-run` with no terminal exit 0, issue no token and leave the user folder byte-identical (tree and file contents); `init --answers-template` prints valid JSON with `schema` and one account per detected assistant, exit 0; `init` real with no terminal still exits 5 and writes nothing.
 
 ## 5. Deferred (not implemented, with the reason)
 
@@ -39,10 +39,10 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
   - `init --dry-run` with no terminal is **read-only**: it validates, shows the diff or the pending questions, issues **no token**, writes **nothing** (no token file, no journal, no config), exit 0, `tokenIssued:false`. With a terminal it behaves as before (token to the terminal).
   - `init --answers <file> --dry-run` with no terminal: diff plus the line `[dry run] Read-only: no token was issued (no terminal). Nothing was written.`, exit 0. (Was exit 5 `NO_TERMINAL`.)
   - `init --dry-run` with no terminal and no `--answers`: nothing to diff; lists the assistants that still need a billing answer and points at `--answers-template`, exit 0.
-  - `init --answers-template [--json]` prints an answers file to fill in: `schema`, one `accounts` row per detected assistant (all known when none is detected) with `billing` set to a placeholder that fails validation (billing is never prefilled, 010 A14), and a `_help` line. Needs no terminal, reads no secret, writes nothing. Combines with no other flag except `--json`/`--lang`/`--harness`.
+  - `init --answers-template [--json]` prints an answers file to fill in: `schema`, one `accounts` row per detected assistant that has no person's answer yet (`accounts: []` and a `_help` that says so when none is detected; `--harness <h>` keeps only that assistant) with `billing` set to a placeholder that fails validation (billing is never prefilled, 010 A14), and a `_help` line. Needs no terminal, reads no secret, writes nothing. Combines with no other flag except `--json`/`--lang`/`--harness`.
   - `init` real (no `--dry-run`) with no terminal still exits 5 `NO_TERMINAL`; `--answers` without a valid token still exits 5.
 - Installer migrating the workspace layout (A2): **done in R6** (it already did; now pinned by a test and the conflict case says the command). The `--workspace`-less install writing into the current folder (A3) is unchanged.
-- R2 (round 4): implemented, see §2 and §5. Not done: naming the bad answer key in every error (the validator already carries `key`).
+- R2 (round 4): implemented, see §5. Not done: naming the bad answer key in every error (the validator already carries `key`).
 - `status` "Router: not set up" after `init` (A7): needs its own repro.
 
 ## 6. Out of scope
