@@ -28,7 +28,7 @@ function save(env, tokens) {
 
 /**
  * Issues a token for `changeId` and writes it to the terminal only. Returns `{ ok, changeId, expiresAt }`
- * (never the token), or `{ ok: false, id: 'NO_TERMINAL' }` with nothing stored when there is no terminal.
+ * (never the token), or `{ ok: false, id: 'NO_TERMINAL' }` with nothing stored when there is no terminal, or `{ ok: false, id: 'APPROVAL_STORE' }` when the token store cannot be written (no token is shown).
  */
 export function issueApproval(changeId, { env = process.env, now, terminal = openTerminal, bind = '' } = {}) {
   const write = terminal();
@@ -38,7 +38,7 @@ export function issueApproval(changeId, { env = process.env, now, terminal = ope
   const expiresAt = new Date(at + TTL_MS).toISOString();
   const tokens = read(env).filter((t) => !t.used && Date.parse(t.expiresAt) > at);
   tokens.push({ hash: hash(token), changeId, bind: hash(String(bind)), expiresAt, used: false });
-  save(env, tokens);
+  try { save(env, tokens); } catch { return { ok: false, id: 'APPROVAL_STORE' }; } // N11: unwritable store: no token shown, nothing kept
   write(`AIPEX_HUMAN_APPROVAL=${token}  (change ${changeId}; 15 minutes, single use)\n`);
   return { ok: true, changeId, expiresAt };
 }

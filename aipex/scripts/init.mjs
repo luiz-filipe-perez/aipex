@@ -246,9 +246,13 @@ function interview({ o, q, detected, offers, files, running, log, lang }) {
 const accountOf = (files, h) => (Array.isArray(files.accounts.obj.accounts) ? files.accounts.obj.accounts : []).find((e) => e && e.harness === h && !e.identifier) || null;
 
 /** `--answers-template`: an answers file to fill in. Billing is never prefilled (010 A14), so it fails validation until chosen. */
-function template({ detected, known, files, lang, o, log, emit }) {
-  const rows = (detected.length ? detected : known).filter((h) => !answeredByPerson(accountOf(files, h))).map((h) => ({ harness: h, billing: `CHOOSE ONE OF: ${BILLING_KINDS.join(' | ')}` }));
-  const t = { schema: ANSWERS_SCHEMA, _help: onboardText('TEMPLATE_HELP', lang), accounts: rows };
+function template({ detected, files, lang, o, log, emit }) {
+  // N3: no detected assistant -> no rows (never the whole catalog); N4: --harness narrows to that assistant
+  const wanted = o.harness;
+  const pick = detected.filter((h) => !wanted || h === wanted).filter((h) => !answeredByPerson(accountOf(files, h)));
+  const note = onboardText(pick.length || detected.length ? 'TEMPLATE_HELP' : 'TEMPLATE_HELP_NONE', lang);
+  const rows = pick.map((h) => ({ harness: h, billing: `CHOOSE ONE OF: ${BILLING_KINDS.join(' | ')}` }));
+  const t = { schema: ANSWERS_SCHEMA, _help: note, accounts: rows };
   if (o.json) emit(true, { template: t }, []); else log(JSON.stringify(t, null, 2));
   return 0;
 }
@@ -287,7 +291,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       answers = raw;
       changeId = answersChangeId(raw);
     } else {
-      if (o.template) return template({ detected, known, files, lang, o, log, emit });
+      if (o.template) return template({ detected, files, lang, o, log, emit });
       const reader = makeReader(input);
       if (!reader && o.dryRun) { // 038 R2: nothing to diff without answers; say what is pending and where the template is
         const pending = detected.filter((h) => !answeredByPerson(accountOf(files, h)));

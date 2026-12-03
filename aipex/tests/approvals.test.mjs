@@ -102,3 +102,11 @@ test('a token holds only for the file hash it was issued with', () => {
   assert.equal(consumeApproval('ch-6', t.token(), { env, now: NOW }), false, 'unbound caller');
   assert.equal(consumeApproval('ch-6', t.token(), { env, now: NOW, bind: 'policy:aaa' }), true);
 });
+
+test('N11: an unwritable token store gives { ok:false, id:"APPROVAL_STORE" }: no token written to the terminal, nothing thrown', () => {
+  const s = setup(); s.env = { ...s.env, ...T };
+  fs.mkdirSync(userPath(s.env, 'approvals'), { recursive: true }); // a directory where the file should be
+  const t = tty();
+  assert.deepEqual(issueApproval('ch-7', { env: s.env, now: NOW, terminal: t.terminal }), { ok: false, id: 'APPROVAL_STORE' });
+  assert.deepEqual(t.seen, []);
+});

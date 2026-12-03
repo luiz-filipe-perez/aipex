@@ -342,6 +342,36 @@ test('R2: --answers-template prints a fillable file, no terminal, zero writes; i
   assert.equal(runInit(s, ['--answers-template', '--dry-run'], { terminal: false }).code, 2);
 });
 
+test('N3/N4: no detected assistant -> accounts [] with its own help; --harness narrows the template', () => {
+  const none = world({ detect: [] });
+  const r = runInit(none, ['--answers-template'], { terminal: false });
+  assert.equal(r.code, 0, r.errs);
+  const t = JSON.parse(r.out);
+  assert.deepEqual(t.accounts, []);
+  assert.match(t._help, /No assistant was detected/);
+  const s = world();
+  assert.deepEqual(JSON.parse(runInit(s, ['--answers-template', '--harness', 'h-b'], { terminal: false }).out).accounts.map((a) => a.harness), ['h-b']);
+  assert.deepEqual(JSON.parse(runInit(s, ['--answers-template', '--harness', 'h-zz'], { terminal: false }).out).accounts, []);
+});
+
+test('N5: the no-terminal dry run says how to apply (run it at a terminal)', () => {
+  assert.match(onboardMessages('DRY_NO_TOKEN').message_en, /run the same command at a terminal/);
+  assert.match(onboardMessages('DRY_NO_TOKEN').message_pt, /rode o mesmo comando num terminal/);
+});
+
+test('N6: an issueApproval failure other than NO_TERMINAL is exit 5 with its id, not a "no terminal" dry run', () => {
+  const s = world();
+  const f = path.join(s.root, 'a.json');
+  fs.writeFileSync(f, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
+  fs.mkdirSync(userPath(s.env, 'approvals'), { recursive: true }); // a directory where the token store file should be
+  const r = runInit(s, ['--answers', f, '--dry-run']); // with a terminal
+  assert.equal(r.code, 5);
+  assert.match(r.errs, /^APPROVAL_STORE:/);
+  assert.doesNotMatch(r.errs + r.out, /no terminal/i);
+  assert.equal(tokenOf(s), null, 'no token was shown');
+  assert.doesNotMatch(r.errs, /\n\s+at /, 'no stack trace');
+});
+
 // ---- account add
 
 test('account add: --harness adds an account, --id of an unknown id exits 2, a no writes nothing, --dry-run writes nothing', () => {
