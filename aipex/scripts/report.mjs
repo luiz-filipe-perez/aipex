@@ -71,28 +71,38 @@ const URL_CRED = /\w+:\/\/[^\s/@]+:[^\s/@]*@/;
 // QA-REPORT-ISSUE B1: every check also runs on a normalised and a URL-decoded form (one and two passes), so zero-width
 // characters, fullwidth slashes, common look-alike letters and %XX escapes cannot hide a secret. Known limit (spec 034 §7):
 // a short secret with no hint word and an arbitrary public hostname cannot be told from prose; the owner reads the text.
-const HOMOGLYPH = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'к': 'k', 'м': 'm', 'н': 'h', 'т': 't', 'в': 'b', 'ɡ': 'g', 'ο': 'o', 'α': 'a', 'ρ': 'p', 'ν': 'v', 'ι': 'i', 'κ': 'k', 'τ': 't', 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'Ѕ': 'S' };
-const norm = (s) => String(s).normalize('NFKC').replace(/[­​-‏‪-‮⁠-⁤⁦-⁩﻿]|[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/[^\u0000-\u007F]/g, (c) => HOMOGLYPH[c] || c);
+const norm = (s) => String(s).normalize('NFKC').replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
 const dec = (s) => s.replace(/(?:%[0-9a-f]{2})+/gi, (m) => { try { return decodeURIComponent(m); } catch { return m; } });
-const HINT = /key|token|secret|passw(?:or)?d|passwd|pwd|senha|credential|auth/i;
+// QA r2 B1: no finite look-alike table. A word that mixes Latin letters with Cyrillic, Greek, IPA or Latin Extended-B letters is refused outright.
+const MIXED = /(?=[\p{L}\p{M}]*[A-Za-z])[\p{L}\p{M}]*[\p{Script=Cyrillic}\p{Script=Greek}\u0180-\u02AF]/u;
+const HINT = /key|token|secret|passw(?:or)?d|passwd|pwd|senha|segredo|credential|auth|bearer|cookie|session/gi;
+const VALUE = /[A-Za-z0-9_+\/=.-]{16,}|[:=]\s*\S{16,}/;
+// A hint word followed, on its line or on the next, by a 16+ character blob or a value after ':'/'='. No digit needed (fail closed).
+const blobNearHint = (t) => { const ls = t.split('\n'); return ls.some((l, i) => [...l.matchAll(HINT)].some((m) => VALUE.test(l.slice(m.index + m[0].length)) || VALUE.test(ls[i + 1] || ''))); };
+// Host/connection context only, so "version 10.1.2.3" is prose. Host suffixes only after a hostname label ("nas.local", not "the .local setting").
+const IP = '(?:10(?:\\.\\d{1,3}){3}|172\\.(?:1[6-9]|2\\d|3[01])(?:\\.\\d{1,3}){2}|192\\.168(?:\\.\\d{1,3}){2})(?![\\d.]*\\d)';
 const INTERNAL = [
   /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet)(?![\w-])/i,
-  /(?<![\d.])(?:10(?:\.\d{1,3}){3}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2}|192\.168(?:\.\d{1,3}){2})(?![\d])/,
+  new RegExp(`(?:@|//|\\b(?:host|ip|addr(?:ess)?|server|from|to|connect(?:ed|ing|ion)?)\\b[\\s:=]*)${IP}|(?<![\\d.])${IP}:\\d`, 'i'),
 ];
+const HEADER = /\b(?:proxy-authorization|authorization|set-cookie|cookie|x-api-key|x-auth-token|x-amz-security-token)\s*:/i;
 const EXTRA = [
-  /\b(?:proxy-)?authorization\s*:/i, /\bBearer\s+(?!<token>)\S/i, /\bBasic\s+(?=[A-Za-z0-9+\/]*[\d])[A-Za-z0-9+\/]{8,}={0,2}/,
+  HEADER, /\bBearer\s+(?!<token>)\S/i, /\bBasic\s+(?=[A-Za-z0-9+\/]*[\d])[A-Za-z0-9+\/]{8,}={0,2}/,
   /-----BEGIN [A-Z ]*PRIVATE KEY/, /[a-z][a-z0-9+.-]*:\/\/[^\s/@]+:[^\s/@]*@/i, ...INTERNAL,
 ];
-const blobNearHint = (t) => t.split('\n').some((l) => HINT.test(l) && (l.match(/[A-Za-z0-9+\/_=-]{16,}/g) || []).some((m) => /\d/.test(m)));
+// Returns '' when clean, else why. Every check also runs on a URL-decoded form (one and two passes). Known limit (spec 034 §7):
+// a short secret with no hint word and an arbitrary public hostname cannot be told from prose; the owner reads the text.
 const looksSensitive = (text) => {
   const n = norm(text), d1 = norm(dec(n)), d2 = norm(dec(d1));
-  return [n, d1, d2].some((f) => SUSPICIOUS.some((re) => re.test(f)) || EXTRA.some((re) => re.test(f)) || redact(f) !== f || blobNearHint(f));
+  if ([n, d1, d2].some((f) => MIXED.test(f))) return 'it has look-alike non-Latin letters inside a Latin word (caracteres não latinos de aparência enganosa)';
+  return [n, d1, d2].some((f) => SUSPICIOUS.some((re) => re.test(f)) || EXTRA.some((re) => re.test(f)) || redact(f) !== f || blobNearHint(f)) ? 'it still looks like it holds a path, address, token or long key after redaction' : '';
 };
 export function issueBody(r) {
   const kind = r.kind === 'enhancement' ? 'enhancement' : 'bug';
   const text = redact(md(r));
   // URL credentials are tested on the raw text too: redaction turns the password into <email> but leaves the user name.
-  const bad = looksSensitive(text) || URL_CRED.test(md(r));
+  const why = looksSensitive(text) || (URL_CRED.test(md(r)) ? 'it holds a URL with credentials' : '');
+  const bad = !!why;
   const f = (x) => safeText(redact(x));
   const fence = (x) => (x ? `\`\`\`\n${safeText(redact(x), true)}\n\`\`\`` : NP);
   const meta = `Class: ${f(r.cls)}; confidence: ${f(r.confidence)}; code: ${f(r.code) || 'none'}. AIPEx ${version()} on ${os.platform()}.`;
@@ -100,15 +110,15 @@ export function issueBody(r) {
   const env = Object.values(r.env || {}).filter(Boolean).map(f).join(', ');
   const vals = kind === 'bug' ? [f(r.summary) || NP, NP, NP, code, env || meta, env ? meta : NP] : [f(r.summary) || NP, NP, NP, `${meta}\n\n${code}`];
   const body = SECTIONS[kind].map((h, i) => `## ${h}\n\n${vals[i]}`).join('\n\n') + '\n';
-  return { kind, bad, body };
+  return { kind, bad, why, body };
 }
 const ghOk = (env) => { const x = spawnSync('gh', ['auth', 'status'], { env, encoding: 'utf8', timeout: 20000 }); return !x.error && x.status === 0; };
 function sendIssue(r, ctx) {
   const { env, ws, dir, roots, log, err, title, terminal } = ctx;
   const cfg = loadEffectiveConfig({ workspace: ws, env });
   if (cfg.ok && cfg.effective.reports.enabled === false) { err('report: reports.enabled is false'); return 4; }
-  const { kind, bad, body } = issueBody(r);
-  if (bad) { err('report: the text still looks like it holds a path, address, token or long key after redaction. Nothing was sent; edit the draft and try again.'); return 7; }
+  const { kind, bad, why, body } = issueBody(r);
+  if (bad) { err(`report: ${why}. Nothing was sent; edit the draft and try again.`); return 7; }
   const file = path.join(dir, `${r.id}.issue.md`);
   const rel = path.relative(ws, file);
   const t = title.slice(0, 120);

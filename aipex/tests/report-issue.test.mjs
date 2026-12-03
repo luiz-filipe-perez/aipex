@@ -208,3 +208,37 @@ test('B1: ordinary report text is not refused (no false positive on common prose
   const b = issueBody({ kind: 'bug', cls: 'hard', confidence: 'certain', code: 'ROLE_MISMATCH', command: 'aipex role assert', summary: 'The Basic flow fails at step 3 on version 10.1 with the local cache; token handling is fine', output: 'exit 2', env: { version: '0.2.0', os: 'linux' } });
   assert.equal(b.bad, false);
 });
+
+// QA-REPORT-ISSUE r2 B1: one CLI case each; exit 7 and the stub never reaches `issue create`.
+const R3 = {
+  'token blob, no digit': 'token ABCDEFGHIJKLMNOP', 'secret base64 no hint digit': 'secret YWFhYWFhYWFhYWFh', 'cookie session value': 'Cookie: session=abcdefghijklmnop',
+  'x-api-key value': 'X-Api-Key: abcdefghijklmnop', 'hint then value on the next line': 'password\nabcdefghijklmnop', 'segredo': 'segredo: abcdefghijklmnopq',
+  'proxy-authorization': 'Proxy-Authorization: x', 'set-cookie': 'Set-Cookie: a=b', 'cookie header': 'Cookie: a=b', 'x-auth-token': 'X-Auth-Token: x', 'x-amz-security-token': 'X-Amz-Security-Token: x',
+  'ipa look-alike': 'p\u0251ssword abcdefghijklmnop', 'cyrillic in a latin word': 'the s\u0435cret is set', 'greek in a latin word': 'tok\u03B5n here',
+  'rfc1918 host context': 'connect to host 10.1.2.3', 'rfc1918 with port': 'failed 192.168.1.5:8080', 'rfc1918 after @': 'ssh ana@172.16.0.9', 'rfc1918 after //': 'http://10.0.0.1/x',
+};
+for (const [name, summary] of Object.entries(R3)) {
+  test(`r2 B1: ${name} is refused (exit 7), stub not called`, () => {
+    const t = setup(); const id = t.draft();
+    const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+    fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), summary }));
+    assert.equal(t.run(['send', id, '--issue']), 7);
+    assert.equal(t.token(), undefined);
+    assert.equal(creates(t).length, 0);
+    assert.equal(t.sent(), null);
+  });
+}
+test('r2 B1: look-alike letters get a clear message', () => {
+  const t = setup(); const id = t.draft();
+  const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
+  fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), summary: 'p\u0251ssword' }));
+  assert.equal(t.run(['send', id, '--issue']), 7);
+  assert.match(t.errs.join('\n'), /caracteres não latinos de aparência enganosa/);
+});
+test('r2 B1: prose passes (versions, .local setting, short git hashes, accents, hint words without a blob)', () => {
+  for (const summary of ['version 10.1.2.3 is supported', 'upgrade v10.1.2.3 first', 'the .local setting is documented', 'fixed in 13b9795 and a1b2c3d, see commit 4cab899',
+    'não há configuração; naïve café, über, ñ', 'token handling and the session cookie are fine', 'keyboard shortcut for the key map']) {
+    const b = issueBody({ kind: 'bug', cls: 'hard', confidence: 'certain', code: 'X', summary, output: 'exit 2', env: {} });
+    assert.equal(b.bad, false, summary);
+  }
+});
