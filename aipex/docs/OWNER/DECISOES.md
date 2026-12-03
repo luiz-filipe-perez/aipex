@@ -11,7 +11,7 @@ Preparado em 2026-12-02. Cada item: pergunta, opções, **recomendação do líd
 | 5 | **Decidido (a):** subir para 0.2.0 e tag `aipex-v0.2.0` quando os gates fecharem | G5f e a tag |
 | 6 | **Decidido (a):** arquivar o antigo, só depois do 1º release e do aviso ao Bryan (feito pelo PE) | anúncio e URLs de instalação |
 | 7 | **Decidido (a):** Issues do fork ligadas (já estão) | nada |
-| 8 | Já são seus, sem spec nova | v0.2.0 (G3), publicar o fork |
+| 8 | Já são seus, sem spec nova. **G3 (Windows): decidida pelo gerente por delegação do PE em 03/12**: basta o aviso "testado só no Linux" nas notas e no README | v0.2.0, publicar o fork |
 
 ## Resposta do PE de 02/12 (voz: "pode dar sim para tudo e continuar")
 
@@ -115,3 +115,7 @@ Contexto: o AIPEx pode **aprender com o que já aconteceu**: se um tipo de taref
 - **Lista privada de nomes de empresa:** rodar a varredura antes de publicar. Recomendo rodar antes de tornar o fork público.
 - **Tornar o fork público:** só depois da mensagem ao Bryan ([MENSAGEM-BRYAN](MENSAGEM-BRYAN.md)). Sua regra de 2026-11-26: nada é criado ou publicado antes do seu sim.
 - **Conferir o plugin (G4):** rodar `claude plugin validate .` onde o `claude` existe.
+
+## Decisão de 03/12 (G3, Windows)
+
+Decidida pelo gerente por delegação do PE em 03/12: a v0.2.0 sai com o aviso "testado só no Linux" (README e notas da versão), sem exigir execução real no Windows. O job `windows` do CI continua só como sinal. O G5 (lista privada de nomes de empresa) e o G6 seguem sendo do PE: a varredura com a lista privada não roda aqui e fica registrada como pendência nas notas.

@@ -15,14 +15,18 @@ Fonte dos fatos: [STATUS-AUDIT](../../specs/STATUS-AUDIT.md), [ROADMAP](../../sp
 - Aprendizado por resultados (`aipex learn`) e livro de valor líquido (`aipex value`): **desligados por padrão**.
 - Pacotes offline para Gemini, Cursor (alfa) e Copilot (alfa) (`aipex package`).
 - Trabalho de fork: `UPSTREAM.md`, verificação de contrato com o AIPe, vigia diário de versão nova do AIPe, relatórios de problema (`aipex report`, só imprime).
-- 1053 testes automáticos passando (Node 24 e Node 18).
+- Contribuição de volta ao AIPe só local: candidatos por trailer e exportação de patches com filtro de privacidade (`fork-sync candidates`), sem enviar nada.
+- Passagem de liderança mais firme: o líder antigo sempre fecha (confere tarefas em segundo plano e o fechamento).
+- O fork agora se chama `luiz-filipe-perez/aipex`.
+- 1154 testes automáticos passando (Node 24 e Node 18).
 
 **O que ainda é parcial (dito com honestidade)**
 - Configuração (012): faltam `config edit`, `reset --all-state`, achados de configuração no `doctor` e `undo` de conta e catálogo.
 - `aipex undo` não reverte ajustes (013): ele imprime o comando inverso.
 - Nenhum medidor de uso real: todo harness está em `usage: none` (027, 031). Cursor, Copilot e Kimi (alfa) precisam das suas contas.
 - Publicação em marketplaces não existe (032). A primeira sincronização real com o AIPe não foi feita (036).
-- **Não testado no Windows.**
+- **Testado só no Linux; não testado no Windows** (decisão G3 do gerente por delegação do PE, 03/12).
+- A varredura com a lista privada de nomes de empresa (G5) não rodou aqui: a lista fica fora do repositório.
 
 ## 2. Checklist dos gates (G1 a G6)
 
@@ -52,7 +56,7 @@ Resultado esperado hoje: nenhum `FAIL`; G3, G4 e G6 aparecem como `OWNER`/`SKIPP
 
 | Gate | Resultado |
 |---|---|
-| G1 suíte | **verde**: 1053 testes, Node 24 e Node 18 (sob `agentop run`) |
+| G1 suíte | **verde**: 1154 testes, Node 24 e Node 18 (sob `agentop run`, rodados no commit final) |
 | G2 E2E descartável | **verde** |
 | G3 Windows | **do dono**: não rodou. O README já declara "testada apenas em Linux" |
 | G4 `claude plugin validate .` | **passou** em 2026-12-02 (rodado em `aipex/`, com avisos informativos) |
