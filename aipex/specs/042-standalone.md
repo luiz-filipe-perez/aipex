@@ -40,6 +40,7 @@ Read-only commands MUST behave identically with and without Agentistics ([019](0
 - **Exit code:** exact match.
 - **`--json` envelope:** exact deep equality after stripping mode-defined fields:
   - `status`: `data.agentistics` (mode, signals, live session count), `data.role` (when neither `--session` nor `AIPEX_SESSION_ID` is passed, because `AGENTOP_MANAGED_ID` is the last fallback per [019](019-agentistics-adapter.md) §3.1), and `data.router.liveFronts.basis` (`"probe"` vs `"registry"`).
+  - `route`: `data.id` (per-run random suffix).
 
 **Status mode line:** Human `status` output states the mode on its existing `Agentistics:` line (`Mode: standalone` or `Mode: agentistics`), reusing that line rather than adding a second one.
 
