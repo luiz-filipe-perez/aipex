@@ -200,6 +200,33 @@ AIPEx is Node ESM and AIPe is TypeScript on Bun, so AIPEx code is not copy-paste
 
 A reviewer other than the author runs a search over the diff and the PR text for: absolute home paths, account names, emails, plan or spend figures, company or customer names, workspace names, and the `.aipex/` state paths. Any hit blocks the PR. Fixtures use invented names (as the router fixtures already do).
 
+### 7.5 Candidates and patch export, local only
+
+1. **Commit marking.** A commit declares its upstream eligibility with a git trailer:
+   - `Upstream: candidate` — eligible to contribute back to AIPe.
+   - `Upstream: fork-only` — stays in the fork.
+   - Missing `Upstream:` trailer defaults to `fork-only`. If multiple `Upstream:` trailers exist, the last one wins.
+2. **Scope filter.** Only commits that touch at least one file outside `aipex/` can be candidates. A commit whose changed paths all start with `aipex/` is never a candidate, even if it carries `Upstream: candidate`.
+3. **Command.** `node scripts/fork-sync.mjs candidates [--tree <dir>] [--base <rev>] [--export <dir>] [--json]`. Added as a subcommand of `scripts/fork-sync.mjs` (instead of a new script) because `fork-sync.mjs` already owns local-only fork git operations against `UPSTREAM.md` and the 012 JSON envelope.
+4. **Base resolution.** When `--base` is omitted, the base commit is read from `UPSTREAM.md` (`Last synced AIPe commit`). Non-merge commits in `<base>..HEAD` are inspected in chronological order. Missing `UPSTREAM.md`, non-git root, or missing base commit exits `3` or `4` without writing anything.
+5. **Patch export (`--export <dir>`).**
+   - Validates `<dir>` before any write: rejects empty path (exit `2`), symlink (exit `4`), non-directory (exit `4`), or unwritable parent/destination (exit `4`).
+   - When there are no candidates, exits `0` with an empty list and writes nothing.
+   - For each candidate, generates `git format-patch` in memory and runs the §7.4 privacy check over the patch (subject, body, and diff; excluding only the mbox `From:` author header from email matching): personal home paths, e-mails, tokens/secrets (reusing `scripts/lib/report-core.mjs` `redact` rules), internal hosts/private IPs (`.internal`, `.local`, `.corp`, `.lan`, `.intranet`, `.ts.net`, RFC1918), and `.aipex/` state paths.
+   - A patch that fails the privacy check is **not** written to disk and is listed in `rejected` with the matched reason(s).
+   - Clean patches are written as `NNNN-<slug>.patch` via `safe-fs.mjs` (`writeGuarded`). When at least one patch is exported, a draft message to the AIPe author (`MESSAGE-DRAFT.md`, adapted from `aipex/docs/OWNER/MENSAGEM-BRYAN.md`, also privacy-checked) is written in `<dir>`.
+6. **Local only.** Never runs `git push`, `gh`, email, or any network command.
+7. **JSON contract.** With `--json`, outputs one spec-012 envelope (`command: "fork-sync candidates"`, `schemaVersion: 1`, `ok`, `data`, `warnings`, `errors`, `needsApproval: null`).
+
+**Acceptance criteria (7.5):**
+1. A clean commit outside `aipex/` with `Upstream: candidate` is listed and exported as a `.patch` file plus `MESSAGE-DRAFT.md`.
+2. A candidate commit containing a personal path, e-mail, token, internal host, or `.aipex/` path in its diff or message is rejected with its reason(s) and no `.patch` file is written for it.
+3. A commit touching only files under `aipex/` is never listed as a candidate, even with `Upstream: candidate`.
+4. A commit without an `Upstream:` trailer or with `Upstream: fork-only` is never listed as a candidate.
+5. With no candidates, the command exits `0` with an empty `candidates` list and writes nothing.
+6. `--export <dir>` targeting a symlink, existing regular file, or unwritable/invalid path is refused before writing anything.
+7. `--json` emits a single spec-012 envelope; no network, push, PR, or email command is ever invoked.
+
 ## 8. Plan and authorizations
 
 Each step is small, reversible until the step marked, and names whether the owner must say yes first. "Owner yes" means an explicit message from the owner; a lead's delegation does not cover the steps marked **GitHub** or **history**.
