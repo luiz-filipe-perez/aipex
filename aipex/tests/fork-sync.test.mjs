@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { proposeSync, listCandidates, cli } from '../scripts/fork-sync.mjs';
+import { proposeSync, listCandidates, checkPatchPrivacy, cli } from '../scripts/fork-sync.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GUARD = "github.repository == 'blpsoares/aipe' && ";
@@ -408,4 +408,17 @@ test('029 §7.5 C6-C7: --export to symlink/file/invalid path refused before writ
   assert.equal(env.schemaVersion, 1);
   assert.equal(env.needsApproval, null);
   assert.deepEqual(env.data.candidates, []);
+});
+
+test('QA-CONTRIB B1: privacy check blocks private key, yaml password and url credentials', () => {
+  for (const body of [
+    '\n\n+-----BEGIN RSA PRIVATE KEY-----\n',
+    '\n\n+password: hunter2xyz\n',
+    '\n\n+DB_URL=postgres://u:p4ss@h/db\n',
+  ]) {
+    const r = checkPatchPrivacy(`From: a${body}`);
+    assert.equal(r.ok, false, body);
+    assert.ok(r.reasons.includes('token_or_secret'), body);
+  }
+  assert.equal(checkPatchPrivacy('From: a\n\n+const x = 1;\n').ok, true);
 });

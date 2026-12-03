@@ -142,6 +142,9 @@ function validateExportDir(exportDir, fail) {
 
 const INTERNAL_HOST_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet|ts\.net)\b/i;
 const PRIVATE_IP_RE = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/;
+const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const YAML_SECRET_RE = /\b(?:password|passwd|secret|api[_-]?key|token)\s*:\s*['"]?[^\s'"#]{4,}/i;
+const URL_CRED_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i;
 const AIPEX_STATE_RE = new RegExp('(?:~\\/|\\$HOME\\/|\\/)?\\.' + 'aipex/');
 
 /** Spec 029 §7.4 + §7.5: check patch text for personal paths, emails, tokens, internal hosts, and .aipex/ paths. */
@@ -166,6 +169,10 @@ export function checkPatchPrivacy(patchText) {
     if (redacted.includes('<path>') && !textToCheck.includes('<path>')) {
       reasons.push('personal_path');
     }
+  }
+  if (!reasons.includes('token_or_secret') &&
+      (PRIVATE_KEY_RE.test(textToCheck) || YAML_SECRET_RE.test(textToCheck) || URL_CRED_RE.test(textToCheck))) {
+    reasons.push('token_or_secret');
   }
   if (INTERNAL_HOST_RE.test(textToCheck) || PRIVATE_IP_RE.test(textToCheck)) {
     reasons.push('internal_host');
