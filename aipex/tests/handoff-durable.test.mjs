@@ -444,3 +444,29 @@ test('handoff auto with Agentistics: probes only agentop session ls --json, merg
     { id: 'wrk-dead', role: 'worker', live: null, source: 'registry' },
   ]);
 });
+
+test('handoff auto (018 §3.10 N1-N3): rejects --queue/--state files over 1 MiB and directories with exit 2; non-existent path is inline text', () => {
+  const { ws, baseEnv } = makeWorkspace();
+  const bigFile = path.join(ws, 'big.txt');
+  fs.writeFileSync(bigFile, Buffer.alloc(1024 * 1024 + 1, 'a'));
+
+  for (const flag of ['--queue', '--state']) {
+    const res = runJson(HANDOFF_CLI, ['auto', '--id', 'auto-big', flag, 'big.txt', '--json'], baseEnv, ws);
+    assert.equal(res.status, 2);
+    assert.equal(res.json.ok, false);
+    assert.equal(res.json.errors[0].id, 'INVALID_INPUT');
+    assert.match(res.json.errors[0].message_en, /exceeds 1048576 bytes/);
+    assert.equal(fs.existsSync(path.join(wsPath(ws, 'handoffs'), 'auto-big.json')), false);
+  }
+
+  fs.mkdirSync(path.join(ws, 'subdir'), { recursive: true });
+  const dirRes = runJson(HANDOFF_CLI, ['auto', '--id', 'auto-dir', '--queue', 'subdir', '--json'], baseEnv, ws);
+  assert.equal(dirRes.status, 2);
+  assert.equal(dirRes.json.errors[0].id, 'INVALID_INPUT');
+  assert.equal(fs.existsSync(path.join(wsPath(ws, 'handoffs'), 'auto-dir.json')), false);
+
+  const missingRes = runJson(HANDOFF_CLI, ['auto', '--id', 'auto-missing', '--queue', '../nope.txt', '--state', 'missing/state.txt', '--json'], baseEnv, ws);
+  assert.equal(missingRes.status, 0, missingRes.stderr);
+  assert.deepEqual(missingRes.json.data.queue, ['../nope.txt']);
+  assert.equal(missingRes.json.data.state, 'missing/state.txt');
+});

@@ -147,6 +147,8 @@ function adapterMode(ws, env) {
   } catch { return 'off'; }
 }
 
+const MAX_INPUT_FILE_BYTES = 1024 * 1024;
+
 function resolveTextOrFile(val, ws, label) {
   if (val == null) return { text: null, fromFile: false };
   const resolved = path.resolve(ws, val);
@@ -154,7 +156,7 @@ function resolveTextOrFile(val, ws, label) {
   try { fs.lstatSync(resolved); exists = true; } catch {}
   if (!exists) return { text: String(val), fromFile: false };
   try {
-    return { text: readRegularIn(resolved, ws), fromFile: true };
+    return { text: readRegularIn(resolved, ws, { maxBytes: MAX_INPUT_FILE_BYTES }), fromFile: true };
   } catch (e) {
     throw new PacketError('INVALID_INPUT', `invalid --${label} file: ${e.message}`, 2);
   }
