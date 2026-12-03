@@ -502,3 +502,18 @@ test('QA-CONTRIB false positive: YAML/TS type annotations pass while real secret
     assert.ok(r.reasons.includes('token_or_secret'), badBody);
   }
 });
+
+test('QA-NOTAS r1: letters-only secrets and prefixed keys are blocked, type words pass', () => {
+  for (const line of ['password: correcthorse', 'secret: mysecretvalue', 'api_key: abcdefgh', 'token: abcdefghijkl', 'client_secret: abcdefgh', 'db_password: swordfish', 'password = "swordfish"']) {
+    assert.equal(checkPatchPrivacy(`x\n\n+${line}\n`).ok, false, line);
+  }
+  for (const line of ['token: string', 'password: boolean', 'const token = parseToken(x)', "password = ''"]) {
+    assert.equal(checkPatchPrivacy(`x\n\n+${line}\n`).ok, true, line);
+  }
+});
+
+test('QA-NOTAS r1 D1: dangling symlink as --export destination exits 4 without a stack trace', () => {
+  const { fork: repo } = setup(); const out = tmp();
+  fs.symlinkSync(path.join(out, 'nowhere'), path.join(out, 'dangling'));
+  assert.equal(cli(['candidates', '--tree', repo, '--export', path.join(out, 'dangling', 'x')], { log: () => {}, err: () => {} }), 4);
+});

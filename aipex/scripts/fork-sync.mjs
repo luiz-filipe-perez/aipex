@@ -129,7 +129,10 @@ function validateExportDir(exportDir, tree, fail) {
   }
   if (!curStat) return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory does not exist: ${path.dirname(resolved)}`);
 
-  const realAncestor = fs.realpathSync(cur);
+  let realAncestor;
+  try { realAncestor = fs.realpathSync(cur); } catch {
+    return fail(4, 'EXPORT_SYMLINK', `--export destination is a dangling symlink or unreadable: ${resolved}`);
+  }
   if (curStat.isSymbolicLink() || realAncestor !== cur) {
     return fail(4, 'EXPORT_SYMLINK', `--export destination must not be or traverse a symlink: ${resolved}`);
   }
@@ -159,7 +162,10 @@ function validateExportDir(exportDir, tree, fail) {
 const INTERNAL_HOST_RE = /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|corp|lan|intranet|ts\.net)\b/i;
 const PRIVATE_IP_RE = /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/;
 const PRIVATE_KEY_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-const YAML_SECRET_RE = /\b(?:password|passwd|secret|api[_-]?key|token)\s*:\s*['"]?([^\s'"#;,]{4,})/gi;
+const SECRET_KEY = '[\\w-]*(?:password|passwd|secret|api[_-]?key|apikey|token|private[_-]?key)';
+// `key: value` (any value) or `key = "value"` / `key = 'value'` (quoted only, so plain code assignments pass).
+const YAML_SECRET_RE = new RegExp(`\\b${SECRET_KEY}\\s*(?::\\s*['"]?|=\\s*['"])([^\\s'"#;,]{4,})`, 'gi');
+const TRIVIAL_VALUES = new Set(['string', 'number', 'boolean', 'bool', 'null', 'none', 'true', 'false', 'undefined', 'any', 'unknown', 'never', 'void', 'object', 'required', 'optional', 'redacted', 'secret', 'token', 'password', 'example', 'changeme']);
 const URL_CRED_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i;
 const AIPEX_STATE_RE = new RegExp('(?:~\\/|\\$HOME\\/|\\/)?\\.' + 'aipex/');
 
@@ -167,7 +173,7 @@ function hasYamlSecret(text) {
   YAML_SECRET_RE.lastIndex = 0;
   for (let m; (m = YAML_SECRET_RE.exec(text)) !== null;) {
     const val = m[1];
-    if (/\d/.test(val) || val.length >= 20 || (/[+/=_.-]/.test(val) && val.length >= 8)) return true;
+    if (!TRIVIAL_VALUES.has(val.toLowerCase()) && !/^[<${(]/.test(val) && !/^[A-Z][a-z]+(?:[A-Z][a-z]+)+;?$/.test(val)) return true;
   }
   return false;
 }

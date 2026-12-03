@@ -230,6 +230,8 @@ A reviewer other than the author runs a search over the diff and the PR text for
 
 **Known limits (7.5):**
 - Personal names (e.g., an owner's name in file contents or filenames) are not detected by the privacy check (consistent with spec 034).
+- Secret heuristic: a key containing `password`, `passwd`, `secret`, `api_key`/`apikey`, `token` or `private_key` followed by `:` (any value of 4+ characters) or by `=` and a quoted value blocks the patch, except type-like values (`string`, `number`, `boolean`, `null`, ... and PascalCase type names without digits) and placeholders starting with `<`, `$`, `{` or `(`. Unquoted `key = value` code assignments are not checked. This favours blocking: false positives are acceptable, leaks are not.
+- `--export` refuses a destination with a dangling or traversed symlink, or more than one missing level, with exit 4.
 - A mixed commit touching both `aipex/` and files outside `aipex/` exports the full `git format-patch` diff, including its `aipex/` hunks.
 
 ## 8. Plan and authorizations
