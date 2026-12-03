@@ -97,6 +97,7 @@ export function createPacket(input, nowIso) {
       traps: arr(work.traps),
       decisions: arr(work.decisions),
       verification: arr(work.verification),
+      ...(work.queue !== undefined ? { queue: arr(work.queue) } : {}),
     },
     governance: {
       autonomous: Boolean(governance.autonomous),

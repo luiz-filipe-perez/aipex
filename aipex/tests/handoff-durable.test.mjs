@@ -345,3 +345,102 @@ test('handoff CLI & core: --limit-pct non-numeric or outside 0..100 exits 2', ()
   assert.equal(ok.status, 0);
   assert.equal(ok.json.data.packet.limit.usedPct, 0);
 });
+
+test('handoff auto without Agentistics: composes save, lists registry workers, reads queue/state text & files, prints successor line', () => {
+  const { ws, home, baseEnv } = makeWorkspace({ withGit: true });
+  const regDir = wsPath(ws, 'roles');
+  fs.mkdirSync(regDir, { recursive: true });
+  fs.writeFileSync(path.join(regDir, 'lead-1.json'), JSON.stringify({ id: 'lead-1', role: 'leader', product: 'Demo', front: 'Core' }));
+  fs.writeFileSync(path.join(regDir, 'wrk-1.json'), JSON.stringify({ id: 'wrk-1', role: 'worker', superior: 'lead-1' }));
+  fs.writeFileSync(path.join(regDir, 'wrk-2.json'), JSON.stringify({ id: 'wrk-2', role: 'worker', superior: 'lead-1' }));
+  fs.writeFileSync(path.join(regDir, 'wrk-old.json'), JSON.stringify({ id: 'wrk-old', role: 'worker', superior: 'lead-1', replaced_by: 'wrk-2' }));
+
+  const res = runJson(HANDOFF_CLI, [
+    'auto', '--from-session', 'lead-1', '--product', 'Demo', '--front', 'Core',
+    '--queue', 'task A', '--queue', 'task B', '--state', 'paused at 85%', '--json',
+  ], baseEnv, ws);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.json.ok, true);
+  assert.equal(res.json.command, 'handoff.auto');
+  assert.equal(res.json.schemaVersion, 1);
+  const d = res.json.data;
+  assert.match(d.packet.id, /^auto-/);
+  assert.ok(d.path.startsWith(ws) && fs.existsSync(d.path));
+  assert.deepEqual(d.liveWorkers, [
+    { id: 'wrk-1', role: 'worker', live: null, source: 'registry' },
+    { id: 'wrk-2', role: 'worker', live: null, source: 'registry' },
+  ]);
+  assert.deepEqual(d.queue, ['task A', 'task B']);
+  assert.deepEqual(d.packet.work.queue, ['task A', 'task B']);
+  assert.equal(d.state, 'paused at 85%');
+  assert.equal(d.packet.work.summary, 'paused at 85%');
+  assert.equal(d.successorCommand, `aipex handoff resume --id ${d.packet.id} --session <NEW>`);
+  assert.equal(d.successorLine, `${d.successorCommand} (packet: ${d.path})`);
+  assert.equal(d.agentistics.active, false);
+
+  // Queue & state from workspace files + human-mode output
+  fs.writeFileSync(path.join(ws, 'queue.txt'), 'q-file-1\nq-file-2\n');
+  fs.writeFileSync(path.join(ws, 'state.txt'), 'state from file\n');
+  const human = spawnSync(process.execPath, [
+    HANDOFF_CLI, 'auto', '--id', 'auto-file', '--from-session', 'lead-1',
+    '--queue', 'queue.txt', '--state', 'state.txt',
+  ], { cwd: ws, env: baseEnv, encoding: 'utf8' });
+  assert.equal(human.status, 0, human.stderr);
+  assert.equal(human.stdout.trim(), `aipex handoff resume --id auto-file --session <NEW> (packet: ${path.join(wsPath(ws, 'handoffs'), 'auto-file.json')})`);
+  const savedFile = JSON.parse(fs.readFileSync(path.join(wsPath(ws, 'handoffs'), 'auto-file.json'), 'utf8'));
+  assert.deepEqual(savedFile.work.queue, ['q-file-1', 'q-file-2']);
+  assert.equal(savedFile.work.summary, 'state from file');
+
+  // Outside-workspace file is refused (exit 2) and writes nothing
+  const outside = path.join(home, 'outside.txt');
+  fs.writeFileSync(outside, 'secret\n');
+  const relOutside = path.relative(ws, outside);
+  const bad = runJson(HANDOFF_CLI, ['auto', '--id', 'auto-bad', '--queue', relOutside, '--json'], baseEnv, ws);
+  assert.equal(bad.status, 2);
+  assert.equal(bad.json.ok, false);
+  assert.equal(bad.json.errors[0].id, 'INVALID_INPUT');
+  assert.equal(fs.existsSync(path.join(wsPath(ws, 'handoffs'), 'auto-bad.json')), false);
+});
+
+test('handoff auto with Agentistics: probes only agentop session ls --json, merges live workers, never opens/closes/adopts', () => {
+  const { ws, home, baseEnv } = makeWorkspace();
+  const regDir = wsPath(ws, 'roles');
+  fs.mkdirSync(regDir, { recursive: true });
+  fs.writeFileSync(path.join(regDir, 'lead-1.json'), JSON.stringify({ id: 'lead-1', role: 'leader' }));
+  fs.writeFileSync(path.join(regDir, 'wrk-1.json'), JSON.stringify({ id: 'wrk-1', role: 'worker', superior: 'lead-1' }));
+  fs.writeFileSync(path.join(regDir, 'wrk-dead.json'), JSON.stringify({ id: 'wrk-dead', role: 'worker', superior: 'lead-1' }));
+
+  const fake = fakeAgentop({
+    sessions: [
+      { id: 'lead-1', status: 'running', role: 'leader' },
+      { id: 'wrk-1', status: 'running', role: 'worker' },
+      { id: 'wrk-extra', status: 'running', role: 'worker' },
+      { id: 'wrk-dead', status: 'stopped', role: 'worker' },
+    ],
+  });
+  const env = { ...fake.env(), HOME: home, AIPEX_HOME: home, AIPEX_WORKSPACE: ws, AIPEX_NOW: '2026-11-25T12:00:00Z' };
+
+  const res = runJson(HANDOFF_CLI, ['auto', '--id', 'auto-ag', '--from-session', 'lead-1', '--json'], env, ws);
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.json.ok, true);
+  assert.deepEqual(fake.calls(), [['session', 'ls', '--json']]);
+  assert.deepEqual(res.json.data.liveWorkers, [
+    { id: 'wrk-1', role: 'worker', live: true, source: 'registry' },
+    { id: 'wrk-extra', role: 'worker', live: true, source: 'agentistics' },
+  ]);
+  assert.equal(res.json.data.agentistics.active, true);
+  assert.equal(res.json.data.agentistics.cli, true);
+
+  // With agentistics.mode: off, agentop is never called
+  fs.writeFileSync(wsPath(ws, 'config'), JSON.stringify({ agentistics: { mode: 'off' } }));
+  const fake2 = fakeAgentop({ sessions: [{ id: 'wrk-1', status: 'running' }] });
+  const envOff = { ...fake2.env(), HOME: home, AIPEX_HOME: home, AIPEX_WORKSPACE: ws, AIPEX_NOW: '2026-11-25T12:00:00Z' };
+  const offRes = runJson(HANDOFF_CLI, ['auto', '--id', 'auto-off', '--from-session', 'lead-1', '--json'], envOff, ws);
+  assert.equal(offRes.status, 0, offRes.stderr);
+  assert.deepEqual(fake2.calls(), []);
+  assert.equal(offRes.json.data.agentistics.active, false);
+  assert.deepEqual(offRes.json.data.liveWorkers, [
+    { id: 'wrk-1', role: 'worker', live: null, source: 'registry' },
+    { id: 'wrk-dead', role: 'worker', live: null, source: 'registry' },
+  ]);
+});

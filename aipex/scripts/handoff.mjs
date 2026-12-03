@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// Durable handoff packet CLI (`aipex handoff save|show|check|claim|resume`, Spec 018 §3.9).
+// Durable handoff packet CLI (`aipex handoff save|show|check|claim|resume|auto`, Spec 018 §3.9-3.10).
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findWorkspace, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath } from './lib/paths.mjs';
-import { writeGuarded, acquireLock } from './lib/safe-fs.mjs';
+import { writeGuarded, acquireLock, readRegularIn } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
-import { detect, probeAgentop } from './lib/agentistics-core.mjs';
+import { detect, probeAgentop, liveFromSessions } from './lib/agentistics-core.mjs';
 import {
   PACKET_SCHEMA, ID_RE, PacketError, createPacket, claimPacket,
   checkElection, detectGitDrift, renderMarkdown, buildResumeBrief,
@@ -17,22 +17,22 @@ import {
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROLE_SCRIPT = path.join(HERE, 'role.mjs');
 const AGENTISTICS_SCRIPT = path.join(HERE, 'agentistics.mjs');
-const USAGE = 'usage: aipex handoff <save|show|check|claim|resume> [options] [--json]';
+const USAGE = 'usage: aipex handoff <save|show|check|claim|resume|auto> [options] [--json]';
 
 const errItem = (id, message, hint = '', messagePt = message) => ({ id, key: null, message_en: message, message_pt: messagePt, hint });
 
 const FLAGS = new Set(['json', 'render-md', 'autonomous', 'limit-blocked', 'no-inherit']);
-const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads']);
+const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads', 'queue']);
 const VALUED = new Set([
   'id', 'kind', 'reason', 'from-session', 'from-harness', 'from-model', 'from-account',
   'session', 'harness', 'model', 'account', 'product', 'front', 'role', 'task', 'subtask',
   'summary', 'next', 'until', 'limit-window', 'limit-pct', 'limit-reset', 'limit-note',
-  'return-to', 'group', 'switch-mode', 'input',
+  'return-to', 'group', 'switch-mode', 'input', 'state',
 ]);
 
 function parseArgs(argv) {
   const [sub, ...rest] = argv;
-  if (!sub || !['save', 'show', 'check', 'claim', 'resume'].includes(sub)) {
+  if (!sub || !['save', 'show', 'check', 'claim', 'resume', 'auto'].includes(sub)) {
     throw new PacketError('USAGE', USAGE, 2);
   }
   const o = { sub };
@@ -147,6 +147,144 @@ function adapterMode(ws, env) {
   } catch { return 'off'; }
 }
 
+function resolveTextOrFile(val, ws, label) {
+  if (val == null) return { text: null, fromFile: false };
+  const resolved = path.resolve(ws, val);
+  let exists = false;
+  try { fs.lstatSync(resolved); exists = true; } catch {}
+  if (!exists) return { text: String(val), fromFile: false };
+  try {
+    return { text: readRegularIn(resolved, ws), fromFile: true };
+  } catch (e) {
+    throw new PacketError('INVALID_INPUT', `invalid --${label} file: ${e.message}`, 2);
+  }
+}
+
+function parseQueueValues(rawList, ws) {
+  if (!rawList || !rawList.length) return [];
+  const items = [];
+  for (const raw of rawList) {
+    const { text, fromFile } = resolveTextOrFile(raw, ws, 'queue');
+    if (fromFile) {
+      try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          for (const x of parsed) if (x != null && String(x).trim()) items.push(String(x).trim());
+          continue;
+        }
+      } catch {}
+    }
+    for (const line of String(text).split(/\r?\n/)) {
+      const t = line.trim();
+      if (t) items.push(t);
+    }
+  }
+  return items;
+}
+
+function collectLiveWorkers(ws, fromSession, env) {
+  const registrySubs = readSubordinates(ws, fromSession);
+  const mode = adapterMode(ws, env);
+  const sessions = mode !== 'off' ? probeAgentop(env, { cwd: ws }) : null;
+  const det = detect({ mode, env, probe: () => sessions });
+  const liveSet = sessions ? liveFromSessions(sessions) : null;
+  const liveWorkers = [];
+  const seen = new Set();
+  for (const s of registrySubs) {
+    if (liveSet && !liveSet.has(s.id)) continue;
+    seen.add(s.id);
+    liveWorkers.push({ id: s.id, role: s.role, live: liveSet ? true : null, source: 'registry' });
+  }
+  if (sessions) {
+    for (const s of sessions) {
+      if (s.status !== 'running') continue;
+      if (fromSession && s.id === fromSession) continue;
+      if (seen.has(s.id)) continue;
+      if (s.parent && fromSession && s.parent !== fromSession) continue;
+      seen.add(s.id);
+      liveWorkers.push({ id: s.id, role: s.role || 'worker', live: true, source: 'agentistics' });
+    }
+  }
+  return { liveWorkers, det };
+}
+
+function savePacket(o, ws, env, nowIso, { defaultId = null, subordinatesOverride = null, summaryOverride = null, queue = null } = {}) {
+  const base = o.input !== undefined ? readInputJson(o.input, ws) : {};
+  let limitPct;
+  if (o['limit-pct'] !== undefined) {
+    const rawPct = String(o['limit-pct']).trim();
+    limitPct = rawPct === '' ? NaN : Number(rawPct);
+    if (!Number.isFinite(limitPct) || limitPct < 0 || limitPct > 100) {
+      throw new PacketError('INVALID_LIMIT_PCT', '--limit-pct must be a number between 0 and 100', 2);
+    }
+  }
+  const fromSession = o['from-session'] ?? base.from?.session ?? env.AIPEX_SESSION_ID ?? env.AGENTOP_MANAGED_ID ?? null;
+  const kind = o.kind ?? base.kind ?? 'leader';
+  const subs = subordinatesOverride ?? base.subordinates ?? (['leader', 'manager'].includes(kind) ? readSubordinates(ws, fromSession) : []);
+  const leads = o.leads ? o.leads.flatMap((x) => x.split(',').map((s) => s.trim()).filter(Boolean)) : base.agentistics?.leads;
+  const input = {
+    ...base,
+    id: o.id ?? base.id ?? defaultId,
+    kind,
+    reason: o.reason ?? base.reason ?? 'manual',
+    from: {
+      session: fromSession,
+      harness: o['from-harness'] ?? base.from?.harness ?? null,
+      model: o['from-model'] ?? base.from?.model ?? null,
+      accountRef: o['from-account'] ?? base.from?.accountRef ?? null,
+    },
+    limit: {
+      ...(base.limit || {}),
+      ...(o['limit-window'] !== undefined ? { window: o['limit-window'] } : {}),
+      ...(limitPct !== undefined ? { usedPct: limitPct } : {}),
+      ...(o['limit-reset'] !== undefined ? { resetAt: o['limit-reset'] } : {}),
+      ...(o['limit-blocked'] ? { blocked: true } : {}),
+      ...(o['return-to'] !== undefined ? { returnTo: o['return-to'] } : {}),
+      ...(o['limit-note'] !== undefined ? { note: o['limit-note'] } : {}),
+    },
+    git: base.git !== undefined ? base.git : captureGit(ws),
+    work: {
+      ...(base.work || {}),
+      ...(o.product !== undefined ? { product: o.product } : {}),
+      ...(o.front !== undefined ? { front: o.front } : {}),
+      ...(o.task !== undefined ? { task: o.task } : {}),
+      ...(o.subtask !== undefined ? { subtask: o.subtask } : {}),
+      ...(o.summary !== undefined ? { summary: o.summary } : summaryOverride !== null ? { summary: summaryOverride } : {}),
+      ...(o.next !== undefined ? { next: o.next } : {}),
+      ...(o.done ? { done: o.done } : {}),
+      ...(o['in-progress'] ? { inProgress: o['in-progress'] } : {}),
+      ...(o.blocker ? { blockers: o.blocker } : {}),
+      ...(o.trap ? { traps: o.trap } : {}),
+      ...(o.decision ? { decisions: o.decision } : {}),
+      ...(o.verify ? { verification: o.verify } : {}),
+      ...(queue && queue.length ? { queue } : {}),
+    },
+    governance: {
+      ...(base.governance || {}),
+      ...(o.autonomous ? { autonomous: true } : {}),
+      ...(o.until !== undefined ? { until: o.until } : {}),
+      ...(o.auth ? { authorizations: o.auth } : {}),
+      ...(o.defer ? { deferred: o.defer } : {}),
+    },
+    subordinates: subs,
+    agentistics: {
+      ...(base.agentistics || {}),
+      ...(o.group !== undefined ? { group: o.group } : {}),
+      ...(leads !== undefined ? { leads } : {}),
+      ...(o['switch-mode'] !== undefined ? { switchMode: o['switch-mode'] } : {}),
+    },
+  };
+  const packet = createPacket(input, nowIso);
+  const file = packetPath(ws, packet.id);
+  atomicWriteJson(file, packet, [ws]);
+  let mdFile = null;
+  if (o['render-md']) {
+    mdFile = mdPath(ws, packet.id);
+    writeGuarded(mdFile, renderMarkdown(packet), [ws]);
+  }
+  return { packet, path: file, ...(mdFile ? { mdPath: mdFile } : {}) };
+}
+
 /** Runs `aipex handoff <subcommand>`; returns exit code. */
 export function cli(argv, { log = console.log, err = console.error, env = process.env } = {}) {
   let asJson = argv.includes('--json');
@@ -169,79 +307,41 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const nowIso = new Date(nowMs).toISOString();
 
     if (sub === 'save') {
-      const base = o.input !== undefined ? readInputJson(o.input, ws) : {};
-      let limitPct;
-      if (o['limit-pct'] !== undefined) {
-        const rawPct = String(o['limit-pct']).trim();
-        limitPct = rawPct === '' ? NaN : Number(rawPct);
-        if (!Number.isFinite(limitPct) || limitPct < 0 || limitPct > 100) {
-          throw new PacketError('INVALID_LIMIT_PCT', '--limit-pct must be a number between 0 and 100', 2);
-        }
+      const saved = savePacket(o, ws, env, nowIso);
+      print(sub, { data: saved });
+      return 0;
+    }
+
+    if (sub === 'auto') {
+      const fromSession = o['from-session'] ?? env.AIPEX_SESSION_ID ?? env.AGENTOP_MANAGED_ID ?? null;
+      const queue = parseQueueValues(o.queue, ws);
+      const stateRes = o.state !== undefined ? resolveTextOrFile(o.state, ws, 'state') : { text: null };
+      const stateText = stateRes.text !== null ? stateRes.text.trim() : null;
+      const { liveWorkers, det } = collectLiveWorkers(ws, fromSession, env);
+      const saved = savePacket(o, ws, env, nowIso, {
+        defaultId: `auto-${nowMs}`,
+        subordinatesOverride: liveWorkers.map(({ id, role, live }) => ({ id, role, ...(live !== null ? { live } : {}) })),
+        summaryOverride: stateText,
+        queue,
+      });
+      const successorCommand = `aipex handoff resume --id ${saved.packet.id} --session <NEW>`;
+      const successorLine = `${successorCommand} (packet: ${saved.path})`;
+      if (asJson) {
+        print(sub, {
+          data: {
+            ...saved,
+            liveWorkers,
+            queue,
+            state: saved.packet.work.summary,
+            successorCommand,
+            successorLine,
+            agentistics: { active: det.active, cli: det.cli },
+          },
+          warnings: det.warnings,
+        });
+      } else {
+        print(sub, { data: successorLine });
       }
-      const fromSession = o['from-session'] ?? base.from?.session ?? env.AIPEX_SESSION_ID ?? env.AGENTOP_MANAGED_ID ?? null;
-      const kind = o.kind ?? base.kind ?? 'leader';
-      const subs = base.subordinates ?? (['leader', 'manager'].includes(kind) ? readSubordinates(ws, fromSession) : []);
-      const leads = o.leads ? o.leads.flatMap((x) => x.split(',').map((s) => s.trim()).filter(Boolean)) : base.agentistics?.leads;
-      const input = {
-        ...base,
-        id: o.id ?? base.id,
-        kind,
-        reason: o.reason ?? base.reason ?? 'manual',
-        from: {
-          session: fromSession,
-          harness: o['from-harness'] ?? base.from?.harness ?? null,
-          model: o['from-model'] ?? base.from?.model ?? null,
-          accountRef: o['from-account'] ?? base.from?.accountRef ?? null,
-        },
-        limit: {
-          ...(base.limit || {}),
-          ...(o['limit-window'] !== undefined ? { window: o['limit-window'] } : {}),
-          ...(limitPct !== undefined ? { usedPct: limitPct } : {}),
-          ...(o['limit-reset'] !== undefined ? { resetAt: o['limit-reset'] } : {}),
-          ...(o['limit-blocked'] ? { blocked: true } : {}),
-          ...(o['return-to'] !== undefined ? { returnTo: o['return-to'] } : {}),
-          ...(o['limit-note'] !== undefined ? { note: o['limit-note'] } : {}),
-        },
-        git: base.git !== undefined ? base.git : captureGit(ws),
-        work: {
-          ...(base.work || {}),
-          ...(o.product !== undefined ? { product: o.product } : {}),
-          ...(o.front !== undefined ? { front: o.front } : {}),
-          ...(o.task !== undefined ? { task: o.task } : {}),
-          ...(o.subtask !== undefined ? { subtask: o.subtask } : {}),
-          ...(o.summary !== undefined ? { summary: o.summary } : {}),
-          ...(o.next !== undefined ? { next: o.next } : {}),
-          ...(o.done ? { done: o.done } : {}),
-          ...(o['in-progress'] ? { inProgress: o['in-progress'] } : {}),
-          ...(o.blocker ? { blockers: o.blocker } : {}),
-          ...(o.trap ? { traps: o.trap } : {}),
-          ...(o.decision ? { decisions: o.decision } : {}),
-          ...(o.verify ? { verification: o.verify } : {}),
-        },
-        governance: {
-          ...(base.governance || {}),
-          ...(o.autonomous ? { autonomous: true } : {}),
-          ...(o.until !== undefined ? { until: o.until } : {}),
-          ...(o.auth ? { authorizations: o.auth } : {}),
-          ...(o.defer ? { deferred: o.defer } : {}),
-        },
-        subordinates: subs,
-        agentistics: {
-          ...(base.agentistics || {}),
-          ...(o.group !== undefined ? { group: o.group } : {}),
-          ...(leads !== undefined ? { leads } : {}),
-          ...(o['switch-mode'] !== undefined ? { switchMode: o['switch-mode'] } : {}),
-        },
-      };
-      const packet = createPacket(input, nowIso);
-      const file = packetPath(ws, packet.id);
-      atomicWriteJson(file, packet, [ws]);
-      let mdFile = null;
-      if (o['render-md']) {
-        mdFile = mdPath(ws, packet.id);
-        writeGuarded(mdFile, renderMarkdown(packet), [ws]);
-      }
-      print(sub, { data: { packet, path: file, ...(mdFile ? { mdPath: mdFile } : {}) } });
       return 0;
     }
 
