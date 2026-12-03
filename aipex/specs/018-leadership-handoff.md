@@ -164,7 +164,7 @@ Spec [033](033-role-declare-verify.md) §3: the engine refuses to resolve `role`
 | # | Act | Who does it |
 |---|---|---|
 | 1 | announce | successor: `HANDOFF <old> to <new>: state, next step, live workers, what bites first` to its superior, or to the PE in arrangement A |
-| 2 | subagents and background tasks clear | successor: section 7 of the handoff document says `none live` for both subagents and Monitors/background tasks (the predecessor stops them before handing off), or the predecessor is not live |
+| 2 | subagents and background tasks clear | successor: section 7 of the handoff document says `none live` for both subagents and Monitors/background tasks (the predecessor stops them before handing off), or the predecessor is not live. An undeclared background-task field renders as `unknown`, never `none live` |
 | 3 | notify each live subordinate | successor: "the leader is now `<new>`; hand back to me" (from `subordinates[]` of the core output and section 4 of the document) |
 | 4 | close | predecessor ends its session after the notices; ~10 min later the successor checks liveness and, if the predecessor is still live and idle, notifies its superior or the PE (without Agentistics, AIPEx never kills a session; in arrangement A the PE may also close it) |
 
@@ -177,7 +177,7 @@ Steps 3 to 8 are the measured order of decision D5 (`retire` last, measured 2026
 | # | Step id | Kind | Abstract operation (Spec 019) | After | Tolerated codes |
 |---|---|---|---|---|---|
 | 1 | `announce` | message | none | none | |
-| 2 | `clear` | check | none (section 7 declares `none live` for both subagents and Monitors/background tasks; predecessor stops them first) | `announce` | |
+| 2 | `clear` | check | none; a documentary check acked by the successor, the engine does not parse section 7 (section 7 declares `none live` for both subagents and Monitors/background tasks; predecessor stops them first) | `announce` | |
 | 3 | `role` | adapter | `session.setRole(session=NEW, role)` | `announce` | `already` |
 | 4 | `link` | adapter | `task.linkSession(task, session=NEW)`, task-level, never a subtask | `role` | `already` |
 | 5 | `group` | adapter | `group.join(session=NEW, like=OLD)` | `link` | `already`, `no_group` |

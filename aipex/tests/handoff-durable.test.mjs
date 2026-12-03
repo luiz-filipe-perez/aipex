@@ -114,7 +114,7 @@ test('handoff-packet-core: checkElection, resetReady, detectGitDrift, renderMark
   assert.match(md, /Autonomous: ON/);
   assert.match(md, /## 7\. Subagents & background tasks/);
   assert.match(md, /- Subagents: none live/);
-  assert.match(md, /- Background tasks \/ Monitors: none live/);
+  assert.match(md, /- Background tasks \/ Monitors: unknown \(not declared/);
 
   const pktWithBg = createPacket({
     ...pkt,

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { aipeDir, wsPath } from '../scripts/lib/paths.mjs';
 import { cli } from '../scripts/agentistics.mjs';
 import { normalizeResult, ackFor } from '../scripts/lib/agentistics-core.mjs';
+import { buildPlan, ack } from '../scripts/lib/handoff-core.mjs';
 import { isolatedEnv } from './fixtures/agentistics/env.mjs';
 import { FakeAgentistics } from './fixtures/agentistics/fake-adapter.mjs';
 
@@ -402,7 +403,7 @@ test('close: requires readback proving predecessor is gone; still running fails 
   assert.equal(step(missing, 'close').status, 'failed');
   assert.equal(step(missing, 'close').code, 'CLOSE_UNVERIFIED');
   assert.equal(h.run('--retry', 'close').exit, 0);
-  const alive = h.run('--ack', 'close', '--result', 'ok', '--readback', JSON.stringify({ sessions: [{ id: OLD, status: 'running' }] }));
+  const alive = h.run('--ack', 'close', '--result', 'ok', '--readback', JSON.stringify({ sessions: [{ id: NEW, status: 'running' }, { id: OLD, status: 'running' }] }));
   assert.equal(alive.exit, 3, alive.text);
   assert.equal(step(alive, 'close').status, 'failed');
   assert.equal(step(alive, 'close').code, 'PREDECESSOR_ALIVE');
@@ -427,4 +428,17 @@ test('close: accepts sessions readback without OLD, stopped status, or tolerated
   assert.equal(killed.exit, 0, killed.text);
   assert.deepEqual([step(killed, 'close').status, step(killed, 'close').code], ['tolerated', 'killed']);
   assert.equal(killed.json.data.complete, true);
+});
+
+test('QA-HANDOFF-CLOSE B1: close ack rejects empty, forged or successor-less lists', () => {
+  const steps = buildPlan({ from: 'old-1', to: 'new-1', role: 'leader', task: null, subs: [] });
+  for (const s of steps) if (s.id !== 'close') s.status = 'done';
+  for (const rb of [[], { sessions: [] }, [{ id: 'other', status: 'running' }]]) {
+    const st = JSON.parse(JSON.stringify(steps));
+    ack(st, 'close', 'ok', 'ok', 1, rb);
+    assert.equal(st.find((x) => x.id === 'close').status, 'failed', JSON.stringify(rb));
+  }
+  const st = JSON.parse(JSON.stringify(steps));
+  ack(st, 'close', 'ok', 'ok', 1, [{ id: 'new-1', status: 'running' }]);
+  assert.equal(st.find((x) => x.id === 'close').status, 'done');
 });

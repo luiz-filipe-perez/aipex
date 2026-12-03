@@ -24,7 +24,7 @@ export function planSteps({ from, to, role, task, subs }) {
     ...ids.map((c) => ({ id: `notify:${c}`, kind: 'message', after: [`adopt:${c}`] })),
     // retire also waits for every adopt by name: while degraded a notify may pass its adopt, retire never does.
     { id: 'retire', kind: 'adapter', op: 'session.setRole', args: { session: to, role, retirePredecessor: from }, after: ['link', 'clear', ...ids.map((c) => `adopt:${c}`), ...ids.map((c) => `notify:${c}`)], tolerate: ['already', 'not_live'] },
-    { id: 'close', kind: 'close', after: ['retire'], tolerate: ['killed'], args: { session: from } },
+    { id: 'close', kind: 'close', after: ['retire'], tolerate: ['killed'], args: { session: from, successor: to } },
   ];
 }
 
@@ -110,10 +110,12 @@ export function report(steps) {
 const stamp = (s, now, patch) => Object.assign(s, patch, { at: now });
 
 const CLOSED_STATUSES = new Set(['stopped', 'killed', 'exited', 'dead', 'closed']);
-function predecessorClosed(fromId, readback) {
+function predecessorClosed(fromId, readback, newId) {
   if (!readback || typeof readback !== 'object') return { ok: false, code: 'CLOSE_UNVERIFIED' };
   const list = Array.isArray(readback) ? readback : Array.isArray(readback.sessions) ? readback.sessions : null;
   if (list) {
+    // A real list is never empty and always shows the successor itself alive; [] or a list without it proves nothing.
+    if (newId && !list.some((x) => x && x.id === newId)) return { ok: false, code: 'CLOSE_UNVERIFIED' };
     const entry = list.find((x) => x && x.id === fromId);
     if (!entry) return { ok: true, code: null };
     if (entry.alive === false || entry.live === false || CLOSED_STATUSES.has(entry.status)) return { ok: true, code: null };
@@ -141,7 +143,7 @@ export function ack(steps, id, result, code, now, readback) {
     }
   }
   if (id === 'close' && result === 'ok') {
-    const v = predecessorClosed(s.args.session, readback);
+    const v = predecessorClosed(s.args.session, readback, s.args.successor);
     if (!v.ok) {
       stamp(s, now, { status: 'failed', code: v.code, attempts });
       return [{ id: v.code, message: `close step failed: ${s.args.session} ${v.code === 'PREDECESSOR_ALIVE' ? 'is still running (stop/kill it or wait)' : 'liveness unverified; pass --readback'}; --retry close once` }];

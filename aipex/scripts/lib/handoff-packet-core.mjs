@@ -243,7 +243,7 @@ export function renderMarkdown(packet) {
     '',
     '## 7. Subagents & background tasks',
     `- Subagents: ${w.subagents?.length ? w.subagents.slice(0, 5).join('; ') : 'none live'}`,
-    `- Background tasks / Monitors: ${w.backgroundTasks?.length ? w.backgroundTasks.slice(0, 5).join('; ') : 'none live'}`,
+    `- Background tasks / Monitors: ${w.backgroundTasks?.length ? w.backgroundTasks.slice(0, 5).join('; ') : Array.isArray(w.backgroundTasks) ? 'none live' : 'unknown (not declared; the old leader stops its Monitors and background tasks first)'}`,
   ];
   return lines.slice(0, 80).join('\n') + '\n';
 }
