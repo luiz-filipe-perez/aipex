@@ -131,6 +131,7 @@ export function spendEntries(lines) {
       journey: src.journey || null,
       retry: !!(src.prev || src.previous),
       tokens: num(l.tokens) ?? 0,
+      tokensGiven: num(l.tokens) !== null,
       inputTokens: num(l.inputTokens),
       outputTokens: num(l.outputTokens),
       minutes: num(l.minutes) ?? 0,
@@ -256,6 +257,7 @@ export function weekDigest(lines, { skippedLines = 0, ...opts } = {}) {
   for (const e of spendEntries(lines)) {
     const d = localDayOf(e.at, timeZone, dtf);
     if (d < since || d > until) continue;
+    if (!e.tokensGiven) continue; // no `--tokens`: counted in `tasks`, in neither split (Spec 011 §3.7)
     const g = e.estimated ? estimated : reported;
     g.tasks += 1;
     g.tokens += e.tokens;

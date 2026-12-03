@@ -179,3 +179,15 @@ test('B1: weekDigest on 50k lines in a far time zone stays fast (formatter reuse
   assert.equal(d.tasks, 25000);
   assert.ok(ms < 1000, `weekDigest took ${ms} ms`);
 });
+
+test('N2: an outcome closed without --tokens counts in tasks, not in reported or estimated', () => {
+  const lines = [
+    ...LEDGER,
+    { t: 'decision', id: 'd4', at: '2026-12-01T10:00:00Z', harness: 'h-a', account: 'a1', rung: 'r1', class: 'standard', unit: 'u4' },
+    { t: 'outcome', id: 'd4', at: '2026-12-01T10:10:00Z', result: 'ok', tokens: null, estimated: false },
+  ];
+  const d = run(spendCli, ['--week', '--json'], world({ ledger: lines }).env).json.data;
+  assert.equal(d.tasks, 3);
+  assert.deepEqual(d.reported, { tasks: 1, tokens: 1000 });
+  assert.deepEqual(d.estimated, { tasks: 1, tokens: 400 });
+});
