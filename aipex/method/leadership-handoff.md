@@ -24,13 +24,13 @@ sequence goes through Agentistics only, never by a second, parallel route.
 | # | Without Agentistics (the method) | With Agentistics |
 |---|---|---|
 | 1 | announce: the successor sends `HANDOFF <old> to <new>: state, next step, live workers, what bites first` | same |
-| 2 | subagents clear: section 7 says `none live`, or the predecessor is not live | same |
+| 2 | subagents & background tasks clear: section 7 says `none live` for subagents and Monitors/background tasks, or the predecessor is not live | same |
 | 3 | notify: each live subordinate hears "the leader is now `<new>`; hand back to me" | `role`: set the successor's role to leader |
-| 4 | close: the predecessor ends its session after the notices | `link`: link the successor to the task, never to a subtask |
+| 4 | close: the predecessor ends its session after the notices; ~10 min later the successor checks liveness and, if still live and idle, notifies its superior/PE (without Agentistics, AIPEx never kills a session) | `link`: link the successor to the task, never to a subtask |
 | 5 | | `group`: join the predecessor's group |
 | 6 | | `adopt:<id>` for each live subordinate, then `notify:<id>` |
 | 7 | | `retire`: set the role again, retiring the predecessor (a dead predecessor is fine); Agentistics ends the old session after its current turn, within 10 minutes |
-| 8 | | `close`: done by `retire` |
+| 8 | | `close`: ~10 min after `retire`, check `agentistics_sessions` / `agentop session ls`; `--ack close --result ok --readback '<json>'` confirming OLD is gone, or if still live and idle, run `agentop session kill <OLD>` and ack `--result failed --code killed` |
 
 The `role` act only counts after you read the role back and it passes `aipex role assert` (spec 033); the engine's `--ack role` takes that read-back as `--readback`.
 
@@ -81,8 +81,8 @@ Updated: <ISO 8601> · Rules: method/leadership.md §8
 ## 6. Decisions in force
 - <date> · <decision in one line> · <source: message or file>
 
-## 7. Subagents
-none live | <list still running in the holder's harness>
+## 7. Subagents and background tasks
+none live | <subagents, Monitors or background tasks still running in the holder's harness>
 
 ## 8. Pending adapter steps
 <step ids left open by an unavailable adapter; filled by the successor only when needed>

@@ -22,7 +22,7 @@ const USAGE = 'usage: aipex handoff <save|show|check|claim|resume|auto> [options
 const errItem = (id, message, hint = '', messagePt = message) => ({ id, key: null, message_en: message, message_pt: messagePt, hint });
 
 const FLAGS = new Set(['json', 'render-md', 'autonomous', 'limit-blocked', 'no-inherit']);
-const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads', 'queue']);
+const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads', 'queue', 'subagent', 'background-task']);
 const VALUED = new Set([
   'id', 'kind', 'reason', 'from-session', 'from-harness', 'from-model', 'from-account',
   'session', 'harness', 'model', 'account', 'product', 'front', 'role', 'task', 'subtask',
@@ -259,6 +259,8 @@ function savePacket(o, ws, env, nowIso, { defaultId = null, subordinatesOverride
       ...(o.trap ? { traps: o.trap } : {}),
       ...(o.decision ? { decisions: o.decision } : {}),
       ...(o.verify ? { verification: o.verify } : {}),
+      ...(o.subagent ? { subagents: o.subagent } : {}),
+      ...(o['background-task'] ? { backgroundTasks: o['background-task'] } : {}),
       ...(queue && queue.length ? { queue } : {}),
     },
     governance: {

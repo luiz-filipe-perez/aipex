@@ -67,7 +67,10 @@ function drive(h, fake, { out = h.run(), retryOnce = false, skipExec = new Set()
     let a = { result: 'ok', code: 'ok' };
     if (step.kind === 'adapter' && !skipExec.delete(step.id)) a = ackFor(normalizeResult(step.op, fake.call(step.op, step.args)));
     // Spec 033: the `role` ack carries a read-back of the fake's role for NEW (the skipped first pass pretends it is leader).
-    const rb = step.id === 'role' ? ['--readback', JSON.stringify(a.code === 'ok' || a.code === 'already' ? readBack(fake.roles[NEW] || 'leader') : readBack('worker'))] : [];
+    // Close ack carries a read-back confirming the predecessor is no longer live (~10 min after retire).
+    const rb = step.id === 'role'
+      ? ['--readback', JSON.stringify(a.code === 'ok' || a.code === 'already' ? readBack(fake.roles[NEW] || 'leader') : readBack('worker'))]
+      : step.id === 'close' ? ['--readback', JSON.stringify({ alive: false })] : [];
     out = h.run('--ack', step.id, '--result', a.result, '--code', a.code, ...rb);
   }
   throw new Error('driver did not finish');
@@ -388,4 +391,40 @@ test('033/N2: --ack role with a bad --code and no read-back is USAGE and costs n
   const st = h.run('--status');
   assert.equal(step(st, 'role').status, 'pending');
   assert.equal(step(st, 'role').attempts, 0);
+});
+
+test('close: requires readback proving predecessor is gone; still running fails (PREDECESSOR_ALIVE), retry once then HANDOFF_STUCK', () => {
+  const h = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  const fake = fakeFront();
+  const mid = drive(h, fake, { stopAt: (o) => o.json.data.next === 'close' });
+  const missing = h.run('--ack', 'close', '--result', 'ok');
+  assert.equal(missing.exit, 3, missing.text);
+  assert.equal(step(missing, 'close').status, 'failed');
+  assert.equal(step(missing, 'close').code, 'CLOSE_UNVERIFIED');
+  assert.equal(h.run('--retry', 'close').exit, 0);
+  const alive = h.run('--ack', 'close', '--result', 'ok', '--readback', JSON.stringify({ sessions: [{ id: OLD, status: 'running' }] }));
+  assert.equal(alive.exit, 3, alive.text);
+  assert.equal(step(alive, 'close').status, 'failed');
+  assert.equal(step(alive, 'close').code, 'PREDECESSOR_ALIVE');
+  const stuck = h.run('--retry', 'close');
+  assert.equal(stuck.exit, 5);
+  assert.equal(stuck.json.needsApproval.id, 'HANDOFF_STUCK');
+});
+
+test('close: accepts sessions readback without OLD, stopped status, or tolerated killed; bad --code is USAGE', () => {
+  const h1 = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  drive(h1, fakeFront(), { stopAt: (o) => o.json.data.next === 'close' });
+  assert.equal(h1.run('--ack', 'close', '--result', 'ok', '--code', 'bad_code').exit, 2);
+  assert.equal(step(h1.run('--status'), 'close').attempts, 0);
+  const done1 = h1.run('--ack', 'close', '--result', 'ok', '--readback', JSON.stringify({ sessions: [{ id: NEW, status: 'running' }] }));
+  assert.equal(done1.exit, 0, done1.text);
+  assert.equal(step(done1, 'close').status, 'done');
+  assert.equal(done1.json.data.complete, true);
+
+  const h2 = setup({ records: front(), live: [OLD, 'wrk-7', 'wrk-8'] });
+  drive(h2, fakeFront(), { stopAt: (o) => o.json.data.next === 'close' });
+  const killed = h2.run('--ack', 'close', '--result', 'failed', '--code', 'killed');
+  assert.equal(killed.exit, 0, killed.text);
+  assert.deepEqual([step(killed, 'close').status, step(killed, 'close').code], ['tolerated', 'killed']);
+  assert.equal(killed.json.data.complete, true);
 });

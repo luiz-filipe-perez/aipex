@@ -98,6 +98,8 @@ export function createPacket(input, nowIso) {
       decisions: arr(work.decisions),
       verification: arr(work.verification),
       ...(work.queue !== undefined ? { queue: arr(work.queue) } : {}),
+      ...(work.subagents !== undefined ? { subagents: arr(work.subagents) } : {}),
+      ...(work.backgroundTasks !== undefined ? { backgroundTasks: arr(work.backgroundTasks) } : {}),
     },
     governance: {
       autonomous: Boolean(governance.autonomous),
@@ -238,6 +240,10 @@ export function renderMarkdown(packet) {
     '',
     '## 6. Decisions in force',
     ...(w.decisions?.length ? w.decisions.slice(0, 5).map((d) => `- ${d}`) : ['- none']),
+    '',
+    '## 7. Subagents & background tasks',
+    `- Subagents: ${w.subagents?.length ? w.subagents.slice(0, 5).join('; ') : 'none live'}`,
+    `- Background tasks / Monitors: ${w.backgroundTasks?.length ? w.backgroundTasks.slice(0, 5).join('; ') : 'none live'}`,
   ];
   return lines.slice(0, 80).join('\n') + '\n';
 }

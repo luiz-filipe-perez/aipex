@@ -44,7 +44,8 @@ The successor runs the engine; never run a second sequence by hand beside it.
    - record it: `aipex agentistics handoff --session NEW --from OLD --ack <step> --result ok|failed --code <code>`;
    - codes: `ok`, `already` with `--result ok`; anything else with `--result failed`.
 4. `announce` and `notify:<id>` are messages you send; `clear` is your check that the predecessor
-   runs no subagent (a dead predecessor counts as clear); `close` is acked once `retire` is done.
+   runs no subagent, Monitor or background task (section 7 says `none live` for both, or OLD is dead);
+   `close` is acked ~10 min after `retire` with `--readback` confirming OLD is gone (or `agentop session kill <OLD>` and `--result failed --code killed`).
 5. `unavailable` keeps the step pending (`ADAPTER_PENDING`): go on by the method, write the open
    steps in section 8 of the handoff document, and rerun when Agentistics answers. You may send
    the notices meanwhile, but `retire` waits until every `adopt:<id>` is done or tolerated.

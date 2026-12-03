@@ -43,6 +43,7 @@ The engine prints the plan; the model executes `next` with the tool below and re
 | `session.switchAccount` | `agentistics_session_switch_account` / `agentop session switch-account` on limit swaps | `ok`; `already`; `not_live`; `no_account`; `denied`; `unsupported`; `unavailable` |
 | `notify:<id>` | `agentistics_session_message` to the worker: "the leader is now NEW; hand back to me" | ack `ok` |
 | `retire` | `agentistics_session_role(ref=NEW, role="leader", retirePredecessor=OLD)`; OLD ends after its turn, within 10 minutes | `ok` (also when held); `already`; `no_task` (resets `link`); OLD not live -> `not_live` (then `close` is tolerated) |
+| `close` | ~10 min after `retire`, check `agentistics_sessions` / `agentop session ls --json` | OLD gone -> `--ack close --result ok --readback '<json>'`; OLD still live and idle -> `agentop session kill <OLD>` then `--ack close --result failed --code killed` (tolerated) |
 | list children (F7) | `agentop session ls --json` or `agentistics_sessions` (limit 65 or more), `startedBy.id == OLD` | register each missing live child with `aipex-role set --role worker --superior OLD`, then rerun |
 
 `unavailable` keeps the step pending (`ADAPTER_PENDING`): follow `leadership-handoff.md` by hand; the method's acts (announce, clear, notify) can be acked meanwhile; `retire` still waits for every `adopt:<id>`. A failed step takes `--retry` once; failing again sets `HANDOFF_STUCK`. `--status` is read-only: the predecessor reads `closeAllowed`.

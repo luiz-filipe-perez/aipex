@@ -107,9 +107,9 @@ export function cli(argv, { log = console.log, err: errOut = console.error, env 
     const data = { handoff, local, subordinates: subs, steps: steps.map(({ retried, ...s }) => s), next,
       complete: isComplete(steps), closeAllowed: closeAllowed(steps), method: METHOD };
     print({ data, warnings: [...warnings, ...coreWarnings, ...r.warnings], needsApproval: r.needsApproval });
-    const roleFail = ackWarnings.some((w) => w.id === 'ROLE_MISMATCH' || w.id === 'ROLE_UNVERIFIED');
+    const verifyFail = ackWarnings.some((w) => ['ROLE_MISMATCH', 'ROLE_UNVERIFIED', 'CLOSE_UNVERIFIED', 'PREDECESSOR_ALIVE'].includes(w.id));
     errOut(`handoff ${o.from} -> ${o.session}: ${data.complete ? 'complete' : `next ${next || '(retry or decide)'}`}`);
-    return roleFail ? 3 : 0;
+    return verifyFail ? 3 : 0;
   } catch (e) {
     const se = e instanceof StepError ? e : new StepError('ERROR', e.message, 1);
     errOut(`agentistics: ${se.message}`);

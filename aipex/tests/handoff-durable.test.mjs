@@ -112,6 +112,18 @@ test('handoff-packet-core: checkElection, resetReady, detectGitDrift, renderMark
   const md = renderMarkdown(pkt);
   assert.ok(md.trimEnd().split('\n').length <= 80);
   assert.match(md, /Autonomous: ON/);
+  assert.match(md, /## 7\. Subagents & background tasks/);
+  assert.match(md, /- Subagents: none live/);
+  assert.match(md, /- Background tasks \/ Monitors: none live/);
+
+  const pktWithBg = createPacket({
+    ...pkt,
+    work: { ...pkt.work, subagents: ['sub-1'], backgroundTasks: ['monitor-1'] },
+  }, '2026-12-03T10:00:00.000Z');
+  const mdBg = renderMarkdown(pktWithBg);
+  assert.ok(mdBg.trimEnd().split('\n').length <= 80);
+  assert.match(mdBg, /- Subagents: sub-1/);
+  assert.match(mdBg, /- Background tasks \/ Monitors: monitor-1/);
 });
 
 // ---- E2E WITHOUT Agentistics ----
@@ -235,7 +247,7 @@ test('E2E with Agentistics: leader resume drives D5 handoff, switchAccount norma
     }
     const { result, code: c } = ackFor(code);
     const ack = runJson(AGENTISTICS_CLI, ['handoff', '--session', 'lead-b', '--from', 'lead-a', '--ack', step.id, '--result', result, '--code', c,
-      ...(step.id === 'role' ? ['--readback', JSON.stringify({ role: 'leader', title: '[ LEADER ] - n' })] : [])], env, ws);
+      ...(step.id === 'role' ? ['--readback', JSON.stringify({ role: 'leader', title: '[ LEADER ] - n' })] : step.id === 'close' ? ['--readback', JSON.stringify({ alive: false })] : [])], env, ws);
     assert.equal(ack.status, 0, ack.stderr);
     plan = ack.json.data;
   }
