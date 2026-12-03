@@ -29,3 +29,22 @@ Tests: `aipex/tests/standalone.test.mjs`. Results table: [docs/STANDALONE.md](..
 ## 3. Findings
 
 Verification found no degradation defect, so no code changed. A workspace without `.aipe/` makes handoff, report, adjust and spend answer `NO_WORKSPACE` (exit 3); that is AIPe, not Agentistics, and the message already says what is missing.
+
+## 4. Mode parity
+
+Read-only commands MUST behave identically with and without Agentistics ([019](019-agentistics-adapter.md) §3.1 S1/S2), differing only in fields that by definition report mode or live-session presence.
+
+**Matrix commands (`--json`):** `status`, `doctor`, `limits --no-probe`, `spend --week`, `catalog show`, `report list`, `config show --effective`, `config get agentistics.mode`, `route --kind docs --dry-run`, `adjust list`, `handoff check`.
+
+**Comparison:** Run each command in an identical workspace (with `.aipe/`, git, and a declared account) without Agentistics (no `AGENTOP_MANAGED_ID`, no `agentop` on `PATH`) and with Agentistics (`AGENTOP_MANAGED_ID` set and a stub `agentop` answering `session ls --json`). Both runs compare:
+- **Exit code:** exact match.
+- **`--json` envelope:** exact deep equality after stripping mode-defined fields:
+  - `status`: `data.agentistics` (mode, signals, live session count), `data.role` (when neither `--session` nor `AIPEX_SESSION_ID` is passed, because `AGENTOP_MANAGED_ID` is the last fallback per [019](019-agentistics-adapter.md) §3.1), and `data.router.liveFronts.basis` (`"probe"` vs `"registry"`).
+
+**Status mode line:** Human `status` output states the mode on its existing `Agentistics:` line (`Mode: standalone` or `Mode: agentistics`), reusing that line rather than adding a second one.
+
+**Criteria:**
+- **P1** Every matrix command returns the same exit code in standalone and agentistics modes.
+- **P2** Every matrix command returns the same `--json` envelope in both modes modulo the mode-defined fields above.
+- **P3** Human `status` output contains `Mode: standalone` when inactive and `Mode: agentistics` when active on the `Agentistics:` line.
+- **P4** Automated in `aipex/tests/mode-parity.test.mjs` using `fakeAgentop` + `AGENTOP_MANAGED_ID` vs isolated env.
