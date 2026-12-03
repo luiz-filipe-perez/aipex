@@ -50,7 +50,7 @@ A new method file. It holds the rules below and a fill-in skeleton. One instance
 | 4. Live subordinates | table: session id, kind (worker, leader or `cortex`, [Spec 023](023-cortex.md) §3.10), harness and model, unit or subtask, folder or worktree, where it writes its report | holder, at every dispatch, handback and close |
 | 5. Queue | units waiting, in order (dispatch queue, QA queue, merge order) | holder |
 | 6. Decisions in force | owner decisions, one line each, with date and source (message or file) | holder |
-| 7. Subagents | `none live` or the list still running inside the holder's harness | holder, before it stops working |
+| 7. Subagents and background tasks | `none live` for both subagents and Monitors/background tasks, or the list still running inside the holder's harness | holder, before it stops working |
 | 8. Pending adapter steps | with Agentistics only: step ids left open by an unavailable adapter (section 3.7) | successor, only when needed |
 
 Rules the method file states:
@@ -164,9 +164,9 @@ Spec [033](033-role-declare-verify.md) §3: the engine refuses to resolve `role`
 | # | Act | Who does it |
 |---|---|---|
 | 1 | announce | successor: `HANDOFF <old> to <new>: state, next step, live workers, what bites first` to its superior, or to the PE in arrangement A |
-| 2 | subagents clear | successor: section 7 of the handoff document says `none live`, or the predecessor is not live |
+| 2 | subagents and background tasks clear | successor: section 7 of the handoff document says `none live` for both subagents and Monitors/background tasks (the predecessor stops them before handing off), or the predecessor is not live |
 | 3 | notify each live subordinate | successor: "the leader is now `<new>`; hand back to me" (from `subordinates[]` of the core output and section 4 of the document) |
-| 4 | close | predecessor ends its session after the notices; in arrangement A the PE may also close it |
+| 4 | close | predecessor ends its session after the notices; ~10 min later the successor checks liveness and, if the predecessor is still live and idle, notifies its superior or the PE (without Agentistics, AIPEx never kills a session; in arrangement A the PE may also close it) |
 
 **With Agentistics: the adapter's step engine.** Command `aipex agentistics handoff --session NEW --from OLD [--status | --ack <stepId> --result ok|failed [--code <code>] [--readback '<json>'] | --retry <stepId>]`, shipped in the adapter (Spec 019 §3.3) and present only when Agentistics is detected. It first runs the core `inherit` (idempotent), then prints the plan. **Rerun** prints the same plan with current statuses. **`--status`** is read-only and is what the predecessor runs to learn whether it may close. **`--ack`** records one step result and prints the updated plan. When Agentistics is not detected it applies only the core changes, lists no steps, exits 0 and warns `AGENTISTICS_ABSENT` with a pointer to the method: it degrades, never breaks.
 
@@ -177,16 +177,16 @@ Steps 3 to 8 are the measured order of decision D5 (`retire` last, measured 2026
 | # | Step id | Kind | Abstract operation (Spec 019) | After | Tolerated codes |
 |---|---|---|---|---|---|
 | 1 | `announce` | message | none | none | |
-| 2 | `clear` | check | none | `announce` | |
+| 2 | `clear` | check | none (section 7 declares `none live` for both subagents and Monitors/background tasks; predecessor stops them first) | `announce` | |
 | 3 | `role` | adapter | `session.setRole(session=NEW, role)` | `announce` | `already` |
 | 4 | `link` | adapter | `task.linkSession(task, session=NEW)`, task-level, never a subtask | `role` | `already` |
 | 5 | `group` | adapter | `group.join(session=NEW, like=OLD)` | `link` | `already`, `no_group` |
 | 6 | `adopt:<id>` | adapter | `session.adopt(child=<id>, parent=NEW)`, one per live subordinate | `group` | `already`, `not_live`, `unsupported` |
 | 7 | `notify:<id>` | message | none | `adopt:<id>` | |
 | 8 | `retire` | adapter | `session.setRole(session=NEW, role, retirePredecessor=OLD)`: moves the leader role off OLD and ends OLD's session after its current turn, within 10 minutes (measured 2026-11-24) | `link`, `clear`, every `notify:<id>` | `already`, `not_live` |
-| 9 | `close` | close | done by `retire` (with Agentistics the predecessor needs no act of its own once `--status` shows `closeAllowed: true`, §7 Q7); the successor acks it `done`, or it is `tolerated` when `retire` was `not_live` | `retire` | |
+| 9 | `close` | close | ~10 min after `retire`, the successor checks (`agentistics_sessions` / `agentop session ls`) that OLD is no longer live; `--ack close --result ok` requires `--readback` proving OLD is not live, or if OLD stayed live and idle the successor closes it (`agentop session kill <OLD>`) and acks `--result failed --code killed` (`tolerated`); also `tolerated` (`not_live`) when `retire` was `not_live` | `retire` | `killed` |
 
-Unknown step on `--ack`, or a step whose predecessors are not done: exit 2 with `UNKNOWN_STEP` or `OUT_OF_ORDER`. `--ack role --result ok` (or a tolerated `already`) needs `--readback '<agentistics_session_role JSON>'` that passes `role assert` ([033](033-role-declare-verify.md) §3); otherwise the step becomes `failed` and the command exits 3 with warning `ROLE_MISMATCH` or `ROLE_UNVERIFIED` (`--retry role` once). Exit 3 also means `NO_WORKSPACE`: read `warnings[].id`, not the number. Misuse (`--result ok` with a bad `--code`) exits 2 `USAGE` before the role check and costs no attempt. `--readback` on another step is ignored; without `--ack` it is `USAGE`.
+Unknown step on `--ack`, or a step whose predecessors are not done: exit 2 with `UNKNOWN_STEP` or `OUT_OF_ORDER`. `--ack role --result ok` (or a tolerated `already`) needs `--readback '<agentistics_session_role JSON>'` that passes `role assert` ([033](033-role-declare-verify.md) §3); otherwise the step becomes `failed` and the command exits 3 with warning `ROLE_MISMATCH` or `ROLE_UNVERIFIED` (`--retry role` once). `--ack close --result ok` (or `already`) needs `--readback '<sessions or status JSON>'` confirming OLD is no longer live; otherwise `close` becomes `failed` and the command exits 3 with warning `CLOSE_UNVERIFIED` or `PREDECESSOR_ALIVE` (`--retry close` once; `--result failed --code killed` is `tolerated`). Exit 3 also means `NO_WORKSPACE`: read `warnings[].id`, not the number. Misuse (`--result ok` with a bad `--code`) exits 2 `USAGE` before the role/close check and costs no attempt. `--readback` on another step is ignored; without `--ack` it is `USAGE`.
 
 Details fixed with the slice 3 code (2026-11-24): an `--ack` on a step that is not `pending`, or a `--retry` on one that is not `failed`, records nothing and warns `STEP_NOT_PENDING` or `STEP_NOT_FAILED`; a second `--retry` of the same step exits 5 with `HANDOFF_STUCK`; `--status` writes nothing and needs an earlier run on the pair, otherwise exit 4 `HANDOFF_NOT_STARTED`; `--result ok` takes `--code ok` or `already` only. Every invocation except `--status` first runs the core `inherit`.
 
@@ -211,7 +211,7 @@ Operations Spec 019 must implement, with a normalized result vocabulary:
 | F3 | The successor was opened without a task because the task lives in another repository (opening with the task is refused when folders differ) | The plan never assumes the spawn linked the task: `link` is always emitted and `already` counts as success. Workers are linked to subtasks, never through this step |
 | F4 | The predecessor is already dead (reboot, crash) | The successor acks `clear` as done (a dead predecessor runs no subagent, act 2 of §3.5); `retire` returns `not_live`: tolerated, and `close` becomes `tolerated`. Subagents of a dead predecessor are lost; their work is recovered from commits and from section 4 report paths |
 | F5 | A worker's adapter parent stays the old id unless adopted, so its handback goes nowhere | `adopt:<id>` for each live subordinate. `unsupported` is tolerated with warning `WORKER_PARENT_STALE`, and its `notify:<id>` tells the worker to address handbacks to `<new>` explicitly |
-| F6 | In-harness subagents cannot be transferred | `clear` gates `retire` and `close`: the predecessor stops only when none of its subagents is running, and `retire` comes last so its end never cuts the notices |
+| F6 | In-harness subagents, Monitors and background tasks cannot be transferred | `clear` gates `retire` and `close`: the predecessor stops its subagents, Monitors and background tasks before handing off, and `retire` comes last so its end never cuts the notices |
 | F7 | A child exists in the adapter but was never registered locally | Before the adapter command, the runner calls `session.listChildren(OLD)` and registers each missing live child with `set --role worker --superior OLD`, except a child labelled `aipex:cortex`, which is registered as `cortex` (`set --role cortex --superior OLD --consult-id <id>`, [Spec 023](023-cortex.md) §3.10); then it reruns `aipex agentistics handoff`, which adds the steps (idempotent) |
 
 ### 3.7 Failure in the middle, and rerun (adapter engine)
@@ -244,7 +244,7 @@ When a session swaps due to a usage limit, context cap, account switch, harness/
   - `governance`: `{ autonomous, until, authorizations[], deferred[] }`.
   - `subordinates[]` (auto-read from `wsPath(ws, 'roles')` for `leader`/`manager`) and `agentistics` (`{ group, leads[], switchMode }`).
 - **CLI (`aipex handoff save|show|check|claim|resume`, Spec 012 JSON envelope with `--json`):**
-  - `save`: creates or updates a packet from flags or `--input <file|->`, captures git state and subordinates, and optionally writes `<id>.md` (`--render-md`).
+  - `save`: creates or updates a packet from flags or `--input <file|->`, captures git state and subordinates, and optionally writes `<id>.md` (`--render-md`, including `## 7. Subagents & background tasks` declaring `none live` or live entries for both).
   - `show`: reads `<id>.json` (`--id <slug> [--json]`).
   - `check`: inspects open/claimed packets (`[--id <slug>] [--product <p>] [--front <f>] [--role <r>] [--json]`) to report `claimable` and any active holder/claim for that scope (preventing duplicate failover).
   - `claim` / `resume`: acquires the lockfile `<id>.lock` around packet updates (`aipex/scripts/handoff.mjs:100-109`) with the shared protocol of Spec 015 §4.3.1: exclusive create; a lock is stale only when its holder cannot be running: its pid is dead, or alive but with another start time or boot id than recorded (a reused pid); a live holder with the recorded start is never broken, however old; with no comparable start a live pid is stale after 10 minutes; another host or unreadable content falls back to 30 s, and a stale one is broken only under a guard tied to the exact instance observed, never by pathname; still held after 50 tries 40 ms apart exits 9 `CLAIM_LOCKED`. Claiming an unclaimed packet sets `to` and `status: 'claimed'`. Re-claiming by the same `target.session` is idempotent (exit 0). A distinct rival session exits 5 with `ALREADY_CLAIMED` and `needsApproval` set, leaving files untouched.
@@ -338,7 +338,7 @@ All decided by author; owner may override, except 5 and 8 (owner decisions 2026-
 4. JSON always, or only with `--json`? Always. `inherit` had no output, its callers are the model and the runner, and the Spec 012 envelope keeps one shape across AIPEx.
 5. Does the core keep a local step engine? No (owner decision 2026-11-24): steps, order and acks exist only in the adapter command, present only with Agentistics. Without it the method is the procedure and the core `inherit` only changes role records.
 6. Does the same contract cover managers? Yes, with subordinates that are leaders (S13). Workers continue by reopening, not by `inherit`.
-7. Should the agent close the predecessor itself without Agentistics? No. `close` is the predecessor's own act after the notices (with Agentistics `retire` ends it after its current turn, within 10 minutes, once `--status` shows `closeAllowed: true`; measured 2026-11-24); in arrangement A the PE may also close it.
+7. Should the agent close the predecessor itself without Agentistics? No. `close` is the predecessor's own act after the notices; ~10 minutes later the successor checks liveness and, if the predecessor stayed live and idle, notifies its superior or the PE (without Agentistics, AIPEx never kills a session; in arrangement A the PE may also close it). With Agentistics, `retire` ends OLD after its current turn within 10 minutes once `--status` shows `closeAllowed: true` (measured 2026-11-24), and the successor verifies ~10 minutes later that OLD is gone (or closes it with `agentop session kill <OLD>` and acks `killed` if a Monitor/background task held it open).
 8. Who drives the native handoff? Agentistics, through the adapter only, so nothing runs over it; AIPEx receives a handoff Agentistics performed and never breaks without Agentistics (owner decision 2026-11-24).
 
 ## 8. Changes required elsewhere
