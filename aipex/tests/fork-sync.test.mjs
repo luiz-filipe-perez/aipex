@@ -1,0 +1,205 @@
+// Spec 036 §8: local-only fork sync proposal (`scripts/fork-sync.mjs propose`). A1 to A6.
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { proposeSync, cli } from '../scripts/fork-sync.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const GUARD = "github.repository == 'blpsoares/aipe' && ";
+const ENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const g = (dir, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-C', dir, ...a], {
+  encoding: 'utf8',
+  stdio: ['ignore', 'pipe', 'pipe'],
+  env: ENV,
+});
+
+const made = [];
+after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-sync-')); made.push(d); return d; };
+const put = (dir, rel, body) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
+const commit = (dir, msg) => { g(dir, 'add', '-A'); g(dir, 'commit', '-qm', msg); };
+
+const RULE_FILES = ['.github/workflows/release.yml', '.github/dependabot.yml', 'bunfig.toml'];
+const upstreamMd = (tag, sha) => [
+  `| Last synced AIPe tag | ${tag} |`,
+  `| Last synced AIPe commit | \`${sha}\` |`,
+  '',
+  '## Edits to upstream files (029 §3.3)',
+  '',
+  '| File | Change | Why |',
+  '|---|---|---|',
+  ...RULE_FILES.map((f) => `| \`${f}\` | x | y |`),
+  '',
+].join('\n');
+
+function setup() {
+  const up = tmp();
+  const fork = tmp();
+  g(up, 'init', '-q', '-b', 'main');
+  put(up, 'README.md', 'a\n');
+  put(up, 'LICENSE', 'MIT');
+  put(up, '.claude-plugin/plugin.json', '{"name":"aipe"}');
+  put(up, 'bin/aipe', '#!/bin/sh\n');
+  put(up, 'hooks/session-start', '');
+  put(up, 'hooks/session-end', '');
+  put(up, 'hooks/hooks.json', JSON.stringify({ hooks: { SessionStart: ['hooks/session-start'], SessionEnd: ['hooks/session-end'] } }));
+  put(up, 'skills/make-workspace/SKILL.md', 'brain.yaml personas.yaml personas/ model-policy.yaml execution-policy.yaml');
+  put(up, 'skills/other/SKILL.md', 'x');
+  put(up, '.github/workflows/release.yml', 'jobs:\n  one:\n    if: true\n');
+  put(up, '.github/dependabot.yml', 'updates:\n  - package-ecosystem: a\n    open-pull-requests-limit: 5\n');
+  put(up, 'bunfig.toml', '[test]\n');
+  commit(up, 'v1.0.0');
+  g(up, 'tag', 'v1.0.0');
+  const sha = g(up, 'rev-parse', '--short', 'HEAD').trim();
+
+  fs.rmSync(fork, { recursive: true });
+  g(os.tmpdir(), 'clone', '-q', up, fork);
+  g(fork, 'remote', 'rename', 'origin', 'upstream');
+  g(fork, 'config', 'user.name', 't');
+  g(fork, 'config', 'user.email', 't@t');
+  g(fork, 'config', 'commit.gpgsign', 'false');
+
+  put(fork, '.github/workflows/release.yml', `jobs:\n  one:\n    if: ${GUARD}true\n`);
+  put(fork, '.github/dependabot.yml', 'updates:\n  - package-ecosystem: a\n    open-pull-requests-limit: 0\n');
+  put(fork, 'bunfig.toml', '[test]\npathIgnorePatterns = ["aipex/**"]\n');
+  put(fork, 'NOTICE', 'blpsoares and Luiz Filipe Perez');
+  put(fork, 'aipex/LICENSE', 'MIT blpsoares and Luiz Filipe Perez');
+  put(fork, 'aipex/package.json', JSON.stringify({ name: 'aipex', author: 'Luiz Filipe Perez' }));
+  put(fork, 'aipex/.claude-plugin/plugin.json', '{"name":"aipex"}');
+  put(fork, 'aipex/skills/mine/SKILL.md', 'mine');
+  put(fork, 'UPSTREAM.md', upstreamMd('v1.0.0', sha));
+  commit(fork, 'fork edits');
+  return { up, fork, sha };
+}
+
+const releaseTag = (up, tag, edit) => { edit(up); commit(up, tag); g(up, 'tag', tag); };
+const fetchLocal = (fork) => { g(fork, 'fetch', '-q', 'upstream', '--tags'); g(fork, 'fetch', '-q', 'upstream', 'main'); };
+
+test('A1: clean new tag creates sync/aipe-<tag> from main, merges --no-ff, passes checks, writes PR draft with E1/E2/E4/E5/E7', () => {
+  const { up, fork } = setup();
+  const mainBefore = g(fork, 'rev-parse', 'main').trim();
+  releaseTag(up, 'v2.0.0', (d) => {
+    put(d, 'README.md', 'b\n');
+    put(d, 'skills/added-skill/SKILL.md', 'new');
+  });
+  fetchLocal(fork);
+
+  const res = proposeSync(fork);
+  assert.equal(res.ok, true);
+  assert.equal(res.code, 0);
+  assert.equal(res.status, 'proposed');
+  assert.equal(res.tag, 'v2.0.0');
+  assert.equal(res.branch, 'sync/aipe-v2.0.0');
+  assert.equal(g(fork, 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'sync/aipe-v2.0.0');
+  assert.equal(g(fork, 'rev-parse', 'main').trim(), mainBefore, 'main must stay untouched');
+
+  const parents = g(fork, 'rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ');
+  assert.equal(parents.length, 3, 'merge must be --no-ff (two parents)');
+
+  const draft = fs.readFileSync(res.draftPath, 'utf8');
+  assert.match(draft, /\*\*E1:\*\*.*git merge-base --is-ancestor/);
+  assert.match(draft, /\*\*E2 \(root\):\*\*/);
+  assert.match(draft, /\*\*E2 \(\.github\):\*\*/);
+  assert.match(draft, /\*\*E4 \(local\):\*\*/);
+  assert.match(draft, /sync-check\.mjs.*sync ok/);
+  assert.match(draft, /contract-check\.mjs --tag v2\.0\.0.*contract ok/);
+  assert.match(draft, /\*\*E5 \(conflicts\):\*\* none/);
+  assert.match(draft, /\*\*E7 \(skills diff\):\*\*.*added-skill/s);
+  assert.equal(g(fork, 'status', '--porcelain'), '', 'default draft path in .git must leave working tree clean');
+});
+
+test('A2: merge conflict aborts cleanly (git merge --abort), restores main, deletes branch, reports conflicts', () => {
+  const { up, fork } = setup();
+  const mainBefore = g(fork, 'rev-parse', 'main').trim();
+  releaseTag(up, 'v2.0.0', (d) => put(d, '.github/workflows/release.yml', 'jobs:\n  one:\n    if: false\n'));
+  fetchLocal(fork);
+
+  const res = proposeSync(fork);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 4);
+  assert.equal(res.errorId, 'MERGE_CONFLICT');
+  assert.deepEqual(res.conflicts, ['.github/workflows/release.yml']);
+  assert.equal(g(fork, 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'main');
+  assert.equal(g(fork, 'rev-parse', 'main').trim(), mainBefore);
+  assert.equal(g(fork, 'status', '--porcelain'), '');
+  assert.throws(() => g(fork, 'rev-parse', '--verify', '-q', 'MERGE_HEAD'));
+  assert.throws(() => g(fork, 'rev-parse', '--verify', '-q', 'refs/heads/sync/aipe-v2.0.0'));
+});
+
+test('A3: no new tag returns up_to_date with exit 0 and creates no branch or draft', () => {
+  const { fork } = setup();
+  const res = proposeSync(fork);
+  assert.equal(res.ok, true);
+  assert.equal(res.code, 0);
+  assert.equal(res.status, 'up_to_date');
+  assert.equal(res.branch, null);
+  assert.equal(res.draftPath, null);
+  assert.equal(g(fork, 'rev-parse', '--abbrev-ref', 'HEAD').trim(), 'main');
+});
+
+test('A4: dirty working tree is refused before creating a branch or merging', () => {
+  const { up, fork } = setup();
+  releaseTag(up, 'v2.0.0', (d) => put(d, 'README.md', 'b\n'));
+  fetchLocal(fork);
+  put(fork, 'README.md', 'dirty\n');
+
+  const res = proposeSync(fork);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 4);
+  assert.equal(res.errorId, 'DIRTY_TREE');
+  assert.throws(() => g(fork, 'rev-parse', '--verify', '-q', 'refs/heads/sync/aipe-v2.0.0'));
+});
+
+test('post-merge check failure: colliding skill fails contract-check C1 with exit 4', () => {
+  const { up, fork } = setup();
+  releaseTag(up, 'v2.0.0', (d) => put(d, 'skills/mine/SKILL.md', 'collision'));
+  fetchLocal(fork);
+
+  const res = proposeSync(fork);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 4);
+  assert.equal(res.errorId, 'CHECK_FAILED');
+  assert.ok(res.contract.failures.some((f) => f.id === 'C1'));
+});
+
+test('A5: fork-sync.mjs never uses push, gh, rebase, squash, or git tag', () => {
+  const src = fs.readFileSync(path.join(here, '..', 'scripts', 'fork-sync.mjs'), 'utf8');
+  assert.doesNotMatch(src, /\brebase\b|\bsquash\b|\bgh\b|\bgit\s+push\b|\bgit\s+tag\b/i);
+});
+
+test('A6: CLI --json emits Spec 012 envelope and handles exit codes 0, 2, 3, 4', () => {
+  const { up, fork } = setup();
+  const run = (argv) => {
+    const out = [];
+    const errs = [];
+    const code = cli(argv, { log: (x) => out.push(x), err: (x) => errs.push(x) });
+    return { code, out, errs };
+  };
+
+  assert.equal(run([]).code, 2);
+  assert.equal(run(['propose', '--nope']).code, 2);
+  assert.equal(run(['propose', '--tree', tmp()]).code, 3);
+
+  const upToDate = run(['propose', '--tree', fork, '--json']);
+  assert.equal(upToDate.code, 0);
+  const env0 = JSON.parse(upToDate.out.join('\n'));
+  assert.equal(env0.ok, true);
+  assert.equal(env0.command, 'fork-sync propose');
+  assert.equal(env0.schemaVersion, 1);
+  assert.equal(env0.needsApproval, null);
+  assert.equal(env0.data.status, 'up_to_date');
+
+  releaseTag(up, 'v2.0.0', (d) => put(d, 'README.md', 'b\n'));
+  fetchLocal(fork);
+  const customOut = path.join(tmp(), 'pr-draft.md');
+  const okRun = run(['propose', '--tree', fork, '--out', customOut, '--json']);
+  assert.equal(okRun.code, 0);
+  const env1 = JSON.parse(okRun.out.join('\n'));
+  assert.equal(env1.ok, true);
+  assert.equal(env1.data.draftPath, customOut);
+  assert.equal(fs.existsSync(customOut), true);
+});
