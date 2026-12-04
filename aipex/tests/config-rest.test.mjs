@@ -253,15 +253,20 @@ test('doctor without --fix-safe deletes nothing', () => {
   assert.equal(fs.readdirSync(base).length, 25);
 });
 
-test('schemas: policy and config schemas carry x-layers and x-risk on every property and match the key table', () => {
+test('schemas: policy, config, accounts, catalog and plans schemas carry x-layers and x-risk on every property and match the generator', () => {
   const walk = (n, at) => {
     assert.ok(Array.isArray(n['x-layers']) && n['x-layers'].length, `${at} x-layers`);
     assert.ok(['raises-spend', 'raises-permissiveness', 'neutral', 'fact', 'executes'].includes(n['x-risk']), `${at} x-risk`);
-    if (n.type !== 'object' && !n.const) assert.ok(n.description_en && n.description_pt || at.endsWith('version'), `${at} text`);
+    if (n.type !== 'object' && !n.const) assert.ok((n.description_en && n.description_pt) || at.endsWith('version'), `${at} text`);
     for (const [k, c] of Object.entries(n.properties || {})) walk(c, `${at}.${k}`);
-    if (n.additionalProperties) walk(n.additionalProperties, `${at}.*`);
+    if (n.additionalProperties && typeof n.additionalProperties === 'object') walk(n.additionalProperties, `${at}.*`);
+    if (n.items && typeof n.items === 'object' && (n.items.properties || n.items['x-layers'])) walk(n.items, `${at}[]`);
   };
-  for (const [file, schema] of Object.entries(buildSchemas())) {
+  const built = buildSchemas();
+  for (const req of ['policy.schema.json', 'config.schema.json', 'accounts.schema.json', 'catalog.schema.json', 'plans.schema.json']) {
+    assert.ok(Object.hasOwn(built, req), `missing ${req} from buildSchemas()`);
+  }
+  for (const [file, schema] of Object.entries(built)) {
     walk(schema, file);
     const onDisk = JSON.parse(fs.readFileSync(new URL(`../schemas/${file}`, import.meta.url), 'utf8'));
     assert.deepEqual(onDisk, schema, `${file} is stale: run node scripts/gen-schemas.mjs`);

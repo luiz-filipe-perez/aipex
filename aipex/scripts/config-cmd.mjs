@@ -10,7 +10,8 @@ import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } f
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
 import { writeGuarded, removeGuarded, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
-import { fileBody, applyChange } from './lib/config-write.mjs';
+import { fileBody, applyChange, readUserFiles } from './lib/config-write.mjs';
+import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
@@ -621,6 +622,132 @@ function undoAdjust(ctx, id, entries, why) {
   return out(ctx, { ...data, changed: true, changeId }, [summary, `${changeId} applied (${e.file}). A restored or edited item waits for your yes: aipex adjust approve ${itemId}`]);
 }
 
+const ACCT_KEY_RE = /^accounts\[(sha256:[0-9a-f]+)\]\.([a-zA-Z0-9_]+)$/;
+const APPROVER_KEY_RE = /^approvers\.([a-z0-9-]+)$/;
+const CAT_KEY_RE = /^catalog\.rungs\.(.+)$/;
+const isAccountEntry = (e) => ACCT_KEY_RE.test(e.key) || APPROVER_KEY_RE.test(e.key);
+const isCatalogEntry = (e) => CAT_KEY_RE.test(e.key);
+const acctIdOf = (k) => ACCT_KEY_RE.exec(k)?.[1] || null;
+const PAID_BILLINGS = new Set(['subscription', 'api-personal', 'api-company']);
+
+function undoAccount(ctx, id, entries, why) {
+  const other = entries.filter((e) => !isAccountEntry(e));
+  const bad = other.find((e) => e.key === 'policy.pause' || !specFor(e.key));
+  if (bad) throw new Fail(bad.key === 'policy.pause' ? 'PAUSE_KEY' : 'UNDO_UNSUPPORTED', bad.key);
+  const files = readUserFiles(ctx.env);
+  if (files.accounts.bad) throw new Fail('FILE_UNREADABLE', 'accounts.json');
+  if (other.length && (files.policy.bad || files.config.bad)) throw new Fail('FILE_UNREADABLE', files.policy.bad ? 'policy.json' : 'config.json');
+  const nextAccounts = clone(files.accounts.obj);
+  const list = Array.isArray(nextAccounts.accounts) ? nextAccounts.accounts : [];
+  const removed = new Set();
+  for (const e of entries) {
+    const am = ACCT_KEY_RE.exec(e.key);
+    if (am) {
+      const [, aid, field] = am;
+      if (field === 'harness' && e.from === null) { removed.add(aid); continue; }
+      let idx = list.findIndex((a) => a && a.id === aid);
+      if (idx < 0 && e.from !== null) { list.push({ id: aid }); idx = list.length - 1; }
+      if (idx >= 0) {
+        if (e.from === null) delete list[idx][field];
+        else list[idx][field] = clone(e.from);
+      }
+      continue;
+    }
+    const pm = APPROVER_KEY_RE.exec(e.key);
+    if (pm) {
+      const name = pm[1];
+      nextAccounts.approvers ||= {};
+      if (e.from === null) delete nextAccounts.approvers[name];
+      else nextAccounts.approvers[name] = clone(e.from);
+      if (!Object.keys(nextAccounts.approvers).length) delete nextAccounts.approvers;
+    }
+  }
+  nextAccounts.accounts = list.filter((a) => a && !removed.has(a.id));
+  const writeFiles = { accounts: nextAccounts };
+  const writeBefore = { accounts: files.accounts.hash };
+  let raisesSpend = entries.some((e) => {
+    const am = ACCT_KEY_RE.exec(e.key);
+    if (!am) return false;
+    const [, , field] = am;
+    if (field === 'billing' && PAID_BILLINGS.has(e.from)) return true;
+    if (field === 'hardLimit') {
+      if (e.from === null && e.to !== null) return true;
+      if (isObj(e.from) && isObj(e.to) && (e.from.amount > e.to.amount || (e.from.per === 'month' && e.to.per === 'day'))) return true;
+    }
+    return false;
+  });
+  let raisesPermissiveness = false;
+  if (other.length) {
+    const layerFiles = readFiles(ctx, 'user');
+    for (const e of other) {
+      const { file, path: p } = place(e.key);
+      setAt(layerFiles[file].next, p, e.from === null ? undefined : clone(e.from));
+      layerFiles[file].changed = true;
+    }
+    for (const n of ['policy', 'config']) if (layerFiles[n].changed) { writeFiles[n] = layerFiles[n].next; writeBefore[n] = layerFiles[n].hash; }
+    const noOverrides = { [userPath(ctx.env, 'overrides')]: null };
+    const overlay = Object.fromEntries(Object.entries(layerFiles).filter(([, f]) => f.changed).map(([n, f]) => [f.file, fileBody(n, f.next)]));
+    const before = load(ctx, { workspace: null, overlay: noOverrides });
+    const after = load(ctx, { workspace: null, overlay: { ...noOverrides, ...overlay } });
+    if (before.effective && after.effective) {
+      const judged = judge(compare(before.effective, after.effective));
+      raisesSpend = raisesSpend || judged.raisesSpend;
+      raisesPermissiveness = judged.raisesPermissiveness;
+    }
+  }
+  const touchesFact = entries.some((e) => /^(accounts\[[^\]]+\]\.(billing|plan|pool|payer|approver|hardLimit|harness)|approvers\.)/.test(e.key));
+  const need = ctx.forceYes || raisesSpend || raisesPermissiveness || touchesFact;
+  const diff = entries.map((e) => ({ layer: 'user', key: e.key, from: clone(e.to), to: clone(e.from) }));
+  const summary = `undo ${id}: ${diff.map((d) => `${d.key} ${JSON.stringify(d.from)} -> ${JSON.stringify(d.to)}`).join('; ')}`;
+  const data = { changed: false, changeId: null, diff, raisesSpend, raisesPermissiveness };
+  const g = gate(ctx, { op: ['undo', id], bind: JSON.stringify(writeBefore), need, judged: { raisesSpend, raisesPermissiveness }, data, summary, scope: null });
+  if ('done' in g) return g.done;
+  const changes = entries.map((e) => ({
+    file: isAccountEntry(e) ? 'accounts' : place(e.key).file,
+    key: e.key,
+    from: clone(e.to),
+    to: clone(e.from),
+    raisesSpend,
+    raisesPermissiveness,
+  }));
+  const w = applyChange({ env: ctx.env, workspace: ctx.workspace, layer: 'user', files: writeFiles, before: writeBefore, changes, via: 'undo', why, actor: actorOf(ctx), approvedBy: g.approvedBy, revertOf: id, now: ctx.now, tolerateExisting: true });
+  if (!w.ok) throw new Fail(w.id);
+  return out(ctx, { ...data, changed: true, changeId: w.id }, [summary, `${w.id} applied. Undo: aipex undo ${w.id}`]);
+}
+
+function undoCatalog(ctx, id, entries, why) {
+  const bad = entries.find((e) => !isCatalogEntry(e));
+  if (bad) throw new Fail('UNDO_UNSUPPORTED', bad.key);
+  const files = readUserFiles(ctx.env);
+  if (files.catalog.bad) throw new Fail('FILE_UNREADABLE', 'catalog.json');
+  const next = clone(files.catalog.obj);
+  const rungs = new Map((Array.isArray(next.rungs) ? next.rungs : []).map((r) => [r.id, r]));
+  for (const e of entries) {
+    const rungId = CAT_KEY_RE.exec(e.key)[1];
+    if (e.from === null) rungs.delete(rungId);
+    else rungs.set(rungId, clone(e.from));
+  }
+  next.rungs = [...rungs.values()];
+  const shipped = shippedCatalog();
+  const v = validateCatalog(mergeCatalog(shipped, { schema: 'aipex/catalog/1', ...next }));
+  if (v.errors.length) throw new Fail('CONFIG_INVALID');
+  const raisesSpend = entries.some((e) => {
+    const rungId = CAT_KEY_RE.exec(e.key)[1];
+    if (e.from === null) return shipped.rungs.some((r) => r.id === rungId);
+    return e.to === null || e.from.model !== e.to.model || (e.from.class ?? null) !== (e.to.class ?? null) || e.from.gate !== e.to.gate || (!!e.to.retired && !e.from.retired);
+  });
+  const need = ctx.forceYes || raisesSpend;
+  const diff = entries.map((e) => ({ layer: 'user', key: e.key, from: clone(e.to), to: clone(e.from) }));
+  const summary = `undo ${id}: ${diff.map((d) => `${d.key} ${JSON.stringify(d.from)} -> ${JSON.stringify(d.to)}`).join('; ')}`;
+  const data = { changed: false, changeId: null, diff, raisesSpend, raisesPermissiveness: false };
+  const g = gate(ctx, { op: ['undo', id], bind: JSON.stringify({ catalog: files.catalog.hash }), need, judged: { raisesSpend, raisesPermissiveness: false }, data, summary, scope: null });
+  if ('done' in g) return g.done;
+  const changes = entries.map((e) => ({ file: 'catalog', key: e.key, from: clone(e.to), to: clone(e.from), raisesSpend }));
+  const w = applyChange({ env: ctx.env, workspace: ctx.workspace, layer: 'user', files: { catalog: next }, before: { catalog: files.catalog.hash }, changes, via: 'undo', why, actor: actorOf(ctx), approvedBy: g.approvedBy, revertOf: id, now: ctx.now, tolerateExisting: true });
+  if (!w.ok) throw new Fail(w.id);
+  return out(ctx, { ...data, changed: true, changeId: w.id }, [summary, `${w.id} applied. Undo: aipex undo ${w.id}`]);
+}
+
 function undoCmd(ctx, [wanted, ...extra]) {
   if (extra.length) throw new Fail('USAGE');
   const journal = readJournal(ctx);
@@ -633,13 +760,16 @@ function undoCmd(ctx, [wanted, ...extra]) {
   const entries = open.filter((e) => group(e) === id);
   if (!entries.length) throw new Fail('UNKNOWN_CHANGE', id || 'last');
   if (isAdj(entries[0])) return undoAdjust(ctx, id, entries, ctx.o.why || `undo ${id}`);
-  const later = open.slice(open.indexOf(entries.at(-1)) + 1).filter((e) => entries.some((x) => x.key === e.key));
+  const touchedAccts = new Set(entries.map((e) => acctIdOf(e.key)).filter(Boolean));
+  const later = open.slice(open.indexOf(entries.at(-1)) + 1).filter((e) => entries.some((x) => x.key === e.key) || (touchedAccts.size > 0 && touchedAccts.has(acctIdOf(e.key))));
   if (later.length) {
     ctx.warnings.push({ id: 'UNDO_CONFLICT', message: `${later.map((e) => `${group(e)} (${e.key})`).join(', ')} changed the same key later; undoing overwrites it. / A mesma chave mudou depois; desfazer sobrescreve.` });
     ctx.forceYes = true;
     if (!ctx.o.json) ctx.log(ctx.warnings.at(-1).message);
   }
   const why = ctx.o.why || `undo ${id}`;
+  if (entries.some(isAccountEntry)) return undoAccount(ctx, id, entries, why);
+  if (entries.some(isCatalogEntry)) return undoCatalog(ctx, id, entries, why);
   const op = ['undo', id];
   const { layer } = entries[0];
   if (layer === 'session') {

@@ -1,0 +1,465 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aipex/catalog/1",
+  "description_en": "Model and harness catalog (Spec 010 §3.4, Spec 012 §7.1). Facts only.",
+  "description_pt": "Catálogo de modelos e harnesses (Spec 010 §3.4, Spec 012 §7.1). Apenas fatos.",
+  "x-layers": [
+    "user"
+  ],
+  "x-risk": "neutral",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aipex/catalog/1",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "version": {
+      "type": "integer",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "updated": {
+      "type": "string",
+      "description_en": "ISO date of last catalog update.",
+      "description_pt": "Data ISO da última atualização do catálogo.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "note": {
+      "type": "string",
+      "description_en": "Explanatory note.",
+      "description_pt": "Nota explicativa.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "harnesses": {
+      "type": "object",
+      "description_en": "Harness launch declarations keyed by harness name.",
+      "description_pt": "Declarações de execução por nome de harness.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "fact",
+      "additionalProperties": {
+        "type": "object",
+        "description_en": "One harness entry.",
+        "description_pt": "Uma entrada de harness.",
+        "x-layers": [
+          "user"
+        ],
+        "x-risk": "fact",
+        "required": [
+          "launch"
+        ],
+        "properties": {
+          "launch": {
+            "type": "object",
+            "description_en": "Argv template for launching the harness.",
+            "description_pt": "Modelo de argv para iniciar o harness.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "required": [
+              "command",
+              "model",
+              "effort"
+            ],
+            "properties": {
+              "command": {
+                "type": "array",
+                "description_en": "Base command argv.",
+                "description_pt": "Comando base em argv.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "model": {
+                "type": "array",
+                "description_en": "Model flag template.",
+                "description_pt": "Modelo de flag de modelo.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "effort": {
+                "type": "object",
+                "description_en": "How effort is passed.",
+                "description_pt": "Como o esforço é passado.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact",
+                "required": [
+                  "how"
+                ],
+                "properties": {
+                  "how": {
+                    "type": "string",
+                    "description_en": "Effort passing mechanism.",
+                    "description_pt": "Mecanismo de envio do esforço.",
+                    "x-layers": [
+                      "user"
+                    ],
+                    "x-risk": "fact",
+                    "enum": [
+                      "arg",
+                      "suffix",
+                      "frontmatter",
+                      "none"
+                    ]
+                  },
+                  "arg": {
+                    "type": "array",
+                    "description_en": "Arg template for effort.",
+                    "description_pt": "Modelo de argumento para esforço.",
+                    "x-layers": [
+                      "user"
+                    ],
+                    "x-risk": "fact",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "format": {
+                    "type": "string",
+                    "description_en": "Suffix format string.",
+                    "description_pt": "Formato de sufixo.",
+                    "x-layers": [
+                      "user"
+                    ],
+                    "x-risk": "fact"
+                  },
+                  "map": {
+                    "type": "object",
+                    "description_en": "Effort name mapping.",
+                    "description_pt": "Mapeamento de nomes de esforço.",
+                    "x-layers": [
+                      "user"
+                    ],
+                    "x-risk": "fact",
+                    "additionalProperties": {
+                      "type": "string",
+                      "description_en": "Mapped effort name.",
+                      "description_pt": "Nome de esforço mapeado.",
+                      "x-layers": [
+                        "user"
+                      ],
+                      "x-risk": "fact"
+                    }
+                  }
+                }
+              },
+              "readOnly": {
+                "type": "array",
+                "description_en": "Read-only flag template.",
+                "description_pt": "Modelo de flag somente leitura.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "budget": {
+                "type": "object",
+                "description_en": "Optional budget declaration.",
+                "description_pt": "Declaração opcional de orçamento.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact"
+              }
+            }
+          },
+          "preToolHook": {
+            "type": "boolean",
+            "description_en": "Whether the harness supports pre-tool hooks.",
+            "description_pt": "Se o harness suporta hooks pré-ferramenta.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          }
+        }
+      }
+    },
+    "rungs": {
+      "type": "array",
+      "description_en": "Model rungs available for routing.",
+      "description_pt": "Degraus de modelo disponíveis para roteamento.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "fact",
+      "items": {
+        "type": "object",
+        "description_en": "One model rung.",
+        "description_pt": "Um degrau de modelo.",
+        "x-layers": [
+          "user"
+        ],
+        "x-risk": "fact",
+        "required": [
+          "id",
+          "harness"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description_en": "Unique rung identifier.",
+            "description_pt": "Identificador único do degrau.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "harness": {
+            "type": "string",
+            "description_en": "Harness name.",
+            "description_pt": "Nome do harness.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Model identifier, or null when unknown/unpassed.",
+            "description_pt": "Identificador do modelo, ou null quando desconhecido/não passado.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "verified": {
+            "type": "boolean",
+            "description_en": "False when not yet verified against the live CLI.",
+            "description_pt": "False quando ainda não verificado na CLI ao vivo.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "family": {
+            "type": "string",
+            "description_en": "Model family across harnesses.",
+            "description_pt": "Família do modelo entre harnesses.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "class": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Task class tier, or null if unclassified.",
+            "description_pt": "Classe do modelo, ou null se não classificado.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "capability": {
+            "type": "integer",
+            "description_en": "Capability score (1-10).",
+            "description_pt": "Pontuação de capacidade (1-10).",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "efforts": {
+            "type": "array",
+            "description_en": "Accepted effort levels.",
+            "description_pt": "Níveis de esforço aceitos.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "items": {
+              "type": "string"
+            }
+          },
+          "bucket": {
+            "type": "string",
+            "description_en": "Mix bucket name.",
+            "description_pt": "Nome do balde de mistura.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "costIndex": {
+            "type": "number",
+            "description_en": "Fallback relative cost index.",
+            "description_pt": "Índice relativo de custo de reserva.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "price": {
+            "type": "array",
+            "description_en": "Dated pricing rows.",
+            "description_pt": "Linhas de preço datadas.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "items": {
+              "type": "object",
+              "description_en": "One price row.",
+              "description_pt": "Uma linha de preço.",
+              "x-layers": [
+                "user"
+              ],
+              "x-risk": "fact",
+              "required": [
+                "from",
+                "in",
+                "out",
+                "unit"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description_en": "Effective start date.",
+                  "description_pt": "Data inicial de vigência.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "until": {
+                  "type": "string",
+                  "description_en": "Optional end date.",
+                  "description_pt": "Data final opcional.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "in": {
+                  "type": "number",
+                  "description_en": "Input token price.",
+                  "description_pt": "Preço de token de entrada.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "out": {
+                  "type": "number",
+                  "description_en": "Output token price.",
+                  "description_pt": "Preço de token de saída.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "unit": {
+                  "type": "string",
+                  "description_en": "Price unit.",
+                  "description_pt": "Unidade de preço.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "source": {
+                  "type": "string",
+                  "description_en": "Pricing source.",
+                  "description_pt": "Fonte do preço.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "checkedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description_en": "Date last checked.",
+                  "description_pt": "Data da última checagem.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                }
+              }
+            }
+          },
+          "agents": {
+            "type": "object",
+            "description_en": "Optional effort-to-role agent map.",
+            "description_pt": "Mapa opcional de esforço para agente de papel.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "additionalProperties": {
+              "type": "string",
+              "description_en": "Agent name.",
+              "description_pt": "Nome do agente.",
+              "x-layers": [
+                "user"
+              ],
+              "x-risk": "fact"
+            }
+          },
+          "retired": {
+            "type": "boolean",
+            "description_en": "True when kept for history only and never routed.",
+            "description_pt": "True quando mantido só para histórico e nunca roteado.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "gate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Optional gate override on the rung.",
+            "description_pt": "Gate opcional no degrau.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          }
+        }
+      }
+    }
+  }
+}

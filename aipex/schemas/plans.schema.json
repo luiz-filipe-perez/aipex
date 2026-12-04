@@ -1,0 +1,164 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aipex/plans/1",
+  "description_en": "Subscription plan facts shown at onboarding (Spec 010 §4.1, Spec 012 §7.1).",
+  "description_pt": "Fatos de planos de assinatura mostrados no onboarding (Spec 010 §4.1, Spec 012 §7.1).",
+  "x-layers": [
+    "user"
+  ],
+  "x-risk": "neutral",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aipex/plans/1",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "version": {
+      "type": "integer",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "updated": {
+      "type": "string",
+      "description_en": "ISO date of last plans update.",
+      "description_pt": "Data ISO da última atualização de planos.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "note": {
+      "type": "string",
+      "description_en": "Explanatory note.",
+      "description_pt": "Nota explicativa.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "harnesses": {
+      "type": "object",
+      "description_en": "Plan offers keyed by harness name.",
+      "description_pt": "Ofertas de planos por nome de harness.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "fact",
+      "additionalProperties": {
+        "type": "object",
+        "description_en": "Plan offers for one harness.",
+        "description_pt": "Ofertas de planos para um harness.",
+        "x-layers": [
+          "user"
+        ],
+        "x-risk": "fact",
+        "required": [
+          "offers"
+        ],
+        "properties": {
+          "offers": {
+            "type": "array",
+            "description_en": "Published plan offers.",
+            "description_pt": "Ofertas de planos publicadas.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "items": {
+              "type": "object",
+              "description_en": "One plan offer.",
+              "description_pt": "Uma oferta de plano.",
+              "x-layers": [
+                "user"
+              ],
+              "x-risk": "fact",
+              "required": [
+                "id",
+                "billing"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description_en": "Plan identifier.",
+                  "description_pt": "Identificador do plano.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "label": {
+                  "type": "string",
+                  "description_en": "Human-readable plan description.",
+                  "description_pt": "Descrição legível do plano.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "billing": {
+                  "type": "string",
+                  "description_en": "Billing type (typically subscription).",
+                  "description_pt": "Tipo de cobrança (tipicamente subscription).",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "windows": {
+                  "type": "array",
+                  "description_en": "Quota windows included in the plan.",
+                  "description_pt": "Janelas de cota incluídas no plano.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "capacityUnits": {
+                  "type": "number",
+                  "description_en": "Plan size in base plan units.",
+                  "description_pt": "Tamanho do plano em unidades do plano base.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "source": {
+                  "type": "string",
+                  "description_en": "Published source reference.",
+                  "description_pt": "Referência da fonte publicada.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                },
+                "checkedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description_en": "Date last checked.",
+                  "description_pt": "Data da última checagem.",
+                  "x-layers": [
+                    "user"
+                  ],
+                  "x-risk": "fact"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

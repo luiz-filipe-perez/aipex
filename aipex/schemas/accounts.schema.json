@@ -1,0 +1,288 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "aipex/accounts/1",
+  "description_en": "User accounts and approvers file (Spec 012 §7.1, Spec 016 §3.3). User layer only; never inferred.",
+  "description_pt": "Arquivo de contas e aprovadores do usuário (Spec 012 §7.1, Spec 016 §3.3). Só na camada de usuário; nunca inferido.",
+  "x-layers": [
+    "user"
+  ],
+  "x-risk": "neutral",
+  "type": "object",
+  "required": [
+    "schema"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aipex/accounts/1",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "version": {
+      "type": "integer",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "neutral"
+    },
+    "accounts": {
+      "type": "array",
+      "description_en": "Configured harness accounts.",
+      "description_pt": "Contas de harness configuradas.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "fact",
+      "items": {
+        "type": "object",
+        "description_en": "One account entry.",
+        "description_pt": "Uma entrada de conta.",
+        "x-layers": [
+          "user"
+        ],
+        "x-risk": "fact",
+        "required": [
+          "harness"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "description_en": "Account hash identifier.",
+            "description_pt": "Identificador hash da conta.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "identifier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Optional login identifier.",
+            "description_pt": "Identificador de login opcional.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "harness": {
+            "type": "string",
+            "description_en": "Harness name.",
+            "description_pt": "Nome do harness.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "label": {
+            "type": "string",
+            "description_en": "Human-readable account label.",
+            "description_pt": "Rótulo legível da conta.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "billing": {
+            "type": "string",
+            "description_en": "Billing mode answered by the human.",
+            "description_pt": "Modo de cobrança respondido pela pessoa.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "enum": [
+              "subscription",
+              "api-company",
+              "api-personal",
+              "free",
+              "local",
+              "unknown"
+            ]
+          },
+          "plan": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Subscription plan id, or null.",
+            "description_pt": "Id do plano de assinatura, ou null.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "pool": {
+            "type": "boolean",
+            "description_en": "Whether company API credits are shared with a team.",
+            "description_pt": "Se os créditos de API da empresa são compartilhados com o time.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "windows": {
+            "type": "array",
+            "description_en": "Active quota windows for this account.",
+            "description_pt": "Janelas de cota ativas para esta conta.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hardLimit": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description_en": "Optional spend or credit hard limit.",
+            "description_pt": "Limite rígido opcional de gasto ou crédito.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact",
+            "properties": {
+              "per": {
+                "type": "string",
+                "description_en": "Limit period or unit.",
+                "description_pt": "Período ou unidade do limite.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact",
+                "enum": [
+                  "day",
+                  "month",
+                  "credit"
+                ]
+              },
+              "amount": {
+                "type": "number",
+                "description_en": "Maximum amount.",
+                "description_pt": "Valor máximo.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact"
+              },
+              "currency": {
+                "type": "string",
+                "description_en": "Currency code.",
+                "description_pt": "Código da moeda.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact"
+              },
+              "alertPct": {
+                "type": "array",
+                "description_en": "Alert threshold percentages.",
+                "description_pt": "Percentuais de alerta.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact",
+                "items": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "approver": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Approver key in approvers, or null.",
+            "description_pt": "Chave do aprovador em approvers, ou null.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "answeredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "ISO timestamp when the human answered.",
+            "description_pt": "Timestamp ISO de quando a pessoa respondeu.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "answeredBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Who answered (human).",
+            "description_pt": "Quem respondeu (human).",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          },
+          "payer": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description_en": "Optional payer label.",
+            "description_pt": "Rótulo opcional do pagador.",
+            "x-layers": [
+              "user"
+            ],
+            "x-risk": "fact"
+          }
+        }
+      }
+    },
+    "approvers": {
+      "type": "object",
+      "description_en": "Named approvers referenced by accounts.",
+      "description_pt": "Aprovadores nomeados referenciados pelas contas.",
+      "x-layers": [
+        "user"
+      ],
+      "x-risk": "fact",
+      "additionalProperties": {
+        "description_en": "Approver entry (\"self\" or { label }).",
+        "description_pt": "Entrada de aprovador (\"self\" ou { label }).",
+        "x-layers": [
+          "user"
+        ],
+        "x-risk": "fact",
+        "oneOf": [
+          {
+            "const": "self"
+          },
+          {
+            "type": "object",
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "description_en": "Approver label.",
+                "description_pt": "Rótulo do aprovador.",
+                "x-layers": [
+                  "user"
+                ],
+                "x-risk": "fact"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
