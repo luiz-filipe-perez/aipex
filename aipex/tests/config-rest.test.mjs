@@ -80,11 +80,10 @@ test('reset: always asks, snapshots, skips pause, keeps unknown keys; undo resto
   assert.equal(policy(s).profile, 'frugal');
 });
 
-test('reset --keys limits itself to the glob; --all-state and other layers are refused', () => {
+test('reset --keys limits itself to the glob; other layers are refused', () => {
   const s = mk({ 'user:policy': { caps: { parallel: { max: 1 } }, profile: 'frugal' } });
   assert.equal(run(s, ['reset', '--keys', 'policy.caps.*'], { input: ['y'] }).code, 0);
   assert.deepEqual([policy(s).caps, policy(s).profile], [undefined, 'frugal']);
-  assert.equal(run(s, ['reset', '--all-state'], { input: ['y'] }).code, 2);
   assert.equal(run(s, ['reset', '--layer', 'session'], { input: ['y'] }).code, 7);
   assert.equal(run(s, ['reset', '--layer', 'workspace'], { input: ['y'] }).code, 0, 'nothing to reset is not an error');
 });

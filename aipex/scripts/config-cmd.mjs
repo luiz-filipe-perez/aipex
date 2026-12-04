@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, stateDir } from './lib/paths.mjs';
 import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } from './lib/adjust-core.mjs';
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
-import { writeGuarded, removeGuarded, acquireLock } from './lib/safe-fs.mjs';
+import { writeGuarded, removeGuarded, removeTreeGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange, readUserFiles } from './lib/config-write.mjs';
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
@@ -760,6 +760,7 @@ function undoCmd(ctx, [wanted, ...extra]) {
   const entries = open.filter((e) => group(e) === id);
   if (!entries.length) throw new Fail('UNKNOWN_CHANGE', id || 'last');
   if (isAdj(entries[0])) return undoAdjust(ctx, id, entries, ctx.o.why || `undo ${id}`);
+  if (isResetAllEntry(entries[0])) return undoResetAll(ctx, id, entries[0], ctx.o.why || `undo ${id}`);
   const touchedAccts = new Set(entries.map((e) => acctIdOf(e.key)).filter(Boolean));
   const later = open.slice(open.indexOf(entries.at(-1)) + 1).filter((e) => entries.some((x) => x.key === e.key) || (touchedAccts.size > 0 && touchedAccts.has(acctIdOf(e.key))));
   if (later.length) {
@@ -941,9 +942,159 @@ function unsetCmd(ctx, [key, ...extra]) {
 const globRe = (g) => new RegExp(`^${g.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 const fileLeaves = (files) => new Map([...flat(files.policy.obj, 'policy', new Map()), ...flat(files.config.obj, '', new Map())]);
 
+function resetAllState(ctx) {
+  if (ctx.o.keys || ctx.o.layer) throw new Fail('USAGE');
+  const uDir = userDir(ctx.env);
+  const wDir = ctx.workspace ? stateDir(ctx.workspace) : null;
+  const noFollow = (p, label) => {
+    let st;
+    try { st = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') return null; throw new Fail('FILE_UNREADABLE', label); }
+    if (st.isSymbolicLink()) throw new Fail('FILE_UNREADABLE', label);
+    return st;
+  };
+  noFollow(uDir, 'user');
+  noFollow(path.join(uDir, 'state'), 'state');
+  if (wDir) noFollow(wDir, 'workspace');
+
+  const layerPlan = [];
+  for (const layer of ['user', ...(ctx.workspace ? ['workspace'] : [])]) {
+    const files = readFiles(ctx, layer);
+    for (const n of ['policy', 'config']) noFollow(files[n].file, `${layer}/${n}.json`);
+    const edits = [...fileLeaves(files).keys()].filter((k) => k !== 'policy.pause' && specFor(k)).map((key) => ({ key, to: undefined }));
+    const touched = new Set();
+    for (const { key, to } of edits) {
+      const { file, path: p } = place(key);
+      const from = getAt(files[file].next, p);
+      if (same(from, to)) continue;
+      setAt(files[file].next, p, undefined);
+      files[file].changed = true;
+      touched.add(file);
+    }
+    if (touched.size) layerPlan.push({ layer, files, edits, touched });
+  }
+
+  const stateTargets = [];
+  for (const row of ['overrides', 'limits', 'hints', 'approvals']) {
+    const f = userPath(ctx.env, row);
+    const st = noFollow(f, `state/${row}.json`);
+    if (st) {
+      if (!st.isFile()) throw new Fail('FILE_UNREADABLE', `state/${row}.json`);
+      const text = readRegularIn(f, uDir);
+      stateTargets.push({ rel: `state/${row}.json`, file: f, text });
+    }
+  }
+  const reviewsDir = userPath(ctx.env, 'reviews');
+  const revSt = noFollow(reviewsDir, 'state/reviews');
+  let hasReviewsDir = false;
+  if (revSt) {
+    if (!revSt.isDirectory()) throw new Fail('FILE_UNREADABLE', 'state/reviews');
+    hasReviewsDir = true;
+    for (const name of fs.readdirSync(reviewsDir).sort()) {
+      const f = path.join(reviewsDir, name);
+      const st = noFollow(f, `state/reviews/${name}`);
+      if (!st || !st.isFile()) throw new Fail('FILE_UNREADABLE', `state/reviews/${name}`);
+      stateTargets.push({ rel: `state/reviews/${name}`, file: f, text: readRegularIn(f, uDir) });
+    }
+  }
+
+  const diff = layerPlan.flatMap((lp) => lp.edits.filter((e) => lp.touched.has(place(e.key).file)).map((e) => ({ layer: lp.layer, key: e.key, from: getAt(lp.files[place(e.key).file].obj, place(e.key).path), to: null })));
+  const removed = stateTargets.map((t) => t.rel);
+  if (!diff.length && !removed.length && !hasReviewsDir) {
+    return out(ctx, { changed: false, changeId: null, diff: [], removed: [] }, ['Already so; nothing to write. / Já está assim; nada a gravar.']);
+  }
+
+  const snapFiles = [];
+  for (const lp of layerPlan) {
+    for (const n of lp.touched) {
+      const raw = readText(lp.files[n].file);
+      if (raw !== null) snapFiles.push({ rel: `${lp.layer}/${n}.json`, text: raw });
+    }
+  }
+  for (const t of stateTargets) snapFiles.push({ rel: t.rel, text: t.text });
+  const fileList = snapFiles.map((s) => s.rel);
+
+  const summary = `reset --all-state: ${diff.length} key(s), ${removed.length} state file(s) (${fileList.join(', ') || 'reviews/'})`;
+  const data = { changed: false, changeId: null, diff, removed, files: fileList, raisesSpend: false, raisesPermissiveness: false };
+  const g = gate(ctx, { op: ['reset', 'all-state'], bind: sha(JSON.stringify(fileList)), need: true, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: null });
+  if ('done' in g) return g.done;
+
+  const id = newChangeId(ctx.now);
+  const snapDir = path.join(userPath(ctx.env, 'snapshots'), id);
+  const userRoots = [uDir];
+  for (const sf of snapFiles) writeGuarded(path.join(snapDir, sf.rel), sf.text, userRoots);
+
+  const at = new Date(ctx.now).toISOString();
+  const entry = {
+    schema: 'aipex/journal/1', id: `${id}-1`, change: id, at, layer: 'user', key: 'state.*',
+    from: { files: fileList }, to: null,
+    actor: { kind: 'reset', label: 'cli' }, why: ctx.o.why || 'reset --all-state', via: 'reset',
+    approvedBy: g.approvedBy, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: null,
+    files: fileList, workspace: ctx.workspace || null,
+  };
+  writeGuarded(userPath(ctx.env, 'journal'), `${JSON.stringify(entry)}\n`, userRoots, { append: true });
+
+  for (const lp of layerPlan) {
+    const roots = lp.layer === 'workspace' ? [uDir, wDir] : userRoots;
+    for (const n of lp.touched) writeGuarded(lp.files[n].file, fileBody(n, lp.files[n].next), roots);
+  }
+  for (const t of stateTargets) if (!t.rel.startsWith('state/reviews/')) removeGuarded(t.file, userRoots);
+  if (hasReviewsDir) removeTreeGuarded(reviewsDir, userRoots);
+
+  return out(ctx, { ...data, changed: true, changeId: id }, [summary, `${id} applied. Undo: aipex undo ${id}`]);
+}
+
+const isResetAllEntry = (e) => e?.actor?.kind === 'reset' && e?.via === 'reset' && e?.key === 'state.*';
+
+function undoResetAll(ctx, id, entry, why) {
+  const files = Array.isArray(entry.files) ? entry.files : Array.isArray(entry.from?.files) ? entry.from.files : [];
+  const uDir = userDir(ctx.env);
+  const snapDir = path.join(uDir, 'state', 'snapshots', id);
+  const needsWs = files.some((f) => f.startsWith('workspace/'));
+  const ws = ctx.workspace || entry.workspace || null;
+  if (needsWs && !ws) throw new Fail('NO_STATE_DIR');
+  const wDir = ws ? stateDir(ws) : null;
+  const targetFor = (rel) => {
+    if (rel === 'user/policy.json') return { file: userPath(ctx.env, 'policy'), roots: [uDir] };
+    if (rel === 'user/config.json') return { file: userPath(ctx.env, 'config'), roots: [uDir] };
+    if (rel === 'workspace/policy.json') return { file: wsPath(ws, 'policy'), roots: [uDir, wDir] };
+    if (rel === 'workspace/config.json') return { file: wsPath(ws, 'config'), roots: [uDir, wDir] };
+    if (rel === 'state/overrides.json') return { file: userPath(ctx.env, 'overrides'), roots: [uDir] };
+    if (rel === 'state/limits.json') return { file: userPath(ctx.env, 'limits'), roots: [uDir] };
+    if (rel === 'state/hints.json') return { file: userPath(ctx.env, 'hints'), roots: [uDir] };
+    if (rel === 'state/approvals.json') return { file: userPath(ctx.env, 'approvals'), roots: [uDir] };
+    if (rel.startsWith('state/reviews/') && !rel.slice('state/reviews/'.length).includes('/') && !rel.includes('..')) {
+      return { file: path.join(userPath(ctx.env, 'reviews'), rel.slice('state/reviews/'.length)), roots: [uDir] };
+    }
+    throw new Fail('UNDO_UNSUPPORTED', rel);
+  };
+  const restored = [];
+  for (const rel of files) {
+    const { file, roots } = targetFor(rel);
+    let text;
+    try { text = readRegularIn(path.join(snapDir, rel), snapDir); } catch { throw new Fail('FILE_UNREADABLE', rel); }
+    restored.push({ rel, file, roots, text });
+  }
+  const summary = `undo ${id}: restore ${files.length} file(s) (${files.join(', ')})`;
+  const data = { changed: false, changeId: null, restored: files, raisesSpend: false, raisesPermissiveness: false };
+  const g = gate(ctx, { op: ['undo', id], bind: id, need: true, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: null });
+  if ('done' in g) return g.done;
+
+  for (const r of restored) writeGuarded(r.file, r.text, r.roots);
+  const undoId = newChangeId(ctx.now);
+  const at = new Date(ctx.now).toISOString();
+  const undoEntry = {
+    schema: 'aipex/journal/1', id: `${undoId}-1`, change: undoId, at, layer: 'user', key: 'state.*',
+    from: null, to: { files }, actor: actorOf(ctx), why, via: 'undo',
+    approvedBy: g.approvedBy, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: id,
+  };
+  writeGuarded(userPath(ctx.env, 'journal'), `${JSON.stringify(undoEntry)}\n`, [uDir], { append: true });
+  return out(ctx, { ...data, changed: true, changeId: undoId }, [summary, `${undoId} applied.`]);
+}
+
 /** Reset: every known key of one file layer goes back to the layer below. Always asks for a human yes (even a saving). `policy.pause` is only `pause`/`resume`'s. */
 function resetCmd(ctx, rest) {
-  if (rest.length || ctx.o.allState) throw new Fail(rest.length ? 'USAGE' : 'NOT_BUILT', '--all-state');
+  if (rest.length) throw new Fail('USAGE');
+  if (ctx.o.allState) return resetAllState(ctx);
   const layer = fileLayer(ctx);
   const re = ctx.o.keys ? globRe(ctx.o.keys) : null;
   const edits = [...fileLeaves(readFiles(ctx, layer)).keys()].filter((k) => k !== 'policy.pause' && specFor(k) && (!re || re.test(k))).map((key) => ({ key, to: undefined }));

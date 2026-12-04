@@ -31,6 +31,7 @@ VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor
   NO_STATE_DIR: ['This folder has no AIPEx state directory. Run `aipex` with no command (that installs) or `aipex migrate` first.', 'Esta pasta não tem diretório de estado do AIPEx. Rode `aipex` sem comando (isso instala) ou `aipex migrate` primeiro.'],
   CONFLICT_LAYERS: ['`{key}` is set in multiple layers with different values; `{winner}` wins.', '`{key}` está definido em múltiplas camadas com valores diferentes; `{winner}` vence.'],
   CATALOG_STALE: ['Catalog facts are older than 30 days (updated {date}). Run: aipex catalog refresh', 'Os dados do catálogo têm mais de 30 dias (atualizado em {date}). Rode: aipex catalog refresh'],
+  CATALOG_STALE_MODELS: ['{count} new model(s) in review {reviewId} are not in the catalog yet. Run: aipex catalog apply {reviewId}', '{count} modelo(s) novo(s) na revisão {reviewId} ainda não estão no catálogo. Rode: aipex catalog apply {reviewId}'],
   PLANS_STALE: ['Plan facts are older than 30 days (updated {date}).', 'Os dados de planos têm mais de 30 dias (atualizado em {date}).'],
   OVERRIDE_EXPIRING: ['Temporary override `{key}` expires within 24 hours ({date}).', 'A sobreposição temporária `{key}` termina em até 24 horas ({date}).'],
   OVERRIDE_RAISING_ACTIVE: ['Temporary override `{key}` is active and raises spend or permissiveness.', 'A sobreposição temporária `{key}` está ativa e eleva gasto ou permissividade.'],
@@ -59,7 +60,7 @@ export const syncText = (id, lang, vars = {}) => SYNC[id][lang === 'pt' ? 1 : 0]
 /** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
 export function messages(id, key = '', vars = {}) {
   const [en, pt] = M[id] || [id, id];
-  const fill = (s) => s.replace(/\{key\}/g, key).replace(/\{(winner|date|envVar|harness|account)\}/g, (_, k) => vars[k] ?? '');
+  const fill = (s) => s.replace(/\{key\}/g, key).replace(/\{(winner|date|envVar|harness|account|count|reviewId)\}/g, (_, k) => vars[k] ?? '');
   return { message_en: fill(en), message_pt: fill(pt) };
 }
 

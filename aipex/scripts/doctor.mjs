@@ -186,12 +186,40 @@ export function configFindings({
     }
   }
 
-  // 3. CATALOG_STALE (age > 30 days)
+  // 3. CATALOG_STALE (age > 30 days OR latest pending review has new models for current catalogHash)
   if (catalog) {
     const updated = typeof catalog.updated === 'string' ? catalog.updated : null;
     const ts = updated ? Date.parse(updated) : NaN;
-    if (!Number.isFinite(ts) || (now - ts) > STALE_MS) {
-      out.push({ id: 'CATALOG_STALE', severity: 'warn', account: null, updated, ...messages('CATALOG_STALE', '', { date: updated || 'unknown' }) });
+    const ageStale = !Number.isFinite(ts) || (now - ts) > STALE_MS;
+    let newModels = 0;
+    let reviewId = null;
+    try {
+      const revDir = userPath(env, 'reviews');
+      if (fs.lstatSync(revDir).isDirectory()) {
+        const files = fs.readdirSync(revDir).filter((f) => /^cr-\d{8}T\d{6}-[0-9a-f]{4}\.json$/.test(f)).sort();
+        let latest = null;
+        for (const f of files) {
+          const p = path.join(revDir, f);
+          try {
+            if (!fs.lstatSync(p).isFile()) continue;
+            const rev = JSON.parse(fs.readFileSync(p, 'utf8'));
+            if (isObj(rev) && rev.schema === 'aipex/catalog-review/1' && typeof rev.id === 'string' && typeof rev.catalogHash === 'string' && Array.isArray(rev.changes)) {
+              const cAt = typeof rev.createdAt === 'string' ? Date.parse(rev.createdAt) : 0;
+              if (!latest || cAt >= latest.cAt) latest = { rev, cAt };
+            }
+          } catch {}
+        }
+        if (latest && latest.rev.catalogHash === catalog.hash) {
+          const count = latest.rev.changes.filter((c) => c && c.kind === 'new-model').length;
+          if (count > 0) { newModels = count; reviewId = latest.rev.id; }
+        }
+      }
+    } catch {}
+    if (ageStale || newModels > 0) {
+      const msg = ageStale
+        ? messages('CATALOG_STALE', '', { date: updated || 'unknown' })
+        : messages('CATALOG_STALE_MODELS', '', { count: String(newModels), reviewId });
+      out.push({ id: 'CATALOG_STALE', severity: 'warn', account: null, updated, ...(newModels > 0 ? { newModels, reviewId } : {}), ...msg });
     }
   }
 
