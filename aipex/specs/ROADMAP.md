@@ -45,11 +45,10 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 
 | Spec:section | Item | What is missing | Size |
 |---|---|---|---|
-| [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | built on w/undo: `aipex undo <change-id>` reverts adjustments (012 §3) | S |
 | [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi (alpha) | Need the owner's accounts; adapters stay at `usage: none` | M |
 | [032](032-marketplace-packaging.md) | Live `**verify**` fields, publishing | Open questions Q1/Q2/Q4/Q5 (public name)/Q7 (marketplace accounts) | M |
 | [029](029-fork-of-aipe.md) §8 | First real sync PR (step 12), rename or archive of the old repository (step 10), first contribution to AIPe (step 13) | The merge itself and the owner's calls | M |
-| [022](022-verification-release.md) §3.4 | Gate 5 re-run after the history rewrite of the fork import, gate 3 (`win32`), tag `v0.2.0` | Not re-run; never tagged | S |
+| [022](022-verification-release.md) §3.4 | Gate 3 (`win32`) | Deferred to a later release; tag `aipex-v0.2.0` exists (pre-release, "tested on Linux only"); the fork history is kept as is by the owner's decision (2026-12-04) | S |
 
 ## 2. No spec yet
 
