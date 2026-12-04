@@ -9,8 +9,9 @@ import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
-import { loadCatalog } from './lib/catalog.mjs';
+import { loadCatalog, mergePlans } from './lib/catalog.mjs';
 import { catalogGaps, catalogGapFixable } from './lib/route-core.mjs';
+import { SECRET, hasSecret } from './config-cmd.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { measureBudget, worstSessionStart } from './lib/budget-core.mjs';
 import { pruneSnapshots } from './lib/snapshots.mjs';
@@ -124,6 +125,176 @@ export function pathFindings({ ws, env }) {
   return out;
 }
 
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const canonical = (v) => {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  if (isObj(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
+  return JSON.stringify(v);
+};
+const getEffectiveVal = (eff, key) => {
+  if (!eff) return undefined;
+  if (key === 'policy.preset') return eff.preset;
+  let cur = eff;
+  for (const s of key.split('.')) { if (!isObj(cur) || !(s in cur)) return undefined; cur = cur[s]; }
+  return cur;
+};
+const readTextSafe = (file) => {
+  try { return { exists: true, text: fs.readFileSync(file, 'utf8') }; }
+  catch (e) { return e && e.code === 'ENOENT' ? { exists: false } : { exists: true, error: true }; }
+};
+const scanExecKeys = (obj, prefix = '', out = []) => {
+  if (!isObj(obj)) return out;
+  for (const [k, v] of Object.entries(obj)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (/command/i.test(k) || key === 'limits.cli') out.push(key);
+    else if (isObj(v)) scanExecKeys(v, key, out);
+  }
+  return out;
+};
+const HARNESS_API_ENV = {
+  claude: ['ANTHROPIC_API_KEY', 'CLAUDE_API_KEY'],
+  codex: ['OPENAI_API_KEY', 'CODEX_API_KEY'],
+  gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+  kimi: ['KIMI_API_KEY', 'MOONSHOT_API_KEY'],
+};
+const STALE_MS = 30 * 86400_000;
+const DAY_MS = 24 * 3600_000;
+const SKEW_MS = 5 * 60_000;
+
+/** Spec 012 §8 configuration findings (pure over effective/warnings/catalog/plans + read-only layer/journal checks). */
+export function configFindings({
+  effective = null, warnings = [], catalog = null, plans = null, userPlansRaw = null,
+  env = process.env, ws = null, now = nowMs(undefined, env), clockMaxAt = null,
+} = {}) {
+  const out = [];
+
+  // 1. CONFLICT_LAYERS (configured layers user/workspace/session, excluding default)
+  if (effective && isObj(effective.provenance)) {
+    for (const [key, p] of Object.entries(effective.provenance)) {
+      if (!p || p.layer === 'default' || !Array.isArray(p.overrode)) continue;
+      const winCan = canonical(getEffectiveVal(effective, key));
+      if (p.overrode.some((o) => o && o.layer !== 'default' && canonical(o.value) !== winCan)) {
+        out.push({ id: 'CONFLICT_LAYERS', severity: 'warn', account: null, key, winner: p.layer, ...messages('CONFLICT_LAYERS', key, { winner: p.layer }) });
+      }
+    }
+  }
+
+  // 2. WORKSPACE_LOOSENS (reuses loader warnings)
+  for (const w of warnings || []) {
+    if (w && w.id === 'WORKSPACE_LOOSENS') {
+      out.push({ id: 'WORKSPACE_LOOSENS', severity: 'warn', account: null, key: w.key, ...messages('WORKSPACE_LOOSENS', w.key) });
+    }
+  }
+
+  // 3. CATALOG_STALE (age > 30 days)
+  if (catalog) {
+    const updated = typeof catalog.updated === 'string' ? catalog.updated : null;
+    const ts = updated ? Date.parse(updated) : NaN;
+    if (!Number.isFinite(ts) || (now - ts) > STALE_MS) {
+      out.push({ id: 'CATALOG_STALE', severity: 'warn', account: null, updated, ...messages('CATALOG_STALE', '', { date: updated || 'unknown' }) });
+    }
+  }
+
+  // 4. PLANS_STALE (age > 30 days)
+  const pObj = plans || mergePlans(userPlansRaw);
+  const plansUpdated = (userPlansRaw && typeof userPlansRaw.updated === 'string' ? userPlansRaw.updated : null) || (typeof pObj.updated === 'string' ? pObj.updated : null);
+  const plansTs = plansUpdated ? Date.parse(plansUpdated) : NaN;
+  if (!Number.isFinite(plansTs) || (now - plansTs) > STALE_MS) {
+    out.push({ id: 'PLANS_STALE', severity: 'warn', account: null, updated: plansUpdated, ...messages('PLANS_STALE', '', { date: plansUpdated || 'unknown' }) });
+  }
+
+  // 5 & 6. OVERRIDE_EXPIRING (<= 24h) and OVERRIDE_RAISING_ACTIVE
+  for (const ov of effective?.overrides?.active || []) {
+    const exp = Date.parse(ov.expiresAt);
+    if (Number.isFinite(exp) && exp > now && (exp - now) <= DAY_MS) {
+      out.push({ id: 'OVERRIDE_EXPIRING', severity: 'info', account: null, overrideId: ov.id, expiresAt: ov.expiresAt, ...messages('OVERRIDE_EXPIRING', ov.id, { date: ov.expiresAt }) });
+    }
+    if (ov.raises === true) {
+      out.push({ id: 'OVERRIDE_RAISING_ACTIVE', severity: 'info', account: null, overrideId: ov.id, expiresAt: ov.expiresAt, ...messages('OVERRIDE_RAISING_ACTIVE', ov.id) });
+    }
+  }
+
+  // 7. CLOCK_SKEW (read-only: compare now against existing recorded timestamps)
+  let maxAt = typeof clockMaxAt === 'number' && Number.isFinite(clockMaxAt) ? clockMaxAt : null;
+  const bumpAt = (iso) => {
+    const t = typeof iso === 'string' ? Date.parse(iso) : NaN;
+    if (Number.isFinite(t) && (maxAt === null || t > maxAt)) maxAt = t;
+  };
+  const jFiles = [['user/journal.jsonl', userPath(env, 'journal')], ...(ws ? [['workspace/journal.jsonl', wsPath(ws, 'journal')]] : [])];
+  for (const [label, file] of jFiles) {
+    const r = readTextSafe(file);
+    if (!r.exists) continue;
+    if (r.error) {
+      out.push({ id: 'JOURNAL_BROKEN', severity: 'error', account: null, key: label, ...messages('JOURNAL_BROKEN', label) });
+      continue;
+    }
+    let broken = false;
+    for (const line of r.text.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      let entry = null;
+      try { entry = JSON.parse(trimmed); } catch { broken = true; break; }
+      const atTs = isObj(entry) && typeof entry.at === 'string' ? Date.parse(entry.at) : NaN;
+      if (!isObj(entry) || entry.schema !== 'aipex/journal/1' || typeof entry.id !== 'string' || !entry.id
+        || !Number.isFinite(atTs) || typeof entry.layer !== 'string' || !entry.layer || typeof entry.key !== 'string' || !entry.key) {
+        broken = true;
+        break;
+      }
+      bumpAt(entry.at);
+    }
+    if (broken) out.push({ id: 'JOURNAL_BROKEN', severity: 'error', account: null, key: label, ...messages('JOURNAL_BROKEN', label) });
+  }
+  const ovRaw = readJson(userPath(env, 'overrides'));
+  if (ovRaw && Array.isArray(ovRaw.overrides)) {
+    for (const ov of ovRaw.overrides) if (isObj(ov)) bumpAt(ov.createdAt);
+  }
+  if (maxAt !== null && now < maxAt - SKEW_MS) {
+    out.push({ id: 'CLOCK_SKEW', severity: 'warn', account: null, ...messages('CLOCK_SKEW') });
+  }
+
+  // 8, 9 & 11. EXEC_IN_SHARED, SECRET_IN_CONFIG, SCHEMA_OLD across layer files
+  const layerTargets = [['user', ['policy', 'config', 'accounts', 'catalog', 'plans', 'overrides']], ...(ws ? [['workspace', ['policy', 'config']]] : [])];
+  for (const [layer, names] of layerTargets) {
+    for (const n of names) {
+      const file = layer === 'workspace' ? wsPath(ws, n) : userPath(env, n);
+      const r = readTextSafe(file);
+      if (!r.exists || r.error) continue;
+      let j = null;
+      try { j = JSON.parse(r.text); } catch { /* loader reports VAL_JSON */ }
+      if (SECRET.test(r.text) || (j !== null && hasSecret(j))) {
+        const label = `${layer}/${n}.json`;
+        out.push({ id: 'SECRET_IN_CONFIG', severity: 'error', account: null, key: label, ...messages('SECRET_IN_CONFIG', label) });
+      }
+      if (isObj(j)) {
+        const m = typeof j.schema === 'string' ? /\/(\d+)$/.exec(j.schema) : null;
+        const schemaVer = m ? Number(m[1]) : null;
+        if ((Number.isInteger(j.version) && j.version < 1) || (schemaVer !== null && schemaVer < 1)) {
+          const label = `${layer}/${n}.json`;
+          out.push({ id: 'SCHEMA_OLD', severity: 'error', account: null, key: label, ...messages('SCHEMA_OLD', label) });
+        }
+        if (layer === 'workspace') {
+          const execKeys = scanExecKeys(j, n === 'policy' ? 'policy' : '');
+          for (const k of execKeys) {
+            out.push({ id: 'EXEC_IN_SHARED', severity: 'error', account: null, key: k, ...messages('EXEC_IN_SHARED', k) });
+          }
+        }
+      }
+    }
+  }
+
+  // 10. ENV_BILLING_TRAP (env var puts harness in pay-per-use while account says subscription)
+  for (const a of effective?.accounts || []) {
+    if (a.billing !== 'subscription') continue;
+    for (const envVar of HARNESS_API_ENV[a.harness] || []) {
+      if (typeof env?.[envVar] === 'string' && env[envVar].trim().length > 0) {
+        out.push({ id: 'ENV_BILLING_TRAP', severity: 'warn', account: a.label, harness: a.harness, envVar, ...messages('ENV_BILLING_TRAP', envVar, { envVar, harness: a.harness, account: a.label }) });
+      }
+    }
+  }
+
+  return out;
+}
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Spec 014 §4.4: fixed per-session cost, item by item. Read-only; exit 4 when an item is over its cap (012 §2). */
@@ -168,22 +339,35 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (fixed && !o.json) log(lang === 'pt' ? `Cópias antigas removidas: ${fixed.length}` : `Old snapshots removed: ${fixed.length}`);
   const ws = findWorkspace(env);
   const r = loadEffectiveConfig({ workspace: ws, env });
+  const cat = loadCatalog({ env });
+  const catalog = cat.ok ? cat.catalog : null;
+  const userPlansRaw = readJson(userPath(env, 'plans'));
+  const now = nowMs(undefined, env);
   if (!r.ok) {
+    const preFindings = configFindings({ effective: null, warnings: [], catalog, userPlansRaw, env, ws, now });
+    if (r.errors.every((e) => e.id === 'EXEC_FORBIDDEN') || preFindings.some((f) => f.id === 'SCHEMA_OLD')) {
+      const findings = [...preFindings, ...pathFindings({ ws, env })];
+      if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
+      else {
+        for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
+        if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');
+      }
+      return findings.some((f) => f.severity !== 'info') ? 4 : 0;
+    }
     const errors = r.errors.map((e) => ({ id: e.id, key: e.key, ...messages(e.id, e.key) }));
     if (o.json) log(JSON.stringify({ ok: false, command: 'doctor', schemaVersion: 1, data: null, warnings: [], errors, needsApproval: null }, null, 2));
     else for (const e of errors) err(`${e.id}: ${e[`message_${lang}`]}`);
     return 3;
   }
   const store = readJson(userPath(env, 'limits'));
-  const cat = loadCatalog({ env });
-  const catalog = cat.ok ? cat.catalog : null;
   const userCfg = readUserConfig(env);
-  const now = nowMs(undefined, env);
   const findings = [...limitsFindings({
     effective: r.effective, now,
     observations: store && Array.isArray(store.observations) ? store.observations : [],
     rungs: catalog && Array.isArray(catalog.rungs) ? catalog.rungs : [],
     manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog, env, ws,
+  }), ...configFindings({
+    effective: r.effective, warnings: r.warnings || [], catalog, userPlansRaw, env, ws, now,
   }), ...pathFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {

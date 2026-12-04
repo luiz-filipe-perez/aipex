@@ -259,7 +259,10 @@ test('V13, V14, V15, V17, V23: 5000 limit + performance, delete, purge, doctor c
   assert.ok(!fs.existsSync(userPath(s.env, 'value')));
 
   // V23: VALUE_ON_NO_ENTRIES fires when journal has value.enabled: true >= 30 days before AIPEX_NOW
-  const sDoc = env0();
+  const sDoc = env0({
+    'user:catalog': { schema: 'aipex/catalog/1', version: 1, updated: '2026-12-20' },
+    'user:plans': { schema: 'aipex/plans/1', updated: '2026-12-20' },
+  });
   const rOn = run(sDoc, ['on', '--json'], { input: ['y'] });
   assert.equal(rOn.code, 0);
   sDoc.env.AIPEX_NOW = '2026-12-26T12:00:00Z';

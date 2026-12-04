@@ -83,8 +83,8 @@ function setAt(o, p, v) {
   if (!Object.keys(o[k]).length) delete o[k];
   return o;
 }
-const SECRET = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY)/;
-const hasSecret = (v) => SECRET.test(JSON.stringify(v ?? null));
+export const SECRET = /(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|AKIA[0-9A-Z]{16}|AIza[\w-]{30,}|xox[abprs]-[\w-]{10,}|eyJ[\w-]{10,}\.[\w-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY)/;
+export const hasSecret = (v) => SECRET.test(JSON.stringify(v ?? null));
 
 /** Which file holds a key and the path inside it (`policy.json` holds the policy object itself). */
 const place = (key) => { const s = key.split('.'); return s[0] === 'policy' ? { file: 'policy', path: s.slice(1) } : { file: 'config', path: s }; };

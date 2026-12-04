@@ -11,6 +11,17 @@ Status: partial. Audited 2026-12-02 (see [STATUS-AUDIT](STATUS-AUDIT.md)) and ex
 - **Newer schema.** A write command (`set`, `unset`, `reset`, `import`) refuses a file whose `version` is above 1 with `SCHEMA_NEWER` (exit 3) instead of rewriting it as version 1 (A38).
 - **`doctor --fix-safe`** deletes only snapshot folders beyond both the newest 20 and 90 days, named as a change id, never a link; it changes no configuration value, so it asks nothing.
 - **Schemas.** `schemas/policy.schema.json` and `schemas/config.schema.json` are generated from the key table by `node scripts/gen-schemas.mjs`; a test fails when they drift or a property lacks `x-layers`/`x-risk` (A8). Tests: `tests/config-rest.test.mjs`.
+
+### Decisions of the doctor slice (2026-12-04; the owner may override)
+
+- **`CONFLICT_LAYERS`** compares configured layers (`user`, `workspace`, `session`), excluding `default`, and fires when two of them set the same key to different values (showing the winning layer).
+- **`CATALOG_STALE` & `PLANS_STALE`** fire when `updated` is missing/invalid or older than 30 days (`now - Date.parse(updated) > 30d`); the CLI model-discovery branch of `CATALOG_STALE` stays out of scope here.
+- **`CLOCK_SKEW`** compares `now` against the newest valid timestamp already recorded in existing state files (`user`/`workspace` `journal.jsonl`, `overrides.json`) without creating any file, firing when `now` is more than 5 minutes behind it.
+- **`EXEC_IN_SHARED`** inspects workspace `policy.json` and `config.json` for command keys (`/command/i` or `limits.cli`); when `loadEffectiveConfig` fails only with `EXEC_FORBIDDEN`, `doctor` still emits `EXEC_IN_SHARED` in `findings` and exits 4.
+- **`SECRET_IN_CONFIG`** reuses the `config validate` secret detector across `user` (`policy`, `config`, `accounts`, `catalog`, `plans`, `overrides`) and `workspace` (`policy`, `config`) files, never printing the secret value.
+- **`ENV_BILLING_TRAP`** warns when a `subscription` account's harness has a pay-per-use API key env var set (`claude`: `ANTHROPIC_API_KEY`, `CLAUDE_API_KEY`; `codex`: `OPENAI_API_KEY`, `CODEX_API_KEY`; `gemini`: `GEMINI_API_KEY`, `GOOGLE_API_KEY`; `kimi`: `KIMI_API_KEY`, `MOONSHOT_API_KEY`), naming the variable only and never fixing it.
+- **`SCHEMA_OLD`** fires on layer files with integer `version < 1` or `schema` ending in `/0` (hand-written files without `version` remain version 1).
+- **`JOURNAL_BROKEN`** checks existing `user` and `workspace` `journal.jsonl` files; fires if unreadable or any non-empty line is not a JSON object with `schema: "aipex/journal/1"`, `id`, valid `at`, `layer`, and `key`.
 Related: router ([010](010-router.md)), [Spec 013](013-project-adjustments.md), [Spec 017](017-usage-limits.md) (usage limits), [Spec 019](019-agentistics-adapter.md) (optional Agentistics adapter).
 Names: CLI `aipex`, env prefix `AIPEX_`. Paths: see [Spec 015](015-state-paths-migration.md), the single source of the tree. Effective object: [Spec 016](016-effective-config.md).
 

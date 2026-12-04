@@ -29,6 +29,17 @@ VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor
   UPSTREAM_ABSENT: ['No upstream policy folder or file was found; proposals were generated from AIPEx configuration.', 'Nenhuma pasta ou arquivo de política upstream foi encontrado; as propostas foram geradas a partir da configuração do AIPEx.'],
   UPSTREAM_UNREADABLE: ['An upstream policy file or folder cannot be read or resolves outside the workspace.', 'Um arquivo ou pasta de política upstream não pode ser lido ou aponta para fora do workspace.'],
   NO_STATE_DIR: ['This folder has no AIPEx state directory. Run `aipex` with no command (that installs) or `aipex migrate` first.', 'Esta pasta não tem diretório de estado do AIPEx. Rode `aipex` sem comando (isso instala) ou `aipex migrate` primeiro.'],
+  CONFLICT_LAYERS: ['`{key}` is set in multiple layers with different values; `{winner}` wins.', '`{key}` está definido em múltiplas camadas com valores diferentes; `{winner}` vence.'],
+  CATALOG_STALE: ['Catalog facts are older than 30 days (updated {date}). Run: aipex catalog refresh', 'Os dados do catálogo têm mais de 30 dias (atualizado em {date}). Rode: aipex catalog refresh'],
+  PLANS_STALE: ['Plan facts are older than 30 days (updated {date}).', 'Os dados de planos têm mais de 30 dias (atualizado em {date}).'],
+  OVERRIDE_EXPIRING: ['Temporary override `{key}` expires within 24 hours ({date}).', 'A sobreposição temporária `{key}` termina em até 24 horas ({date}).'],
+  OVERRIDE_RAISING_ACTIVE: ['Temporary override `{key}` is active and raises spend or permissiveness.', 'A sobreposição temporária `{key}` está ativa e eleva gasto ou permissividade.'],
+  CLOCK_SKEW: ['The system clock moved backwards more than 5 minutes; active overrides were kept.', 'O relógio do sistema voltou mais de 5 minutos; sobreposições ativas foram mantidas.'],
+  EXEC_IN_SHARED: ['A command was found in a workspace file (`{key}`). Commands are only allowed in your user config.', 'Foi encontrado um comando em um arquivo do projeto (`{key}`). Comandos só valem na sua configuração de usuário.'],
+  SECRET_IN_CONFIG: ['A secret-shaped string was found in `{key}`. Remove it and use a vault reference instead.', 'Foi encontrada uma string com forma de segredo em `{key}`. Remova e use uma referência do cofre.'],
+  ENV_BILLING_TRAP: ['Environment variable `{envVar}` is set and may switch `{harness}` ({account}) to pay-per-use while your account is marked subscription.', 'A variável de ambiente `{envVar}` está definida e pode colocar `{harness}` ({account}) em pagamento por uso enquanto a conta diz assinatura.'],
+  SCHEMA_OLD: ['`{key}` uses an old schema version and needs migration. Run: aipex config migrate', '`{key}` usa uma versão de schema antiga e precisa de migração. Rode: aipex config migrate'],
+  JOURNAL_BROKEN: ['Journal `{key}` is unreadable or contains an invalid entry for `aipex/journal/1`.', 'O journal `{key}` está ilegível ou contém uma entrada inválida para `aipex/journal/1`.'],
 };
 
 // Spec 023 §3.1: the one place the Cortex label lives (`term.cortex`); a rename changes these two strings.
@@ -46,9 +57,9 @@ const SYNC = {
 export const syncText = (id, lang, vars = {}) => SYNC[id][lang === 'pt' ? 1 : 0].replace(/\{n\}/g, vars.n ?? '');
 
 /** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
-export function messages(id, key = '') {
+export function messages(id, key = '', vars = {}) {
   const [en, pt] = M[id] || [id, id];
-  const fill = (s) => s.replace('{key}', key);
+  const fill = (s) => s.replace(/\{key\}/g, key).replace(/\{(winner|date|envVar|harness|account)\}/g, (_, k) => vars[k] ?? '');
   return { message_en: fill(en), message_pt: fill(pt) };
 }
 

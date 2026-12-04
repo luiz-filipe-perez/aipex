@@ -15,7 +15,7 @@ import { valueCounts, valueFileExists } from './value.mjs';
 import { buildLedgerSummary } from './route.mjs';
 import { storedLimits } from './limits.mjs';
 import { statusCmd as cortexStatus } from './cortex.mjs';
-import { limitsFindings, pathFindings } from './doctor.mjs';
+import { limitsFindings, pathFindings, configFindings } from './doctor.mjs';
 import { readRoleRecord, allRoleRecords, resolveSessionId } from './lib/role-io.mjs';
 import { probeAgentop, liveFromSessions, detect } from './lib/agentistics-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
@@ -357,7 +357,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     // Doctor (in-process allowlist only)
     const docRaw = [];
     if (eff.ok) {
-      for (const w of eff.warnings || []) if (DOCTOR_ALLOWLIST.has(w.id)) docRaw.push({ id: w.id, severity: 'warn', ...messages(w.id, w.key) });
+      for (const w of eff.warnings || []) if (w.id !== 'WORKSPACE_LOOSENS' && DOCTOR_ALLOWLIST.has(w.id)) docRaw.push({ id: w.id, severity: 'warn', ...messages(w.id, w.key) });
       const store = readJson(userPath(env, 'limits'));
       const manualCaps = (userCfg.limits && userCfg.limits.manualCaps) || {};
       docRaw.push(...limitsFindings({
@@ -369,6 +369,16 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
         catalog,
       }).filter((f) => DOCTOR_ALLOWLIST.has(f.id)));
     }
+    const userPlansRaw = readJson(userPath(env, 'plans'));
+    docRaw.push(...configFindings({
+      effective: eff.ok ? eff.effective : null,
+      warnings: eff.ok ? (eff.warnings || []) : [],
+      catalog,
+      userPlansRaw,
+      env,
+      ws,
+      now: nowN,
+    }).filter((f) => DOCTOR_ALLOWLIST.has(f.id)));
     docRaw.push(...pathFindings({ ws, env }).filter((f) => DOCTOR_ALLOWLIST.has(f.id)));
     const errors = docRaw.filter((f) => f.severity === 'error');
     const warns = docRaw.filter((f) => f.severity === 'warn');
