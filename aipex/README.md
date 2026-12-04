@@ -106,8 +106,8 @@ hashes reported) or a layout newer than this version, 5 `--remove-legacy` withou
 Change it after setup (`specs/012-config-management.md`): `aipex config set <key> <value>` (`--dry-run`,
 `--layer workspace`, `--expires 2h`), `aipex explain <key>`, `aipex history`, `aipex undo`,
 `aipex profile list|use|diff|create`, `aipex export`, `aipex overrides list|cancel|extend`, or ask in plain words
-(skill `config-chat`). A change that raises spend or permissiveness needs your yes at a terminal. Not built yet:
-`config get|unset|edit|migrate`, `import`, `reset`, `validate`, `doctor --fix-safe`.
+(skill `config-chat`). A change that raises spend or permissiveness needs your yes at a terminal. Also `config get|unset|validate|migrate`,
+`import`, `reset [--all-state]` and `doctor --fix-safe`. Not built, by decision: `config edit` and the editor in `profile create`.
 
 `aipex config show --effective [--json]` (or `node install.mjs config show --effective`)
 prints the configuration every AIPEx command and the router read

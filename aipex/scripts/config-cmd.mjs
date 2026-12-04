@@ -55,7 +55,7 @@ const M = {
   IMPORT_KEY: [3, '`{key}` is not a setting a preset may carry.', '`{key}` não é uma configuração que um preset pode trazer.'],
   SCHEMA_NEWER: [3, '`{key}` was written by a newer AIPEX. Update before editing.', '`{key}` foi escrito por uma versão mais nova do AIPEX. Atualize antes de editar.'],
   SCHEMA_OLD: [3, '`{key}` has an old schema version and there is no migration step for it.', '`{key}` tem uma versão de schema antiga e não há passo de migração para ela.'],
-  NOT_BUILT: [2, '`{key}` is not built: it would run an editor or wipe state, so it is left to a hand edit.', '`{key}` não existe: abriria um editor ou apagaria estado, então fica para a edição à mão.'],
+  NOT_BUILT: [2, '`{key}` is not built: it would run an editor, so it is left to a hand edit.', '`{key}` não existe: abriria um editor, então fica para a edição à mão.'],
   ADJ_BUDGET: [3, 'Undoing `{key}` would leave more than 15 active adjustments or overflow the session block (team and local together). Nothing was written: remove or pause one first.', 'Desfazer `{key}` deixaria mais de 15 ajustes ativos ou estouraria o bloco da sessão (time e local juntos). Nada foi gravado: remova ou pause um antes.'],
   ADJ_UNDO_WRITE: [3, '`{key}` could not be written back (read-only or in use); nothing was changed.', '`{key}` não pôde ser gravado de volta (somente leitura ou em uso); nada foi alterado.'],
   PROFILE_EXISTS: [3, 'The profile or file `{key}` already exists.', 'O perfil ou arquivo `{key}` já existe.'],

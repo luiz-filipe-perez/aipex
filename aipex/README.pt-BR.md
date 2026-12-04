@@ -104,8 +104,9 @@ hashes aparecem) ou layout mais novo que esta versão, 5 `--remove-legacy` sem `
 Para mudar depois do setup (`specs/012-config-management.md`): `aipex config set <chave> <valor>` (`--dry-run`,
 `--layer workspace`, `--expires 2h`), `aipex explain <chave>`, `aipex history`, `aipex undo`,
 `aipex profile list|use|diff|create`, `aipex export`, `aipex overrides list|cancel|extend`, ou peça em linguagem
-comum (skill `config-chat`). Uma mudança que aumenta gasto ou liberdade precisa do seu sim num terminal. Ainda não
-existem: `config get|unset|edit|migrate`, `import`, `reset`, `validate`, `doctor --fix-safe`.
+comum (skill `config-chat`). Uma mudança que aumenta gasto ou liberdade precisa do seu sim num terminal. Também
+há `config get|unset|validate|migrate`, `import`, `reset [--all-state]` e `doctor --fix-safe`. Não existem, por decisão:
+`config edit` e o editor do `profile create`.
 
 `aipex config show --effective [--json]` (ou `node install.mjs config show --effective`)
 mostra a configuração que todos os comandos do AIPEx e o roteador leem
