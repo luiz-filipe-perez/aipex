@@ -45,7 +45,7 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 
 | Spec:section | Item | What is missing | Size |
 |---|---|---|---|
-| [012](012-config-management.md) | `config edit` / editor in `profile create` (deferred by decision), `reset --all-state`, CLI model-discovery branch of `CATALOG_STALE`, `undo` of account and catalog changes, schema files for accounts/catalog/plans | `doctor` §8 configuration findings, `config get/unset/migrate`, `reset`, `import`, `validate`, `doctor --fix-safe`, `policy`/`config` schemas are built | S |
+| [012](012-config-management.md) | `config edit` / editor in `profile create` (deferred by decision), `reset --all-state`, CLI model-discovery branch of `CATALOG_STALE` | `doctor` §8 configuration findings, `config get/unset/migrate`, `reset`, `import`, `validate`, `doctor --fix-safe`, `undo` of account and catalog changes, `policy`/`config`/`accounts`/`catalog`/`plans` schemas are built | S |
 | [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | built on w/undo: `aipex undo <change-id>` reverts adjustments (012 §3) | S |
 | [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi (alpha) | Need the owner's accounts; adapters stay at `usage: none` | M |
 | [032](032-marketplace-packaging.md) | Live `**verify**` fields, publishing | Open questions Q1/Q2/Q4/Q5 (public name)/Q7 (marketplace accounts) | M |
