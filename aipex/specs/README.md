@@ -16,7 +16,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [009](009-workspace-and-i18n.md) | workspace, environment and language helpers | implemented (retroactive) |
 | [010](010-router.md) | model router (F1/F1b full, F2/F3 contract) | implemented (F1, F1b, F2, F3; audited 2026-12-02) |
 | [011](011-economics.md) | economics | implemented (2026-11-25) |
-| [012](012-config-management.md) | configuration management | partial: `config show/get/set/unset/validate/migrate`, `explain`, `history`, `undo`, `reset`, `import`, `profile`, `export`, `overrides`, `pause`/`resume`, `doctor --fix-safe`, the generated schemas and the `config-chat` skill exist; `config edit`, `reset --all-state` and the doctor configuration findings do not |
+| [012](012-config-management.md) | configuration management | implemented (2026-12-04): `config show/get/set/unset/validate/migrate`, `explain`, `history`, `undo` (incl. account, catalog, `reset --all-state`), `reset` (incl. `--all-state`), `import`, `profile`, `export`, `overrides`, `pause`/`resume`, `doctor` §8 findings and `--fix-safe`, generated schemas, `config-chat`; left out by decision: `config edit`, editor in `profile create`, v2 migration step |
 | [013](013-project-adjustments.md) | project adjustments | implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, 016 `preferences[]`) |
 | [014](014-token-budget.md) | token and credit budget | implemented (`aipex doctor --budget`, caps enforced; §8.1 approved by the lead under the owner's delegation, 2026-11-25) |
 | [015](015-state-paths-migration.md) | state paths, file owners and migration | implemented |

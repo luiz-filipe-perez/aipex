@@ -37,7 +37,7 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 | Fork of AIPe created and populated | spec 029 §12.2 |
 | Spec 028 net-value ledger (`aipex value`; D9: `kind` grouping, `minSample: 10`, UTC `day`, `value.enabled` opt-in) | implemented (`aipex/scripts/value.mjs`; [028](028-net-value-ledger.md)); answers [014](014-token-budget.md) §8 Q1 |
 | Cortex band revision (023 §7 Q3) | report-only through `aipex learn cortex` ([030](030-f4-learning.md) §3.7); bands stay provisional until adopted by amendment |
-| Specs 012 and 013 (configuration management, project adjustments) | 013 implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, `preferences[]` of 016 §3.4); 012 partial: `config show --effective`, `set`, `explain`, `history`, `undo`, `profile *`, `export`, `overrides *`, `pause`/`resume`, `init --only`, `config-chat` are done ([STATUS-AUDIT](STATUS-AUDIT.md)) |
+| Specs 012 and 013 (configuration management, project adjustments) | 013 implemented (`aipex adjust`, `adjust-chat`, SessionStart injection, `preferences[]` of 016 §3.4); 012 implemented (2026-12-04, [STATUS-AUDIT](STATUS-AUDIT.md); `config edit`, editor in `profile create` and v2 migration step left out by decision) |
 | Specs 027 (usage readers), 031 (Tier 2 live verification), 032 (marketplace packaging) | 027 implemented as contract and parser with every harness at `none`; 031 and 032 partial (see §1.2) |
 | Specs 034 to 036 | 034 problem reports implemented (`aipex report`; `send` prints only, by design); 035 contract check implemented (`scripts/contract-check.mjs`); 036 first-sync runbook and `scripts/sync-check.mjs` implemented, the merge itself not done |
 
@@ -45,7 +45,6 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 
 | Spec:section | Item | What is missing | Size |
 |---|---|---|---|
-| [012](012-config-management.md) | `config edit` / editor in `profile create` (deferred by decision), `reset --all-state`, CLI model-discovery branch of `CATALOG_STALE` | `doctor` §8 configuration findings, `config get/unset/migrate`, `reset`, `import`, `validate`, `doctor --fix-safe`, `undo` of account and catalog changes, `policy`/`config`/`accounts`/`catalog`/`plans` schemas are built | S |
 | [013](013-project-adjustments.md) A7 | Printed undo of an adjustment | built on w/undo: `aipex undo <change-id>` reverts adjustments (012 §3) | S |
 | [031](031-tier2-live-verification.md) | Live meters for Cursor, Copilot, Kimi (alpha) | Need the owner's accounts; adapters stay at `usage: none` | M |
 | [032](032-marketplace-packaging.md) | Live `**verify**` fields, publishing | Open questions Q1/Q2/Q4/Q5 (public name)/Q7 (marketplace accounts) | M |
@@ -70,4 +69,4 @@ F4 learning ([030](030-f4-learning.md)), Tier 2 live verification ([031](031-tie
 5. Real `usage` readers per harness: they make every limit `measured` instead of `declared`, which 011 pacing needs.
 6. `sync-upstream` and `--harness auto`: done ([026](026-sync-upstream.md)). Left from the fork work: the first real AIPe sync ([036](036-first-sync.md)), which is the owner's merge.
 7. F4 learning (`aipex learn`), Cortex band revision and the net-value ledger (`aipex value`) are implemented but learn and value are off by default; they need weeks of real ledger data before their numbers mean anything.
-8. Finish spec 012 (`config get/unset/edit/migrate`, `reset`, `import`, `validate`, doctor findings, schemas) and then 013 A7 undo.
+8. Finish spec 012 and 013 A7 undo: done (2026-12-04; `config edit`, editor in `profile create` and v2 migration step left out by decision).
