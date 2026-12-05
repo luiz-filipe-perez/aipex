@@ -258,29 +258,97 @@ function dryRunToken(s) {
 
 const journalLines = (s) => { try { return fs.readFileSync(userPath(s.env, 'journal'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
 
-test('reset --all-state: the dry-run token applies (exit 0), is single use, and the bind still follows the target set', () => {
+test('reset --all-state: the dry-run token applies (exit 0) even with no approvals file before, and is single use', () => {
   const s = mkFixture();
   seedFullState(s);
+  fs.rmSync(userPath(s.env, 'approvals')); // blocker 1: the dry run itself creates this file
   const token = dryRunToken(s);
-  assert.equal(fs.existsSync(userPath(s.env, 'approvals')), true); // issuing the token created/changed the approvals file
+  assert.equal(fs.existsSync(userPath(s.env, 'approvals')), true);
   const r = runWith(s, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: token } });
   assert.equal(r.code, 0, r.out);
   assert.equal(fs.existsSync(userPath(s.env, 'overrides')), false);
   assert.equal(fs.existsSync(userPath(s.env, 'approvals')), false);
-  // the spent token is gone with its store, and a second run has nothing to do or no token
+  // undo brings the approvals file back with the token marked spent: the same token must not work again
+  const id = JSON.parse(r.out).data.changeId;
+  const u = runWith(s, ['undo', id, '--json'], { input: ['y'] });
+  assert.equal(u.code, 0, u.out);
+  assert.equal(fs.existsSync(userPath(s.env, 'overrides')), true);
   const again = runWith(s, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: token } });
-  assert.equal(journalLines(s).length, 1, again.out);
+  assert.equal(again.code, 5, again.out);
+  assert.equal(fs.existsSync(userPath(s.env, 'overrides')), true, 'nothing removed by the replay');
+  assert.equal(journalLines(s).length, 2); // the reset and its undo only
+});
 
-  // another target appears between the dry run and the apply: the token no longer matches
+test('reset --all-state: any change to a target after the dry run voids the token (new file, new key, new override)', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  fs.rmSync(userPath(s.env, 'hints'));
+  const t = dryRunToken(s);
+  writeJson(userPath(s.env, 'hints'), { schema: 'aipex/hints/1', version: 1, shown: {} });
+  const r = runWith(s, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: t } });
+  assert.equal(r.code, 5, r.out);
+  assert.equal(fs.existsSync(userPath(s.env, 'overrides')), true);
+  assert.equal(journalLines(s).length, 0);
+
+  // M2: same file set, new content: a new override and a new layer key
   const s2 = mkFixture();
   seedFullState(s2);
-  fs.rmSync(userPath(s2.env, 'hints'));
   const t2 = dryRunToken(s2);
-  writeJson(userPath(s2.env, 'hints'), { schema: 'aipex/hints/1', version: 1, shown: {} });
+  const ovFile = userPath(s2.env, 'overrides');
+  const ov = JSON.parse(fs.readFileSync(ovFile, 'utf8'));
+  ov.overrides.push({ id: 'ov-2', set: { 'policy.profile': 'frugal' }, expiresAt: '2026-12-05T00:00:00Z' });
+  fs.writeFileSync(ovFile, JSON.stringify(ov, null, 2) + '\n');
+  const cfgFile = userPath(s2.env, 'config');
+  const cfg = JSON.parse(fs.readFileSync(cfgFile, 'utf8'));
+  cfg.hints = { ...cfg.hints, agentistics: true };
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg, null, 2) + '\n');
   const r2 = runWith(s2, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: t2 } });
   assert.equal(r2.code, 5, r2.out);
-  assert.equal(fs.existsSync(userPath(s2.env, 'overrides')), true);
+  assert.equal(JSON.parse(fs.readFileSync(ovFile, 'utf8')).overrides.length, 2, 'nothing removed');
+  assert.equal(fs.existsSync(userPath(s2.env, 'limits')), true);
   assert.equal(journalLines(s2).length, 0);
+});
+
+test('reset --all-state: a held lock gives CONFIG_BUSY (exit 9), says to dry-run again, and writes nothing', () => {
+  for (const lock of ['overrides', 'approvals']) {
+    const s = mkFixture();
+    seedFullState(s);
+    const lf = `${userPath(s.env, lock)}.lock`;
+    fs.writeFileSync(lf, JSON.stringify({ pid: process.pid, at: Date.now() }));
+    const r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] });
+    assert.equal(r.code, 9, `${lock}: ${r.out}`);
+    assert.match(r.out, /--dry-run/);
+    assert.match(r.out, /--dry-run de novo/); // pt message too
+    assert.equal(journalLines(s).length, 0);
+    assert.equal(fs.existsSync(userPath(s.env, 'snapshots')), false);
+    assert.equal(fs.existsSync(userPath(s.env, 'overrides')), true);
+    assert.equal(fs.existsSync(lf), true, 'the foreign lock is not ours to remove');
+  }
+});
+
+test('reset --all-state: a write that lands between the recheck and the removal is not lost (rename + compare)', () => {
+  for (const victim of ['limits', 'hints']) {
+    const s = mkFixture();
+    seedFullState(s);
+    const real = fs.renameSync;
+    let hit = false;
+    fs.renameSync = function (from, to) {
+      if (!hit && String(to).includes(`${path.sep}.moved${path.sep}`)) {
+        hit = true;
+        fs.writeFileSync(userPath(s.env, victim), '{"schema":"x","late":true}\n'); // a lock-free writer
+      }
+      return real.call(this, from, to);
+    };
+    let r;
+    try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; }
+    assert.ok(hit);
+    assert.equal(r.code, 9, r.out);
+    assert.equal(journalLines(s).length, 0);
+    for (const row of ['overrides', 'limits', 'hints', 'approvals']) assert.equal(fs.existsSync(userPath(s.env, row)), true, `${victim}: ${row} back in place`);
+    assert.equal(fs.readFileSync(userPath(s.env, victim), 'utf8'), '{"schema":"x","late":true}\n');
+    assert.equal(fs.existsSync(path.join(userPath(s.env, 'reviews'), 'cr-20261204T100000-abcd.json')), true);
+    assert.equal(fs.existsSync(userPath(s.env, 'snapshots')) && fs.readdirSync(userPath(s.env, 'snapshots')).length > 0, false, 'the aborted snapshot is cleaned');
+  }
 });
 
 test('reset --all-state: a target changed after it was read and before the removal gives CONFIG_CONCURRENT and writes nothing', () => {

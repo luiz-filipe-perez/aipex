@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, stateDir } from './lib/paths.mjs';
 import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } from './lib/adjust-core.mjs';
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
-import { writeGuarded, removeGuarded, removeTreeGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
+import { writeGuarded, removeGuarded, removeTreeGuarded, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange, readUserFiles } from './lib/config-write.mjs';
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
@@ -41,6 +41,8 @@ const M = {
   CONFIG_INVALID: [3, 'The configuration would not load with this change, so it is refused.', 'A configuração não carregaria com essa mudança, então é recusada.'],
   CONFIG_BUSY: [9, 'Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'],
   CONFIG_CONCURRENT: [9, 'A file changed while this ran; run it again.', 'Um arquivo mudou durante a execução; rode de novo.'],
+  RESET_BUSY: [9, 'Another aipex process is writing the configuration right now. Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'Outro processo do aipex está gravando a configuração agora. Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
+  RESET_CONCURRENT: [9, 'A file changed while this ran (CONFIG_CONCURRENT). Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'Um arquivo mudou durante a execução (CONFIG_CONCURRENT). Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
   EXPIRES_BAD: [2, '`{key}` is not a time in the future (30m, 2h, 1d, fri, eod, eow or ISO 8601).', '`{key}` não é um momento futuro (30m, 2h, 1d, fri, eod, eow ou ISO 8601).'],
   EXPIRES_TOO_LONG: [3, 'A temporary change lasts at most 7 days when it raises and 30 days when it lowers; for longer, use a normal edit (without --expires).', 'Uma mudança temporária dura no máximo 7 dias quando aumenta e 30 quando reduz; para mais, faça uma edição normal (sem --expires).'],
   EXPIRES_REQUIRED: [2, '`{key}` is only temporary: give --expires.', '`{key}` é só temporária: informe --expires.'],
@@ -1020,8 +1022,8 @@ function resetAllState(ctx) {
 
   const summary = `reset --all-state: ${diff.length} key(s), ${removed.length} state file(s) (${fileList.join(', ') || 'reviews/'})`;
   const data = { changed: false, changeId: null, diff, removed, files: fileList, raisesSpend: false, raisesPermissiveness: false };
-  // The bind leaves out `approvals.json`: issuing the token (dry run) and spending it (apply) both rewrite that file, so it cannot be part of what the token is tied to.
-  const g = gate(ctx, { op: ['reset', 'all-state'], bind: sha(JSON.stringify(fileList.filter((r) => r !== 'state/approvals.json'))), need: true, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: null });
+  // The bind is the content hash of every target except `approvals.json`: issuing the token (dry run) and spending it (apply) both rewrite that file, so it cannot be part of what the token is tied to. Anything else that changes after the dry run voids the token.
+  const g = gate(ctx, { op: ['reset', 'all-state'], bind: sha(JSON.stringify(planned.snapFiles.filter((f) => f.rel !== 'state/approvals.json').map((f) => [f.rel, crypto.createHash('sha256').update(f.buf).digest('hex')]))), need: true, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: null });
   if ('done' in g) return g.done;
 
   // The writers' own locks, always in the same (alphabetical) order. Under them every target is read again and must be
@@ -1032,7 +1034,7 @@ function resetAllState(ctx) {
   try {
     for (const lf of lockFiles) {
       const rel = acquireLock(lf, userRoots);
-      if (!rel) throw new Fail('CONFIG_BUSY');
+      if (!rel) throw new Fail('RESET_BUSY');
       releases.push(rel);
     }
     const now = collect();
@@ -1040,12 +1042,32 @@ function resetAllState(ctx) {
     const keyed = (c) => new Map(c.snapFiles.filter((s) => s.rel !== 'state/approvals.json').map((s) => [s.rel, s.buf]));
     const was = keyed(planned);
     const is = keyed(now);
-    if (was.size !== is.size || [...was].some(([rel, buf]) => !is.has(rel) || !buf.equals(is.get(rel))) || now.hasReviewsDir !== hasReviewsDir) throw new Fail('CONFIG_CONCURRENT');
+    if (was.size !== is.size || [...was].some(([rel, buf]) => !is.has(rel) || !buf.equals(is.get(rel))) || now.hasReviewsDir !== hasReviewsDir) throw new Fail('RESET_CONCURRENT');
 
     const finalFiles = now.snapFiles.map((s) => s.rel);
     const id = newChangeId(ctx.now);
     const snapDir = path.join(userPath(ctx.env, 'snapshots'), id);
     for (const sf of now.snapFiles) writeGuarded(path.join(snapDir, sf.rel), sf.buf, userRoots);
+
+    // Remove the state targets by an atomic rename into the snapshot's `.moved/`, then compare what moved with the bytes read under the locks:
+    // a writer without a lock that got in after the recheck either lands before the rename (seen here) or after it (a new file that survives).
+    const movedRoot = path.join(snapDir, '.moved');
+    const moves = [...now.stateTargets.filter((t) => !t.rel.startsWith('state/reviews/')).map((t) => [t.file, path.join(movedRoot, t.rel)]), ...(now.hasReviewsDir ? [[reviewsDir, path.join(movedRoot, 'state', 'reviews')]] : [])];
+    const done = [];
+    const undoMoves = () => {
+      let all = true;
+      for (const [from, to] of done.reverse()) {
+        try { if (fs.existsSync(from)) all = false; else renameGuarded(to, from, userRoots); } catch { all = false; }
+      }
+      if (all) { try { removeTreeGuarded(snapDir, userRoots); } catch { /* the leftover snapshot is harmless */ } }
+    };
+    try {
+      for (const [from, to] of moves) { renameGuarded(from, to, userRoots); done.push([from, to]); }
+    } catch { undoMoves(); throw new Fail('RESET_BUSY'); }
+    const sameMoved = now.stateTargets.every((t) => {
+      try { return readRegularIn(path.join(movedRoot, t.rel), movedRoot, { raw: true }).equals(t.buf); } catch { return false; }
+    }) && (!now.hasReviewsDir || fs.readdirSync(path.join(movedRoot, 'state', 'reviews')).filter((n) => !now.stateTargets.some((t) => t.rel === `state/reviews/${n}`)).length === 0);
+    if (!sameMoved) { undoMoves(); throw new Fail('RESET_CONCURRENT'); }
 
     const at = new Date(ctx.now).toISOString();
     const entry = {
@@ -1061,11 +1083,10 @@ function resetAllState(ctx) {
       const roots = lp.layer === 'workspace' ? [uDir, wDir] : userRoots;
       for (const n of lp.touched) writeGuarded(lp.files[n].file, fileBody(n, lp.files[n].next), roots);
     }
-    for (const t of now.stateTargets) if (!t.rel.startsWith('state/reviews/')) removeGuarded(t.file, userRoots);
-    if (now.hasReviewsDir) removeTreeGuarded(reviewsDir, userRoots);
+    try { removeTreeGuarded(movedRoot, userRoots); } catch { /* the snapshot already has every byte */ }
 
     return out(ctx, { ...data, files: finalFiles, changed: true, changeId: id }, [summary, `${id} applied. Undo: aipex undo ${id}`]);
-  } finally { for (const rel of releases.reverse()) rel(); }
+  } finally { for (const rel of releases.reverse()) { try { rel(); } catch { /* a failed release must not hide the real error */ } } }
 }
 
 const isResetAllEntry = (e) => e?.actor?.kind === 'reset' && e?.via === 'reset' && e?.key === 'state.*';

@@ -63,6 +63,14 @@ export function removeGuarded(file, roots) {
   fs.rmSync(file, { force: true });
 }
 
+/** Renames `from` to `to` (a file or a folder), both inside `roots`; the destination's folder is created. Atomic on one file system. */
+export function renameGuarded(from, to, roots) {
+  assertWritable(from, { roots });
+  assertWritable(to, { roots });
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.renameSync(from, to);
+}
+
 /** Removes `rels` (relative to `base`) and then the directories left empty, never above `stop`. */
 export function removeListed(base, rels, stop) {
   const dirs = new Set();
