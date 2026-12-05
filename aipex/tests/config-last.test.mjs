@@ -401,3 +401,123 @@ test('reset --all-state then undo keeps bytes: invalid UTF-8, CRLF and no traili
   assert.ok(fs.readFileSync(userPath(s.env, 'limits')).equals(crlf));
   assert.ok(fs.readFileSync(userPath(s.env, 'hints')).equals(bare));
 });
+
+// ---- reset --all-state r3: journal failure, rename failures, lock release, en/pt texts
+
+function treeSnapshot(dir) {
+  const acc = {};
+  const walk = (d) => {
+    for (const n of fs.readdirSync(d).sort()) {
+      const f = path.join(d, n);
+      if (fs.statSync(f).isDirectory()) walk(f); else acc[path.relative(dir, f)] = fs.readFileSync(f).toString('base64');
+    }
+  };
+  walk(dir);
+  return acc;
+}
+
+const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+
+test('reset --all-state: a journal that cannot be written puts everything back (no mock), exit 9, no partial entry', { skip: process.platform === 'win32' || isRoot }, () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const jf = userPath(s.env, 'journal');
+  fs.writeFileSync(jf, '');
+  fs.chmodSync(jf, 0o444);
+  const before = treeSnapshot(s.home);
+  const r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] });
+  fs.chmodSync(jf, 0o644);
+  assert.equal(r.code, 9, r.out);
+  assert.match(r.out, /RESET_JOURNAL_FAILED/);
+  assert.match(r.out, /everything was put back/);
+  assert.match(r.out, /tudo foi devolvido/);
+  assert.equal(fs.readFileSync(jf, 'utf8'), '', 'no partial entry');
+  assert.deepEqual(treeSnapshot(s.home), before, 'tree identical byte for byte (no leftover snapshot)');
+});
+
+test('reset --all-state: when the way back also fails the message says where the files are, not "nothing was removed"', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const real = fs.renameSync;
+  let moves = 0;
+  fs.renameSync = function (from, to) {
+    if (String(to).includes(`${path.sep}.moved${path.sep}`)) { if (++moves === 2) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return real.call(this, from, to); }
+    if (String(from).includes(`${path.sep}.moved${path.sep}`)) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return real.call(this, from, to);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; }
+  assert.equal(r.code, 9, r.out);
+  assert.match(r.out, /RESET_STRANDED/);
+  assert.match(r.out, /snapshots/);
+  assert.match(r.out, /\.moved/);
+  assert.doesNotMatch(r.out, /Nothing was removed/);
+  assert.doesNotMatch(r.out, /Nada foi removido/);
+  const moved = path.join(userPath(s.env, 'snapshots'), fs.readdirSync(userPath(s.env, 'snapshots'))[0], '.moved');
+  assert.equal(fs.existsSync(moved), true, 'the files are still there to recover by hand');
+  assert.equal(journalLines(s).length, 0);
+});
+
+test('reset --all-state: EXDEV is not reported as another process writing', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const before = treeSnapshot(s.home);
+  const real = fs.renameSync;
+  fs.renameSync = function (from, to) {
+    if (String(to).includes(`${path.sep}.moved${path.sep}`)) throw Object.assign(new Error('xdev'), { code: 'EXDEV' });
+    return real.call(this, from, to);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; }
+  assert.equal(r.code, 9, r.out);
+  assert.match(r.out, /RESET_MOVE_FAILED/);
+  assert.match(r.out, /EXDEV/);
+  assert.doesNotMatch(r.out, /Another aipex process/);
+  assert.doesNotMatch(r.out, /Outro processo/);
+  assert.deepEqual(treeSnapshot(s.home), before);
+});
+
+test('reset --all-state: a refused rename on the 2nd move is reversed (exit 9, identical tree)', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const before = treeSnapshot(s.home);
+  const real = fs.renameSync;
+  let moves = 0;
+  fs.renameSync = function (from, to) {
+    if (String(to).includes(`${path.sep}.moved${path.sep}`) && ++moves === 2) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return real.call(this, from, to);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; }
+  assert.equal(r.code, 9, r.out);
+  assert.equal(journalLines(s).length, 0);
+  assert.deepEqual(treeSnapshot(s.home), before);
+});
+
+test('reset --all-state: a lock that cannot be released does not change the result (exit 0 kept)', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const real = fs.unlinkSync;
+  fs.unlinkSync = function (f) {
+    if (String(f).endsWith('.lock')) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    return real.call(this, f);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.unlinkSync = real; }
+  assert.equal(r.code, 0, r.out);
+  assert.equal(journalLines(s).length, 1);
+  assert.equal(fs.existsSync(userPath(s.env, 'overrides')), false);
+});
+
+test('reset --all-state: the dry-run-again advice is in the en text and in the pt text, each on its own', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  fs.writeFileSync(`${userPath(s.env, 'overrides')}.lock`, JSON.stringify({ pid: process.pid, at: Date.now() }));
+  const r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] });
+  assert.equal(r.code, 9, r.out);
+  const err = JSON.parse(r.out).errors[0];
+  assert.match(err.message_en, /run with --dry-run again to get a new one/);
+  assert.doesNotMatch(err.message_en, /de novo/);
+  assert.match(err.message_pt, /rode com --dry-run de novo/);
+  assert.doesNotMatch(err.message_pt, /run with/);
+});
