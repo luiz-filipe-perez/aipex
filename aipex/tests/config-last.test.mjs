@@ -454,6 +454,11 @@ test('reset --all-state: when the way back also fails the message says where the
   assert.doesNotMatch(r.out, /Nothing was removed/);
   assert.doesNotMatch(r.out, /Nada foi removido/);
   const moved = path.join(userPath(s.env, 'snapshots'), fs.readdirSync(userPath(s.env, 'snapshots'))[0], '.moved');
+  const err = JSON.parse(r.out).errors[0];
+  for (const m of [err.message_en, err.message_pt]) {
+    assert.doesNotMatch(m, /\{key\}/, 'every {key} is filled');
+    assert.equal(m.split(moved).length - 1, 3, 'the real .moved path appears at each of the three places');
+  }
   assert.equal(fs.existsSync(moved), true, 'the files are still there to recover by hand');
   assert.equal(journalLines(s).length, 0);
 });
@@ -551,4 +556,38 @@ test('reset --all-state: ENOSPC after a partial journal write cuts the journal b
   assert.equal(r.code, 9, r.out);
   assert.match(r.out, /RESET_JOURNAL_FAILED/);
   assert.deepEqual(treeSnapshot(s.home), before, 'journal and tree identical byte for byte');
+});
+
+test('reset --all-state: a refused move without an error code shows its message, never an invented EIO', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const real = fs.renameSync;
+  fs.renameSync = function (from, to) {
+    if (String(to).includes(`${path.sep}.moved${path.sep}`)) throw new Error('weird failure');
+    return real.call(this, from, to);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; }
+  assert.equal(r.code, 9, r.out);
+  assert.match(r.out, /RESET_MOVE_FAILED/);
+  assert.match(r.out, /weird failure/);
+  assert.doesNotMatch(r.out, /EIO/);
+});
+
+test('reset --all-state: with no journal before, a failed partial append leaves no journal.jsonl behind', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const jf = userPath(s.env, 'journal');
+  fs.rmSync(jf, { force: true });
+  const before = treeSnapshot(s.home);
+  const real = fs.appendFileSync;
+  fs.appendFileSync = function (f, data, ...rest) {
+    if (String(f) === jf) { real.call(this, f, String(data).slice(0, 40), ...rest); throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); }
+    return real.call(this, f, data, ...rest);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.appendFileSync = real; }
+  assert.equal(r.code, 9, r.out);
+  assert.equal(fs.existsSync(jf), false);
+  assert.deepEqual(treeSnapshot(s.home), before);
 });

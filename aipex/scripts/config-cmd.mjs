@@ -69,7 +69,7 @@ const M = {
 class Fail extends Error { constructor(id, key = '', extra = {}) { super(id); this.id = id; this.key = key; this.extra = extra; } }
 const errorOf = (id, key, extra = {}) => {
   const [, en, pt] = M[id];
-  const fill = (s) => s.replace('{key}', key).replace('{hint}', extra.suggest ? ` ${extra.suggest}?` : '');
+  const fill = (s) => s.split('{key}').join(key).split('{hint}').join(extra.suggest ? ` ${extra.suggest}?` : '');
   return { id, key: key || null, message_en: fill(en), message_pt: fill(pt) };
 };
 
@@ -1085,10 +1085,12 @@ function resetAllState(ctx) {
     };
     const jf = userPath(ctx.env, 'journal');
     let jSize = 0;
-    try { jSize = fs.statSync(jf).size; } catch { /* no journal yet */ }
+    let jExisted = true;
+    try { jSize = fs.statSync(jf).size; } catch { jExisted = false; /* no journal yet */ }
     try { writeGuarded(jf, `${JSON.stringify(entry)}\n`, userRoots, { append: true }); } catch (e) {
       // A partial append (ENOSPC) leaves a torn line: cut the journal back to its old size first.
-      try { if (fs.existsSync(jf)) truncateGuarded(jf, jSize, userRoots); } catch { /* the next append starts a new line anyway */ }
+      // With no journal before, the append created it: remove it rather than leave an empty file.
+      try { if (fs.existsSync(jf)) { if (jExisted) truncateGuarded(jf, jSize, userRoots); else removeGuarded(jf, userRoots); } } catch { /* the next append starts a new line anyway */ }
       abort('RESET_JOURNAL_FAILED', e?.code || e?.id || e?.message);
     }
 

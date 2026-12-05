@@ -48,6 +48,8 @@ Status: implemented (2026-12-04; see [STATUS-AUDIT](STATUS-AUDIT.md)). Implement
 - **Torn journal line (r4).** On a failed journal append the reset cuts `journal.jsonl` back to its size before the append (`truncateSync`), so an ENOSPC partial write leaves no fragment. `writeGuarded({ append })` also starts a new line when the file does not end in `\n`, for every journal writer, so an old fragment can never swallow the next entry.
 - **`RESET_STRANDED` text (r4).** Says to copy the contents of `.moved/` into the aipex folder that holds `state/`, with the example path, so nobody ends in `state/state/`.
 - **Error code fallback (r4).** A move or journal failure without `code` reports `e?.code || e?.id || e?.message`, never an invented `EIO`.
+- **Message fill (r5).** `{key}` and `{hint}` are replaced everywhere in a message (`split/join`), so `RESET_STRANDED` names the real `.moved/` path at each of its three places, en and pt.
+- **Journal created by a failed append (r5).** If there was no journal before and the append fails, the reset removes the `journal.jsonl` it created instead of leaving it empty; with a journal before, it is cut back to its old size.
 - **Follow-up, out of scope (r3).** R2-N2: the existence check and the reverse rename are not atomic (a lock-free writer can be overwritten in microseconds, abort path only). R2-N5: no lock shared with `applyChange`/`writeLayer`.
 - **Follow-up, out of scope (r2).** `approvals.json` does not keep mode 0600 through snapshot and undo (QA N3, already true before this work).
 

@@ -68,13 +68,13 @@ export function openTerminal() {
   return (text) => { try { fs.writeSync(fd, text); } finally { fs.closeSync(fd); } };
 }
 
-/** Removes one file (missing is fine), inside `roots` only. */
 /** Cuts `file` back to `size` bytes, inside `roots` only (undoes a partial append). */
 export function truncateGuarded(file, size, roots) {
   assertWritable(file, { roots });
   fs.truncateSync(file, size);
 }
 
+/** Removes one file (missing is fine), inside `roots` only. */
 export function removeGuarded(file, roots) {
   assertWritable(file, { roots });
   fs.rmSync(file, { force: true });
