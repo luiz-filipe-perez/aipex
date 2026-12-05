@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, stateDir } from './lib/paths.mjs';
 import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } from './lib/adjust-core.mjs';
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
-import { truncateGuarded, writeGuarded, removeGuarded, removeTreeGuarded, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
+import { truncateGuarded, writeGuarded, removeGuarded, removeTreeGuarded, restoreNoClobber, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange, readUserFiles } from './lib/config-write.mjs';
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
@@ -1061,7 +1061,7 @@ function resetAllState(ctx) {
     const undoMoves = () => {
       let all = true;
       for (const [from, to] of done.reverse()) {
-        try { if (fs.existsSync(from)) all = false; else renameGuarded(to, from, userRoots); } catch { all = false; }
+        try { restoreNoClobber(to, from, userRoots); } catch { all = false; }
       }
       if (all) { try { removeTreeGuarded(snapDir, userRoots); } catch { /* the leftover snapshot is harmless */ } }
       return all;

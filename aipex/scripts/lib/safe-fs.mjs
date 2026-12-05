@@ -88,6 +88,23 @@ export function renameGuarded(from, to, roots) {
   fs.renameSync(from, to);
 }
 
+/**
+ * Puts `from` back at `to` without ever overwriting: a file is hard-linked (EEXIST if `to` appeared meanwhile, atomically) and the source removed;
+ * where hard links are not available it is copied with COPYFILE_EXCL. A folder uses a plain rename, which POSIX refuses over a non-empty folder or a file.
+ * Throws EEXIST when something is already at `to`; the source is then left untouched.
+ */
+export function restoreNoClobber(from, to, roots) {
+  assertWritable(from, { roots });
+  assertWritable(to, { roots });
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  if (fs.lstatSync(from).isDirectory()) { fs.renameSync(from, to); return; }
+  try { fs.linkSync(from, to); } catch (e) {
+    if (!['EPERM', 'EXDEV', 'ENOSYS', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK'].includes(e?.code)) throw e;
+    fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+  }
+  fs.rmSync(from, { force: true });
+}
+
 /** Removes `rels` (relative to `base`) and then the directories left empty, never above `stop`. */
 export function removeListed(base, rels, stop) {
   const dirs = new Set();

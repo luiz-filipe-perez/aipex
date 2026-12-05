@@ -8,6 +8,7 @@ import { cli } from '../scripts/config-cmd.mjs';
 import { cli as doctor } from '../scripts/doctor.mjs';
 import { userDir, userPath, wsPath } from '../scripts/lib/paths.mjs';
 import { loadCatalog } from '../scripts/lib/catalog.mjs';
+import { restoreNoClobber } from '../scripts/lib/safe-fs.mjs';
 
 function mkFixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-config-last-'));
@@ -455,14 +456,19 @@ test('reset --all-state: when the way back also fails the message says where the
   const s = mkFixture();
   seedFullState(s);
   const real = fs.renameSync;
+  const realLink = fs.linkSync;
   let moves = 0;
   fs.renameSync = function (from, to) {
     if (String(to).includes(`${path.sep}.moved${path.sep}`)) { if (++moves === 2) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return real.call(this, from, to); }
     if (String(from).includes(`${path.sep}.moved${path.sep}`)) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
     return real.call(this, from, to);
   };
+  fs.linkSync = function (from, to) {
+    if (String(from).includes(`${path.sep}.moved${path.sep}`)) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    return realLink.call(this, from, to);
+  };
   let r;
-  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; }
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.renameSync = real; fs.linkSync = realLink; }
   assert.equal(r.code, 9, r.out);
   assert.match(r.out, /RESET_STRANDED/);
   assert.match(r.out, /snapshots/);
@@ -606,4 +612,45 @@ test('reset --all-state: with no journal before, a failed partial append leaves 
   assert.equal(r.code, 9, r.out);
   assert.equal(fs.existsSync(jf), false);
   assert.deepEqual(treeSnapshot(s.home), before);
+});
+
+test('reset --all-state: a writer that creates a file during the way back is never overwritten (no TOCTOU)', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const jf = userPath(s.env, 'journal');
+  fs.writeFileSync(jf, '');
+  fs.chmodSync(jf, 0o444); // forces the abort path, which undoes the moves
+  const target = userPath(s.env, 'hints');
+  const original = fs.readFileSync(target, 'utf8');
+  const real = fs.linkSync;
+  let injected = false;
+  fs.linkSync = function (from, to) {
+    if (!injected && String(to) === target) { injected = true; fs.writeFileSync(target, 'NEW-WRITER\n'); }
+    return real.call(this, from, to);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.linkSync = real; fs.chmodSync(jf, 0o644); }
+  assert.equal(injected, true, 'the injection ran');
+  assert.equal(r.code, 9, r.out);
+  assert.match(r.out, /RESET_STRANDED/);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'NEW-WRITER\n', 'the new file survives intact');
+  const snaps = userPath(s.env, 'snapshots');
+  const moved = path.join(snaps, fs.readdirSync(snaps)[0], '.moved', 'state', 'hints.json');
+  assert.equal(fs.readFileSync(moved, 'utf8'), original, 'the moved copy stays in .moved');
+});
+
+test('restoreNoClobber: hard link refused -> copy without overwrite; existing destination -> EEXIST', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rnc-'));
+  const a = path.join(dir, 'a'); const b = path.join(dir, 'b');
+  fs.writeFileSync(a, 'x', { mode: 0o600 });
+  const real = fs.linkSync;
+  fs.linkSync = () => { throw Object.assign(new Error('nope'), { code: 'EPERM' }); };
+  try { restoreNoClobber(a, b, [dir]); } finally { fs.linkSync = real; }
+  assert.equal(fs.readFileSync(b, 'utf8'), 'x');
+  assert.equal(fs.existsSync(a), false);
+  fs.writeFileSync(a, 'y');
+  assert.throws(() => restoreNoClobber(a, b, [dir]), { code: 'EEXIST' });
+  assert.equal(fs.readFileSync(b, 'utf8'), 'x');
+  assert.equal(fs.readFileSync(a, 'utf8'), 'y');
+  fs.rmSync(dir, { recursive: true, force: true });
 });
