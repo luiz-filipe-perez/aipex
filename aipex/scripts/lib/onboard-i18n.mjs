@@ -1,6 +1,7 @@
 // Spec 010 §4.2 questions and Spec 012 §7.2 style messages for onboarding, en and pt. Short, plain words.
 // Prompts never carry a default for how an account is paid (Spec 010 §4.2, 012 A33).
 import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './common-i18n.mjs';
+import { CONFIG_BUSY_TEXT } from './config-write.mjs';
 const M = {
   // questions
   QUICK_INTRO: ['Quick setup: one question per assistant account.', 'Configuração rápida: uma pergunta por conta de assistente.'],
@@ -74,6 +75,7 @@ const M = {
   ANSWER_MIX_SUM: ['The mix of `{key}` does not add up to 100.', 'A mistura de `{key}` não soma 100.'],
   SECTION_UNKNOWN: ['Unknown or not yet supported section `{key}`.', 'Seção `{key}` desconhecida ou ainda não suportada.'],
   CONFIG_INVALID: ['The configuration does not validate after this change, so the old files were put back.', 'A configuração não passou na checagem depois desta mudança, então os arquivos antigos voltaram.'],
+  CONFIG_BUSY: CONFIG_BUSY_TEXT,
   CONFIG_CONCURRENT: ['A configuration file changed while you answered. Nothing was written; run again.', 'Um arquivo de configuração mudou enquanto você respondia. Nada foi gravado; rode de novo.'],
   ACCOUNT_USAGE: ['usage: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]', 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]'],
   ACCOUNT_AMBIGUOUS: ['Two accounts have this id. Nothing was changed; fix accounts.json by hand.', 'Duas contas têm este id. Nada foi mudado; corrija o accounts.json à mão.'],

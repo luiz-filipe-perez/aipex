@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { cli } from '../scripts/config-cmd.mjs';
+import { cli as hintsCli } from '../scripts/hints.mjs';
+import { cli as pauseCli } from '../scripts/pause.mjs';
 import { applyChange, readUserFiles, acquireConfigLock } from '../scripts/lib/config-write.mjs';
 import { acquireLock } from '../scripts/lib/safe-fs.mjs';
 import { userDir, userPath } from '../scripts/lib/paths.mjs';
@@ -78,6 +80,10 @@ test('R2-N5: the lock is reentrant inside one process and released after the out
   assert.ok(outer && inner);
   inner(); inner();
   assert.equal(fs.existsSync(lockFile(s)), true, 'the outer holder still has it');
+  const third = acquireConfigLock(s.env); // after an inner release the count is still the outer's, so this nests instead of failing
+  assert.ok(third, 'a nested take after an inner release still works');
+  third();
+  assert.equal(fs.existsSync(lockFile(s)), true, 'the outer holder still has it after the third');
   outer();
   assert.equal(fs.existsSync(lockFile(s)), false);
   // and a write leaves no lock behind
@@ -86,24 +92,26 @@ test('R2-N5: the lock is reentrant inside one process and released after the out
 });
 
 // Two real processes: the other one holds the common lock for a while; the write and the reset wait for it, then go through.
+// The holder writes a marker file just before it releases; a waiter that finished can only have done so after that (no clock).
 function holder(s, ms) {
-  const code = `import { acquireConfigLock } from ${JSON.stringify(new URL('../scripts/lib/config-write.mjs', import.meta.url).href)};
+  const marker = path.join(s.root, 'released');
+  const code = `import fs from 'node:fs';
+import { acquireConfigLock } from ${JSON.stringify(new URL('../scripts/lib/config-write.mjs', import.meta.url).href)};
 const r = acquireConfigLock(${JSON.stringify(s.env)}); if (!r) process.exit(3);
-process.stdout.write('ready\\n'); setTimeout(() => { r(); process.exit(0); }, ${ms});`;
+process.stdout.write('ready\\n'); setTimeout(() => { fs.writeFileSync(${JSON.stringify(marker)}, 'x'); r(); process.exit(0); }, ${ms});`;
   const child = spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: ['ignore', 'pipe', 'inherit'] });
   const ready = new Promise((res, rej) => { child.stdout.once('data', res); child.once('exit', (c) => rej(new Error(`holder exited ${c}`))); });
   const exited = new Promise((res) => child.once('exit', res));
-  return { ready, exited };
+  return { ready, exited, released: () => fs.existsSync(marker) };
 }
 
 test('R2-N5: a layer write started while another process holds the lock waits for it and is not lost', async () => {
   const s = mk();
   const h = holder(s, 400);
   await h.ready;
-  const t0 = Date.now();
   const r = run(s, ['config', 'set', 'policy.caps.parallel.max', '2', '--why', 'save']);
   assert.equal(r.code, 0, r.out);
-  assert.ok(Date.now() - t0 >= 150, 'it waited for the holder');
+  assert.equal(h.released(), true, 'the write only went through after the holder wrote its marker, i.e. released');
   assert.equal(JSON.parse(fs.readFileSync(polPath(s), 'utf8')).caps.parallel.max, 2);
   await h.exited;
 });
@@ -114,7 +122,87 @@ test('R2-N5: a reset started while another process holds the lock waits, then re
   await h.ready;
   const r = run(s, ['reset', '--all-state', '--json'], ['y']);
   assert.equal(r.code, 0, r.out);
+  assert.equal(h.released(), true, 'the reset only went through after the holder released');
   assert.equal(fs.existsSync(userPath(s.env, 'hints')), false);
   assert.equal(fs.existsSync(lockFile(s)), false);
+  await h.exited;
+});
+
+// ---- round 2 (QA F3 r1)
+
+test('R2-N5 A1: hints off with the common lock held exits 9 CONFIG_BUSY and writes nothing', () => {
+  const s = mk();
+  const release = take(s);
+  try {
+    const out = [];
+    const code = hintsCli(['off'], { log: (l) => out.push(l), err: (l) => out.push(l), env: { ...s.env } });
+    assert.equal(code, 9, out.join('\n'));
+    assert.match(out.join('\n'), /CONFIG_BUSY/);
+    assert.equal(fs.existsSync(userPath(s.env, 'config')), false);
+  } finally { release(); }
+  const ok = hintsCli(['off'], { log: () => {}, err: () => {}, env: { ...s.env } });
+  assert.equal(ok, 0);
+  assert.equal(fs.existsSync(lockFile(s)), false, 'released after the write');
+});
+
+test('R2-N5 A1: undo of reset --all-state with the common lock held exits 9 RESET_BUSY and restores nothing', () => {
+  const s = mk();
+  const r = run(s, ['reset', '--all-state', '--json'], ['y']);
+  assert.equal(r.code, 0, r.out);
+  const id = /(ch-\d{8}T\d{6}-[0-9a-f]{4})/.exec(r.out)?.[1];
+  assert.ok(id, r.out);
+  assert.equal(fs.existsSync(userPath(s.env, 'hints')), false);
+  const release = take(s);
+  try {
+    const u = run(s, ['undo', id, '--json'], ['y']);
+    assert.equal(u.code, 9, u.out);
+    assert.match(u.out, /RESET_BUSY/);
+    assert.equal(fs.existsSync(userPath(s.env, 'hints')), false, 'nothing was restored');
+  } finally { release(); }
+  const again = run(s, ['undo', id, '--json'], ['y']);
+  assert.equal(again.code, 0, again.out);
+  assert.equal(fs.existsSync(userPath(s.env, 'hints')), true);
+  assert.equal(fs.existsSync(lockFile(s)), false);
+});
+
+test('R2-N5 A2: pause with the common lock held exits 9 with the CONFIG_BUSY text, in en and pt', () => {
+  for (const lang of ['en', 'pt']) {
+    const s = mk();
+    const release = take(s);
+    try {
+      const out = []; const errs = [];
+      const code = pauseCli(['pause', '--reason', 'test', '--lang', lang], { log: (x) => out.push(x), err: (x) => errs.push(x), env: { ...s.env }, input: ['y'], terminal: () => null });
+      assert.equal(code, 9, errs.join('\n'));
+      assert.match(errs.join('\n'), lang === 'pt' ? /CONFIG_BUSY: Outro processo do aipex/ : /CONFIG_BUSY: Another aipex process/);
+      assert.equal(fs.existsSync(polPath(s)), false);
+    } finally { release(); }
+  }
+});
+
+test('R2-N5 N1: writeLayer takes the lock before it prunes: with the lock held an expired override is not pruned', () => {
+  const s = mk();
+  const set = run(s, ['config', 'set', 'policy.caps.parallel.max', '2', '--expires', '1h', '--why', 'tmp']);
+  assert.equal(set.code, 0, set.out);
+  const ov = userPath(s.env, 'overrides');
+  assert.equal(fs.existsSync(ov), true);
+  const before = fs.readFileSync(ov, 'utf8');
+  s.env.AIPEX_NOW = '2026-12-04T15:00:00Z'; // the override has expired
+  const release = take(s);
+  try {
+    const r = run(s, ['config', 'set', 'policy.caps.parallel.max', '3', '--why', 'save']);
+    assert.equal(r.code, 9, r.out);
+    assert.equal(fs.readFileSync(ov, 'utf8'), before, 'the prune did not run without the lock');
+  } finally { release(); }
+});
+
+test('R2-N5 N1: pause in a child process waits for the holder and is not lost', async () => {
+  const s = mk();
+  const h = holder(s, 400);
+  await h.ready;
+  const out = []; const errs = [];
+  const code = pauseCli(['pause', '--reason', 'test'], { log: (x) => out.push(x), err: (x) => errs.push(x), env: { ...s.env }, input: ['y'], terminal: () => null });
+  assert.equal(code, 0, errs.join('\n'));
+  assert.equal(h.released(), true);
+  assert.equal(JSON.parse(fs.readFileSync(polPath(s), 'utf8')).pause, true);
   await h.exited;
 });

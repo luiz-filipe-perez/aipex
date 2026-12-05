@@ -6,7 +6,7 @@ import { costKeys } from './lib/limits-core.mjs';
 import { nowMs, loadEffectiveConfig } from './lib/config-core.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { computeRefresh, defaultReader, applyToUserCatalog } from './lib/catalog-refresh.mjs';
-import { readUserFiles, applyChange } from './lib/config-write.mjs';
+import { readUserFiles, applyChange, CONFIG_BUSY_TEXT } from './lib/config-write.mjs';
 import { mergeCatalog, shippedCatalog } from './lib/catalog.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { userPath, userDir } from './lib/paths.mjs';
@@ -38,6 +38,7 @@ Object.assign(TEXT, {
   APPROVAL_INVALID: ['The approval token is not valid for this review.', 'O token de aprovação não vale para esta revisão.'],
   NO_TERMINAL: [NO_TERMINAL_EN, NO_TERMINAL_PT],
   APPROVAL_STORE: [APPROVAL_STORE_EN, APPROVAL_STORE_PT],
+  CONFIG_BUSY: CONFIG_BUSY_TEXT,
   CONFIG_CONCURRENT: ['A config file changed while applying; retry.', 'Um arquivo de config mudou durante a aplicação; tente de novo.'],
   CONFIG_INVALID: ['The configuration did not validate after the change; it was rolled back.', 'A configuração não validou depois da mudança; foi desfeita.'],
   ONLY_UNKNOWN: ['--only names a change that is not in the review.', '--only cita uma mudança que não está na revisão.'],
@@ -139,7 +140,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const before = new Map((Array.isArray(files.catalog.obj.rungs) ? files.catalog.obj.rungs : []).map((x) => [x.id, x]));
     const changes = picked.map((c) => ({ file: 'catalog', key: `catalog.rungs.${c.proposed.id}`, from: before.get(c.proposed.id) ?? null, to: c.proposed, raises: gated.includes(c) }));
     const w = applyChange({ env, workspace: findWorkspace(env), files: { catalog: next }, before: { catalog: files.catalog.hash }, changes, via: 'catalog', why: `catalog refresh ${review.id}`, now });
-    if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
+    if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' || w.id === 'CONFIG_BUSY' ? 9 : 3, w.id);
     if (needs) consumeApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now, bind });
     data.written = true; data.changeId = w.id;
     if (o.json) envelope(true, data, [], []); else log(L(`Applied ${picked.length} change(s), journal ${w.id}.`, `${picked.length} mudança(s) aplicada(s), diário ${w.id}.`));

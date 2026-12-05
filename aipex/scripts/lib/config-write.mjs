@@ -55,12 +55,17 @@ export function lastJournaled(env) {
 
 export const fileBody = (name, obj) => `${JSON.stringify({ schema: FILES[name], version: 1, ...obj }, null, 2)}\n`;
 
+/** The one text of `CONFIG_BUSY` (en, pt): config-cmd, onboard-i18n and catalog show this same pair. */
+export const CONFIG_BUSY_TEXT = ['Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'];
+
 const heldConfigLocks = new Map(); // lock file -> depth, so one process may nest the common lock (R2-N5)
 
 /**
- * The common configuration lock `state/config.lock` (012 R2-N5): every write of user state or configuration (`applyChange`,
- * `writeLayer`, `reset --all-state`) takes it first, then the specific locks (approvals, overrides, runtime pins) in
- * alphabetical order, so there is no cycle. Reentrant inside one process (a nested take only counts); across processes it
+ * The common configuration lock `state/config.lock` (012 R2-N5): taken by `applyChange` (so init, pause, value, catalog and undo),
+ * `writeLayer`, `reset --all-state` and its undo, and `hints off`; each takes it first, then the specific locks
+ * (approvals, overrides) in alphabetical order, so there is no cycle. Writers that take only their own specific lock
+ * (`writeOverrides`, `consumeApproval`/`issueApproval`, runtime pins, value record/delete, handoff, cortex) never take the
+ * common one afterwards, which is what keeps it cycle free; `migrate` is a one-off with its own lock. Reentrant inside one process (a nested take only counts); across processes it
  * is `acquireLock`'s protocol (dead pid, stale lock). Returns the release, or null when another live holder keeps it.
  * Never hold it while waiting for a person.
  */
@@ -90,7 +95,7 @@ export function acquireConfigLock(env) {
 export function applyChange(args) {
   const release = acquireConfigLock(args.env);
   if (!release) return { ok: false, id: 'CONFIG_BUSY' }; // another writer holds the common lock: nothing is written
-  try { return applyChangeLocked(args); } finally { release(); }
+  try { return applyChangeLocked(args); } finally { try { release(); } catch { /* a failed release must not hide the result or the real error */ } }
 }
 
 function applyChangeLocked({ env, workspace = null, files, before, changes, via = 'init', why = 'onboarding', now, tolerateExisting = false,

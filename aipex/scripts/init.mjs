@@ -129,7 +129,7 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   }
   if (!plan.changes.length) { if (o.json) emit(true, data, []); return 0; }
   const w = applyChange({ env, workspace, files: { policy: plan.policy, accounts: plan.accounts }, before: { policy: files.policy.hash, accounts: files.accounts.hash }, changes: plan.changes, via: 'init', why: 'onboarding', now });
-  if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' ? 9 : 3, w.id);
+  if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' || w.id === 'CONFIG_BUSY' ? 9 : 3, w.id);
   if (o.answers) consumeApproval(changeId, env.AIPEX_HUMAN_APPROVAL, { env, now, bind: bindOf(files) }); // spent only once the write held
   data.written = true; data.changeId = w.id;
   if (o.json) emit(true, data, []);

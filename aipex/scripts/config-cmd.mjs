@@ -10,7 +10,7 @@ import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } f
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
 import { truncateGuarded, writeGuarded, removeGuarded, removeTreeGuarded, restoreNoClobber, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
-import { fileBody, applyChange, readUserFiles, acquireConfigLock } from './lib/config-write.mjs';
+import { fileBody, applyChange, readUserFiles, acquireConfigLock, CONFIG_BUSY_TEXT } from './lib/config-write.mjs';
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -39,7 +39,7 @@ const M = {
   OTHER_WORKSPACE: [3, '`{key}` belongs to another workspace: run this inside it (or with --workspace).', '`{key}` é de outro workspace: rode dentro dele (ou com --workspace).'],
   NO_STATE_DIR: [3, 'No AIPe workspace here for the workspace layer.', 'Não há workspace do AIPe aqui para a camada workspace.'],
   CONFIG_INVALID: [3, 'The configuration would not load with this change, so it is refused.', 'A configuração não carregaria com essa mudança, então é recusada.'],
-  CONFIG_BUSY: [9, 'Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'],
+  CONFIG_BUSY: [9, ...CONFIG_BUSY_TEXT],
   CONFIG_CONCURRENT: [9, 'A file changed while this ran; run it again.', 'Um arquivo mudou durante a execução; rode de novo.'],
   RESET_BUSY: [9, 'Another aipex process is writing the configuration right now. Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'Outro processo do aipex está gravando a configuração agora. Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
   RESET_CONCURRENT: [9, 'A file changed while this ran (CONFIG_CONCURRENT). Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'Um arquivo mudou durante a execução (CONFIG_CONCURRENT). Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
@@ -334,7 +334,7 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
     via: via || ctx.o.via || 'cli', why, actor: actorOf(ctx), approvedBy: g.approvedBy,
     extra: ctx.o.via === 'skill' ? { saw: effect } : {},
   });
-  } finally { releaseConfig(); }
+  } finally { try { releaseConfig(); } catch { /* a failed release must not hide the result or the real error */ } }
   if (!w.ok) throw new Fail(w.id);
   return out(ctx, { ...data, changed: true, changeId: w.id }, [summary, `${w.id} applied. Undo: aipex undo ${w.id}`]);
 }
@@ -1150,15 +1150,27 @@ function undoResetAll(ctx, id, entry, why) {
   const g = gate(ctx, { op: ['undo', id], bind: id, need: true, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: null });
   if ('done' in g) return g.done;
 
-  for (const r of restored) writeGuarded(r.file, r.text, r.roots, { mode: r.mode });
+  // Same locks as the reset itself, same order (the common one first, then approvals and overrides), taken after the gate.
+  const releases = [];
   const undoId = newChangeId(ctx.now);
-  const at = new Date(ctx.now).toISOString();
-  const undoEntry = {
-    schema: 'aipex/journal/1', id: `${undoId}-1`, change: undoId, at, layer: 'user', key: 'state.*',
-    from: null, to: { files }, actor: actorOf(ctx), why, via: 'undo',
-    approvedBy: g.approvedBy, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: id,
-  };
-  writeGuarded(userPath(ctx.env, 'journal'), `${JSON.stringify(undoEntry)}\n`, [uDir], { append: true });
+  try {
+    const relConfig = acquireConfigLock(ctx.env);
+    if (!relConfig) throw new Fail('RESET_BUSY');
+    releases.push(relConfig);
+    for (const lf of ['overrides', 'approvals'].map((row) => `${userPath(ctx.env, row)}.lock`).sort()) {
+      const rel = acquireLock(lf, [uDir]);
+      if (!rel) throw new Fail('RESET_BUSY');
+      releases.push(rel);
+    }
+    for (const r of restored) writeGuarded(r.file, r.text, r.roots, { mode: r.mode });
+    const at = new Date(ctx.now).toISOString();
+    const undoEntry = {
+      schema: 'aipex/journal/1', id: `${undoId}-1`, change: undoId, at, layer: 'user', key: 'state.*',
+      from: null, to: { files }, actor: actorOf(ctx), why, via: 'undo',
+      approvedBy: g.approvedBy, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: id,
+    };
+    writeGuarded(userPath(ctx.env, 'journal'), `${JSON.stringify(undoEntry)}\n`, [uDir], { append: true });
+  } finally { for (const rel of releases.reverse()) { try { rel(); } catch { /* a failed release must not hide the real error */ } } }
   return out(ctx, { ...data, changed: true, changeId: undoId }, [summary, `${undoId} applied.`]);
 }
 
