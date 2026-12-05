@@ -234,3 +234,102 @@ test('CATALOG_STALE new-model branch: pending review with matching catalogHash w
   assert.match(f.message_en, /2 new model/);
   assert.match(f.message_pt, /2 modelo/);
 });
+
+// ---- QA-CODEX-012 r1 fixes
+
+function runWith(s, argv, { env = {}, input, terminal } = {}) {
+  const out = [];
+  const oldCwd = process.cwd();
+  process.chdir(s.ws);
+  try {
+    const code = cli(argv, { log: (l) => out.push(l), err: () => {}, env: { ...s.env, ...env }, input, terminal: terminal || (() => null) });
+    return { code, out: out.join('\n') };
+  } finally { process.chdir(oldCwd); }
+}
+
+function dryRunToken(s) {
+  const shown = [];
+  const dry = runWith(s, ['reset', '--all-state', '--dry-run', '--json'], { terminal: () => (t) => shown.push(t) });
+  assert.equal(dry.code, 0, dry.out);
+  const m = /AIPEX_HUMAN_APPROVAL=(\S+)/.exec(shown.join(''));
+  assert.ok(m, 'the token went to the fabricated terminal');
+  return m[1];
+}
+
+const journalLines = (s) => { try { return fs.readFileSync(userPath(s.env, 'journal'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+
+test('reset --all-state: the dry-run token applies (exit 0), is single use, and the bind still follows the target set', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const token = dryRunToken(s);
+  assert.equal(fs.existsSync(userPath(s.env, 'approvals')), true); // issuing the token created/changed the approvals file
+  const r = runWith(s, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: token } });
+  assert.equal(r.code, 0, r.out);
+  assert.equal(fs.existsSync(userPath(s.env, 'overrides')), false);
+  assert.equal(fs.existsSync(userPath(s.env, 'approvals')), false);
+  // the spent token is gone with its store, and a second run has nothing to do or no token
+  const again = runWith(s, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: token } });
+  assert.equal(journalLines(s).length, 1, again.out);
+
+  // another target appears between the dry run and the apply: the token no longer matches
+  const s2 = mkFixture();
+  seedFullState(s2);
+  fs.rmSync(userPath(s2.env, 'hints'));
+  const t2 = dryRunToken(s2);
+  writeJson(userPath(s2.env, 'hints'), { schema: 'aipex/hints/1', version: 1, shown: {} });
+  const r2 = runWith(s2, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: t2 } });
+  assert.equal(r2.code, 5, r2.out);
+  assert.equal(fs.existsSync(userPath(s2.env, 'overrides')), true);
+  assert.equal(journalLines(s2).length, 0);
+});
+
+test('reset --all-state: a target changed after it was read and before the removal gives CONFIG_CONCURRENT and writes nothing', () => {
+  for (const victim of ['overrides', 'limits', 'policy']) {
+    const s = mkFixture();
+    seedFullState(s);
+    const before = new Map();
+    for (const row of ['overrides', 'limits', 'hints', 'approvals', 'policy', 'config']) before.set(row, fs.readFileSync(userPath(s.env, row)));
+    // the "concurrent writer" acts while the human answers the prompt: after the plan was read, before the locks
+    const input = { next: () => { fs.writeFileSync(userPath(s.env, victim), '{"schema":"x","changed":true}\n'); return 'y'; } };
+    const r = runWith(s, ['reset', '--all-state', '--json'], { input });
+    assert.equal(r.code, 9, `${victim}: ${r.out}`);
+    assert.match(r.out, /CONFIG_CONCURRENT/);
+    assert.equal(journalLines(s).length, 0, 'no journal entry');
+    assert.equal(fs.existsSync(userPath(s.env, 'snapshots')), false, 'no snapshot');
+    for (const row of ['overrides', 'limits', 'hints', 'policy', 'config']) {
+      assert.equal(fs.existsSync(userPath(s.env, row)), true, `${victim}: ${row} kept`);
+    }
+    assert.equal(fs.existsSync(path.join(userPath(s.env, 'reviews'), 'cr-20261204T100000-abcd.json')), true);
+    assert.equal(fs.readFileSync(userPath(s.env, victim), 'utf8'), '{"schema":"x","changed":true}\n');
+    // the locks were released
+    assert.equal(fs.existsSync(`${userPath(s.env, 'overrides')}.lock`), false);
+    assert.equal(fs.existsSync(`${userPath(s.env, 'approvals')}.lock`), false);
+  }
+  // a review file added meanwhile counts too
+  const s = mkFixture();
+  seedFullState(s);
+  const input = { next: () => { writeJson(path.join(userPath(s.env, 'reviews'), 'cr-new.json'), { a: 1 }); return 'y'; } };
+  const r = runWith(s, ['reset', '--all-state', '--json'], { input });
+  assert.equal(r.code, 9, r.out);
+  assert.equal(journalLines(s).length, 0);
+});
+
+test('reset --all-state then undo keeps bytes: invalid UTF-8, CRLF and no trailing newline', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const bad = Buffer.from([0xff, 0xfe, 0x00, 0x61]);
+  const crlf = Buffer.from('{\r\n  "schema": "aipex/limits/1"\r\n}\r\n');
+  const bare = Buffer.from('{"schema":"aipex/hints/1","version":1}'); // no final newline
+  fs.writeFileSync(userPath(s.env, 'overrides'), bad);
+  fs.writeFileSync(userPath(s.env, 'limits'), crlf);
+  fs.writeFileSync(userPath(s.env, 'hints'), bare);
+  const r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] });
+  assert.equal(r.code, 0, r.out);
+  const id = JSON.parse(r.out).data.changeId;
+  assert.equal(fs.existsSync(userPath(s.env, 'overrides')), false);
+  const u = runWith(s, ['undo', id, '--json'], { input: ['y'] });
+  assert.equal(u.code, 0, u.out);
+  assert.ok(fs.readFileSync(userPath(s.env, 'overrides')).equals(bad));
+  assert.ok(fs.readFileSync(userPath(s.env, 'limits')).equals(crlf));
+  assert.ok(fs.readFileSync(userPath(s.env, 'hints')).equals(bare));
+});

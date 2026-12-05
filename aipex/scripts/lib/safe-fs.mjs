@@ -29,10 +29,10 @@ export function writeGuarded(file, data, roots, { append = false, exclusive = fa
 }
 
 /**
- * Reads `file` as text only when it is a regular file (not a symlink) whose realpath stays inside `dir`; throws otherwise.
+ * Reads `file` as text (or, with `raw`, as a Buffer) only when it is a regular file (not a symlink) whose realpath stays inside `dir`; throws otherwise.
  * O_NONBLOCK: a swap to a FIFO between lstat and open cannot hang the open. One descriptor: the checks and the read look at the same inode, so a swap after the check cannot redirect the read.
  */
-export function readRegularIn(file, dir, { maxBytes } = {}) {
+export function readRegularIn(file, dir, { maxBytes, raw = false } = {}) {
   // lstat must say regular file: a symlink, FIFO, socket or device is refused before open (a FIFO would block forever).
   if (!fs.lstatSync(file).isFile()) throw new Error(`refusing to read a symlink or non-regular file: ${file}`);
   if (!inside(fs.realpathSync(file), fs.realpathSync(dir))) throw new Error(`refusing to read outside ${dir}: ${file}`);
@@ -43,7 +43,7 @@ export function readRegularIn(file, dir, { maxBytes } = {}) {
     if (maxBytes !== undefined && st.size > maxBytes) {
       throw new Error(`file exceeds ${maxBytes} bytes (${st.size} bytes): ${file}`);
     }
-    return fs.readFileSync(fd, 'utf8');
+    return raw ? fs.readFileSync(fd) : fs.readFileSync(fd, 'utf8'); // `raw`: a Buffer, bytes untouched
   } finally { fs.closeSync(fd); }
 }
 
