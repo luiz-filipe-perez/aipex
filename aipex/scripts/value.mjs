@@ -8,7 +8,7 @@ import { userDir, userPath, wsPath, userDisplay } from './lib/paths.mjs';
 import { writeGuarded, removeGuarded, acquireLock, lockIsStale, LOCK_STALE_MS } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
-import { readUserFiles, applyChange, lastJournaledMeta, CONFIG_BUSY_TEXT } from './lib/config-write.mjs';
+import { readUserFiles, applyChange, lastJournaledMeta } from './lib/config-write.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { makeReader, makeAsk } from './lib/onboard-ask.mjs';
 import {
@@ -151,7 +151,7 @@ function cmdToggle(on, argv, { env, lang, log, say, input, terminal }) {
     now,
     tolerateExisting: true,
   });
-  if (!w.ok) throw new Exit(w.id === 'CONFIG_CONCURRENT' || w.id === 'CONFIG_BUSY' ? 9 : 3, w.id, w.id === 'CONFIG_BUSY' ? CONFIG_BUSY_TEXT[lang === 'pt' ? 1 : 0] : w.id);
+  if (!w.ok) throw new Exit(w.id === 'CONFIG_CONCURRENT' || w.id === 'CONFIG_BUSY' ? 9 : 3, w.id, w.id);
   if (token) consumeApproval(changeId, token, { env, now, bind: `config:${files.config.hash}` });
   return {
     data: { enabled: to, changed: true, changeId: w.id },

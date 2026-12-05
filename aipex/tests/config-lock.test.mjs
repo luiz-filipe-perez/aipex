@@ -8,6 +8,10 @@ import { spawn } from 'node:child_process';
 import { cli } from '../scripts/config-cmd.mjs';
 import { cli as hintsCli } from '../scripts/hints.mjs';
 import { cli as pauseCli } from '../scripts/pause.mjs';
+import { cli as catalogCli } from '../scripts/catalog.mjs';
+import { cli as valueCli } from '../scripts/value.mjs';
+import { setup } from './config-fixture.mjs';
+import { world, runInit } from './onboard-fixture.mjs';
 import { applyChange, readUserFiles, acquireConfigLock } from '../scripts/lib/config-write.mjs';
 import { acquireLock } from '../scripts/lib/safe-fs.mjs';
 import { userDir, userPath } from '../scripts/lib/paths.mjs';
@@ -205,4 +209,76 @@ test('R2-N5 N1: pause in a child process waits for the holder and is not lost', 
   assert.equal(h.released(), true);
   assert.equal(JSON.parse(fs.readFileSync(polPath(s), 'utf8')).pause, true);
   await h.exited;
+});
+
+// ---- round 2b (QA F3 r2)
+
+const BUSY_EN = /CONFIG_BUSY: Another aipex process/;
+const BUSY_PT = /CONFIG_BUSY: Outro processo do aipex/;
+const takeEnv = (env) => { const r = acquireLock(path.join(userDir(env), 'state', 'config.lock'), [userDir(env)]); assert.ok(r); return r; };
+
+test('R2-N5 N1: init with the common lock held exits 9 with the CONFIG_BUSY text, in en and pt', () => {
+  for (const [lang, re] of [['en', BUSY_EN], ['pt', BUSY_PT]]) {
+    const s = world();
+    const release = takeEnv(s.env);
+    try {
+      const r = runInit(s, ['--harness', 'h-b', '--lang', lang], { input: ['2', '4', 'y'] });
+      assert.equal(r.code, 9, r.errs + r.out);
+      assert.match(r.errs, re);
+      assert.equal(fs.existsSync(userPath(s.env, 'policy')), false);
+    } finally { release(); }
+  }
+});
+
+test('R2-N5 N1: value on with the common lock held exits 9 with the CONFIG_BUSY text, in en and pt', () => {
+  for (const [lang, re] of [['en', BUSY_EN], ['pt', BUSY_PT]]) {
+    const s = world();
+    const release = takeEnv(s.env);
+    try {
+      const out = []; const errs = [];
+      const code = valueCli(['on', '--lang', lang], { log: (x) => out.push(x), err: (x) => errs.push(x), env: s.env, input: ['y'], terminal: () => null });
+      assert.equal(code, 9, errs.join('\n') + out.join('\n'));
+      assert.match(errs.join('\n') + out.join('\n'), re);
+      assert.equal(fs.existsSync(userPath(s.env, 'config')), false);
+    } finally { release(); }
+  }
+});
+
+test('R2-N5 N1: catalog apply with the common lock held exits 9 with the CONFIG_BUSY text, in en and pt', () => {
+  const reader = (h) => (h === 'claude' ? { status: 'ok', models: [{ model: 'sonnet', price: { in: 4, out: 20, unit: 'usd/Mtok' }, efforts: ['low', 'medium', 'high', 'max'] }, { model: 'opus', price: { in: 5, out: 25, unit: 'usd/Mtok' } }] } : { status: 'no-listing' });
+  for (const [lang, re] of [['en', BUSY_EN], ['pt', BUSY_PT]]) {
+    const s = setup({});
+    const env = { ...s.env, AIPEX_NOW: '2026-11-24T10:00:00Z' };
+    const go = (argv, extra = {}) => { const out = []; const errs = []; const code = catalogCli(argv, { log: (x) => out.push(x), err: (x) => errs.push(x), env, read: reader, ...extra }); return { code, out: out.join('\n'), errs: errs.join('\n') }; };
+    const rv = go(['refresh', '--review', '--json']);
+    const id = JSON.parse(rv.out).data.reviewId;
+    const release = takeEnv(env);
+    try {
+      const r = go(['apply', id, '--lang', lang]);
+      assert.equal(r.code, 9, r.errs + r.out);
+      assert.match(r.errs, re);
+      assert.equal(fs.existsSync(userPath(env, 'catalog')), false);
+    } finally { release(); }
+  }
+});
+
+test('R2-N5 N2: undo of reset --all-state with overrides.lock or approvals.lock held exits 9 RESET_BUSY and restores nothing', () => {
+  for (const row of ['overrides', 'approvals']) {
+    const s = mk();
+    const r = run(s, ['reset', '--all-state', '--json'], ['y']);
+    assert.equal(r.code, 0, r.out);
+    const id = /(ch-\d{8}T\d{6}-[0-9a-f]{4})/.exec(r.out)?.[1];
+    assert.ok(id, r.out);
+    const release = acquireLock(`${userPath(s.env, row)}.lock`, [userDir(s.env)]); // a live owner of the specific lock
+    assert.ok(release);
+    try {
+      const u = run(s, ['undo', id, '--json'], ['y']);
+      assert.equal(u.code, 9, `${row}: ${u.out}`);
+      assert.match(u.out, /RESET_BUSY/);
+      assert.equal(fs.existsSync(userPath(s.env, 'hints')), false, `${row}: nothing was restored`);
+      assert.equal(fs.existsSync(lockFile(s)), false, 'the common lock taken first was released');
+    } finally { release(); }
+    assert.equal(run(s, ['undo', id, '--json'], ['y']).code, 0);
+    assert.equal(fs.existsSync(userPath(s.env, 'hints')), true);
+  }
 });

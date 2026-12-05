@@ -1,5 +1,7 @@
 // Messages for `aipex value` (Spec 028 §3.7, §5 V10), en and pt. Never contains "saved" or a percentage sign.
+import { CONFIG_BUSY_TEXT } from './config-write.mjs';
 const M = {
+  CONFIG_BUSY: CONFIG_BUSY_TEXT,
   VL_OFF: ['Value ledger is off. Turn it on with: aipex value on', 'O registro de valor está desligado. Ligue com: aipex value on'],
   VL_APPROVAL_MISSING: ['Human approval is required to record this entry. Run --dry-run in a terminal first.', 'É necessária aprovação humana para gravar esta entrada. Rode --dry-run em um terminal primeiro.'],
   VL_FIELD_REQUIRED: ['Missing required metric `{field}`.', 'Métrica obrigatória ausente: `{field}`.'],
