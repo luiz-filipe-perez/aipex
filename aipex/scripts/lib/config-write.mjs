@@ -4,8 +4,9 @@
 // Only the user layer: the workspace layer is never written here (010 §4.2).
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import path from 'node:path';
 import { userDir, userPath, wsPath, stateDir } from './paths.mjs';
-import { writeGuarded, removeGuarded } from './safe-fs.mjs';
+import { writeGuarded, removeGuarded, acquireLock } from './safe-fs.mjs';
 import { loadEffectiveConfig } from './config-core.mjs';
 
 const FILES = { policy: 'aipex/policy/1', accounts: 'aipex/accounts/1', catalog: 'aipex/catalog/1', config: 'aipex/config/1' };
@@ -54,13 +55,45 @@ export function lastJournaled(env) {
 
 export const fileBody = (name, obj) => `${JSON.stringify({ schema: FILES[name], version: 1, ...obj }, null, 2)}\n`;
 
+const heldConfigLocks = new Map(); // lock file -> depth, so one process may nest the common lock (R2-N5)
+
+/**
+ * The common configuration lock `state/config.lock` (012 R2-N5): every write of user state or configuration (`applyChange`,
+ * `writeLayer`, `reset --all-state`) takes it first, then the specific locks (approvals, overrides, runtime pins) in
+ * alphabetical order, so there is no cycle. Reentrant inside one process (a nested take only counts); across processes it
+ * is `acquireLock`'s protocol (dead pid, stale lock). Returns the release, or null when another live holder keeps it.
+ * Never hold it while waiting for a person.
+ */
+export function acquireConfigLock(env) {
+  const file = path.join(userDir(env), 'state', 'config.lock');
+  const depth = heldConfigLocks.get(file) || 0;
+  let release = null;
+  if (!depth) { release = acquireLock(file, [userDir(env)]); if (!release) return null; }
+  heldConfigLocks.set(file, depth + 1);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    const left = heldConfigLocks.get(file) - 1;
+    if (left > 0) { heldConfigLocks.set(file, left); return; }
+    heldConfigLocks.delete(file);
+    if (release) release();
+  };
+}
+
 /**
  * `applyChange({ env, workspace, files, before, changes, via, why, now })` -> `{ ok, id }` or `{ ok: false, id: <code> }`.
  * `files` is `{ policy, accounts }` (new parsed objects), `before` the hashes read when the plan was made (exit 9 on drift).
  * `tolerateExisting` (the owner's pause, 012 §2.3): errors the configuration already had before this write, in files this
  * change does not touch, do not undo it; only an error the write itself adds does.
  */
-export function applyChange({ env, workspace = null, files, before, changes, via = 'init', why = 'onboarding', now, tolerateExisting = false,
+export function applyChange(args) {
+  const release = acquireConfigLock(args.env);
+  if (!release) return { ok: false, id: 'CONFIG_BUSY' }; // another writer holds the common lock: nothing is written
+  try { return applyChangeLocked(args); } finally { release(); }
+}
+
+function applyChangeLocked({ env, workspace = null, files, before, changes, via = 'init', why = 'onboarding', now, tolerateExisting = false,
   layer = 'user', actor = { kind: 'human', label: 'cli' }, approvedBy = 'human', revertOf = null, extra = {} }) {
   // Spec 012 §3: workspace changes journal in the workspace; snapshots always stay in the user directory.
   const at_ = (name) => (layer === 'workspace' ? wsPath(workspace, name) : userPath(env, name));

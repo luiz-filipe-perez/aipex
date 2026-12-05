@@ -10,7 +10,7 @@ import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } f
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
 import { truncateGuarded, writeGuarded, removeGuarded, removeTreeGuarded, restoreNoClobber, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
-import { fileBody, applyChange, readUserFiles } from './lib/config-write.mjs';
+import { fileBody, applyChange, readUserFiles, acquireConfigLock } from './lib/config-write.mjs';
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -322,14 +322,19 @@ function writeLayer(ctx, { layer, edits, op, why, revertOf = null, via, allowEmp
   const hashes = Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.hash]));
   const g = gate(ctx, { op, bind: JSON.stringify(hashes), need: ctx.forceYes || needsYes(judged, before.effective, layer), judged, data, summary, scope: layer === 'workspace' ? ctx.workspace : null });
   if ('done' in g) return g.done;
+  const releaseConfig = acquireConfigLock(ctx.env); // the common lock first, then the specific ones (R2-N5); after the gate, never held for a person
+  if (!releaseConfig) throw new Fail('CONFIG_BUSY');
+  let w;
+  try {
   pruneLocked(ctx);
-  const w = applyChange({
+  w = applyChange({
     env: ctx.env, workspace, layer, now: ctx.now, tolerateExisting: true, revertOf,
     files: Object.fromEntries(Object.entries(files).map(([n, f]) => [n, f.next])), before: hashes,
     changes: changes.map((c) => ({ ...c, raisesSpend: judged.raisesSpend, raisesPermissiveness: judged.raisesPermissiveness })),
     via: via || ctx.o.via || 'cli', why, actor: actorOf(ctx), approvedBy: g.approvedBy,
     extra: ctx.o.via === 'skill' ? { saw: effect } : {},
   });
+  } finally { releaseConfig(); }
   if (!w.ok) throw new Fail(w.id);
   return out(ctx, { ...data, changed: true, changeId: w.id }, [summary, `${w.id} applied. Undo: aipex undo ${w.id}`]);
 }
@@ -1035,6 +1040,9 @@ function resetAllState(ctx) {
   const lockFiles = ['overrides', 'approvals'].map((row) => `${userPath(ctx.env, row)}.lock`).sort();
   const releases = [];
   try {
+    const relConfig = acquireConfigLock(ctx.env); // the common lock first, held to the end (R2-N5)
+    if (!relConfig) throw new Fail('RESET_BUSY');
+    releases.push(relConfig);
     for (const lf of lockFiles) {
       const rel = acquireLock(lf, userRoots);
       if (!rel) throw new Fail('RESET_BUSY');
