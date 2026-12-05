@@ -279,6 +279,22 @@ test('reset --all-state: the dry-run token applies (exit 0) even with no approva
   assert.equal(journalLines(s).length, 2); // the reset and its undo only
 });
 
+test('reset --all-state: approvals.json stays 0600 in the snapshot and after undo (follow-up N3)', { skip: process.platform === 'win32' }, () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const t = dryRunToken(s);
+  const ap = userPath(s.env, 'approvals');
+  fs.chmodSync(ap, 0o600);
+  const r = runWith(s, ['reset', '--all-state', '--json'], { env: { AIPEX_HUMAN_APPROVAL: t } });
+  assert.equal(r.code, 0, r.out);
+  const id = JSON.parse(r.out).data.changeId;
+  const snap = path.join(userDir(s.env), 'state', 'snapshots', id, 'state', 'approvals.json');
+  assert.equal(fs.statSync(snap).mode & 0o777, 0o600, 'snapshot copy');
+  const u = runWith(s, ['undo', id, '--json'], { input: ['y'] });
+  assert.equal(u.code, 0, u.out);
+  assert.equal(fs.statSync(ap).mode & 0o777, 0o600, 'restored file');
+});
+
 test('reset --all-state: any change to a target after the dry run voids the token (new file, new key, new override)', () => {
   const s = mkFixture();
   seedFullState(s);

@@ -51,7 +51,7 @@ Status: implemented (2026-12-04; see [STATUS-AUDIT](STATUS-AUDIT.md)). Implement
 - **Message fill (r5).** `{key}` and `{hint}` are replaced everywhere in a message (`split/join`), so `RESET_STRANDED` names the real `.moved/` path at each of its three places, en and pt.
 - **Journal created by a failed append (r5).** If there was no journal before and the append fails, the reset removes the `journal.jsonl` it created instead of leaving it empty; with a journal before, it is cut back to its old size.
 - **Follow-up, out of scope (r3).** R2-N2: the existence check and the reverse rename are not atomic (a lock-free writer can be overwritten in microseconds, abort path only). R2-N5: no lock shared with `applyChange`/`writeLayer`.
-- **Follow-up, out of scope (r2).** `approvals.json` does not keep mode 0600 through snapshot and undo (QA N3, already true before this work).
+- **Follow-up, closed.** `approvals.json` keeps mode 0600 through snapshot and undo (QA N3): the snapshot copy and the undo write now carry the source file's mode explicitly (`mode` option of `writeGuarded`); other files are unchanged. Test in `tests/config-last.test.mjs`.
 
 Related: router ([010](010-router.md)), [Spec 013](013-project-adjustments.md), [Spec 017](017-usage-limits.md) (usage limits), [Spec 019](019-agentistics-adapter.md) (optional Agentistics adapter).
 Names: CLI `aipex`, env prefix `AIPEX_`. Paths: see [Spec 015](015-state-paths-migration.md), the single source of the tree. Effective object: [Spec 016](016-effective-config.md).

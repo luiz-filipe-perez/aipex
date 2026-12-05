@@ -987,7 +987,7 @@ function resetAllState(ctx) {
       const st = noFollow(f, `state/${row}.json`);
       if (st) {
         if (!st.isFile()) throw new Fail('FILE_UNREADABLE', `state/${row}.json`);
-        stateTargets.push({ rel: `state/${row}.json`, file: f, buf: readRegularIn(f, uDir, { raw: true }) });
+        stateTargets.push({ rel: `state/${row}.json`, file: f, mode: st.mode & 0o7777, buf: readRegularIn(f, uDir, { raw: true }) });
       }
     }
     const revSt = noFollow(reviewsDir, 'state/reviews');
@@ -999,7 +999,7 @@ function resetAllState(ctx) {
         const f = path.join(reviewsDir, name);
         const st = noFollow(f, `state/reviews/${name}`);
         if (!st || !st.isFile()) throw new Fail('FILE_UNREADABLE', `state/reviews/${name}`);
-        stateTargets.push({ rel: `state/reviews/${name}`, file: f, buf: readRegularIn(f, uDir, { raw: true }) });
+        stateTargets.push({ rel: `state/reviews/${name}`, file: f, mode: st.mode & 0o7777, buf: readRegularIn(f, uDir, { raw: true }) });
       }
     }
     const layerFiles = [];
@@ -1050,7 +1050,8 @@ function resetAllState(ctx) {
     const finalFiles = now.snapFiles.map((s) => s.rel);
     const id = newChangeId(ctx.now);
     const snapDir = path.join(userPath(ctx.env, 'snapshots'), id);
-    for (const sf of now.snapFiles) writeGuarded(path.join(snapDir, sf.rel), sf.buf, userRoots);
+    // The snapshot copy keeps the source's mode (approvals.json is 0600).
+    for (const sf of now.snapFiles) writeGuarded(path.join(snapDir, sf.rel), sf.buf, userRoots, { mode: sf.mode });
 
     // Remove the state targets by an atomic rename into the snapshot's `.moved/`, then compare what moved with the bytes read under the locks:
     // a writer without a lock that got in after the recheck either lands before the rename (seen here) or after it (a new file that survives).
@@ -1133,14 +1134,15 @@ function undoResetAll(ctx, id, entry, why) {
     const { file, roots } = targetFor(rel);
     let text;
     try { text = readRegularIn(path.join(snapDir, rel), snapDir, { raw: true }); } catch { throw new Fail('FILE_UNREADABLE', rel); }
-    restored.push({ rel, file, roots, text });
+    let mode; try { mode = fs.statSync(path.join(snapDir, rel)).mode & 0o7777; } catch { /* default */ }
+    restored.push({ rel, file, roots, text, mode });
   }
   const summary = `undo ${id}: restore ${files.length} file(s) (${files.join(', ')})`;
   const data = { changed: false, changeId: null, restored: files, raisesSpend: false, raisesPermissiveness: false };
   const g = gate(ctx, { op: ['undo', id], bind: id, need: true, judged: { raisesSpend: false, raisesPermissiveness: false }, data, summary, scope: null });
   if ('done' in g) return g.done;
 
-  for (const r of restored) writeGuarded(r.file, r.text, r.roots);
+  for (const r of restored) writeGuarded(r.file, r.text, r.roots, { mode: r.mode });
   const undoId = newChangeId(ctx.now);
   const at = new Date(ctx.now).toISOString();
   const undoEntry = {
