@@ -13,7 +13,18 @@ export function writeGuarded(file, data, roots, { append = false, exclusive = fa
   assertWritable(file, { roots });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (mode === undefined) { try { mode = fs.statSync(file).mode & 0o7777; } catch {} } // keep an existing file's mode
-  if (append) fs.appendFileSync(file, data);
+  if (append) {
+    // A torn earlier append (no final newline) must never swallow this line: start a fresh one.
+    let torn = false;
+    try {
+      const fd = fs.openSync(file, 'r');
+      try {
+        const size = fs.fstatSync(fd).size;
+        if (size > 0) { const b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, size - 1); torn = b[0] !== 0x0a; }
+      } finally { fs.closeSync(fd); }
+    } catch { /* missing or unreadable: plain append */ }
+    fs.appendFileSync(file, torn ? (typeof data === 'string' ? `\n${data}` : Buffer.concat([Buffer.from('\n'), data])) : data);
+  }
   else if (exclusive) fs.writeFileSync(file, data, { flag: 'wx' });
   else {
     const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
@@ -58,6 +69,12 @@ export function openTerminal() {
 }
 
 /** Removes one file (missing is fine), inside `roots` only. */
+/** Cuts `file` back to `size` bytes, inside `roots` only (undoes a partial append). */
+export function truncateGuarded(file, size, roots) {
+  assertWritable(file, { roots });
+  fs.truncateSync(file, size);
+}
+
 export function removeGuarded(file, roots) {
   assertWritable(file, { roots });
   fs.rmSync(file, { force: true });

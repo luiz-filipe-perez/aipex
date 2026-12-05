@@ -309,7 +309,7 @@ test('reset --all-state: any change to a target after the dry run voids the toke
   assert.equal(journalLines(s2).length, 0);
 });
 
-test('reset --all-state: a held lock gives CONFIG_BUSY (exit 9), says to dry-run again, and writes nothing', () => {
+test('reset --all-state: a held lock gives RESET_BUSY (exit 9), says to dry-run again, and writes nothing', () => {
   for (const lock of ['overrides', 'approvals']) {
     const s = mkFixture();
     seedFullState(s);
@@ -520,4 +520,35 @@ test('reset --all-state: the dry-run-again advice is in the en text and in the p
   assert.doesNotMatch(err.message_en, /de novo/);
   assert.match(err.message_pt, /rode com --dry-run de novo/);
   assert.doesNotMatch(err.message_pt, /run with/);
+});
+
+test('journal with a torn fragment (no final newline): the next reset writes a readable entry and undo works', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const jf = userPath(s.env, 'journal');
+  fs.writeFileSync(jf, '{"schema":"aipex/journal/1","id":"ch-x-1","change":"ch-');
+  const r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] });
+  assert.equal(r.code, 0, r.out);
+  const id = JSON.parse(r.out).data.changeId;
+  assert.equal(fs.readFileSync(jf, 'utf8').split('\n').length, 3, 'fragment, own line, trailing newline');
+  const u = runWith(s, ['undo', id, '--json'], { input: ['y'] });
+  assert.equal(u.code, 0, u.out);
+});
+
+test('reset --all-state: ENOSPC after a partial journal write cuts the journal back byte for byte and keeps the tree', () => {
+  const s = mkFixture();
+  seedFullState(s);
+  const jf = userPath(s.env, 'journal');
+  fs.writeFileSync(jf, '{"old":1}\n');
+  const before = treeSnapshot(s.home);
+  const real = fs.appendFileSync;
+  fs.appendFileSync = function (f, data, ...rest) {
+    if (String(f) === jf) { real.call(this, f, String(data).slice(0, 40), ...rest); throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); }
+    return real.call(this, f, data, ...rest);
+  };
+  let r;
+  try { r = runWith(s, ['reset', '--all-state', '--json'], { input: ['y'] }); } finally { fs.appendFileSync = real; }
+  assert.equal(r.code, 9, r.out);
+  assert.match(r.out, /RESET_JOURNAL_FAILED/);
+  assert.deepEqual(treeSnapshot(s.home), before, 'journal and tree identical byte for byte');
 });

@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, stateDir } from './lib/paths.mjs';
 import { parseFile, renderFile, renderItem, effective, injection, MAX_ACTIVE } from './lib/adjust-core.mjs';
 import { workspaceId, rootOf } from './lib/adjust-io.mjs';
-import { writeGuarded, removeGuarded, removeTreeGuarded, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
+import { truncateGuarded, writeGuarded, removeGuarded, removeTreeGuarded, renameGuarded, readRegularIn, acquireLock } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, pruneExpiredOverrides, nowMs, scopeOf, keySpec, directionOf, KEY_PATTERNS, GATE, BILLINGS } from './lib/config-core.mjs';
 import { fileBody, applyChange, readUserFiles } from './lib/config-write.mjs';
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
@@ -45,7 +45,7 @@ const M = {
   RESET_CONCURRENT: [9, 'A file changed while this ran (CONFIG_CONCURRENT). Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'Um arquivo mudou durante a execução (CONFIG_CONCURRENT). Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
   RESET_MOVE_FAILED: [9, 'The system refused to move the files ({key}). Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'O sistema recusou mover os arquivos ({key}). Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
   RESET_JOURNAL_FAILED: [9, 'The change could not be recorded in the journal ({key}), so everything was put back. Nothing was removed. An approval token you used is spent: run with --dry-run again to get a new one, then repeat.', 'Não foi possível registrar a mudança no diário ({key}), então tudo foi devolvido ao lugar. Nada foi removido. Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro e repita.'],
-  RESET_STRANDED: [9, 'The reset stopped and some files could not be put back. They are safe in `{key}`: copy them back by hand (the same names, under your aipex state folder). An approval token you used is spent: run with --dry-run again to get a new one.', 'O reset parou e alguns arquivos não puderam ser devolvidos. Eles estão a salvo em `{key}`: copie de volta à mão (os mesmos nomes, na sua pasta de estado do aipex). Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro.'],
+  RESET_STRANDED: [9, 'The reset stopped and some files could not be put back. They are safe in `{key}`: copy the contents of `{key}` back by hand into the aipex folder that holds `state/` (for example `{key}/state/overrides.json` goes to `<aipex folder>/state/overrides.json`, not to `state/state/`). An approval token you used is spent: run with --dry-run again to get a new one.', 'O reset parou e alguns arquivos não puderam ser devolvidos. Eles estão a salvo em `{key}`: copie o conteúdo de `{key}` de volta à mão para a pasta do aipex que contém `state/` (por exemplo, `{key}/state/overrides.json` vai para `<pasta do aipex>/state/overrides.json`, e não para `state/state/`). Um token de aprovação usado já foi gasto: rode com --dry-run de novo para pegar outro.'],
   EXPIRES_BAD: [2, '`{key}` is not a time in the future (30m, 2h, 1d, fri, eod, eow or ISO 8601).', '`{key}` não é um momento futuro (30m, 2h, 1d, fri, eod, eow ou ISO 8601).'],
   EXPIRES_TOO_LONG: [3, 'A temporary change lasts at most 7 days when it raises and 30 days when it lowers; for longer, use a normal edit (without --expires).', 'Uma mudança temporária dura no máximo 7 dias quando aumenta e 30 quando reduz; para mais, faça uma edição normal (sem --expires).'],
   EXPIRES_REQUIRED: [2, '`{key}` is only temporary: give --expires.', '`{key}` é só temporária: informe --expires.'],
@@ -1069,7 +1069,7 @@ function resetAllState(ctx) {
     const abort = (id2, key = '') => { throw (undoMoves() ? new Fail(id2, key) : new Fail('RESET_STRANDED', movedRoot)); };
     try {
       for (const [from, to] of moves) { renameGuarded(from, to, userRoots); done.push([from, to]); }
-    } catch (e) { abort('RESET_MOVE_FAILED', e?.code || 'EIO'); }
+    } catch (e) { abort('RESET_MOVE_FAILED', e?.code || e?.id || e?.message); }
     const sameMoved = now.stateTargets.every((t) => {
       try { return readRegularIn(path.join(movedRoot, t.rel), movedRoot, { raw: true }).equals(t.buf); } catch { return false; }
     }) && (!now.hasReviewsDir || fs.readdirSync(path.join(movedRoot, 'state', 'reviews')).filter((n) => !now.stateTargets.some((t) => t.rel === `state/reviews/${n}`)).length === 0);
@@ -1083,7 +1083,14 @@ function resetAllState(ctx) {
       approvedBy: g.approvedBy, raisesSpend: false, raisesPermissiveness: false, expiresAt: null, revertOf: null,
       files: finalFiles, workspace: ctx.workspace || null,
     };
-    try { writeGuarded(userPath(ctx.env, 'journal'), `${JSON.stringify(entry)}\n`, userRoots, { append: true }); } catch (e) { abort('RESET_JOURNAL_FAILED', e?.code || e?.id || 'EIO'); }
+    const jf = userPath(ctx.env, 'journal');
+    let jSize = 0;
+    try { jSize = fs.statSync(jf).size; } catch { /* no journal yet */ }
+    try { writeGuarded(jf, `${JSON.stringify(entry)}\n`, userRoots, { append: true }); } catch (e) {
+      // A partial append (ENOSPC) leaves a torn line: cut the journal back to its old size first.
+      try { if (fs.existsSync(jf)) truncateGuarded(jf, jSize, userRoots); } catch { /* the next append starts a new line anyway */ }
+      abort('RESET_JOURNAL_FAILED', e?.code || e?.id || e?.message);
+    }
 
     for (const lp of layerPlan) {
       const roots = lp.layer === 'workspace' ? [uDir, wDir] : userRoots;

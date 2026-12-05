@@ -45,6 +45,9 @@ Status: implemented (2026-12-04; see [STATUS-AUDIT](STATUS-AUDIT.md)). Implement
 - **`reset --all-state` journal failure (r3).** If the journal append fails after the renames (ENOSPC, a read-only `journal.jsonl`), every rename is reversed, the half snapshot is removed and the command exits 9 `RESET_JOURNAL_FAILED` (en and pt); nothing stays outside its place without an entry.
 - **`reset --all-state` failed way back (r3).** If a reverse rename also fails (or a file reappeared at its place), the exit is 9 `RESET_STRANDED`, which names `snapshots/<id>/.moved/` so the files can be copied back by hand; it never says "Nothing was removed".
 - **`reset --all-state` refused move (r3).** A rename the OS refuses (EXDEV, EBUSY, EPERM) is `RESET_MOVE_FAILED` with the error code; `RESET_BUSY` stays only for a lock held by another process.
+- **Torn journal line (r4).** On a failed journal append the reset cuts `journal.jsonl` back to its size before the append (`truncateSync`), so an ENOSPC partial write leaves no fragment. `writeGuarded({ append })` also starts a new line when the file does not end in `\n`, for every journal writer, so an old fragment can never swallow the next entry.
+- **`RESET_STRANDED` text (r4).** Says to copy the contents of `.moved/` into the aipex folder that holds `state/`, with the example path, so nobody ends in `state/state/`.
+- **Error code fallback (r4).** A move or journal failure without `code` reports `e?.code || e?.id || e?.message`, never an invented `EIO`.
 - **Follow-up, out of scope (r3).** R2-N2: the existence check and the reverse rename are not atomic (a lock-free writer can be overwritten in microseconds, abort path only). R2-N5: no lock shared with `applyChange`/`writeLayer`.
 - **Follow-up, out of scope (r2).** `approvals.json` does not keep mode 0600 through snapshot and undo (QA N3, already true before this work).
 
