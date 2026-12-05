@@ -1,0 +1,15 @@
+// Preloaded by `npm test` (`node --import ./tests/_isolate-home.mjs --test`): every test process gets its own throwaway
+// HOME/USERPROFILE, so no test or command it spawns can read or write the real home (~/.aipex).
+// The real home is kept in AIPEX_TEST_REAL_HOME for the guard test only. Tests that build their own env are unaffected.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const real = process.env.AIPEX_TEST_REAL_HOME || (process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME) || os.homedir();
+const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'aipex-test-home-'));
+process.env.AIPEX_TEST_REAL_HOME = real;
+process.env.AIPEX_TEST_HOME = tmp;
+process.env.HOME = tmp;
+process.env.USERPROFILE = tmp;
+delete process.env.AIPEX_HOME;
+process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ } });
