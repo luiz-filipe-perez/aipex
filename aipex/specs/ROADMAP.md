@@ -1,6 +1,6 @@
 # AIPEx roadmap after phase 2
 
-Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafted 2026-11-25). Facts only; each row cites its source. Phase 2 slices 0 to 11 are merged on `main`
+Status: updated 2026-12-07 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafted 2026-11-25). Facts only; each row cites its source. Phase 2 slices 0 to 11 are merged on `main`
 ([PHASE2-CODE-CHANGES.md](PHASE2-CODE-CHANGES.md) §1, [022](022-verification-release.md) §3.3). Size: S under a day, M a few days, L a week or more.
 
 ## 0. Done since this roadmap was drafted (2026-11-25)
@@ -10,7 +10,7 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 | Slice 12, finishing | merged on `main` (QA blocker fixed: `prune` refuses a symlinked `cortex/` base; `aipex/scripts/cortex.mjs:535-538`) |
 | Spec 024, `aipex status` | implemented (slice 13; `aipex/scripts/status.mjs`, `aipex/scripts/lib/route-core.mjs`, `aipex/tests/status.test.mjs`; [024](024-status.md)) |
 | `aipex doctor --budget` (item 2 below) | merged on `main` (`aipex/scripts/doctor.mjs:15-108`; `aipex/scripts/lib/budget-core.mjs`, shared with `aipex/tests/budget.test.mjs`) |
-| Release gates of 022 §3.4 (item 1 below) | recorded in [RELEASE-0.2.0-GATES.md](RELEASE-0.2.0-GATES.md): 1, 2, 4, 6 passing; 3 (`win32`) deferred to a later release; 5 failing on one local path in history. `v0.2.0` is not tagged |
+| Release gates of 022 §3.4 (item 1 below) | recorded in [RELEASE-0.2.0-GATES.md](RELEASE-0.2.0-GATES.md): 1, 2, 4, 6 passing; 3 (`win32`) deferred to a later release; 5 failing on one local path in history (re-recorded 2026-12-02: 1, 2, 5 passing). Tag `aipex-v0.2.0` exists (pre-release, "tested on Linux only") |
 | `aipex/install.mjs --harness auto` | merged on `main` (`aipex/install.mjs:35-70`; [020](020-harness-contract.md) §7 Q1, [008](008-installer.md) §2) |
 | `aipex catalog refresh [--review]` and `catalog apply` | merged on `main` (`aipex/scripts/catalog.mjs:1-140`; [012](012-config-management.md) §6.3) |
 | Cortex report pruning | merged with slice 12 (`aipex cortex prune --older-than`; [023](023-cortex.md) §3.6) |
@@ -41,6 +41,17 @@ Status: updated 2026-12-02 against [STATUS-AUDIT](STATUS-AUDIT.md) (first drafte
 | Specs 027 (usage readers), 031 (Tier 2 live verification), 032 (marketplace packaging) | 027 implemented as contract and parser with every harness at `none`; 031 and 032 partial (see §1.2) |
 | Specs 034 to 036 | 034 problem reports implemented (`aipex report`; `send` prints only, by design); 035 contract check implemented (`scripts/contract-check.mjs`); 036 first-sync runbook and `scripts/sync-check.mjs` implemented, the merge itself not done |
 
+## 1.1.1 Done since (2026-12-02 to 2026-12-07)
+
+| Item | Where |
+|---|---|
+| Spec 012 closed (2026-12-04): `reset --all-state`, undo of account and catalog changes, doctor §8 findings, schemas | commits `f1a916a`, `9a16a33`, `629f609`; [012](012-config-management.md) |
+| `reset --all-state` hardening: content-bound token, locked recheck, byte-exact snapshot, rename-based removal, journal-failure rollback | `81e3d1d`, `7099bc9`, `c56d8ba`, `3b447ff`, `7bd3da6` |
+| 012 follow-ups: `approvals.json` mode 0600 through snapshot and undo; undo restores without clobbering; one common config lock, `CONFIG_BUSY` exit 9 | `0dc9d58`, `1029f2a`, `11fe1ce`, `39f9502`, `79364c0` |
+| Suite runs with an isolated HOME (preload `tests/_isolate-home.mjs`, guard test `tests/isolate-home.test.mjs`) | `482c970` |
+| Tag `aipex-v0.2.0` (pre-release) exists | `git tag -l 'aipex-v*'` |
+| `aipex undo` of adjustments (013 A7), `aipex handoff auto` (018 §3.10), `fork-sync propose` and candidates/export (029, 036), mode-parity tests (042) | `7179acd`, `f3d0192`, `2b1b092`, `6809bf0`, `44c6f1c` |
+
 ## 1.2 Partly done, rest open
 
 | Spec:section | Item | What is missing | Size |
@@ -61,7 +72,7 @@ F4 learning ([030](030-f4-learning.md)), Tier 2 live verification ([031](031-tie
 
 ## 3. Proposed order
 
-1. Release gates of 022 §3.4: recorded; gate 3 (`win32`) deferred to a later release, gate 6 passing; left: re-run gate 5 after the fork import rewrote history (029 §12.2) and the owner's call on tagging ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
+1. Release gates of 022 §3.4: recorded 2026-12-02; gate 3 (`win32`) informative CI job only, gate 4 and the company-name check not re-run, gate 6 is the owner's; left:  the version text (G5f); the tag `aipex-v0.2.0` exists ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
 2. `aipex doctor --budget`: done.
 3. Spec 011 economics: done (`aipex/scripts/spend.mjs`, `aipex/scripts/lib/spend-core.mjs`).
 4. `aipex catalog refresh`: done.
