@@ -72,7 +72,7 @@ F4 learning ([030](030-f4-learning.md)), Tier 2 live verification ([031](031-tie
 
 ## 3. Proposed order
 
-1. Release gates of 022 §3.4: recorded 2026-12-02; gate 3 (`win32`) informative CI job only, gate 4 and the company-name check not re-run, gate 6 is the owner's; left:  the version text (G5f); the tag `aipex-v0.2.0` exists ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
+1. Release gates of 022 §3.4: recorded 2026-12-02; gate 3 (`win32`) informative CI job only, gate 4 and the company-name check not re-run, gate 6 is the owner's; left: the version text (G5f); the tag `aipex-v0.2.0` exists ([RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) §1).
 2. `aipex doctor --budget`: done.
 3. Spec 011 economics: done (`aipex/scripts/spend.mjs`, `aipex/scripts/lib/spend-core.mjs`).
 4. `aipex catalog refresh`: done.

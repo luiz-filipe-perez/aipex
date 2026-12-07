@@ -29,5 +29,5 @@ not in it, because the fork import (029 §12.2) started a new history. Counts on
 
 ## Decision
 
-`v0.2.0` is not tagged. What remains is not automatic: G3 (Windows: the CI job is informative only), G4 (re-run where `claude`
+`v0.2.0` was not tagged when this was recorded; the tag `aipex-v0.2.0` exists since (pre-release, "tested on Linux only"; noted 2026-12-07). What remains is not automatic: G3 (Windows: the CI job is informative only), G4 (re-run where `claude`
 exists), G5f (version and tag text) and the company-name list, and G6 (independent QA and approval). Tagging and release stay with the owner.

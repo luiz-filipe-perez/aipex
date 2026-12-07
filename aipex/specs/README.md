@@ -45,7 +45,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [038](038-onboarding-next-step.md) | next step, empty states, init dry run, purge | implemented (R1 to R8; `init --dry-run` without a terminal decided by the owner 2026-12-02); QA by another model pending |
 | [039](039-layout-consistency.md) | status and layout-gated commands agree | implemented (R1 to R4; a newer layout is `attention` in status and `LAYOUT_NEWER` exit 3 in the gated commands) |
 | [040](040-approval-messages.md) | approval gates explain themselves | implemented (R1 to R5; one wording in `lib/common-i18n.mjs`); QA by another model pending |
-| [041](041-error-usability.md) | errors name the problem and the way out | implemented (R1 to R9; `account list` and `config get` not built, out of scope); QA by another model pending |
+| [041](041-error-usability.md) | errors name the problem and the way out | implemented (R1 to R9; `account list` not built, out of scope; `config get` came later with 012); QA by another model pending |
 | [042](042-standalone.md) | AIPEx works without Agentistics | implemented |
 | [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
