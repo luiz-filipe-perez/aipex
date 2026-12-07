@@ -1,6 +1,6 @@
 # 040: approval gates explain themselves and work from scripts
 
-Status: round 2 (2026-12-02): R1, R2 implemented; **R3 implemented** (one wording, §5); N1 and N6 of the QA closed (§2 R4, R5). QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F11, F12. Code: `scripts/config-cmd.mjs` (`gate`), `scripts/adjust.mjs` (`yes`). Tests: `tests/ux-037-041.test.mjs`.
+Status: round 2 (2026-12-02): R1, R2 implemented; **R3 implemented** (one wording, §5); N1 and N6 of the QA closed (§2 R4, R5). QA by another model: approved with notes (Codex, 2026-12-07; `qa-reports/QA-UX-038-041.md` outside the repo), notes N1-N3 closed by tests. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F11, F12. Code: `scripts/config-cmd.mjs` (`gate`), `scripts/adjust.mjs` (`yes`). Tests: `tests/ux-037-041.test.mjs`.
 
 ## 1. Problem
 

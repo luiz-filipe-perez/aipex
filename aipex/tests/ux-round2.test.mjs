@@ -19,7 +19,11 @@ import { cli as pauseCli } from '../scripts/pause.mjs';
 import { onboardMessages } from '../scripts/lib/onboard-i18n.mjs';
 import { messages } from '../scripts/lib/config-i18n.mjs';
 import { NO_TERMINAL_EN, NO_TERMINAL_PT } from '../scripts/lib/common-i18n.mjs';
-import { wsPath, stateDir, legacyWsDir } from '../scripts/lib/paths.mjs';
+import { wsPath, userPath, stateDir, legacyWsDir } from '../scripts/lib/paths.mjs';
+import { cli as initCli } from '../scripts/init.mjs';
+import { cli as accountCli } from '../scripts/account.mjs';
+import { cli as catalogCli } from '../scripts/catalog.mjs';
+import { CATALOG, NOW as ROUTE_NOW, acct } from './fixtures/router/fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cap = (cli, argv, env, extra = {}) => {
@@ -41,6 +45,7 @@ test('038 R6: the installer migrates the workspace layer too', () => {
   const out = [];
   withEnv({ ...s.env, PATH: '/nonexistent' }, () => aipex(['--workspace', s.ws, '--harness', 'claude'], (x) => out.push(x)));
   assert.equal(layoutNum(wsPath(s.ws, 'layout')), 1, out.join('\n'));
+  assert.equal(layoutNum(userPath(s.env, 'layout')), 1, out.join('\n')); // 038 A6: version 1 in both trees
 });
 test('038 R6: when the layout step cannot finish, the installer says the command', () => {
   const s = setup({ 'ws:layout': 'not json' });
@@ -115,6 +120,41 @@ test('040 R3: the six commands share one first sentence when there is no termina
   const p = cap(pauseCli, ['pause', '--dry-run'], w.env, { terminal: () => null });
   assert.equal(p.code, 5); assert.ok(p.errs.includes(NO_TERMINAL_EN), p.errs);
 });
+// 040 A4, run for real: every command that can need a terminal, with none attached, starts with the shared sentence.
+const noTty = (fn) => {
+  const had = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+  Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
+  try { return fn(); } finally { if (had) Object.defineProperty(process.stdin, 'isTTY', had); else delete process.stdin.isTTY; }
+};
+const NT = { terminal: () => null };
+const NO_TERMINAL_CASES = {
+  config: () => { const s = setup({ 'user:policy': { permissiveness: 1 } }); return cap(configCli, ['config', 'set', 'policy.permissiveness', '3', '--dry-run'], { ...s.env, AIPEX_WORKSPACE: s.ws }, NT); },
+  pause: () => cap(pauseCli, ['pause', '--dry-run'], world().env, NT),
+  resume: () => cap(pauseCli, ['resume', '--dry-run'], world({ files: { 'user:policy': { schema: 'aipex/policy/1', version: 1, pause: true } } }).env, NT),
+  init: () => noTty(() => cap(initCli, [], world().env)),
+  account: () => noTty(() => cap(accountCli, ['add', '--harness', 'h-a'], world().env)),
+  catalog: () => {
+    const s = setup({ 'user:policy': { schema: 'aipex/policy/1', version: 1, neverUse: ['haiku'] } });
+    const read = (h) => (h === 'claude' ? { status: 'ok', models: [{ model: 'Nova 9', efforts: ['medium'], price: { in: 9, out: 40, unit: 'usd/Mtok' } }] } : { status: 'no-listing' });
+    const env = { ...s.env, AIPEX_NOW: '2026-11-24T10:00:00Z' };
+    const review = JSON.parse(cap(catalogCli, ['refresh', '--review', '--json'], env, { read }).out).data.reviewId;
+    return cap(catalogCli, ['apply', review, '--dry-run'], env, { read, ...NT });
+  },
+  route: () => {
+    const s = setup({ 'user:accounts': { accounts: [acct('h-a', 'api-company', { approver: 'flagship' })], approvers: { flagship: { label: 'budget owner' } } }, 'user:catalog': CATALOG, 'user:policy': { kinds: { design: { class: 'frontier' } } }, 'ws:layout': { layout: 1 } });
+    const env = { ...s.env, AIPEX_NOW: ROUTE_NOW, AIPEX_WORKSPACE: s.ws };
+    const id = JSON.parse(cap(routeCli, ['--kind', 'design', '--json'], env).out).data.id;
+    return cap(routeCli, ['approve', '--id', id, '--quote', 'ok'], env, NT);
+  },
+};
+for (const [name, fn] of Object.entries(NO_TERMINAL_CASES)) {
+  test(`040 A4: ${name} with no terminal exits 5 and its message starts with the shared sentence`, () => {
+    const r = fn();
+    assert.equal(r.code, 5, r.errs + r.out);
+    const lines = (r.errs + '\n' + r.out).split('\n').map((l) => l.replace(/^[A-Z_]+: /, ''));
+    assert.ok(lines.some((l) => l.startsWith(NO_TERMINAL_EN)), r.errs + r.out);
+  });
+}
 test('040 R4: a gated dry run with no terminal says so in the JSON warnings and stores no token', () => {
   const s = setup({ 'user:policy': { permissiveness: 1 } });
   const r = cap(configCli, ['config', 'set', 'policy.permissiveness', '3', '--dry-run', '--json'], { ...s.env, AIPEX_WORKSPACE: s.ws }, { terminal: () => null });

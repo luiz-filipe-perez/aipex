@@ -52,6 +52,12 @@ test('038 R1: a fresh status ends with one Next line; the verdict is unchanged',
   const s = setup();
   const r = cap(statusCli, ['--no-probe'], { ...s.env, AIPEX_WORKSPACE: s.ws });
   assert.match(r.out.split('\n').at(-1), /^Next: aipex (init|migrate)$/);
+  // the verdict is the one the data computes: the Next line changes no word of the Status line (038 A1)
+  const j = cap(statusCli, ['--no-probe', '--json'], { ...s.env, AIPEX_WORKSPACE: s.ws });
+  const verdict = JSON.parse(j.out).data.verdict;
+  assert.equal(verdict, 'attention'); // a fresh install has its layout pending
+  assert.equal(r.out.split('\n')[0], `Status: ${verdict}`);
+  assert.equal(r.out.split('\n').filter((l) => l.startsWith('Status:')).length, 1);
 });
 test('038 R3: empty lists say how to fill them; report list shows the summary', () => {
   const w = world();

@@ -1,6 +1,6 @@
 # 041: errors name the problem and the way out
 
-Status: round 2 (2026-12-02): R1 to R4 implemented; **R5 to R9 implemented** (§2). QA by another model pending. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F13 to F18. Code: `scripts/lib/report-core.mjs`, `scripts/report.mjs`, `scripts/lib/route-core.mjs`, `scripts/account.mjs`, `scripts/release-check.mjs`. Tests: `tests/ux-037-041.test.mjs`.
+Status: round 2 (2026-12-02): R1 to R4 implemented; **R5 to R9 implemented** (§2). QA by another model: approved with notes (Codex, 2026-12-07; `qa-reports/QA-UX-038-041.md` outside the repo), notes N1-N3 closed by tests. Origin: [dogfood 2026-12-02](../docs/DOGFOOD-2026-12-02.md) F13 to F18. Code: `scripts/lib/report-core.mjs`, `scripts/report.mjs`, `scripts/lib/route-core.mjs`, `scripts/account.mjs`, `scripts/release-check.mjs`. Tests: `tests/ux-037-041.test.mjs`.
 
 ## 1. Problem
 
