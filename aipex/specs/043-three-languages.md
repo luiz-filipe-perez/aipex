@@ -22,7 +22,7 @@ AIPEx speaks `en` (base), `es` (neutral Latin-American Spanish, informal `tú`) 
 - **A1** Parity: every key of every i18n table has non-empty `en`, `es` and `pt`, and `es` differs from `en` wherever `pt` does; every `message_pt` data field has a `message_es` sibling.
 - **A2** `--lang es`, `AIPEX_LANG=es`, `LANG=es_MX.UTF-8`, `LANG=es_ES.UTF-8`, `LC_ALL=es_AR.UTF-8` give Spanish; an unknown language gives English; `AIPEX_LANG=pt` beats `LANG=es`.
 - **A3** End to end in Spanish on a temporary HOME: `install --dry-run`, `--help`, `status` before and after `init`, `init` without a terminal, a usage error and an approval message, with no Portuguese word and no English sentence.
-- **A4** The English and Portuguese outputs do not change, except that `--help`, the unknown-command and `--workspace` usage errors now also speak Portuguese.
+- **A4** The English and Portuguese outputs do not change, except that `--help`, the unknown-command and `--workspace` usage errors now also speak Portuguese. The `config validate` and `config migrate` messages (`Valid.`, `Nothing to migrate.`) and the usage errors of `aipex role` and `aipex runtime` now also come in one language only (Portuguese for `pt`).
 
 Tests: `aipex/tests/three-languages.test.mjs`.
 

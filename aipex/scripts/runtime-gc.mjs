@@ -53,7 +53,7 @@ const T_ES = {
   USAGE: 'uso: aipex runtime gc [--keep N] [--yes] [--forget <path>] [--forget-guard <version>] [--json] [--lang en|es|pt]',
   DRY_HEADER: 'Simulacro: no se eliminará nada (pasa --yes para aplicar).',
   APPLY_HEADER: 'Recolección de basura del runtime aplicada:',
-  LAYOUT_OLD: 'Se necesita migrar el diseño del usuario. Ejecuta `aipex migrate --layer user` antes.',
+  LAYOUT_OLD: 'Se necesita migrar la estructura del usuario. Ejecuta `aipex migrate --layer user` antes.',
   PIN_FILE_CHANGED: 'El archivo de pins cambió durante la recolección; interrumpido.',
   PIN_UNREADABLE: 'No se pudo leer runtime-pins.json.',
   PIN_MALFORMED: 'runtime-pins.json está mal formado.',

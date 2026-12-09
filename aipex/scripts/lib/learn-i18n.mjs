@@ -26,7 +26,7 @@ const ES = {
   LAYOUT_NEWER: LAYOUT_NEWER_ES,
   LEARN_USAGE: 'Argumentos no válidos para `aipex learn`.',
   NO_WORKSPACE: 'No hay un workspace de AIPe aquí: el registro vive en un workspace.',
-  EFFECTIVE_INVALID: 'La configuración no valida; mira los errores.',
+  EFFECTIVE_INVALID: 'La configuración no es válida; mira los errores.',
   LEARN_GATE: 'Aplicar pisos aprendidos espera datos reales (Spec 030 §8): ningún piso puede activarse hasta que se registre esa puerta.',
   LEARN_OFF: 'El aprendizaje está desactivado (policy.learning.enabled es false): esto es solo un reporte, no se escribió nada.',
   LEARN_UNKNOWN_FLOOR: 'No hay ningún piso propuesto con ese id.',

@@ -35,7 +35,7 @@ const ES = {
   LAYOUT_OLD: LAYOUT_OLD_ES, LAYOUT_NEWER: LAYOUT_NEWER_ES,
   USAGE: 'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|es|pt]\n       aipex spend --week [--json] [--lang en|es|pt]\n       aipex spend report --period week|month [--lang en|es|pt] [--md|--json]',
   NO_WORKSPACE: 'No hay un workspace de AIPe aquí: no hay registro que leer.',
-  EFFECTIVE_INVALID: 'La configuración no valida; mira los errores.',
+  EFFECTIVE_INVALID: 'La configuración no es válida; mira los errores.',
   CAT_JSON: 'El archivo de catálogo del usuario no es un JSON válido.',
   FRONT_FLAG_ONLY: '--front solo vale con --by front.',
   LEDGER_BLIND_SPOT: 'El registro solo ve el trabajo que AIPEx enrutó.',

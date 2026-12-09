@@ -88,7 +88,7 @@ cd ~/mi-proyecto
 aipex migrate
 ```
 
-El instalador del paso 3 ya migra tu carpeta personal, así que en un clon nuevo esto responde `Nada que hacer: el diseño 1 ya está aplicado.` (sin error). Ejecútalo igual: si aparece `Diseño: migración pendiente` en `aipex status` o `LAYOUT_OLD: El diseño del estado es antiguo. Ejecuta aipex migrate ...` en `aipex route`, esto es lo que lo resuelve.
+El instalador del paso 3 ya migra tu carpeta personal, así que en un clon nuevo esto responde `Nada que hacer: la estructura 1 ya está aplicada.` (sin error). Ejecútalo igual: si aparece `Estructura: migración pendiente` en `aipex status` o `LAYOUT_OLD: La estructura del estado es antigua. Ejecuta aipex migrate ...` en `aipex route`, esto es lo que lo resuelve.
 
 ## 6. Responder el `init`
 
@@ -148,7 +148,7 @@ Quita solo lo que se añadió: los bloques gestionados (un `AGENTS.md` que solo 
 |---|---|
 | `aipex: opción desconocida: ...` | Una opción equivocada (por ejemplo `aipex init --x`) imprime el uso de ese comando. `aipex --help` lista todos los comandos; mira también el [README](../README.md). |
 | `No se encontró la CLI claude. Ejecuta tú mismo estos comandos` | Instala Claude Code o ejecuta después los dos comandos impresos. |
-| `LAYOUT_OLD: El diseño del estado es antiguo` | `aipex migrate` en la carpeta del proyecto ([paso 5](#5-preparar-la-carpeta-de-trabajo)). |
+| `LAYOUT_OLD: La estructura del estado es antigua` | `aipex migrate` en la carpeta del proyecto ([paso 5](#5-preparar-la-carpeta-de-trabajo)). |
 | `NO_TERMINAL` en el `init` | Ejecuta `aipex init` directamente en una terminal. |
 | `NO_ANSWER: No se dio ninguna respuesta` | Faltó responder una pregunta o escribiste algo fuera de las opciones; empieza de nuevo. |
 | `NO_CANDIDATE ... HARNESS_UNPROFILED` en `route` | No se respondió ninguna cuenta. Ejecuta `aipex init`. |

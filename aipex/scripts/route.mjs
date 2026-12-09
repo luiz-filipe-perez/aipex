@@ -62,7 +62,7 @@ const TEXT = {
 };
 const TEXT_ES = {
   NO_WORKSPACE: 'No hay un workspace de AIPe aquí: el registro no tiene dónde quedar. Usa --dry-run para ver solo la decisión.',
-  EFFECTIVE_INVALID: 'La configuración no valida; mira los errores.',
+  EFFECTIVE_INVALID: 'La configuración no es válida; mira los errores.',
   CAT_JSON: 'El archivo de catálogo del usuario no es un JSON válido.',
   LAYOUT_OLD: LAYOUT_OLD_ES, LAYOUT_NEWER: LAYOUT_NEWER_ES,
   ROUTE_UNKNOWN_ID: 'No hay ninguna decisión con ese id en el registro de este workspace.',

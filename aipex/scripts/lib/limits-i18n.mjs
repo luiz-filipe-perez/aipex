@@ -46,7 +46,7 @@ const ES = {
   CATALOG_GAP: 'Una clase que usa algún tipo no tiene peldaño con modelo en un harness habilitado; las rutas de esa clase salen con 13.',
   PRICE_INVERSION_AHEAD: 'Dos modelos de una clase cambian el orden de costo el {date}.',
   LEGACY_PATH_PRESENT: 'La carpeta antigua {path} sigue ahí después de la migración. AIPEx nunca la lee. Para eliminarla, ejecuta: {command}',
-  STRAY_USER_ROLES: '{path} no forma parte del diseño y ningún script la lee. Mueve lo que necesites o elimina la carpeta tú mismo.',
+  STRAY_USER_ROLES: '{path} no forma parte de la estructura y ningún script la lee. Mueve lo que necesites o elimina la carpeta tú mismo.',
   RUNTIME_OLD: 'Se pueden eliminar {count} versión(es) antigua(s) del runtime. Ejecuta: aipex runtime gc',
   USE_IT: 'use-it: {label} ({harness}): {tokens} tokens antes del reinicio de {window} ({date})',
   HARDLIMIT_NO_CURRENCY: 'El hardLimit de esta cuenta no tiene moneda, así que no se aplica. Define hardLimit.currency.',

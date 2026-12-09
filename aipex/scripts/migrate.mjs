@@ -60,11 +60,11 @@ const T = {
     usage: 'uso: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|es|pt]',
   },
   es: {
-    nothing: 'Nada que hacer: el diseño {layout} ya está aplicado.',
-    newer: 'SCHEMA_NEWER {file}: lo escribió un AIPEx más nuevo (diseño {layout}). Actualiza antes de migrar; no se escribió nada.',
+    nothing: 'Nada que hacer: la estructura {layout} ya está aplicada.',
+    newer: 'SCHEMA_NEWER {file}: la escribió un AIPEx más nuevo (estructura {layout}). Actualiza antes de migrar; no se escribió nada.',
     invalid: 'LAYOUT_INVALID {file}: layout.json ilegible; no se escribió nada.',
     locked: 'Otra migración tiene {file}; inténtalo de nuevo cuando termine.',
-    summary: 'Migración de diseño {id} ({layer}): {written} escritos, {skipped} sin cambios, {conflicts} conflictos, {unmapped} sin mapear.',
+    summary: 'Migración de estructura {id} ({layer}): {written}, {skipped} sin cambios, {conflicts} conflictos, {unmapped} sin mapear.',
     conflict: 'MIGRATE_CONFLICT {rel}{key}: se conservó el destino (origen {sourceHash}, destino {targetHash}).',
     rejected: '{code} {rel}: no se copió.',
     unmapped: 'UNMAPPED {rel}: se dejó en su lugar.',
@@ -345,7 +345,7 @@ function apply(layer, T, out, id, at) {
 
 function summarize(layer, out, id, lang, log) {
   const es = lang === 'es';
-  log(tr(lang, 'summary', { id: es && id === '(dry-run)' ? '(simulacro)' : id, layer: es && layer === 'user' ? 'usuario' : layer, written: out.actions.length, skipped: out.skipped.length,
+  log(tr(lang, 'summary', { id: es && id === '(dry-run)' ? '(simulacro)' : id, layer: es && layer === 'user' ? 'usuario' : layer, written: es ? `${out.actions.length} ${out.actions.length === 1 ? 'escrito' : 'escritos'}` : out.actions.length, skipped: out.skipped.length,
     conflicts: out.conflicts.length + out.rejected.length, unmapped: out.unmapped.length }));
   for (const c of out.conflicts) log(tr(lang, 'conflict', { ...c, key: c.key ? ` ${es ? 'clave' : 'key'} ${c.key}` : '' }));
   for (const r of out.rejected) log(tr(lang, 'rejected', r));
