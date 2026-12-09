@@ -4,6 +4,24 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { assertWritable, assertContained, inside } from './paths.mjs';
+import { SchemaNewerError, newerIn, installSchemaNewerHandler } from './state-schema.mjs';
+import { lang as envLang } from './common-i18n.mjs';
+
+installSchemaNewerHandler(() => envLang());
+
+// Spec 044 R2: a state file written by a newer AIPEx is never overwritten or appended to. Reads at most 1 MiB (head and tail of a longer log).
+const GUARD_BYTES = 1 << 20;
+function refuseNewer(file) {
+  let fd;
+  try { fd = fs.openSync(file, 'r'); } catch { return; }
+  try {
+    const { size } = fs.fstatSync(fd);
+    if (!size) return;
+    const read = (pos, n) => { const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, pos); return b.toString('utf8'); };
+    const text = size <= GUARD_BYTES ? read(0, size) : `${read(0, GUARD_BYTES / 2)}\n${read(size - GUARD_BYTES / 2, GUARD_BYTES / 2)}`;
+    if (newerIn(text)) throw new SchemaNewerError(path.basename(file));
+  } catch (e) { if (e instanceof SchemaNewerError) throw e; } finally { fs.closeSync(fd); }
+}
 
 /**
  * Writes `data` to `file`, inside `roots` only. Default: atomic (temp file + rename).
@@ -12,6 +30,7 @@ import { assertWritable, assertContained, inside } from './paths.mjs';
 export function writeGuarded(file, data, roots, { append = false, exclusive = false, mode } = {}) {
   assertWritable(file, { roots });
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  if (!exclusive) refuseNewer(file);
   if (mode === undefined) { try { mode = fs.statSync(file).mode & 0o7777; } catch {} } // keep an existing file's mode
   if (append) {
     // A torn earlier append (no final newline) must never swallow this line: start a fresh one.

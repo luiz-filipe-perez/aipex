@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { userDir, userPath } from './paths.mjs';
 import { writeGuarded, openTerminal, acquireLock } from './safe-fs.mjs';
+import { SchemaNewerError, assertNotNewer } from './state-schema.mjs';
 
 const TTL_MS = 15 * 60 * 1000;
 const hash = (t) => crypto.createHash('sha256').update(t).digest('hex');
@@ -17,8 +18,9 @@ const ms = (now, env) => {
 function read(env) {
   try {
     const j = JSON.parse(fs.readFileSync(userPath(env, 'approvals'), 'utf8'));
+    assertNotNewer(j, 'approvals.json');
     return Array.isArray(j.tokens) ? j.tokens.filter((t) => t && typeof t === 'object') : [];
-  } catch { return []; }
+  } catch (e) { if (e instanceof SchemaNewerError) throw e; return []; }
 }
 
 function save(env, tokens) {
@@ -36,7 +38,8 @@ export function issueApproval(changeId, { env = process.env, now, terminal = ope
   const at = ms(now, env);
   const token = crypto.randomBytes(18).toString('base64url');
   const expiresAt = new Date(at + TTL_MS).toISOString();
-  const tokens = read(env).filter((t) => !t.used && Date.parse(t.expiresAt) > at);
+  let tokens;
+  try { tokens = read(env).filter((t) => !t.used && Date.parse(t.expiresAt) > at); } catch (e) { if (e instanceof SchemaNewerError) return { ok: false, id: 'SCHEMA_NEWER', error: e }; throw e; } // a newer store: no token, nothing written
   tokens.push({ hash: hash(token), changeId, bind: hash(String(bind)), expiresAt, used: false });
   try { save(env, tokens); } catch { return { ok: false, id: 'APPROVAL_STORE' }; } // N11: unwritable store: no token shown, nothing kept
   write(`AIPEX_HUMAN_APPROVAL=${token}  (change ${changeId}; 15 minutes, single use)\n`);
@@ -48,7 +51,9 @@ export function checkApproval(changeId, token, { env = process.env, now, bind = 
   if (typeof token !== 'string' || !token) return false;
   const at = ms(now, env);
   const h = hash(token);
-  const t = read(env).find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
+  let list;
+  try { list = read(env); } catch (e) { if (e instanceof SchemaNewerError) return false; throw e; }
+  const t = list.find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
   return !!t && !t.used && Date.parse(t.expiresAt) > at;
 }
 
@@ -62,7 +67,8 @@ export function consumeApproval(changeId, token, { env = process.env, now, bind 
   if (!release) return false;
   try {
     const at = ms(now, env);
-    const tokens = read(env);
+    let tokens;
+    try { tokens = read(env); } catch (e) { if (e instanceof SchemaNewerError) return false; throw e; }
     const h = hash(token);
     const t = tokens.find((x) => x.hash === h && x.changeId === changeId && x.bind === hash(String(bind)));
     if (!t || t.used || !(Date.parse(t.expiresAt) > at)) return false;

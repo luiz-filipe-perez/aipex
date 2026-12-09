@@ -1,6 +1,7 @@
 // `aipex learn status|propose|apply|forget|cortex` (Spec 030). Read-only analysis of the workspace router ledger.
 // Reports work from day one; `apply` stays refused with LEARN_GATE until the data gate of §8 is recorded in learned.json.
 import fs from 'node:fs';
+import { SchemaNewerError } from './lib/state-schema.mjs';
 import { LANGS } from './lib/common-i18n.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
@@ -66,6 +67,7 @@ function context(o, env) {
   const days = Number((o.window || L.window).replace('d', ''));
   const { lines, skipped } = readLedger(ws);
   const learned = readLearned(ws);
+  if (learned.newer) throw new SchemaNewerError('learned.json');
   const floorOf = (kind, variant) => (kind ? staticFloorOf(kind, variant === 'silent', e) : null);
   return { ws, now, e, L, days, catalog: cat.catalog, lines, skipped, learned, floorOf };
 }
@@ -191,6 +193,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else for (const l of r.lines) log(l);
     return 0;
   } catch (x) {
+    if (x instanceof SchemaNewerError) { if (o.json) log(JSON.stringify({ ok: false, command, schemaVersion: 1, data: null, warnings: [], errors: [{ id: x.id, ...x.messages() }], needsApproval: null }, null, 2)); else err(`${x.id}: ${x.text(o.lang || envLang(env))}`); return x.code; }
     if (!(x instanceof Exit)) throw x;
     const lang = o.lang || envLang(env);
     const e = { id: x.id, ...(x.id === 'LEARN_USAGE' ? { message_en: USAGE, message_pt: USAGE, message_es: USAGE } : learnMessage(x.id, x.vars)) };

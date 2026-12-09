@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Durable handoff packet CLI (`aipex handoff save|show|check|claim|resume|auto`, Spec 018 §3.9-3.10).
+import { SchemaNewerError, assertNotNewer } from './lib/state-schema.mjs';
+import { lang as envLang } from './lib/common-i18n.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -59,7 +61,9 @@ const mdPath = (ws, id) => path.join(wsPath(ws, 'handoffs'), `${id}.md`);
 const lockPath = (ws, id) => path.join(wsPath(ws, 'handoffs'), `${id}.lock`);
 
 function readJson(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  let j;
+  try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+  return assertNotNewer(j, path.basename(file));
 }
 
 function captureGit(ws) {
@@ -455,7 +459,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       return 0;
     }
   } catch (e) {
-    const pe = e instanceof PacketError ? e : new PacketError('ERROR', e.message, 1);
+    const pe = e instanceof PacketError ? e : e instanceof SchemaNewerError ? new PacketError(e.id, `${e.id}: ${e.text(envLang())}`, e.code, e.text('pt')) : new PacketError('ERROR', e.message, 1);
     err(`handoff: ${pe.message}`);
     const needsApproval = pe.exit === 5 ? { id: pe.id, summary: pe.message, raisesSpend: false, raisesPermissiveness: false } : null;
     print(sub, { errors: [errItem(pe.id, pe.message, pe.id === 'USAGE' ? USAGE : '', pe.messagePt)], needsApproval });

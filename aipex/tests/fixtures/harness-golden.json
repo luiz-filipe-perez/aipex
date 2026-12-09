@@ -207,6 +207,7 @@
     "scripts/lib/snapshots.mjs",
     "scripts/lib/spend-core.mjs",
     "scripts/lib/spend-i18n.mjs",
+    "scripts/lib/state-schema.mjs",
     "scripts/lib/status-i18n.mjs",
     "scripts/lib/upstream-render.mjs",
     "scripts/lib/usage-readers/index.mjs",

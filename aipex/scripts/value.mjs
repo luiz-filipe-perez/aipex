@@ -1,6 +1,7 @@
 // `aipex value <on|off|record|list|compare|delete|purge|status>` (Spec 028, D9).
 // Voluntary local before/after ledger in `~/.aipex/state/value.jsonl`.
 import fs from 'node:fs';
+import { SchemaNewerError, firstNewerLine } from './lib/state-schema.mjs';
 import { LANGS, L } from './lib/common-i18n.mjs';
 import crypto from 'node:crypto';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -33,7 +34,10 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 class Exit extends Error { constructor(code, id, text, vars) { super(text); this.code = code; this.id = id; this.vars = vars; } }
 
 function readValueFile(env) {
-  try { return fs.readFileSync(userPath(env, 'value'), 'utf8'); } catch { return ''; }
+  let text;
+  try { text = fs.readFileSync(userPath(env, 'value'), 'utf8'); } catch { return ''; }
+  if (firstNewerLine(text)) throw new SchemaNewerError('value.jsonl');
+  return text;
 }
 
 export const valueFileExists = (env) => fs.existsSync(userPath(env, 'value'));
@@ -453,6 +457,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else for (const l of res.lines) log(l);
     return 0;
   } catch (x) {
+    if (x instanceof SchemaNewerError) { if (json) emit(false, null, [{ id: x.id, ...x.messages() }], null); else err(`${x.id}: ${x.text(lang)}`); return x.code; }
     if (!(x instanceof Exit)) throw x;
     const eObj = { id: x.id, ...valueMessage(x.id, x.vars) };
     if (json) emit(false, null, [eObj], null);

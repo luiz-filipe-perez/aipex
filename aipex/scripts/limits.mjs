@@ -2,6 +2,7 @@
 // State lives in the user folder only (`state/limits.json`, aipex/limits-observations/1); nothing is written in a workspace.
 // Raw identities never reach the file: observations carry the hashed accountRef only.
 import fs from 'node:fs';
+import { SchemaNewerError, assertNotNewer } from './lib/state-schema.mjs';
 import { LANGS, L } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
@@ -41,8 +42,9 @@ const isoOf = (ms) => new Date(ms).toISOString();
 function readStore(env) {
   try {
     const j = JSON.parse(fs.readFileSync(userPath(env, 'limits'), 'utf8'));
+    assertNotNewer(j, 'limits.json');
     return j && j.schema === SCHEMA && Array.isArray(j.observations) ? j.observations : [];
-  } catch { return []; }
+  } catch (e) { if (e instanceof SchemaNewerError) throw e; return []; }
 }
 const writeStore = (env, observations) => atomicWriteJson(userPath(env, 'limits'), { schema: SCHEMA, observations }, [userDir(env)]);
 const keyOf = (o) => `${o.origin}|${o.harness}|${o.accountRef}`;
@@ -320,6 +322,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (!sub) maybeHint({ env, effective: e, tty, json, quiet, lang, log });
     return 0;
   } catch (x) {
+    if (x instanceof SchemaNewerError) { const errors = [{ id: x.id, ...x.messages() }]; if (json) print({ errors }); else err(`${x.id}: ${x.text(LANGS.includes(argv[argv.indexOf('--lang') + 1]) ? argv[argv.indexOf('--lang') + 1] : envLang(env))}`); return x.code; }
     if (!(x instanceof Exit)) throw x;
     const errors = [{ id: x.id, message_en: x.message, message_pt: x.message, message_es: x.message }];
     if (json) print({ errors }); else err(x.id === 'USAGE' ? x.message : `${x.id}: ${x.message}`);

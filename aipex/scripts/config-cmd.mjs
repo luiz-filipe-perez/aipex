@@ -1,6 +1,7 @@
 // Spec 012 §2 to §5: `config set`, `explain`, `history`, `undo`, `profile`, `export` and `overrides`.
 // Reads layers through config-core, writes through config-write and safe-fs. What raises spend or permissiveness is
 // decided by comparing the effective configuration before and after (§4.3), never by what the caller says.
+import { SchemaNewerError } from './lib/state-schema.mjs';
 import fs from 'node:fs';
 import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT, NO_TERMINAL_ES, APPROVAL_STORE_ES } from './lib/common-i18n.mjs';
 import path from 'node:path';
@@ -1360,7 +1361,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (bad || !run) throw new Fail('USAGE');
     if (hasSecret(o.why)) throw new Fail('SECRET_IN_CONFIG', 'why'); // every command, before anything is written
     return run(ctx, args);
-  } catch (e) {
+  } catch (e0) {
+    const e = e0 instanceof SchemaNewerError ? new Fail('SCHEMA_NEWER', e0.file) : e0; // 044 R2: a state file of a newer AIPEx, refused with the same text and exit as a newer config
     if (!(e instanceof Fail)) throw e;
     const error = errorOf(e.id, e.key, e.extra);
     if (o.json) out(ctx, null, [], 0, null, [error]); else err(`${error.id}: ${error[`message_${ctx.lang}`]}`);

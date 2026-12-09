@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { wsPath, stateDir } from './paths.mjs';
 import { writeGuarded } from './safe-fs.mjs';
+import { isNewer } from './state-schema.mjs';
 import { reconcileFloors, LEARNED_SCHEMA } from './learn-core.mjs';
 
 /** `{ file, warning }`: `file` is null when there is none; `warning` is `LEARNED_UNREADABLE` on a bad file. */
@@ -10,6 +11,7 @@ export function readLearned(ws) {
   try { text = fs.readFileSync(wsPath(ws, 'learned'), 'utf8'); } catch { return { file: null, warning: null }; }
   try {
     const j = JSON.parse(text);
+    if (isNewer(j)) return { file: null, warning: 'LEARNED_UNREADABLE', newer: true };
     if (!j || j.schema !== LEARNED_SCHEMA || !Array.isArray(j.floors)) return { file: null, warning: 'LEARNED_UNREADABLE' };
     return { file: j, warning: null };
   } catch { return { file: null, warning: 'LEARNED_UNREADABLE' }; }
