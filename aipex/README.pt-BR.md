@@ -36,7 +36,7 @@ Pontos de entrada da documentação: [AGENTS.md](AGENTS.md) e [specs/README.md](
 
 Sem `aipex` no seu PATH? O instalador não cria um. Rode `node <pasta>/install.mjs --help` para ver a lista de comandos e a linha exata para rodar ou criar um alias (`aipex --help` depois do alias). Checagem antes de um release: `aipex release-check`.
 
-**Primeira vez?** Siga o [guia de instalação e primeiro uso](docs/GUIA-INICIO.md) (English: [Getting started](docs/GETTING-STARTED.md)).
+**Primeira vez?** Siga o [guia de instalação e primeiro uso](docs/GUIA-INICIO.md) (English: [Getting started](docs/GETTING-STARTED.md); Español: [primeros pasos](docs/PRIMEROS-PASOS.md)).
 
 Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.2.0:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (uma versão posterior).
 
@@ -59,7 +59,7 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 ```
 
 Opções: `--dry-run` (não escreve nada), `--uninstall` (remove apenas o que foi adicionado),
-`--uninstall --purge` (veja abaixo), `--lang en|pt`, `--scope user|project`,
+`--uninstall --purge` (veja abaixo), `--lang en|es|pt`, `--scope user|project`,
 `--workspace <dir>`, `--harness claude,codex,gemini` (padrão `claude`; `--harness auto` escolhe cada harness
 cuja CLI está no `PATH` ou cuja pasta `~/.<nome>` ou `.<nome>` do workspace existe, diz por quê, e
 sai com código 2 se não achar nenhum).
@@ -93,7 +93,7 @@ dentro da pasta do AIPe é copiado, nunca movido, e a pasta do AIPe fica idênti
 | `--layer workspace\|user` | migra só uma das árvores |
 | `--rollback <id>` | desfaz uma execução; arquivos editados depois são mantidos e avisados |
 | `--remove-legacy --yes` | apaga as pastas legadas depois de uma migração sem conflito |
-| `--workspace <dir>`, `--lang en\|pt` | como no instalador |
+| `--workspace <dir>`, `--lang en\|es\|pt` | como no instalador |
 
 Códigos de saída: 0 feito ou nada a fazer, 2 uso, 3 conflito (o destino é mantido e os dois
 hashes aparecem) ou layout mais novo que esta versão, 5 `--remove-legacy` sem `--yes`,
@@ -117,7 +117,7 @@ a camada de onde veio. `--json` devolve `{ ok, command, data, warnings, errors, 
 com o objeto de `schemas/effective.schema.json` em `data`. A forma de cobrança de uma conta vem
 só da sua resposta em `~/.aipex/accounts.json` (senão fica `unknown`); o tamanho do plano vem de
 `capacityUnits` em `~/.aipex/plans.json`. Códigos de saída: 0 ok, 2 uso, 3 arquivo ou valor
-inválido (nada é montado). `--workspace <dir>` e `--lang en|pt` como acima.
+inválido (nada é montado). `--workspace <dir>` e `--lang en|es|pt` como acima.
 
 ### Limites de uso
 
@@ -260,7 +260,7 @@ resultado, `--retry <passo>` reabre uma vez um passo que falhou, `--status` só 
 
 | Variável | Efeito |
 |---|---|
-| `AIPEX_LANG` | `en` ou `pt` para mensagens (padrão: de `LANG`) |
+| `AIPEX_LANG` | `en`, `es` ou `pt` para mensagens (padrão: de `LANG` ou `LC_ALL`; qualquer outro vira inglês) |
 | `AIPEX_SESSION_ID` | id da sessão para `aipex-role` |
 | `AGENTOP_MANAGED_ID` | definido pelo Agentistics; id da sessão só quando nenhuma fonte acima dá um |
 | `AIPEX_WORKSPACE` | pasta do workspace (deve conter `.aipe/`) |

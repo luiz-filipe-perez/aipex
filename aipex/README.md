@@ -34,7 +34,7 @@ Documentation entry points: [AGENTS.md](AGENTS.md) and [specs/README.md](specs/R
 
 ## Install
 
-**First time?** Follow [Getting started](docs/GETTING-STARTED.md) (Português: [guia](docs/GUIA-INICIO.md)).
+**First time?** Follow [Getting started](docs/GETTING-STARTED.md) (Español: [primeros pasos](docs/PRIMEROS-PASOS.md); Português: [guia](docs/GUIA-INICIO.md)).
 
 No `aipex` on your PATH? The installer does not add one. Run `node <folder>/install.mjs --help` for the command list and the exact line to run or alias (`aipex --help` once aliased). Checks before a release: `aipex release-check`.
 
@@ -61,7 +61,7 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 
 Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it.
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
-`--uninstall --purge` (see below), `--lang en|pt`, `--scope user|project`,
+`--uninstall --purge` (see below), `--lang en|es|pt`, `--scope user|project`,
 `--workspace <dir>`, `--harness claude,codex,gemini` (default `claude`; `--harness auto` picks every harness
 whose CLI is on `PATH` or whose `~/.<name>` or workspace `.<name>` folder exists, prints why, and
 stops with exit code 2 when it finds none).
@@ -95,7 +95,7 @@ inside AIPe's folder is copied, never moved, and the AIPe folder stays byte-iden
 | `--layer workspace\|user` | migrate one tree only |
 | `--rollback <id>` | undo a run; files edited since are kept and reported |
 | `--remove-legacy --yes` | delete the old legacy folders after a clean migration |
-| `--workspace <dir>`, `--lang en\|pt` | as for the installer |
+| `--workspace <dir>`, `--lang en\|es\|pt` | as for the installer |
 
 Exit codes: 0 done or nothing to do, 2 usage, 3 conflict (the target is kept, both
 hashes reported) or a layout newer than this version, 5 `--remove-legacy` without
@@ -118,7 +118,7 @@ variables and active temporary overrides. Each key shows the layer it came from.
 with the object of `schemas/effective.schema.json` as `data`. How an account is paid is
 taken only from your own answer in `~/.aipex/accounts.json` (otherwise `unknown`); a plan's
 size comes from `capacityUnits` in `~/.aipex/plans.json`. Exit codes: 0 ok, 2 usage,
-3 a file or value is invalid (nothing is built). `--workspace <dir>`, `--lang en|pt` as above.
+3 a file or value is invalid (nothing is built). `--workspace <dir>`, `--lang en|es|pt` as above.
 
 ### Usage limits
 
@@ -258,7 +258,7 @@ and lists no steps. Usage: skill `agentistics`, `method/agentistics-adapter.md`.
 
 | Variable | Effect |
 |---|---|
-| `AIPEX_LANG` | `en` or `pt` for messages (default: from `LANG`) |
+| `AIPEX_LANG` | `en`, `es` or `pt` for messages (default: from `LANG` or `LC_ALL`; anything else is English) |
 | `AIPEX_SESSION_ID` | session id for `aipex-role` |
 | `AGENTOP_MANAGED_ID` | set by Agentistics; session id only when no other source above gives one |
 | `AIPEX_WORKSPACE` | workspace folder (must contain `.aipe/`) |

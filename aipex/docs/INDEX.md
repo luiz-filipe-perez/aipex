@@ -6,7 +6,7 @@ One line per doc. Paths are relative to this file. Status of each spec: [specs/R
 - [README](../README.md) / [README.pt-BR](../README.pt-BR.md): what AIPEx is, install, runtime layout.
 - [AGENTS.md](../AGENTS.md): entry point and rules for AI sessions; per-command rules in [MODULE-RULES](MODULE-RULES.md).
 - [llms.txt](../llms.txt): short summary and doc list for LLM readers.
-- [GETTING-STARTED](GETTING-STARTED.md) / [GUIA-INICIO](GUIA-INICIO.md): install and first use (EN / PT).
+- [GETTING-STARTED](GETTING-STARTED.md) / [PRIMEROS-PASOS](PRIMEROS-PASOS.md) / [GUIA-INICIO](GUIA-INICIO.md): install and first use (EN / ES / PT).
 - [TOKENS](TOKENS.md): measured vs estimated token cost; [ATRITOS](ATRITOS.md): first-use frictions; [DOGFOOD-2026-12-02](DOGFOOD-2026-12-02.md): new-user run.
 - [IDEIAS-POS-V1](IDEIAS-POS-V1.md): ranked ideas after v1 (value x cost x risk, hours), cheap wins vs big bets.
 

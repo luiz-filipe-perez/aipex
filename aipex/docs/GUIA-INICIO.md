@@ -1,6 +1,8 @@
 # AIPEx: instalação e primeiro uso
 
-Para quem nunca viu o AIPEx. Leva uns 10 minutos. English: [GETTING-STARTED.md](GETTING-STARTED.md).
+Para quem nunca viu o AIPEx. Leva uns 10 minutos. English: [GETTING-STARTED.md](GETTING-STARTED.md). Español: [PRIMEROS-PASOS.md](PRIMEROS-PASOS.md).
+
+**Idioma:** o AIPEx fala português se o seu terminal usa `LANG=pt_BR.UTF-8` (ou `--lang pt`, ou `AIPEX_LANG=pt`); em espanhol com `es...` (veja o PRIMEROS-PASOS); com outro idioma, em inglês. Códigos de erro, comandos e flags são iguais nos três.
 
 **O que é:** um complemento que ensina seus assistentes de código (Claude Code, Codex, Gemini…) a trabalhar em equipe: papéis (gerente, líder, worker), escolha de modelo por tarefa e checagens proporcionais ao risco. Ele só escreve em arquivos que você vê (listados abaixo) e se desinstala sozinho.
 

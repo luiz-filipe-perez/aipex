@@ -50,6 +50,7 @@ variables require listing in user `sessionIdEnv`.
 - Workspace config is never a source for commands; commands must be user-level argv arrays.
 - `AIPEX_WORKSPACE` does not fall back upward if it points at a non-workspace.
 - English is the base language and missing translations fall back to English.
+- *Amendment 2026-12-09 ([043](043-three-languages.md)):* the languages are `en`, `es` and `pt`. `--lang <code>` wins; else `AIPEX_LANG`, else `LANG` / `LC_ALL`: a value starting with `es` gives Spanish, with `pt` Portuguese, anything else English. `common-i18n.mjs` holds the choice (`lang`, `langOf`, `pick`, `L`); `pair-i18n.mjs` and `install.mjs` `pickLang` call it. Where the text above says `en`/`pt`, read `en`/`es`/`pt`.
 - Atomic rename protects one JSON write, not a multi-file transaction.
 
 ## 4. Acceptance criteria

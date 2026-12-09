@@ -47,6 +47,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [040](040-approval-messages.md) | approval gates explain themselves | implemented (R1 to R5; one wording in `lib/common-i18n.mjs`); QA by another model approved with notes (Codex, 2026-12-07), N1-N3 closed by tests |
 | [041](041-error-usability.md) | errors name the problem and the way out | implemented (R1 to R9; `account list` not built, out of scope; `config get` came later with 012); QA by another model approved with notes (Codex, 2026-12-07), N1-N3 closed by tests |
 | [042](042-standalone.md) | AIPEx works without Agentistics | implemented |
+| [043](043-three-languages.md) | AIPEx in English, Spanish and Brazilian Portuguese | implemented |
 | [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 

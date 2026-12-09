@@ -1,6 +1,8 @@
 # AIPEx: install and first use
 
-Short guide for someone who has never seen AIPEx. About 10 minutes. Português (full, with notes on what broke in testing): [GUIA-INICIO.md](GUIA-INICIO.md).
+Short guide for someone who has never seen AIPEx. About 10 minutes. Português (full, with notes on what broke in testing): [GUIA-INICIO.md](GUIA-INICIO.md). Español: [PRIMEROS-PASOS.md](PRIMEROS-PASOS.md).
+
+**Language:** AIPEx speaks Spanish if your terminal uses `LANG=es_MX.UTF-8` (or any `es...`, or `--lang es`, or `AIPEX_LANG=es`), Brazilian Portuguese with `pt...`, and English otherwise. Commands, flags and error codes are the same in all three.
 
 **What it is:** an add-on that teaches your coding assistants (Claude Code, Codex, Gemini…) to work as a team: roles (manager, leader, worker), model choice per task, and checks sized to the risk. It writes only files you can see and uninstalls cleanly.
 

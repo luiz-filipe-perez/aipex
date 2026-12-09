@@ -6,6 +6,7 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
+- Spanish (`es`) next to English and Brazilian Portuguese (spec [043](specs/043-three-languages.md)): every message a person reads in the CLI and the plugin hooks, `--lang es`, `AIPEX_LANG=es` or `LANG=es_*`; `--help` and the usage errors now speak all three languages; new guide [docs/PRIMEROS-PASOS.md](docs/PRIMEROS-PASOS.md). JSON errors gain `message_es`. The core stays English.
 - `aipex report send <id> --issue` (spec 034 §7): opens an issue in the fork through `gh`, only after the owner reads the text on the terminal and approves it with a single-use token; redacted again and refused if a suspicious pattern remains; safe queue (text and manual command) when `gh` is missing or not signed in.
 
 Nothing yet.
