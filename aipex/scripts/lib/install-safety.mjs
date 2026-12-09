@@ -1,0 +1,186 @@
+// Spec 044 R9-R12 (slice F2): what the installer does so an update can always be undone.
+// - a dated backup of the person's state before an install over an existing one;
+// - a runtime folder that is never overwritten in place (the old content is kept as `<version>-prev.<hash>`);
+// - the pointer `state/runtime-current.json` that says which runtime is current and which one came before (for --rollback).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { userDir, userPath, stateDir, assertWritable } from './paths.mjs';
+import { writeGuarded, renameGuarded, removeTreeGuarded } from './safe-fs.mjs';
+
+export const BACKUP_SCHEMA = 'aipex/backup/1';
+export const POINTER_SCHEMA = 'aipex/runtime-current/1';
+export const KEEP_BACKUPS = 3;
+
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const posix = (p) => p.split(path.sep).join('/');
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+const isDir = (p) => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } };
+
+/** Every regular file under `base` (relative, posix), skipping what `skip(rel)` says. Symlinks are never followed or listed. */
+export function walkFiles(base, skip = () => false) {
+  const out = [];
+  const go = (rel) => {
+    for (const n of fs.readdirSync(path.join(base, rel), { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const r = rel ? `${rel}/${n.name}` : n.name;
+      if (skip(r)) continue;
+      if (n.isDirectory()) go(r); else if (n.isFile()) out.push(r);
+    }
+  };
+  if (isDir(base)) go('');
+  return out;
+}
+
+// ---- backup ---------------------------------------------------------------------------------------------------------
+
+export const backupsDir = (env) => path.join(userDir(env), 'backups');
+// Not state: the runtime copies, the backups themselves, fetched sources, locks and half-written temp files.
+const userSkip = (rel) => /^(runtime|backups|src)(\/|$)/.test(rel) || /(^|\/)[^/]*\.lock$/.test(rel) || /\.tmp$/.test(rel);
+const wsSkip = (rel) => /(^|\/)[^/]*\.lock$/.test(rel) || /\.tmp$/.test(rel);
+
+/** What would be backed up: `{ root: 'user'|'workspace', path }` for every state file of the user folder and of the workspace's `.aipex/`. */
+export function stateFiles(env, ws) {
+  const files = walkFiles(userDir(env), userSkip).map((p) => ({ root: 'user', path: p }));
+  if (ws) files.push(...walkFiles(stateDir(ws), wsSkip).map((p) => ({ root: 'workspace', path: p })));
+  return files;
+}
+const baseOf = (root, env, ws) => (root === 'user' ? userDir(env) : stateDir(ws));
+
+const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, '').replace('T', '-');
+const safeName = (s) => String(s).replace(/[^0-9A-Za-z.+_-]/g, '_');
+
+/** Backup folders, newest first. `rollback` ones (taken before a state restore) are marked in the name. */
+export function listBackups(env) {
+  const d = backupsDir(env);
+  let names = [];
+  try { names = fs.readdirSync(d); } catch { return []; }
+  return names.filter((n) => /^\d{8}-\d{6}(-\d+)?-(rollback-)?from-/.test(n) && isDir(path.join(d, n)))
+    .sort().reverse().map((n) => ({ name: n, dir: path.join(d, n), rollback: /-rollback-from-/.test(n) }));
+}
+
+/**
+ * Copies the state to `<user>/backups/<date-time>-from-<version>/` with a manifest (path + sha256 of every file).
+ * Returns `null` when there is no state (a new install), `{ skipped: true, dir }` when the newest backup already holds exactly this state,
+ * or `{ dir, files }`. Throws before the install writes anything when it cannot finish; a partial folder is removed.
+ */
+export function makeBackup({ env = process.env, ws = null, fromVersion = 'unknown', kind = '' } = {}) {
+  const list = stateFiles(env, ws);
+  if (!list.length) return null;
+  const entries = list.map((f) => {
+    const buf = fs.readFileSync(path.join(baseOf(f.root, env, ws), f.path));
+    return { root: f.root, path: f.path, sha256: sha(buf), size: buf.length, buf };
+  });
+  const key = (arr) => JSON.stringify(arr.map((e) => [e.root, e.path, e.sha256]));
+  const newest = listBackups(env).find((b) => !b.rollback === !kind);
+  const prev = newest && readJson(path.join(newest.dir, 'manifest.json'));
+  if (prev && Array.isArray(prev.files) && key(prev.files) === key(entries)) return { skipped: true, dir: newest.dir };
+
+  const root = backupsDir(env);
+  const label = `from-${safeName(fromVersion)}`;
+  const base = stamp(new Date());
+  let name = `${base}-${kind}${label}`;
+  for (let i = 2; fs.existsSync(path.join(root, name)); i++) name = `${base}-${i}-${kind}${label}`;
+  const dir = path.join(root, name);
+  const roots = [userDir(env)];
+  try {
+    for (const e of entries) writeGuarded(path.join(dir, e.root, e.path), e.buf, roots, { mode: 0o600 });
+    const manifest = { schema: BACKUP_SCHEMA, createdAt: new Date().toISOString(), fromVersion, kind: kind ? 'rollback' : 'install',
+      files: entries.map(({ root: r, path: p, sha256, size }) => ({ root: r, path: p, sha256, size })) };
+    writeGuarded(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', roots);
+  } catch (e) {
+    try { removeTreeGuarded(dir, roots); } catch {}
+    throw e;
+  }
+  for (const old of listBackups(env).slice(KEEP_BACKUPS)) { try { removeTreeGuarded(old.dir, roots); } catch {} }
+  return { dir, files: entries.length };
+}
+
+/** The newest backup an install (not a rollback) made, with its manifest checked against the bytes on disk; `null` when none. */
+export function newestBackup(env) {
+  const b = listBackups(env).find((x) => !x.rollback);
+  if (!b) return null;
+  const m = readJson(path.join(b.dir, 'manifest.json'));
+  if (!m || m.schema !== BACKUP_SCHEMA || !Array.isArray(m.files)) return { ...b, bad: 'manifest' };
+  for (const f of m.files) {
+    let buf;
+    try { buf = fs.readFileSync(path.join(b.dir, f.root, f.path)); } catch { return { ...b, manifest: m, bad: `${f.root}/${f.path}` }; }
+    if (sha(buf) !== f.sha256) return { ...b, manifest: m, bad: `${f.root}/${f.path}` };
+  }
+  return { ...b, manifest: m };
+}
+
+/** Puts the files of a verified backup back (atomic write per file). Files created after the backup are left alone. Returns the count. */
+export function restoreBackup(b, { env = process.env, ws = null } = {}) {
+  let n = 0;
+  for (const f of b.manifest.files) {
+    if (f.root === 'workspace' && !ws) continue;
+    const to = path.join(baseOf(f.root, env, ws), f.path);
+    assertWritable(to, { roots: [f.root === 'user' ? userDir(env) : stateDir(ws)] });
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    const tmp = `${to}.${process.pid}.${Date.now()}.tmp`;
+    try { fs.copyFileSync(path.join(b.dir, f.root, f.path), tmp); fs.renameSync(tmp, to); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch {} throw e; }
+    n++;
+  }
+  return n;
+}
+
+// ---- runtime folders --------------------------------------------------------------------------------------------------
+
+export const runtimeBase = (env) => userPath(env, 'runtime');
+export const runtimeManifestOf = (dir) => readJson(path.join(dir, 'manifest.json'));
+
+/** `'absent'`, `'same'` (every file equal and no extra file) or `'different'` for the runtime folder `dest` against `src` = `{ rel: Buffer }`. */
+export function runtimeStatus(dest, src) {
+  if (!fs.existsSync(dest)) return 'absent';
+  if (!isDir(dest) || !runtimeManifestOf(dest)) return 'different';
+  const have = walkFiles(dest);
+  const want = [...Object.keys(src), 'manifest.json'].sort();
+  if (have.length !== want.length || have.some((r, i) => r !== want[i])) return 'different';
+  for (const [rel, buf] of Object.entries(src)) { try { if (!fs.readFileSync(path.join(dest, rel)).equals(buf)) return 'different'; } catch { return 'different'; } }
+  return 'same';
+}
+
+/** A short hash of a folder's files (not its manifest, which carries a date),  for the `<version>-prev.<hash>` name. */
+export function contentHash(dir) {
+  const h = crypto.createHash('sha256');
+  for (const rel of walkFiles(dir, (r) => r === 'manifest.json')) { h.update(rel); h.update('\0'); h.update(fs.readFileSync(path.join(dir, rel))); h.update('\0'); }
+  return h.digest('hex').slice(0, 12);
+}
+
+/** Moves the runtime folder `dest` aside (never deletes different content). Returns the new folder name. */
+export function preserveRuntime(dest, version, env) {
+  const name = `${version}-prev.${contentHash(dest)}`;
+  const to = path.join(runtimeBase(env), name);
+  const roots = [userDir(env)];
+  if (fs.existsSync(to)) removeTreeGuarded(dest, roots); // the same bytes are already kept under that name
+  else renameGuarded(dest, to, roots);
+  return name;
+}
+
+/** The runtime folder with the newest manifest `installedAt` (names only), or null. Used once, when no pointer exists yet. */
+export function newestRuntimeDir(env) {
+  let best = null;
+  let names = [];
+  try { names = fs.readdirSync(runtimeBase(env)); } catch { return null; }
+  for (const n of names) {
+    const m = runtimeManifestOf(path.join(runtimeBase(env), n));
+    const at = m && typeof m.installedAt === 'string' ? m.installedAt : null;
+    if (at && (!best || at > best.at)) best = { name: n, at };
+  }
+  return best && best.name;
+}
+
+export function readPointer(env) {
+  const j = readJson(userPath(env, 'runtimeCurrent'));
+  if (!j || j.schema !== POINTER_SCHEMA || typeof j.current !== 'string') return null;
+  return { current: j.current, previous: typeof j.previous === 'string' ? j.previous : null };
+}
+
+/** Writes the pointer unless it already says this. */
+export function writePointer(env, current, previous) {
+  const cur = readPointer(env);
+  if (cur && cur.current === current && cur.previous === previous) return;
+  writeGuarded(userPath(env, 'runtimeCurrent'), JSON.stringify({ schema: POINTER_SCHEMA, current, previous }, null, 2) + '\n', [userDir(env)]);
+}
+
+export { posix, sha };

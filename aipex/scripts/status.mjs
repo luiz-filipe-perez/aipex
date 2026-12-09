@@ -2,7 +2,9 @@
 // `aipex status` (Spec 024): read-only composition of role, effective config, limits, router, cortex, layout, doctor, agentistics.
 import fs from 'node:fs';
 import { LANGS } from './lib/common-i18n.mjs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { describeInstall, fromText } from './lib/install-version.mjs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { userPath, wsPath } from './lib/paths.mjs';
@@ -236,6 +238,9 @@ function formatHuman(data, lang, wsFlag = null) {
   else if (ag.state === 'unavailable') lines.push(`${label('ST_LABEL_AGENTISTICS')}: ${L('ST_AG_UNAVAILABLE', { reason: ag.reason })}`);
   else lines.push(`${label('ST_LABEL_AGENTISTICS')}: ${L('ST_AG_ACTIVE', { s1: ag.signals.S1, s2: ag.signals.S2, live: ag.liveSessions })}`);
 
+  // Spec 044 R8: which AIPEx this is. Additive: one line, before the next step.
+  if (data.version) lines.push(`${label('ST_LABEL_VERSION')}: ${data.version} (${fromText({ ...data.versionFrom, version: data.version }, lang)})`);
+
   // 038 R1: one next step. Display only: the verdict and every gate are untouched.
   // Amendment 2026-12-09: a router absent only for NO_LEDGER (config set, no routed work yet) is not something init can fix.
   const routerUnset = data.router.state === 'absent' && !(data.router.reason === 'NO_LEDGER' && data.config.state === 'ok');
@@ -408,7 +413,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     };
 
     const verdict = computeVerdict({ config, limits, layout, doctor, agentistics });
-    const data = { schema: 'aipex/status/1', now: nowIso, verdict, role: roleSection, config, limits, router, cortex, ledger, layout, doctor, agentistics };
+    const inst = describeInstall(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
+    const data = { schema: 'aipex/status/1', now: nowIso, verdict, role: roleSection, config, limits, router, cortex, ledger, layout, doctor, agentistics, version: inst.version, versionFrom: { source: inst.source === 'runtime' ? inst.from : inst.source, ref: inst.ref, commit: inst.commit } };
 
     if (o.json) emit(true, data, warnings, []);
     else {

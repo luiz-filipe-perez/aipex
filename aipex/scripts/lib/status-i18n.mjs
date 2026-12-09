@@ -15,6 +15,7 @@ const M = {
   ST_LABEL_LAYOUT: ['Layout', 'Layout'],
   ST_LABEL_DOCTOR: ['Doctor', 'Diagnóstico'],
   ST_LABEL_AGENTISTICS: ['Agentistics', 'Agentistics'],
+  ST_LABEL_VERSION: ['Version', 'Versão'],
 
   ST_CATALOG_FILL: ['set "model" on the empty rows of catalog.json in your AIPEx user folder, then run: aipex catalog validate', 'preencha "model" nas linhas vazias do catalog.json na sua pasta de usuário do AIPEx e rode: aipex catalog validate'],
   ST_NEXT: ['Next: {cmd}', 'Próximo passo: {cmd}'],
@@ -78,7 +79,7 @@ const M = {
 const ES = {
   ST_USAGE: 'uso: aipex status [--session ID] [--no-probe] [--strict] [--quiet] [--json] [--lang en|es|pt]',
   ST_LABEL_STATUS: 'Estado', ST_LABEL_ROLE: 'Rol', ST_LABEL_CONFIG: 'Configuración', ST_LABEL_LIMITS: 'Límites', ST_LABEL_ROUTER: 'Enrutador',
-  ST_LABEL_CORTEX: 'Cortex', ST_LABEL_LEDGER: 'Registro', ST_LABEL_LAYOUT: 'Estructura', ST_LABEL_DOCTOR: 'Diagnóstico', ST_LABEL_AGENTISTICS: 'Agentistics',
+  ST_LABEL_CORTEX: 'Cortex', ST_LABEL_LEDGER: 'Registro', ST_LABEL_LAYOUT: 'Estructura', ST_LABEL_VERSION: 'Versión', ST_LABEL_DOCTOR: 'Diagnóstico', ST_LABEL_AGENTISTICS: 'Agentistics',
   ST_CATALOG_FILL: 'completa "model" en las filas vacías de catalog.json en tu carpeta de usuario de AIPEx y ejecuta: aipex catalog validate',
   ST_NEXT: 'Siguiente paso: {cmd}',
   ST_VERDICT_OK: 'ok', ST_VERDICT_ATTENTION: 'atención', ST_VERDICT_BLOCKED: 'bloqueado',

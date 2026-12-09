@@ -32,22 +32,30 @@ import { cli as valueCli } from "./scripts/value.mjs";
 import { cli as learnCli } from "./scripts/learn.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
-import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins } from "./scripts/lib/runtime-pins.mjs";
+import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 
 const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test these yet (2026-12-02)
 import crypto from "node:crypto";
 import { isLang, lang as envLang } from "./scripts/lib/common-i18n.mjs";
+import { describeInstall, fromText, gitOrigin } from "./scripts/lib/install-version.mjs";
+import { makeBackup, newestBackup, restoreBackup, runtimeStatus, preserveRuntime, newestRuntimeDir, readPointer, writePointer, runtimeManifestOf, runtimeBase, stateFiles } from "./scripts/lib/install-safety.mjs";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock, removeListed };
 
 const MOD_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MARKET = "luiz-filipe-perez/aipex";
+const REF_RE = /^aipex-v\d+\.\d+\.\d+$/;
+const repoUrl = (env = process.env) => env.AIPEX_REPO_URL || `https://github.com/${MARKET}.git`;
 const PLUGIN = "aipex@aipex";
 
 export class UsageError extends Error {
   constructor(m) { super(m); this.code = 2; }
+}
+/** A failure that is not a usage mistake (backup, fetch): ends with exit 1 and its message, never a stack trace. */
+export class InstallError extends Error {
+  constructor(m) { super(m); this.code = 1; }
 }
 
 const T = {
@@ -71,6 +79,15 @@ const T = {
     shim: "shim:", shimNoBin: "--install needs an absolute AIPEX_BIN_DIR, or HOME set", shimForeign: "exists and is not an AIPEx shim; left untouched", shimWin: "not supported on Windows yet",
     pathOk: "PATH: ok", pathMissing: "PATH: missing; add this line to your shell profile yourself (AIPEx never edits it):", needInstallNotUninstall: "--install cannot be combined with --uninstall",
     guardNote: "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
+    verLine: "aipex {version} ({from})", verRuntime: "runtime in use: {dir}", verNoRuntime: "runtime: not installed yet",
+    backupMade: "backup of your state ({n} files): {dir}", backupSame: "backup: your state is already saved in {dir}", backupFail: "could not back up your state; nothing was installed",
+    runtimeKept: "the runtime of this version changed; the old one is kept as", rtFail: "could not write the runtime; the previous one is intact",
+    refBad: "--ref takes a release tag like aipex-v0.3.0, or latest", refDry: "would fetch {url} at {tag} into {dir} and run its installer", refFail: "could not fetch {tag}; nothing was installed",
+    refNoTag: "no aipex-v* release tag found at {url}", refNeedsInstall: "--ref cannot be combined with --uninstall or --rollback",
+    rbNone: "nothing to roll back to: no earlier runtime is recorded. Nothing was written.", rbMissing: "the earlier runtime {dir} is gone; nothing was written.",
+    rbPlan: "would roll back runtime {from} -> {to}", rbDone: "rolled back runtime {from} -> {to}", rbHook: "pre-commit guard now points at {to}", rbShim: "the aipex shim now runs the installer of the earlier version; to move forward again run it with --ref <tag>",
+    rbShimGone: "the installer of that version is no longer on disk ({path}); the aipex shim was left as it is", rbState: "state restored from {dir} ({n} files)", rbNoState: "state left as it is; to restore the backup too, add --with-state",
+    rbNoBackup: "--with-state: no backup to restore; nothing was written.", rbBadBackup: "the backup {dir} does not match its manifest ({file}); nothing was written.", rbNeedsFlag: "--with-state needs --rollback", rbSave: "state saved before restoring: {dir}",
   },
   pt: {
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
@@ -91,6 +108,15 @@ const T = {
     shim: "atalho:", shimNoBin: "--install precisa de AIPEX_BIN_DIR absoluto ou de HOME definido", shimForeign: "existe e nao e um atalho do AIPEx; nao foi tocado", shimWin: "ainda nao suportado no Windows",
     pathOk: "PATH: ok", pathMissing: "PATH: faltando; ponha voce mesmo esta linha no seu perfil do shell (o AIPEx nunca o edita):", needInstallNotUninstall: "--install nao combina com --uninstall",
     guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
+    verLine: "aipex {version} ({from})", verRuntime: "runtime em uso: {dir}", verNoRuntime: "runtime: ainda nao instalado",
+    backupMade: "copia de seguranca do seu estado ({n} arquivos): {dir}", backupSame: "copia de seguranca: seu estado ja esta guardado em {dir}", backupFail: "nao foi possivel guardar o seu estado; nada foi instalado",
+    runtimeKept: "o runtime desta versao mudou; o antigo foi guardado como", rtFail: "nao foi possivel gravar o runtime; o anterior esta intacto",
+    refBad: "--ref recebe uma tag de release como aipex-v0.3.0, ou latest", refDry: "buscaria {url} em {tag} para {dir} e rodaria o instalador de la", refFail: "nao foi possivel buscar {tag}; nada foi instalado",
+    refNoTag: "nenhuma tag de release aipex-v* em {url}", refNeedsInstall: "--ref nao combina com --uninstall nem com --rollback",
+    rbNone: "nada para voltar: nenhum runtime anterior registrado. Nada foi gravado.", rbMissing: "o runtime anterior {dir} nao existe mais; nada foi gravado.",
+    rbPlan: "voltaria o runtime {from} -> {to}", rbDone: "runtime revertido {from} -> {to}", rbHook: "o guarda de pre-commit agora aponta para {to}", rbShim: "o atalho aipex agora roda o instalador da versao anterior; para avancar de novo rode-o com --ref <tag>",
+    rbShimGone: "o instalador dessa versao nao esta mais no disco ({path}); o atalho aipex ficou como estava", rbState: "estado restaurado de {dir} ({n} arquivos)", rbNoState: "estado deixado como esta; para restaurar a copia de seguranca tambem, acrescente --with-state",
+    rbNoBackup: "--with-state: nao ha copia de seguranca para restaurar; nada foi gravado.", rbBadBackup: "a copia de seguranca {dir} nao confere com o manifesto ({file}); nada foi gravado.", rbNeedsFlag: "--with-state exige --rollback", rbSave: "estado guardado antes de restaurar: {dir}",
   },
   es: {
     claudeMissing: "No se encontró la CLI claude. Ejecuta tú mismo estos comandos:",
@@ -111,6 +137,15 @@ const T = {
     shim: "atajo:", shimNoBin: "--install necesita un AIPEX_BIN_DIR absoluto o HOME definido", shimForeign: "existe y no es un atajo de AIPEx; no se tocó", shimWin: "aún no es compatible con Windows",
     pathOk: "PATH: ok", pathMissing: "PATH: falta; añade tú mismo esta línea a tu perfil de shell (AIPEx nunca lo edita):", needInstallNotUninstall: "--install no se puede combinar con --uninstall",
     guardNote: "La guarda de modelo se activa sola después del onboarding: cuando una cuenta tenga la facturación conocida, se rechaza lanzar un subagente o un harness sin modelo explícito.",
+    verLine: "aipex {version} ({from})", verRuntime: "runtime en uso: {dir}", verNoRuntime: "runtime: aún no instalado",
+    backupMade: "copia de seguridad de tu estado ({n} archivos): {dir}", backupSame: "copia de seguridad: tu estado ya está guardado en {dir}", backupFail: "no se pudo guardar tu estado; no se instaló nada",
+    runtimeKept: "el runtime de esta versión cambió; el antiguo se conservó como", rtFail: "no se pudo escribir el runtime; el anterior está intacto",
+    refBad: "--ref recibe una etiqueta de release como aipex-v0.3.0, o latest", refDry: "traería {url} en {tag} a {dir} y ejecutaría su instalador", refFail: "no se pudo traer {tag}; no se instaló nada",
+    refNoTag: "no hay ninguna etiqueta de release aipex-v* en {url}", refNeedsInstall: "--ref no se combina con --uninstall ni con --rollback",
+    rbNone: "nada a lo que volver: no hay un runtime anterior registrado. No se escribió nada.", rbMissing: "el runtime anterior {dir} ya no existe; no se escribió nada.",
+    rbPlan: "volvería el runtime {from} -> {to}", rbDone: "runtime revertido {from} -> {to}", rbHook: "la guarda de pre-commit ahora apunta a {to}", rbShim: "el atajo aipex ahora ejecuta el instalador de la versión anterior; para avanzar otra vez ejecútalo con --ref <tag>",
+    rbShimGone: "el instalador de esa versión ya no está en el disco ({path}); el atajo aipex se dejó como estaba", rbState: "estado restaurado desde {dir} ({n} archivos)", rbNoState: "estado dejado como está; para restaurar también la copia de seguridad, añade --with-state",
+    rbNoBackup: "--with-state: no hay copia de seguridad que restaurar; no se escribió nada.", rbBadBackup: "la copia de seguridad {dir} no coincide con su manifiesto ({file}); no se escribió nada.", rbNeedsFlag: "--with-state exige --rollback", rbSave: "estado guardado antes de restaurar: {dir}",
   },
 };
 
@@ -155,20 +190,57 @@ function touch(opts, file, kind, content) {
   opts.touched.push({ path: posix(path.relative(opts.workspace, file)), kind, sha256: sha(content) });
 }
 
-/** Copies the scripts and method docs to a stable place, so hooks never point into the npx cache. */
-export function installRuntime(opts, msg) {
-  const dest = assertWritable(runtimeDir());
+/** The runtime files of this tree: `{ rel: Buffer }`. */
+function runtimeSource(mod = MOD_DIR) {
+  return Object.fromEntries(["scripts", "method", "package.json"].flatMap((r) => listFiles(mod, r)).map((rel) => [rel, fs.readFileSync(path.join(mod, rel))]));
+}
+
+/** Where this installer came from, recorded in the runtime manifest (spec 044 R8). `installer` lets --rollback point the shim back here. */
+function originOf(opts) {
+  const o = opts.origin || gitOrigin(MOD_DIR);
+  return { source: o.source, ref: o.ref, commit: o.commit, installer: realOr(fileURLToPath(import.meta.url)) };
+}
+
+/** True when installing would change the runtime folder of this version (spec 044 R10 asks for a backup first then). */
+export function runtimeWillChange(env = process.env, mod = MOD_DIR) {
+  const v = JSON.parse(fs.readFileSync(path.join(mod, "package.json"), "utf8")).version;
+  return runtimeStatus(runtimeDirOf(env, v), runtimeSource(mod)) !== "same";
+}
+
+/**
+ * Copies the scripts and method docs to a stable place, so hooks never point into the npx cache.
+ * Spec 044 R11: a runtime folder is never overwritten in place. The new copy is built next to it and swapped in; when the folder of this
+ * version already exists with other content, that content is kept as `<version>-prev.<hash>`. A failure leaves the old folder intact.
+ */
+export function installRuntime(opts, msg, env = process.env) {
+  const dest = assertWritable(runtimeDir(env));
   if (opts.dry) return opts.log(`${msg.dry} ${msg.runtime} ${dest}`);
-  const files = [];
-  for (const rel of ["scripts", "method", "package.json"].flatMap((r) => listFiles(MOD_DIR, r))) {
-    const buf = fs.readFileSync(path.join(MOD_DIR, rel));
-    const to = path.join(dest, rel);
-    let same = false;
-    try { same = fs.readFileSync(to).equals(buf); } catch {}
-    if (!same) writeGuarded(to, buf, [userDir()]);
-    files.push({ path: rel, kind: "runtime", sha256: sha(buf) });
+  const ver = version();
+  const src = runtimeSource();
+  const st = runtimeStatus(dest, src);
+  const files = Object.entries(src).map(([rel, buf]) => ({ path: rel, kind: "runtime", sha256: sha(buf) }));
+  const body = { origin: originOf(opts), files };
+  const before = readPointer(env);
+  const was = before ? before.current : newestRuntimeDir(env);
+  let kept = null;
+  if (st === "same") writeManifest(path.join(dest, "manifest.json"), body, [userDir(env)]);
+  else {
+    const stage = path.join(runtimeBase(env), `.staging-${process.pid}`);
+    try {
+      fs.rmSync(stage, { recursive: true, force: true });
+      for (const [rel, buf] of Object.entries(src)) writeGuarded(path.join(stage, rel), buf, [userDir(env)]);
+      writeManifest(path.join(stage, "manifest.json"), body, [userDir(env)]);
+      if (st === "different") kept = preserveRuntime(dest, ver, env);
+      fs.renameSync(stage, dest);
+    } catch (e) {
+      try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
+      if (e && e.code !== "SCHEMA_NEWER") throw Object.assign(new Error(`${msg.rtFail}: ${e.message}`), { code: 1, cause: e });
+      throw e;
+    }
   }
-  writeManifest(runtimeManifest(), { files }, [userDir()]);
+  const prevDir = was === ver ? (kept || (before && before.current === ver ? before.previous : null)) : was;
+  writePointer(env, ver, prevDir && prevDir !== ver ? prevDir : null);
+  if (kept) opts.log(`${msg.runtimeKept} ${path.join(runtimeBase(env), kept)}`);
   opts.log(`${msg.runtime} ${dest}`);
 }
 
@@ -303,19 +375,20 @@ export function hooksDir(ws) {
   return { dir: path.resolve(ws, gitOut(ws, ["rev-parse", "--git-path", "hooks"])), roots };
 }
 
-const GUARD_LINE = () =>
-  `node "${runtimeShell(version())}/scripts/pair-guard.mjs" || exit $?`;
-const GUARD_BODY = () =>
-  `g="${runtimeShell(version())}/scripts/pair-guard.mjs"\n` +
+const GUARD_LINE = (rt = version()) =>
+  `node "${runtimeShell(rt)}/scripts/pair-guard.mjs" || exit $?`;
+const GUARD_BODY = (rt = version()) =>
+  `g="${runtimeShell(rt)}/scripts/pair-guard.mjs"\n` +
   `if [ -f "$g" ]; then node "$g" || exit $?; else echo "aipex: guard not found, skipped" >&2; fi`;
 
 export function applyGitHook(ws, opts, msg) {
+  const rt = opts.runtimeKey || version();
   const h = hooksDir(ws);
   if (!h) return opts.log(msg.noGit);
   if (h.outside) {
     if (!opts.uninstall) {
-      if (!opts.dry) recordGuardPin(version());
-      opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE()}`);
+      if (!opts.dry) recordGuardPin(rt);
+      opts.log(`${msg.hookOutside.replace("{dir}", h.outside)}\n  ${GUARD_LINE(rt)}`);
     }
     return;
   }
@@ -334,8 +407,8 @@ export function applyGitHook(ws, opts, msg) {
   if (shebang && !/\b(sh|bash|zsh|dash)\b/.test(shebang[1])) return opts.log(`${msg.hookForeign} ${file}`);
   const base = exists ? cur : "#!/bin/sh\n";
   // a top-level exit/exec would make anything appended after it dead code: insert before it
-  const next = upsertBlock(base, SH_BEGIN, SH_END, GUARD_BODY(), /^(exit|exec)\b/m);
-  touch(opts, file, "block", GUARD_BODY());
+  const next = upsertBlock(base, SH_BEGIN, SH_END, GUARD_BODY(rt), /^(exit|exec)\b/m);
+  touch(opts, file, "block", GUARD_BODY(rt));
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   if (opts.dry) return opts.log(`${msg.dry} ${msg.wrote} ${file}`);
   writeGuarded(file, next, h.roots, { mode: 0o755 });
@@ -409,7 +482,7 @@ function shimBin(env) {
 }
 
 /** Spec 008 §2 shim: `<bin>/aipex` for --install, removed by --uninstall. Never touches a shell profile; never throws on fs errors. */
-export function applyShim(opts, msg, env = process.env) {
+export function applyShim(opts, msg, env = process.env, installer = null) {
   if (process.platform === "win32") return opts.uninstall ? undefined : opts.log(`${msg.shim} ${msg.shimWin}`);
   const bin = shimBin(env);
   if (!bin) return; // parseArgs already rejected --install without a usable bin dir; --uninstall just has no shim to find
@@ -426,7 +499,7 @@ export function applyShim(opts, msg, env = process.env) {
       return opts.log(`${msg.shim} ${msg.deleted} ${file}`);
     }
     if (st && !ours) return opts.log(`${msg.shim} ${file} ${msg.shimForeign}`);
-    const target = realOr(fileURLToPath(import.meta.url));
+    const target = installer || realOr(fileURLToPath(import.meta.url));
     const body = `#!/bin/sh\n${SHIM_MARK}\nf=${shq(target)}\n` +
       `[ -f "$f" ] || { echo "aipex: $f not found; run the installer again" >&2; exit 127; }\nexec node "$f" "$@"\n`;
     const exec = ours && (st.mode & 0o111) === 0o111;
@@ -460,6 +533,9 @@ export function parseArgs(argv, msg = T.en) {
     else if (a === "--uninstall") o.uninstall = true;
     else if (a === "--purge") o.purge = true;
     else if (a === "--install") o.install = true;
+    else if (a === "--rollback") o.rollback = true;
+    else if (a === "--with-state") o.withState = true;
+    else if (a === "--ref") o.ref = val(i, a), i++;
     else if (a === "--workspace") {
       o.workspace = path.resolve(val(i, a)), i++;
       if (!fs.existsSync(o.workspace)) throw new UsageError(`${msg.noWs}: ${o.workspace}`);
@@ -471,13 +547,134 @@ export function parseArgs(argv, msg = T.en) {
   }
   if (o.purge && !o.uninstall) throw new UsageError(msg.needUninstall);
   if (o.install && o.uninstall) throw new UsageError(msg.needInstallNotUninstall);
+  if (o.withState && !o.rollback) throw new UsageError(msg.rbNeedsFlag);
+  if (o.ref && (o.uninstall || o.rollback)) throw new UsageError(msg.refNeedsInstall);
+  if (o.ref && o.ref !== "latest" && !REF_RE.test(o.ref)) throw new UsageError(msg.refBad);
+  if (o.rollback && o.uninstall) throw new UsageError(msg.refNeedsInstall);
   if (o.install && process.platform !== "win32" && !shimBin(process.env)) throw new UsageError(msg.shimNoBin);
   return o;
 }
 
 
+/** Spec 044 R10: before any write over an existing install, the state is copied to `~/.aipex/backups/`. A failure aborts the install. */
+export function backupFirst(opts, msg, ws, env = process.env) {
+  const was = readPointer(env);
+  const from = (was && was.current) || newestRuntimeDir(env) || "unknown";
+  let r;
+  try { r = makeBackup({ env, ws, fromVersion: from }); } catch (e) { throw new InstallError(`${msg.backupFail}: ${e.message}`); }
+  if (!r) return;
+  opts.log(r.skipped ? msg.backupSame.replace("{dir}", r.dir) : msg.backupMade.replace("{n}", r.files).replace("{dir}", r.dir));
+}
+
+/** `--ref`: the newest release tag at the repository, or the one asked for. */
+function resolveRef(ref, msg, env = process.env) {
+  if (ref !== "latest") return ref;
+  const url = repoUrl(env);
+  const r = spawnSync("git", ["ls-remote", "--tags", "--refs", url, "aipex-v*"], { encoding: "utf8", timeout: 60000 });
+  const tags = r.status === 0 ? r.stdout.split("\n").map((l) => l.split("refs/tags/")[1]).filter((t) => t && REF_RE.test(t)) : [];
+  if (!tags.length) throw new InstallError(msg.refNoTag.replace("{url}", url));
+  return tags.sort((a, b) => compareSemverDesc(a.slice(7), b.slice(7)))[0];
+}
+
+/**
+ * `--ref <tag>`: gets that release into `~/.aipex/src/<tag>/` (once; a tag does not change) and runs ITS installer, so the person gets
+ * exactly the tagged code whatever checkout they started from. Returns the exit code, or null when this installer already is that tag.
+ */
+function installFromRef(argv, o, msg, log, env = process.env) {
+  if (env.AIPEX_REEXEC === "1") return null;
+  const tag = resolveRef(o.ref, msg, env);
+  const here = gitOrigin(MOD_DIR);
+  if (here.source === "tag" && here.ref === tag) return null;
+  const url = repoUrl(env);
+  const dir = path.join(userDir(env), "src", tag);
+  if (o.dry) { log(`${msg.dry} ${msg.refDry.replace("{url}", url).replace("{tag}", tag).replace("{dir}", dir)}`); return 0; }
+  const inner = path.join(dir, "aipex", "install.mjs");
+  if (!fs.existsSync(inner)) {
+    assertWritable(dir);
+    const tmp = `${dir}.tmp-${process.pid}`;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    fs.mkdirSync(path.dirname(tmp), { recursive: true });
+    const c = spawnSync("git", ["clone", "--quiet", "--depth", "1", "--branch", tag, url, tmp], { encoding: "utf8", timeout: 300000 });
+    if (c.status !== 0 || !fs.existsSync(path.join(tmp, "aipex", "install.mjs"))) {
+      fs.rmSync(tmp, { recursive: true, force: true });
+      throw new InstallError(`${msg.refFail.replace("{tag}", tag)}${c.stderr ? `: ${c.stderr.trim().split("\n").pop()}` : ""}`);
+    }
+    fs.renameSync(tmp, dir);
+  }
+  if (runtimeWillChange(env, path.join(dir, "aipex"))) backupFirst({ log }, msg, o.workspace, env);
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) { if (argv[i] === "--ref") { i++; continue; } rest.push(argv[i]); }
+  const r = spawnSync(process.execPath, [inner, ...rest], { stdio: "inherit", env: { ...env, AIPEX_REEXEC: "1" } });
+  return r.status ?? 1;
+}
+
+/** Inside the managed block of the Markdown files the install recorded, the runtime path of `from` becomes that of `to`. */
+function retargetMarkdown(ws, from, to, opts) {
+  const m = readJson(wsPath(ws, "manifest"));
+  for (const e of (m && Array.isArray(m.files) ? m.files : [])) {
+    if (!e || e.kind !== "block" || typeof e.path !== "string" || path.isAbsolute(e.path) || !e.path.endsWith(".md")) continue;
+    const f = path.resolve(ws, e.path);
+    let cur;
+    try { assertWritable(f, { roots: [ws] }); cur = fs.readFileSync(f, "utf8"); } catch { continue; }
+    const a = cur.indexOf(MD_BEGIN), b = cur.indexOf(MD_END);
+    if (a < 0 || b < a) continue;
+    const block = cur.slice(a, b).replaceAll(runtimeDisplay(from), runtimeDisplay(to));
+    if (block !== cur.slice(a, b)) writeGuarded(f, cur.slice(0, a) + block + cur.slice(b), [ws]);
+  }
+}
+
+/**
+ * `aipex --rollback [--with-state] [--dry-run]` (spec 044 R12): the runtime recorded as previous becomes the current one again:
+ * the pre-commit guard, the runtime pin and the shim point at it. With `--with-state` the state of the newest backup is restored too
+ * (the state as it is now is saved first). Nothing is written when there is nothing to go back to.
+ */
+export function rollback(ws, opts, msg, env = process.env) {
+  const ptr = readPointer(env);
+  if (!ptr || !ptr.previous) throw new UsageError(msg.rbNone);
+  const toDir = path.join(runtimeBase(env), ptr.previous);
+  if (!runtimeManifestOf(toDir) || !fs.existsSync(path.join(toDir, "scripts", "pair-guard.mjs"))) throw new UsageError(msg.rbMissing.replace("{dir}", toDir));
+  const { current: from, previous: to } = ptr;
+  let b = null;
+  if (opts.withState) {
+    b = newestBackup(env);
+    if (!b) throw new UsageError(msg.rbNoBackup);
+    if (b.bad) throw new UsageError(msg.rbBadBackup.replace("{dir}", b.dir).replace("{file}", b.bad));
+  }
+  const dry = opts.dry ? `${msg.dry} ` : "";
+  opts.log(`${dry}${(opts.dry ? msg.rbPlan : msg.rbDone).replace("{from}", from).replace("{to}", to)}`);
+  if (opts.dry) { opts.log(`${dry}${b ? msg.rbState.replace("{dir}", b.dir).replace("{n}", b.manifest.files.length) : msg.rbNoState}`); return 0; }
+  if (b) {
+    let saved;
+    try { saved = makeBackup({ env, ws, fromVersion: from, kind: "rollback-" }); } catch (e) { throw new InstallError(`${msg.backupFail}: ${e.message}`); }
+    if (saved && !saved.skipped) opts.log(msg.rbSave.replace("{dir}", saved.dir));
+    opts.log(msg.rbState.replace("{dir}", b.dir).replace("{n}", restoreBackup(b, { env, ws })));
+  } else opts.log(msg.rbNoState);
+  applyGitHook(ws, { ...opts, runtimeKey: to }, msg);
+  recordInstallPin(ws, to);
+  retargetMarkdown(ws, from, to, opts);
+  const installer = (runtimeManifestOf(toDir) || {}).origin && runtimeManifestOf(toDir).origin.installer;
+  const bin = process.platform === "win32" ? null : shimBin(env);
+  if (bin && fs.existsSync(path.join(bin, "aipex"))) {
+    if (typeof installer === "string" && fs.existsSync(installer)) { applyShim(opts, msg, env, installer); opts.log(msg.rbShim); }
+    else opts.log(msg.rbShimGone.replace("{path}", String(installer)));
+  }
+  writePointer(env, to, from);
+  return 0;
+}
+
+/** `aipex --version`: which AIPEx this is, where it came from, and the runtime in use. */
+export function versionReport(lang, env = process.env) {
+  const msg = T[lang] || T.en;
+  const d = describeInstall(MOD_DIR);
+  const ptr = readPointer(env);
+  const rt = ptr && fs.existsSync(path.join(runtimeBase(env), ptr.current)) ? runtimeDisplay(ptr.current) : null;
+  return { data: { version: d.version, source: d.source, ref: d.ref, commit: d.commit, runtime: ptr ? ptr.current : null },
+    lines: [msg.verLine.replace("{version}", d.version).replace("{from}", fromText(d, lang)), rt ? msg.verRuntime.replace("{dir}", rt) : msg.verNoRuntime] };
+}
+
 export const COMMANDS = {
-  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (also puts an aipex shim on PATH)",
+  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (also puts an aipex shim on PATH) --ref <tag>|latest (install a release) --rollback [--with-state] (go back to the previous install)",
+  version: "which AIPEx this is and where it came from (also: --version); --json",
   init: "first-run setup: accounts, limits, router (needs a person at a terminal)",
   status: "where am I: role, config, limits, router, cortex; ends with the next step",
   doctor: "check the setup; --budget, --json",
@@ -499,7 +696,8 @@ export const COMMANDS = {
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 // 043: the command list is English (core); a person reads it in their language through these one-line texts.
 const COMMANDS_PT = {
-  install: "(sem comando) instala ou atualiza o AIPEx aqui: --workspace <pasta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (também põe um atalho aipex no PATH)",
+  install: "(sem comando) instala ou atualiza o AIPEx aqui: --workspace <pasta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (também põe um atalho aipex no PATH) --ref <tag>|latest (instala uma release) --rollback [--with-state] (volta para a instalação anterior)",
+  version: "mostra qual AIPEx é este e de onde veio (também: --version); --json",
   init: "primeira configuração: contas, limites, roteador (precisa de uma pessoa num terminal)",
   status: "onde estou: papel, config, limites, roteador, cortex; termina com o próximo passo",
   doctor: "confere a instalação; --budget, --json",
@@ -518,7 +716,8 @@ const COMMANDS_PT = {
   "sync-upstream": "arquivos de política upstream propostos", package: "monta pacotes de marketplace: gemini|cursor|copilot|all",
 };
 const COMMANDS_ES = {
-  install: "(sin comando) instala o actualiza AIPEx aquí: --workspace <carpeta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (también pone un atajo aipex en el PATH)",
+  install: "(sin comando) instala o actualiza AIPEx aquí: --workspace <carpeta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (también pone un atajo aipex en el PATH) --ref <tag>|latest (instala una release) --rollback [--with-state] (vuelve a la instalación anterior)",
+  version: "muestra qué AIPEx es este y de dónde viene (también: --version); --json",
   init: "primera configuración: cuentas, límites, enrutador (necesita una persona en una terminal)",
   status: "dónde estoy: rol, config, límites, enrutador, cortex; termina con el siguiente paso",
   doctor: "revisa la instalación; --budget, --json",
@@ -569,7 +768,7 @@ export function hoistGlobals(argv) {
   let i = 0;
   while (["--lang", "--workspace"].includes(argv[i]) && argv[i + 1] !== undefined) i += 2;
   // 041 R9: the flags go after the whole command path, so `--lang pt adjust list` is `adjust list --lang pt`.
-  return i && argv[i] && (Object.hasOwn(COMMANDS, argv[i]) || !argv[i].startsWith("-") || argv[i] === "--help" || argv[i] === "-h") ? [...argv.slice(i), ...argv.slice(0, i)] : argv;
+  return i && argv[i] && (Object.hasOwn(COMMANDS, argv[i]) || !argv[i].startsWith("-") || argv[i] === "--help" || argv[i] === "-h" || argv[i] === "--version") ? [...argv.slice(i), ...argv.slice(0, i)] : argv;
 }
 
 export function run(argv, log = console.log) {
@@ -580,6 +779,13 @@ export function run(argv, log = console.log) {
   const wi = argv.indexOf("--workspace"); // 038 R7: a --workspace folder that does not exist is a usage error for every command
   if (wi >= 0 && argv[wi + 1] !== undefined && Object.hasOwn(COMMANDS, argv[0]) && !fs.existsSync(path.resolve(argv[wi + 1])))
     throw new UsageError(`${T[argLang(argv)].noWs}: ${path.resolve(argv[wi + 1])}`);
+  if (argv[0] === "--version" || argv[0] === "version") {
+    const l = argLang(argv);
+    const v = versionReport(l);
+    if (argv.includes("--json")) log(JSON.stringify({ ok: true, command: "version", schemaVersion: 1, data: v.data, warnings: [], errors: [], needsApproval: null }, null, 2));
+    else for (const x of v.lines) log(x);
+    return 0;
+  }
   if (argv[0] === "release-check") return releaseCheckCli(argv.slice(1), { log });
   if (argv[0] === "role" && argv[1] !== "assert") { console.error(U[argLang(argv)].role); return 2; }
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
@@ -626,6 +832,9 @@ export function run(argv, log = console.log) {
     for (const f of found) log(`${msg.autoPick} ${f.harness} (${f.why})`);
     o.harness = opts.harness = [...new Set(o.harness.flatMap((h) => (h === "auto" ? found.map((f) => f.harness) : [h])))];
   }
+  if (o.rollback) return rollback(ws, opts, msg);
+  if (o.ref) { const code = installFromRef(argv, o, msg, log); if (code !== null) return code; }
+  if (!o.dry && !o.uninstall && runtimeWillChange()) backupFirst(opts, msg, ws);
   if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
     const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
@@ -652,8 +861,8 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   try {
     process.exitCode = run(process.argv.slice(2)) || 0;
   } catch (e) {
-    if (!(e instanceof UsageError)) throw e;
+    if (!(e instanceof UsageError) && !(e instanceof InstallError)) throw e;
     console.error(`aipex: ${e.message}`);
-    process.exit(2);
+    process.exit(e.code);
   }
 }
