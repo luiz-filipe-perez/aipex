@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { cli, versionIssues, iconNotes, privacyIssues, placeholders, gates } from "../scripts/release-check.mjs";
+import { cli, changelogIssues, versionIssues, iconNotes, privacyIssues, placeholders, gates } from "../scripts/release-check.mjs";
 import { privacyFindings } from "../scripts/lib/package-core.mjs";
 
 const AIPEX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,7 +15,7 @@ test.after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: 
 // Stand-in for the external CLIs (npm, node e2e, claude): the unit tests never run the real ones.
 const fakeRun = (over = {}) => (cmd, args) => ({ code: 0, out: "", ...(over[cmd === "claude" ? "claude" : args.join(" ")] || {}) });
 
-function tree({ pkg = "0.1.0", plugin = "0.1.0", market = {}, readme = "Note for v0.1.0" } = {}) {
+function tree({ pkg = "0.1.0", plugin = "0.1.0", market = {}, readme = "Note for v0.1.0", changelog } = {}) {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-rc-")); made.push(repo);
   const root = path.join(repo, "aipex");
   fs.mkdirSync(path.join(root, ".claude-plugin"), { recursive: true });
@@ -24,6 +24,7 @@ function tree({ pkg = "0.1.0", plugin = "0.1.0", market = {}, readme = "Note for
   fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "aipex", version: plugin }));
   fs.writeFileSync(path.join(repo, ".claude-plugin", "marketplace.json"), JSON.stringify({ plugins: [{ name: "aipex", icon: "assets/icon.png", ...market }] }));
   for (const f of ["README.md", "README.pt-BR.md"]) fs.writeFileSync(path.join(root, f), readme);
+  fs.writeFileSync(path.join(root, "CHANGELOG.md"), changelog ?? `# Changelog\n\n## [${pkg}] - 2026-01-01\n\n- x\n\n### Breaking / Migration\n\nNone.\n`);
   return root;
 }
 
@@ -45,10 +46,11 @@ test("report on the real tree, CLIs faked: exit 0, exact gate statuses, JSON mir
   const out = []; const code = cli(["--json"], { log: (x) => out.push(x), err() {}, root: AIPEX, run: fakeRun({ claude: { missing: true, code: 127 } }) });
   const rows = JSON.parse(out.join("")).data.gates, st = (id) => rows.find((r) => r.id === id).status;
   assert.equal(code, 0);
-  assert.deepEqual(rows.map((r) => r.id), ["G1", "G2", "G3", "G4", "G5a", "G5b", "G5c", "G5d", "G5e", "G5f", "G6"]);
+  assert.deepEqual(rows.map((r) => r.id), ["G1", "G2", "G3", "G4", "G5a", "G5b", "G5c", "G5d", "G5e", "G5f", "G5g", "G6"]);
   assert.deepEqual(["G1", "G3", "G4", "G6"].map(st), ["skipped", "owner", "skipped", "owner"]);
   for (const id of ["G2", "G5a", "G5b", "G5c", "G5d", "G5e"]) assert.equal(st(id), "pass", id);
   assert.ok(["pass", "warn"].includes(st("G5f")));
+  assert.equal(st("G5g"), "pass");
 });
 test("the real tree has no privacy finding (G5e is pass, not just 'no crash')", () => assert.deepEqual(privacyIssues(AIPEX), []));
 test("usage: an unknown flag exits 2", () => assert.equal(cli(["--tag"], { log() {}, err() {} }), 2));
@@ -95,3 +97,15 @@ test("ready names every gate that was not verified (skipped, owner, warn)", () =
   assert.equal(code, 0);
   assert.match(out.at(-1), /^ready: no gate failed; not verified here: G1 \(skipped\), G3 \(owner\), G4 \(skipped\), G5e \(skipped\), G5f \(warn\), G6 \(owner\)/);
 });
+
+test("changelog: the version's section needs a non-empty Breaking / Migration subsection (044 R5)", () => {
+  assert.deepEqual(changelogIssues(tree()), []);
+  assert.match(changelogIssues(tree({ changelog: "# Changelog\n\n## [0.2.0] - x\n\n- y\n" })).join(), /no "## \[0\.1\.0\]" section/);
+  assert.match(changelogIssues(tree({ changelog: "# C\n\n## [0.1.0] - x\n\n- y\n" })).join(), /no "### Breaking \/ Migration"/);
+  assert.match(changelogIssues(tree({ changelog: "# C\n\n## [0.1.0] - x\n\n### Breaking / Migration\n\n### Added\n- y\n" })).join(), /is empty/);
+  // a heading of an older version does not count for this one
+  assert.match(changelogIssues(tree({ changelog: "# C\n\n## [0.1.0] - x\n\n- y\n\n## [0.0.9] - w\n\n### Breaking / Migration\n\nNone.\n" })).join(), /no "### Breaking/);
+  assert.equal(gates(tree({ changelog: "# C\n\n## [0.1.0] - x\n" }), { run: fakeRun() }).find((r) => r.id === "G5g").status, "fail");
+  assert.equal(gates(tree(), { run: fakeRun() }).find((r) => r.id === "G5g").status, "pass");
+});
+test("changelog: this repository's own CHANGELOG passes the gate", () => assert.deepEqual(changelogIssues(AIPEX), []));

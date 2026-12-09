@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # Spec 044 R1: the update test installs the previous aipex-v* tag, so the tags must be here (a shallow clone would skip it).
+      - name: Fetch the release tags
+        run: git fetch --tags --force origin
       # Contract check C7 (spec 035) diffs against the synced AIPe tag, which a fork's own remote may lack.
       - name: Fetch the synced AIPe tag
         run: |
@@ -39,6 +42,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Fetch the release tags
+        shell: bash
+        run: git fetch --tags --force origin
       - name: Fetch the synced AIPe tag
         shell: bash
         run: |

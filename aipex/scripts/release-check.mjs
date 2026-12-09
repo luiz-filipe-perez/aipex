@@ -26,6 +26,25 @@ export function versionIssues(root) {
   return out;
 }
 
+/** Gate 5 (changelog, 044 R5): the CHANGELOG section of the version being released must have a non-empty "Breaking / Migration" subsection ("None." when nothing breaks). */
+export function changelogIssues(root) {
+  const v = (json(path.join(root, 'package.json')) || {}).version;
+  let t = '';
+  try { t = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'); } catch { return ['CHANGELOG.md is missing']; }
+  if (!v) return ['package.json has no version'];
+  const lines = t.split('\n');
+  const start = lines.findIndex((l) => l.startsWith(`## [${v}]`));
+  if (start < 0) return [`CHANGELOG.md has no "## [${v}]" section`];
+  let end = lines.findIndex((l, i) => i > start && /^## /.test(l));
+  if (end < 0) end = lines.length;
+  const sec = lines.slice(start + 1, end);
+  const h = sec.findIndex((l) => /^###\s+Breaking\s*\/\s*Migration\s*$/i.test(l.trim()));
+  if (h < 0) return [`CHANGELOG.md section ${v} has no "### Breaking / Migration" subsection (write "None." if nothing breaks)`];
+  const next = sec.findIndex((l, i) => i > h && /^###? /.test(l));
+  const body = sec.slice(h + 1, next < 0 ? sec.length : next).join('').trim();
+  return body ? [] : [`CHANGELOG.md section ${v}: "Breaking / Migration" is empty (write "None.")`];
+}
+
 /** A missing marketplace icon is finishing work, never a blocker (owner decision 2026-11-24, 022 §7.2): a warning. */
 export function iconNotes(root) {
   const mk = market(root);
@@ -90,6 +109,7 @@ export function gates(root, { suite = false, run = sh } = {}) {
     ['G5d', 'git diff --check', () => proc('git', ['diff', '--check', 'HEAD', '--', '.'], root)],
     ['G5e', 'privacy of tracked files', () => { const p = privacyIssues(root); return p === null ? ['skipped', 'not a git checkout'] : p.length ? ['fail', p.slice(0, 5).join('; ')] : ['pass', 'current tree only; git history, credentials and company names are not scanned']; }],
     ['G5f', 'versions agree (package, plugin, marketplace, README)', () => { const v = versionIssues(root); if (v.length) return ['fail', v.join('; ')]; const n = [...readmeVersionNotes(root), ...iconNotes(root)]; return n.length ? ['warn', `pending the owner (version/tag/finishing): ${n.join('; ')}`] : ['pass']; }],
+    ['G5g', 'CHANGELOG has Breaking / Migration for this version', () => { const c = changelogIssues(root); return c.length ? ['fail', c.join('; ')] : ['pass']; }],
     ['G6', 'independent QA + owner approval + tag name', () => ['owner', 'pending the owner; this script never tags or publishes']],
   ];
   return list.map(([id, name, run]) => { const [status, note = ''] = run(); return { id, name, status, note }; });

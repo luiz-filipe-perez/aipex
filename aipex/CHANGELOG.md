@@ -9,11 +9,19 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 - Spanish (`es`) next to English and Brazilian Portuguese (spec [043](specs/043-three-languages.md)): every message a person reads in the CLI and the plugin hooks, `--lang es`, `AIPEX_LANG=es` or `LANG=es_*`; `--help` and the usage errors now speak all three languages; new guide [docs/PRIMEROS-PASOS.md](docs/PRIMEROS-PASOS.md). JSON errors gain `message_es`. The core stays English.
 - `aipex report send <id> --issue` (spec 034 §7): opens an issue in the fork through `gh`, only after the owner reads the text on the terminal and approves it with a single-use token; redacted again and refused if a suspicious pattern remains; safe queue (text and manual command) when `gh` is missing or not signed in.
 
-Nothing yet.
+- Safe updates, slice F1 (spec [044](specs/044-safe-updates.md)): an update test installs the previous `aipex-v*` release in a throwaway HOME, builds state with its commands, installs this tree over it and checks nothing changed or vanished; every state file that carries `schema: aipex/<name>/N` is now refused when N is newer than this version supports (exit 3, `SCHEMA_NEWER`, text in en/pt/es, nothing written), so a downgrade can no longer corrupt it; each release section of this file now carries a "Breaking / Migration" subsection, and `release-check` (gate G5g) fails without it.
+
+### Breaking / Migration
+
+None. State files keep their schema versions; a newer state file is only refused, never rewritten.
 
 ## [0.2.0] - 2026-12-02
 
 Pre-release. The tag `aipex-v0.2.0` is created by the owner (or the leader) once the gates close ([RELEASE-V0.2.0](docs/OWNER/RELEASE-V0.2.0.md)). Only what is on `main` is listed.
+
+### Breaking / Migration
+
+None. First release: nothing to migrate from.
 
 ### Added since the first candidate (2026-12-02)
 - Owner decisions recorded in [DECISOES](docs/OWNER/DECISOES.md), including item 5(a): go to 0.2.0 and tag `aipex-v0.2.0` when the gates close.
