@@ -170,6 +170,7 @@ const W_ES = {
   CORTEX_OVERUSED: "{term} por encima de la franja esperada: {rate}. Guárdalo para los disparadores.",
 };
 for (const k of Object.keys(W)) W[k] = [...W[k].slice(0, 2), W_ES[k] ?? W[k][0]];
+export const I18N_TABLES = { TEXT, W };
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
 const msg = (table, id, vars = {}) => {
   const [en, pt, es] = table[id] || [id, id, id];

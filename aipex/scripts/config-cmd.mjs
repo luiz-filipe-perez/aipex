@@ -2,7 +2,7 @@
 // Reads layers through config-core, writes through config-write and safe-fs. What raises spend or permissiveness is
 // decided by comparing the effective configuration before and after (§4.3), never by what the caller says.
 import fs from 'node:fs';
-import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
+import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT, NO_TERMINAL_ES, APPROVAL_STORE_ES } from './lib/common-i18n.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { userDir, userPath, wsPath, userDisplay, stateDir } from './lib/paths.mjs';
@@ -106,7 +106,9 @@ const M_ES = {
   ADJ_UNDO_WRITE: '`{key}` no se pudo escribir de vuelta (solo lectura o en uso); no se cambió nada.',
   PROFILE_EXISTS: 'El perfil o archivo `{key}` ya existe.',
 };
-for (const k of Object.keys(M)) M[k] = [...M[k].slice(0, 3), M_ES[k] ?? M[k][1]];
+for (const k of Object.keys(M)) M[k] = [...M[k].slice(0, 3), M_ES[k] ?? M[k][3] ?? M[k][1]];
+
+export const I18N_TABLES = { M };
 
 class Fail extends Error { constructor(id, key = '', extra = {}) { super(id); this.id = id; this.key = key; this.extra = extra; } }
 const errorOf = (id, key, extra = {}) => {
@@ -273,9 +275,10 @@ function gate(ctx, { op, bind, need, judged, data, summary, scope = null }) {
     if (need) {
       const issued = issueApproval(changeId, { env: ctx.env, now: ctx.now, bind, ...(ctx.terminal ? { terminal: ctx.terminal } : {}) });
       const [wid, wen, wpt] = issued.id === 'APPROVAL_STORE' ? ['APPROVAL_STORE', APPROVAL_STORE_EN, APPROVAL_STORE_PT] : ['NO_TERMINAL', NO_TERMINAL_EN, NO_TERMINAL_PT];
-      lines.push(issued.ok ? 'Needs your yes: the token went to this terminal. / Precisa do seu sim: o token foi para este terminal.'
+      lines.push(ctx.lang === 'es' ? (issued.ok ? 'Necesita tu sí: el token fue a esta terminal.' : (wid === 'APPROVAL_STORE' ? APPROVAL_STORE_ES : NO_TERMINAL_ES))
+        : issued.ok ? 'Needs your yes: the token went to this terminal. / Precisa do seu sim: o token foi para este terminal.'
         : `${wen} / ${wpt}`);
-      if (!issued.ok) ctx.warnings.push({ id: wid, message_en: wen, message_pt: wpt }); // 040 R4: the reason is in the JSON too
+      if (!issued.ok) ctx.warnings.push({ id: wid, message_en: wen, message_pt: wpt, message_es: wid === 'APPROVAL_STORE' ? APPROVAL_STORE_ES : NO_TERMINAL_ES }); // 040 R4: the reason is in the JSON too
       return { done: out(ctx, { ...data, dryRun: true, tokenIssued: issued.ok }, lines, issued.ok ? 0 : 5, approval) };
     }
     return { done: out(ctx, { ...data, dryRun: true }, lines) };

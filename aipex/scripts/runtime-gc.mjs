@@ -61,6 +61,8 @@ const T_ES = {
 };
 for (const k of Object.keys(T)) T[k] = [T[k][0], T[k][1], T_ES[k] ?? T[k][0]];
 
+export const I18N_TABLES = { T };
+
 function msgOf(id, fallback) {
   const pair = T[id];
   return pair ? { message_en: pair[0], message_pt: pair[1], message_es: pair[2] } : { message_en: fallback, message_pt: fallback, message_es: fallback };

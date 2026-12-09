@@ -52,7 +52,7 @@ const ERR_ES = {
 };
 for (const k of Object.keys(ERR)) ERR[k].push(...(ERR_ES[k] || [ERR[k][0], ERR[k][2]]));
 
-const T = makeT({
+const TABLES = {
   en: {
     badId: '{field} missing or invalid',
     badRole: 'role must be manager, leader, worker or cortex',
@@ -158,7 +158,8 @@ const T = makeT({
     ctxMismatch: 'ROLE_MISMATCH: registrada como {role}, pero la etiqueta en Agentistics no tiene [ LÍDER ]. No se cambió nada.',
     ctxOver: 'Contexto de AIPEx no inyectado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Ejecuta aipex-role get --session <id> para leer el rol.',
   },
-});
+};
+const T = makeT(TABLES);
 
 class RoleError extends Error {
   constructor(msg, code = 2, errId = null) { super(msg); this.code = code; this.errId = errId; }

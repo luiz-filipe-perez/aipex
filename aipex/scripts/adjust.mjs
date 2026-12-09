@@ -68,6 +68,7 @@ const M_ES = {
 };
 M.USAGE = [USAGE, USAGE, USAGE];
 for (const k of Object.keys(M)) if (k !== 'USAGE') M[k] = [M[k][0], M[k][1], M_ES[k] ?? M[k][0]];
+export const I18N_TABLES = { M };
 const msg = (id, lang) => pick(M[id] || [id, id, id], lang);
 const err = (id, extra = {}) => ({ id, message_en: msg(id, 'en'), message_pt: msg(id, 'pt'), message_es: msg(id, 'es'), ...extra });
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');

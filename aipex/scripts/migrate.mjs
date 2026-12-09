@@ -82,6 +82,7 @@ const T = {
     usage: 'uso: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|es|pt]',
   },
 };
+export const I18N_TABLES = { T };
 const tr = (lang, key, vars = {}) => (T[lang] || T.en)[key].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
 
 export class MigrateError extends Error {
@@ -343,9 +344,10 @@ function apply(layer, T, out, id, at) {
 }
 
 function summarize(layer, out, id, lang, log) {
-  log(tr(lang, 'summary', { id, layer, written: out.actions.length, skipped: out.skipped.length,
+  const es = lang === 'es';
+  log(tr(lang, 'summary', { id: es && id === '(dry-run)' ? '(simulacro)' : id, layer: es && layer === 'user' ? 'usuario' : layer, written: out.actions.length, skipped: out.skipped.length,
     conflicts: out.conflicts.length + out.rejected.length, unmapped: out.unmapped.length }));
-  for (const c of out.conflicts) log(tr(lang, 'conflict', { ...c, key: c.key ? ` key ${c.key}` : '' }));
+  for (const c of out.conflicts) log(tr(lang, 'conflict', { ...c, key: c.key ? ` ${es ? 'clave' : 'key'} ${c.key}` : '' }));
   for (const r of out.rejected) log(tr(lang, 'rejected', r));
   for (const u of out.unmapped) log(tr(lang, 'unmapped', u));
   if (out.movedKeys.length) log(tr(lang, 'moved', { keys: out.movedKeys.join(', ') }));
@@ -379,7 +381,7 @@ export function migrateLayers({ ws, env = process.env, layers = ['workspace', 'u
   if (dry) {
     for (const l of pending) {
       const out = l === 'workspace' ? planWorkspace(T, at) : planUser(T, at);
-      for (const a of out.actions) log(tr(lang, 'dry', a));
+      for (const a of out.actions) log(tr(lang, 'dry', lang === 'es' ? { ...a, kind: { stamp: 'marca', copy: 'copia', merge: 'fusión', move: 'mover' }[a.kind] || a.kind } : a));
       summarize(l, out, '(dry-run)', lang, log);
     }
     return 0;

@@ -76,6 +76,7 @@ const HSTATUS_ES = { 'not-installed': 'CLI no instalado', 'no-listing': 'sin lis
 const KIND_ES = { 'new-model': 'modelo nuevo', 'removed-model': 'modelo eliminado (retirado)', 'price-changed': 'precio', 'efforts-changed': 'esfuerzos' };
 for (const k of Object.keys(HSTATUS)) HSTATUS[k].push(HSTATUS_ES[k]);
 for (const k of Object.keys(KIND)) KIND[k].push(KIND_ES[k]);
+export const I18N_TABLES = { TEXT, HSTATUS, KIND };
 const money = (p) => (p ? `${p.in}/${p.out} ${p.unit}` : '-');
 function describe(c, i) {
   if (c.kind === 'new-model') return `${c.rung}: class null, gate human, efforts ${c.efforts.join(',')}, price ${money(c.price)}`;

@@ -23,6 +23,7 @@ const MSG = {
     'Este comando abre {h} sem a opção de modelo ({flag}) e usaria o padrão do assistente. Rode `aipex route` e passe o modelo dele.',
     'Este comando abre {h} sin la opción de modelo ({flag}) y usaría el valor por defecto del asistente. Ejecuta `aipex route` y pasa su modelo.'],
 };
+export const I18N_TABLES = { MSG };
 const explicit = (m) => typeof m === 'string' && m.trim() !== '' && m.trim() !== 'inherit';
 
 /** The `model:` of a role agent file's frontmatter, or null. */

@@ -19,7 +19,7 @@ const ROLE_SCRIPT = path.join(HERE, 'role.mjs');
 const AGENTISTICS_SCRIPT = path.join(HERE, 'agentistics.mjs');
 const USAGE = 'usage: aipex handoff <save|show|check|claim|resume|auto> [options] [--json]';
 
-const errItem = (id, message, hint = '', messagePt = message) => ({ id, key: null, message_en: message, message_pt: messagePt, hint });
+const errItem = (id, message, hint = '', messagePt = message) => ({ id, key: null, message_en: message, message_pt: messagePt, message_es: message, hint });
 
 const FLAGS = new Set(['json', 'render-md', 'autonomous', 'limit-blocked', 'no-inherit']);
 const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads', 'queue', 'subagent', 'background-task']);

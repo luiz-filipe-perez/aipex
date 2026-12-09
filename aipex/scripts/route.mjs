@@ -77,6 +77,7 @@ const TEXT_ES = {
   PREV_NOT_DISPATCHED: 'La decisión anterior no despachó nada (un freno, un tope o la cima de la escalera), así que no hay peldaño desde el cual subir.',
 };
 for (const k of Object.keys(TEXT)) TEXT[k] = [TEXT[k][0], TEXT[k][1], TEXT_ES[k] ?? TEXT[k][0]];
+export const I18N_TABLES = { TEXT };
 const text = (id) => ({ message_en: (TEXT[id] || [id])[0], message_pt: (TEXT[id] || [id, id])[1], message_es: (TEXT[id] || [id, id, id])[2] });
 
 export class Exit { constructor(code, id, extra = {}) { this.code = code; this.id = id; this.extra = extra; } }

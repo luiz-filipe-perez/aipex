@@ -114,6 +114,8 @@ const T = {
   },
 };
 
+export const I18N_TABLES = { T };
+
 export function pickLang(arg, env = process.env) {
   if (isLang(arg)) return arg;
   return envLang(env);
