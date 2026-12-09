@@ -13,6 +13,8 @@ Updating AIPEx must never lose, change or corrupt a person's state, and a releas
 - **R3** The update test is part of `npm test`. It skips with a clear reason when the tag is not in the clone; the `aipex-ci` workflow fetches tags so it runs there.
 - **R4** Release gate: `release-check` has gate G5g.
 - **R5** Each release section of `CHANGELOG.md` has a `### Breaking / Migration` subsection; "None." when nothing breaks. G5g fails when the section of the version in `package.json` lacks it or leaves it empty.
+- **R6** Append-only logs (JSONL): every new line carries its `schema` (`aipex/<name>/N`, ledger lines `aipex/ledger/1`); readers accept lines with and without the field (older lines have none). A change to the format of any JSONL file raises N to 2 or more in each line it writes, so an older AIPEX can refuse it (R2). The supported N of each file is one table, `SUPPORTED_SCHEMA` in `state-schema.mjs` (1 for a name not listed); a release that raises a file to /2 changes that table.
+- **R7** A refusal is never read as something else: approvals (`issueApproval`, `checkApproval`, `consumeApproval`) throw `SchemaNewerError` and the command ends with exit 3 `SCHEMA_NEWER`, not as "no terminal" or "invalid token" (exit 5). The guard in `writeGuarded` opens files non-blocking and ignores anything that is not a regular file (a FIFO at the path is replaced, as before this spec).
 
 ## 3. Acceptance criteria
 
@@ -21,7 +23,7 @@ Updating AIPEx must never lose, change or corrupt a person's state, and a releas
 - **A3** For each state file family (limits, hints, approvals, overrides, accounts, catalog, plans, journals, value, runtime pins, learned floors, workspace, manifest, Nay roster, handoff packet) a simulated version 2 file makes the writer refuse and stays byte-identical; the commands above refuse with exit 3 in the three languages.
 - **A4** `release-check` fails a tree whose changelog lacks the subsection.
 
-Tests: `aipex/tests/upgrade-from-tag.test.mjs`, `aipex/tests/downgrade-schema.test.mjs`, `aipex/tests/release-check.test.mjs`.
+Tests: `aipex/tests/upgrade-from-tag.test.mjs` (with `CI=true` a missing tag fails instead of skipping), `aipex/tests/downgrade-schema.test.mjs`, `aipex/tests/ledger-schema.test.mjs`, `aipex/tests/release-check.test.mjs`.
 
 ## 4. Known limits (left for later)
 

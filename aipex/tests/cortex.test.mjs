@@ -442,7 +442,7 @@ test('A6 and the open line: effort at least high, read-only launch, another prov
   const d = open(s, 'l1', ['--context', 'specs/023-cortex.md §3.3', '--drafts', 'plan']).json().data;
   assert.deepEqual([d.harness, d.crossProvider, d.effort, d.transport, d.launch.agent], ['h-b', true, 'high', 'native', CORTEX_ROLE]);
   const line = ledger(s).find((l) => l.t === 'cortex.open');
-  assert.deepEqual(Object.keys(line).sort(), ['account', 'at', 'budget', 'caller', 'crossProvider', 'decision', 'effort', 'heavierThanLeader', 'id', 'manager', 'routed', 'rung', 't', 'transport', 'trigger'].sort());
+  assert.deepEqual(Object.keys(line).sort(), ['account', 'at', 'budget', 'caller', 'crossProvider', 'decision', 'effort', 'heavierThanLeader', 'id', 'manager', 'routed', 'rung', 'schema', 't', 'transport', 'trigger'].sort());
   assert.equal(line.account, s.accountId('h-b'));
   assert.ok(!JSON.stringify(ledger(s)).includes('queue design'), 'no prompt text in the ledger');
   assert.ok(ledger(s).find((l) => l.t === 'decision').consult === 'T2');

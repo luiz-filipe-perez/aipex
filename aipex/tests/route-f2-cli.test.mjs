@@ -34,7 +34,7 @@ test('route outcome: one outcome line per decision with the 010 §3.9 fields; a 
   assert.equal(r.code, 0);
   assert.deepEqual([r.json().command, r.json().data.id, r.json().data.recorded], ['route outcome', id, true]);
   const line = ledger(s).at(-1);
-  assert.deepEqual(line, { t: 'outcome', id, at: '2026-11-24T14:05:00.000Z', result: 'ok', qa: 'pass', tokens: 12000, minutes: 7, cost: 0.42, estimated: false });
+  assert.deepEqual(line, { schema: 'aipex/ledger/1', t: 'outcome', id, at: '2026-11-24T14:05:00.000Z', result: 'ok', qa: 'pass', tokens: 12000, minutes: 7, cost: 0.42, estimated: false });
   const again = run(s, ['outcome', '--id', id, '--result', 'failed', '--json']);
   assert.deepEqual([again.code, again.json().data.already], [0, true]);
   assert.equal(ledger(s).filter((l) => l.t === 'outcome').length, 1);

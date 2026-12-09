@@ -21,7 +21,7 @@ const ROLE_SCRIPT = path.join(HERE, 'role.mjs');
 const AGENTISTICS_SCRIPT = path.join(HERE, 'agentistics.mjs');
 const USAGE = 'usage: aipex handoff <save|show|check|claim|resume|auto> [options] [--json]';
 
-const errItem = (id, message, hint = '', messagePt = message) => ({ id, key: null, message_en: message, message_pt: messagePt, message_es: message, hint });
+const errItem = (id, message, hint = '', messagePt = message, extra = {}) => ({ id, key: null, message_en: message, message_pt: messagePt, message_es: message, hint, ...extra });
 
 const FLAGS = new Set(['json', 'render-md', 'autonomous', 'limit-blocked', 'no-inherit']);
 const MULTI = new Set(['done', 'in-progress', 'blocker', 'trap', 'decision', 'verify', 'auth', 'defer', 'leads', 'queue', 'subagent', 'background-task']);
@@ -462,7 +462,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const pe = e instanceof PacketError ? e : e instanceof SchemaNewerError ? new PacketError(e.id, `${e.id}: ${e.text(envLang())}`, e.code, e.text('pt')) : new PacketError('ERROR', e.message, 1);
     err(`handoff: ${pe.message}`);
     const needsApproval = pe.exit === 5 ? { id: pe.id, summary: pe.message, raisesSpend: false, raisesPermissiveness: false } : null;
-    print(sub, { errors: [errItem(pe.id, pe.message, pe.id === 'USAGE' ? USAGE : '', pe.messagePt)], needsApproval });
+    print(sub, { errors: [errItem(pe.id, pe.message, pe.id === 'USAGE' ? USAGE : '', pe.messagePt, e instanceof SchemaNewerError ? e.messages() : {})], needsApproval }); // SCHEMA_NEWER: each language its own text
     return pe.exit;
   }
   return 0;

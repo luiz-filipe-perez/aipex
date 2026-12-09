@@ -27,3 +27,16 @@ Verdict: delivered for review. Suite green on Node 24 (1277 of 1277) and Node 18
 - One central guard plus explicit readers, instead of editing every command: new writers are covered by default.
 - Exit code for newer state is 3 (config/layout), as the briefing asked.
 - `version` fields are not used for detection (only `schema`), to avoid false positives on files whose `version` means something else.
+
+## Round 2 (second-model QA: 2 findings, 5 notes)
+Suite green on Node 24 (1284 of 1284) and Node 18 (1284 of 1284), 0 skipped.
+
+- **A1** `approvals.mjs`: `issueApproval`, `checkApproval` and `consumeApproval` now rethrow `SchemaNewerError`; every caller ends with exit 3 `SCHEMA_NEWER` instead of reading it as "no terminal" or "invalid token" (exit 5). Tests: unit (all three throw, file intact), `pause --dry-run` with a terminal and `pause` with a token on a version-2 store. Mutation (the old `approvals.mjs` restored): 3 of those tests fail; fix back, they pass.
+- **A2** `safe-fs.mjs` `refuseNewer`: opens with `O_RDONLY|O_NONBLOCK` and returns when the descriptor is not a regular file. Test: `writeGuarded` onto a FIFO in a child process with an 8 s timeout (skipped on win32). Mutation (old guard restored): the test fails after the 8 s timeout (hang); fixed, it passes in ms.
+- **N1** `SUPPORTED_SCHEMA` and `supportedFor(name)` in `state-schema.mjs`: the single table (empty today, so 1 everywhere; an unlisted name is 1). `isNewer`, `assertNotNewer`, `firstNewerLine` and `newerIn` use it when no explicit version is given. Test raises one entry and sees only that file change.
+- **N2** Every new ledger line is stamped `schema: aipex/ledger/1` in `route.mjs` `append` (cortex lines share it). `tests/ledger-schema.test.mjs`: new lines carry it; `limits`, `spend`, `learn status`, `status`, `value list` and `route` answer identically on a ledger with and without the field. Spec 044 gets R6 (JSONL formats bump N to 2) and R7.
+- **N3** `upgrade-from-tag.test.mjs`: the old release's own `limits set`, `route` and `route outcome` build the limits and ledger (the declared account is a hand-written file: the old release has no command for it); only hints and the approvals store are still written by hand. PATH is a temp folder with a link to node. With `CI=true` a missing previous tag fails the run instead of skipping. `doctor` may exit 4 (warning: the declared subscription has no plan size), never an error.
+- **N4** `handoff` JSON error for `SCHEMA_NEWER` uses `e.messages()`: `message_en`, `message_pt`, `message_es` each in its own language (test).
+- **N5** CHANGELOG [Unreleased]: blank line between items removed; the ledger schema stamp is mentioned.
+
+`aipex/install.mjs` was not touched.

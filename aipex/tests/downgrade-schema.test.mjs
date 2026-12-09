@@ -217,3 +217,20 @@ test('SUPPORTED_SCHEMA is the single source of the supported version', () => {
     assert.equal(isNewer({ schema: 'aipex/limits-observations/2' }), true); // other files unaffected
   } finally { delete SUPPORTED_SCHEMA.hints; }
 });
+
+// N4: the JSON error carries each language's own text, not the environment's language three times.
+test('handoff --json: SCHEMA_NEWER gives message_en, message_pt and message_es each in its language', () => {
+  const { ws, env, aipex, cleanup } = sandbox();
+  try {
+    const file = path.join(wsPath(ws, 'handoffs'), 'h-1.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, v2('handoff-packet'));
+    const r = aipex(['handoff', 'show', '--id', 'h-1', '--json'], { AIPEX_LANG: 'en' });
+    assert.equal(r.code, 3, r.out);
+    const e = JSON.parse(r.out.slice(r.out.indexOf('{'), r.out.lastIndexOf('}') + 1)).errors[0];
+    assert.match(e.message_en, /newer AIPEx/);
+    assert.match(e.message_pt, /mais novo/);
+    assert.match(e.message_es, /más nuevo/);
+    assert.ok(env);
+  } finally { cleanup(); }
+});

@@ -29,6 +29,9 @@ export function previousTag() {
 }
 
 const prev = previousTag();
+// In CI a missing tag is a broken checkout, not a reason to skip: the update test must really run there.
+if (prev.skip && process.env.CI === 'true') prev.fail = prev.skip;
+if (prev.fail) test('the previous release tag is available (CI)', () => assert.fail(prev.fail));
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 const snap = (dir, skip = () => false) => {
   const out = {};
@@ -62,10 +65,14 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     const NEW = path.join(ROOT, 'install.mjs');
     assert.ok(fs.existsSync(OLD), `${prev.tag} has no aipex/install.mjs`);
 
-    // No `claude` on PATH: the plugin step stays pending, nothing outside the throwaway HOME is touched.
+    // No `claude` on PATH: the plugin step stays pending, nothing outside the throwaway HOME is touched. The PATH folder holds a link to node and nothing else.
+    const bin = path.join(tmp, 'bin');
+    fs.mkdirSync(bin);
+    if (process.platform === 'win32') fs.copyFileSync(process.execPath, path.join(bin, path.basename(process.execPath)));
+    else fs.symlinkSync(process.execPath, path.join(bin, 'node'));
     const env = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: '', AIPEX_LANG: 'en', XDG_CONFIG_HOME: path.join(tmp, 'xdg'),
       GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
-      PATH: process.platform === 'win32' ? process.env.PATH : `${path.dirname(process.execPath)}:/usr/bin:/bin` };
+      PATH: process.platform === 'win32' ? bin : `${bin}:/usr/bin:/bin` };
     delete env.AGENTOP_MANAGED_ID; delete env.AIPEX_WORKSPACE;
     const aipex = (script, ...args) => {
       const r = spawnSync(process.execPath, [script, ...args], { cwd: ws, env, encoding: 'utf8' });
@@ -84,14 +91,21 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     assert.equal(r.code, 0, r.out);
     r = aipex(OLD, 'handoff', 'save', '--id', 'h-1', '--kind', 'leader', '--summary', 's', '--next', 'n');
     assert.equal(r.code, 0, r.out);
-    // Files only a person or a later command writes: put real content in them, in the old release's format.
+    // Declared accounts are a file a person writes (the old release has no command for it); the rest of the state comes from its own commands.
     const userState = path.join(home, '.aipex', 'state');
     fs.mkdirSync(userState, { recursive: true });
+    fs.writeFileSync(path.join(home, '.aipex', 'accounts.json'), `${JSON.stringify({ schema: 'aipex/accounts/1', accounts: [{ harness: 'codex', identifier: 'codex-id', label: 'codex plan', billing: 'subscription', answeredBy: 'human' }] }, null, 2)}\n`);
+    r = aipex(OLD, 'limits', 'set', 'codex plan', '--window', 'w5h', '--used', '40', '--unit', 'pct');
+    assert.equal(r.code, 0, `${prev.tag} limits set: ${r.out}`);
+    r = aipex(OLD, 'route', '--kind', 'docs', '--harness', 'codex', '--json');
+    assert.equal(r.code, 0, `${prev.tag} route: ${r.out}`);
+    const decisionId = JSON.parse(r.out).data.id;
+    r = aipex(OLD, 'route', 'outcome', '--id', decisionId, '--result', 'ok', '--tokens', '1200');
+    assert.equal(r.code, 0, `${prev.tag} route outcome: ${r.out}`);
+    // Only two files have no command in the old release that writes them without a terminal: hints and the approvals store. Written by hand, in its format.
     fs.writeFileSync(path.join(userState, 'hints.json'), `${JSON.stringify({ schema: 'aipex/hints/1', agentistics: { lastShownAt: '2026-11-01T00:00:00.000Z', lastTextId: null, count: 2 } }, null, 2)}\n`);
     fs.writeFileSync(path.join(userState, 'approvals.json'), `${JSON.stringify({ schema: 'aipex/approvals/1', version: 1, tokens: [] }, null, 2)}\n`);
-    fs.writeFileSync(path.join(userState, 'limits.json'), `${JSON.stringify({ schema: 'aipex/limits-observations/1', observations: [] }, null, 2)}\n`);
-    fs.mkdirSync(path.join(ws, '.aipex', 'router'), { recursive: true });
-    fs.writeFileSync(path.join(ws, '.aipex', 'router', 'ledger.jsonl'), `${JSON.stringify({ t: '2026-12-01T00:00:00.000Z', kind: 'x' })}\n`);
+    assert.ok(fs.existsSync(path.join(ws, '.aipex', 'router', 'ledger.jsonl')) || fs.readdirSync(path.join(ws, '.aipex'), { recursive: true }).some((f) => String(f).endsWith('ledger.jsonl')), 'the old release wrote no ledger');
 
     const keys = ['hints.agentistics', 'reports.enabled', 'policy.learning.enabled', 'agentistics.mode'];
     const valuesOf = (script) => keys.map((k) => { const g = aipex(script, 'config', 'get', k); assert.equal(g.code, 0, g.out); return g.out.trim(); });
@@ -116,7 +130,8 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     // (b) the new commands read the old state, exit 0.
     for (const args of [['status'], ['doctor'], ['config', 'show', '--effective'], ['limits'], ['spend'], ['learn', 'status'], ['adjust', 'list'], ['handoff', 'show', '--id', 'h-1'], ['config', 'validate']]) {
       const c = aipex(NEW, ...args);
-      assert.equal(c.code, 0, `aipex ${args.join(' ')} -> ${c.code}: ${c.out}`);
+      // doctor exits 4 for a warning only (the declared subscription has no plan size); anything else non-zero is a failure.
+      assert.ok(c.code === 0 || (args[0] === 'doctor' && c.code === 4 && !/\berror\b/i.test(c.out.replace(/0 errors?/gi, ''))), `aipex ${args.join(' ')} -> ${c.code}: ${c.out}`);
     }
 
     // (c) installing again changes nothing, files or bytes.

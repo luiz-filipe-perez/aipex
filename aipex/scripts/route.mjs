@@ -123,7 +123,8 @@ export function ledgerWritable(ws) {
   if (!ws) throw new Exit(2, 'NO_WORKSPACE');
   try { requireLayout1(wsPath(ws, 'layout')); } catch (e) { throw new Exit(e.code === 3 ? 3 : 8, e.code === 3 ? 'LAYOUT_NEWER' : 'LAYOUT_OLD'); }
 }
-export const append = (ws, line) => writeGuarded(wsPath(ws, 'ledger'), `${JSON.stringify(line)}\n`, [stateDir(ws)], { append: true });
+export const append = (ws, line) => writeGuarded(wsPath(ws, 'ledger'), `${JSON.stringify({ schema: 'aipex/ledger/1', ...line })}\n`, // 044 R6: every new line carries its schema (older lines have none)
+   [stateDir(ws)], { append: true });
 
 export function decisionLine(d, o) {
   const line = {
