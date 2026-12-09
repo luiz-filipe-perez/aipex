@@ -13,9 +13,11 @@ installSchemaNewerHandler(() => envLang());
 const GUARD_BYTES = 1 << 20;
 function refuseNewer(file) {
   let fd;
-  try { fd = fs.openSync(file, 'r'); } catch { return; }
+  try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)); } catch { return; } // O_NONBLOCK: a FIFO here must not hang the open
   try {
-    const { size } = fs.fstatSync(fd);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) return; // a FIFO, socket or device holds no state to protect
+    const { size } = st;
     if (!size) return;
     const read = (pos, n) => { const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, pos); return b.toString('utf8'); };
     const text = size <= GUARD_BYTES ? read(0, size) : `${read(0, GUARD_BYTES / 2)}\n${read(size - GUARD_BYTES / 2, GUARD_BYTES / 2)}`;

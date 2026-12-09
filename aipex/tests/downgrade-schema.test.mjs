@@ -8,7 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { SchemaNewerError, isNewer, newerIn, schemaVersion } from '../scripts/lib/state-schema.mjs';
+import { SchemaNewerError, isNewer, newerIn, schemaVersion, SUPPORTED_SCHEMA, supportedFor } from '../scripts/lib/state-schema.mjs';
 import { writeGuarded } from '../scripts/lib/safe-fs.mjs';
 import { issueApproval, checkApproval, consumeApproval } from '../scripts/lib/approvals.mjs';
 import { maybeHint } from '../scripts/lib/hints-io.mjs';
@@ -188,3 +188,32 @@ for (const [label, layer, row, name, args, jsonl] of CLI) {
     } finally { cleanup(); }
   });
 }
+
+// A2: the guard's read must not hang on a FIFO standing where a state file goes (the write replaces it, as before 044).
+test('writeGuarded does not hang on a FIFO at the target path', { skip: process.platform === 'win32' }, () => {
+  const { ws, cleanup } = sandbox();
+  try {
+    const file = path.join(stateDir(ws), 'fifo-target.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const mk = spawnSync('mkfifo', [file]);
+    assert.equal(mk.status, 0);
+    const code = `import { writeGuarded } from ${JSON.stringify(path.join(ROOT, 'scripts/lib/safe-fs.mjs'))}; writeGuarded(${JSON.stringify(file)}, 'ok\\n', [${JSON.stringify(stateDir(ws))}]);`;
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 8000 });
+    assert.equal(r.error, undefined, `timed out (hung on the FIFO)? ${r.error}`);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(fs.readFileSync(file, 'utf8'), 'ok\n');
+  } finally { cleanup(); }
+});
+
+// N1: one table of supported versions per state file; a name not in it supports 1.
+test('SUPPORTED_SCHEMA is the single source of the supported version', () => {
+  assert.equal(supportedFor('unknown-file'), 1);
+  assert.ok(Object.values(SUPPORTED_SCHEMA).every((n) => Number.isInteger(n) && n >= 1));
+  assert.equal(isNewer({ schema: 'aipex/unknown-file/2' }), true);
+  SUPPORTED_SCHEMA.hints = 2; // a future release raising one file to /2 changes this table only
+  try {
+    assert.equal(isNewer({ schema: 'aipex/hints/2' }), false);
+    assert.equal(isNewer({ schema: 'aipex/hints/3' }), true);
+    assert.equal(isNewer({ schema: 'aipex/limits-observations/2' }), true); // other files unaffected
+  } finally { delete SUPPORTED_SCHEMA.hints; }
+});
