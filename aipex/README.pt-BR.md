@@ -38,7 +38,7 @@ Sem `aipex` no seu PATH? O instalador não cria um. Rode `node <pasta>/install.m
 
 **Primeira vez?** Siga o [guia de instalação e primeiro uso](docs/GUIA-INICIO.md) (English: [Getting started](docs/GETTING-STARTED.md); Español: [primeros pasos](docs/PRIMEROS-PASOS.md)).
 
-Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.2.0:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (uma versão posterior).
+Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.3.0:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (uma versão posterior).
 
 **Canal estável (recomendado para o dia a dia): uma release marcada.** A `main` é desenvolvimento; a release é o que foi testado, inclusive a atualização a partir da anterior. Instale ou atualize para a release mais nova com um comando (precisa de `git`):
 

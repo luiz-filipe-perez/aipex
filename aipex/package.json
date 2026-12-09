@@ -1,6 +1,6 @@
 {
   "name": "aipex",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "AIPEx (AIPE eXtended): an add-on for AIPe with roles, leadership, dispatch and proportional-check methods.",
   "private": false,
   "license": "MIT",

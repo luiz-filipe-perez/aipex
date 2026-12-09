@@ -10,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { MD_BEGIN, MD_END, stripBlock } from '../scripts/lib/blocks.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(ROOT, '..');
@@ -40,7 +41,8 @@ const snap = (dir, skip = () => false) => {
       const p = path.join(d, n.name);
       const rel = path.relative(dir, p).split(path.sep).join('/');
       if (skip(rel)) continue;
-      if (n.isDirectory()) walk(p); else out[rel] = sha(p);
+      // A Markdown file the installer manages keeps everything outside its aipex block byte for byte; the block itself is the installer's and follows the release.
+      if (n.isDirectory()) walk(p); else if (rel.endsWith('.md') && fs.readFileSync(p, 'utf8').includes(MD_BEGIN)) out[rel] = crypto.createHash('sha256').update(stripBlock(fs.readFileSync(p, 'utf8'), MD_BEGIN, MD_END)).digest('hex'); else out[rel] = sha(p);
     }
   };
   if (fs.existsSync(dir)) walk(dir);
@@ -79,6 +81,9 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
       return { code: r.status, out: `${r.stdout}${r.stderr}` };
     };
     assert.equal(spawnSync('git', ['init', '-q'], { cwd: ws, env }).status, 0);
+    // The person's own text in the files the installer adds a block to: it must survive every install, byte for byte.
+    const OWN = '# My project notes\n\nKeep this paragraph exactly as written.\n';
+    fs.writeFileSync(path.join(ws, 'AGENTS.md'), OWN);
 
     // 1. The old release installs and builds real state with its own commands.
     let r = aipex(OLD, '--harness', 'codex', '--workspace', ws);
@@ -110,14 +115,17 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     const keys = ['hints.agentistics', 'reports.enabled', 'policy.learning.enabled', 'agentistics.mode'];
     const valuesOf = (script) => keys.map((k) => { const g = aipex(script, 'config', 'get', k); assert.equal(g.code, 0, g.out); return g.out.trim(); });
     const valuesBefore = valuesOf(OLD);
-    const isRuntime = (rel) => rel.startsWith('.aipex/runtime/') || rel.startsWith('runtime/') || rel.endsWith('.lock');
-    const before = { home: snap(home, (rel) => isRuntime(rel) || rel.startsWith('.aipex/state/migrations/')), ws: snap(ws, (rel) => rel.startsWith('.git/')) };
+    // Installer-owned files that name the runtime version: they must change when the version changes (checked below), so they are not compared byte for byte.
+    const PINS = '.aipex/state/runtime-pins.json';
+    const isRuntime = (rel) => rel.startsWith('.aipex/runtime/') || rel.startsWith('runtime/') || rel.endsWith('.lock') || rel === PINS || rel === '.aipex/state/runtime-current.json';
+    const pinsBefore = JSON.parse(fs.readFileSync(path.join(home, PINS), 'utf8'));
+    const before = { home: snap(home, (rel) => isRuntime(rel) || rel.startsWith('.aipex/state/migrations/')), ws: snap(ws, (rel) => rel.startsWith('.git/') || rel === '.aipex/manifest.json') };
     assert.ok(Object.keys(before.home).length >= 4 && Object.keys(before.ws).length >= 6, 'the old release built too little state to prove anything');
 
     // 2. This tree installs over it.
     r = aipex(NEW, '--harness', 'codex', '--workspace', ws);
     assert.equal(r.code, 0, r.out);
-    const after = { home: snap(home, (rel) => isRuntime(rel) || rel.startsWith('.aipex/state/migrations/')), ws: snap(ws, (rel) => rel.startsWith('.git/')) };
+    const after = { home: snap(home, (rel) => isRuntime(rel) || rel.startsWith('.aipex/state/migrations/')), ws: snap(ws, (rel) => rel.startsWith('.git/') || rel === '.aipex/manifest.json') };
     // (a) nothing vanished, nothing changed value.
     for (const side of ['home', 'ws']) {
       for (const [rel, h] of Object.entries(before[side])) {
@@ -126,6 +134,15 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
       }
     }
     assert.deepEqual(valuesOf(NEW), valuesBefore, 'config values changed');
+    assert.ok(fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8').startsWith(OWN), 'the person\'s own text in AGENTS.md was changed by the update');
+    // Every workspace the old release pinned is still pinned (a workspace moves to the version that installed it last, spec 025), and this one now pins this tree's version.
+    const pinsAfter = JSON.parse(fs.readFileSync(path.join(home, PINS), 'utf8'));
+    const pinnedAfter = Object.values(pinsAfter.pins || {}).flat();
+    for (const w of Object.values(pinsBefore.pins || {}).flat()) assert.ok(pinnedAfter.includes(w), `the pin of ${w} was lost in the update`);
+    const NEW_VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(NEW), 'package.json'), 'utf8')).version;
+    assert.ok((pinsAfter.pins?.[NEW_VERSION] || []).includes(fs.realpathSync(ws)), `the workspace is not pinned to ${NEW_VERSION} after the update`);
+    // The workspace install manifest is the installer's own record: it now names this version.
+    assert.equal(JSON.parse(fs.readFileSync(path.join(ws, '.aipex', 'manifest.json'), 'utf8')).version, NEW_VERSION, 'the workspace manifest does not name the new version');
 
     // (b) the new commands read the old state, exit 0.
     for (const args of [['status'], ['doctor'], ['config', 'show', '--effective'], ['limits'], ['spend'], ['learn', 'status'], ['adjust', 'list'], ['handoff', 'show', '--id', 'h-1'], ['config', 'validate']]) {

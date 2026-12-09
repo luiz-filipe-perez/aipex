@@ -168,7 +168,8 @@ test("I4: hook and AGENTS.md carry no absolute path of this clone; the runtime i
   const hook = read(d, ".git/hooks/pre-commit");
   assert.ok(!hook.includes(modDir) && !read(d, "AGENTS.md").includes(modDir));
   assert.ok(hook.includes("AIPEX_HOME") && hook.includes("guard not found"));
-  assert.ok(fs.existsSync(path.join(HOME, "runtime", "0.2.0", "scripts", "pair-guard.mjs")));
+  const VERSION = JSON.parse(fs.readFileSync(path.join(modDir, "package.json"), "utf8")).version;
+  assert.ok(fs.existsSync(path.join(HOME, "runtime", VERSION, "scripts", "pair-guard.mjs")));
   const hookPath = path.join(d, ".git", "hooks", "pre-commit");
   const r = spawnSync("sh", [hookPath], { cwd: d, encoding: "utf8", env: process.env });
   assert.equal(r.status, 0, r.stderr);
