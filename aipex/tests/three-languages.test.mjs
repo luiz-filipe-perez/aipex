@@ -167,11 +167,17 @@ test('043 e2e es: status before and after init, init without a terminal, an appr
   const noTerm = sh(['init'], home, x, ws);
   assert.equal(noTerm.code, 5, noTerm.all);
   assert.match(noTerm.err, /^NO_TERMINAL: La aprobación necesita una terminal/m); clean('init', noTerm.err);
-  const tpl = sh(['init', '--answers-template'], home, x, ws);
+  // The template's help depends on what is on PATH: pin PATH so the test is the same on every machine.
+  const withClaude = tmp('aipex-3l-bin-'); const noBin = tmp('aipex-3l-nobin-');
+  const fake = path.join(withClaude, process.platform === 'win32' ? 'claude.cmd' : 'claude');
+  fs.writeFileSync(fake, process.platform === 'win32' ? '@exit /b 0\r\n' : '#!/bin/sh\nexit 0\n'); fs.chmodSync(fake, 0o755);
+  const tpl = sh(['init', '--answers-template'], home, { ...x, PATH: withClaude }, ws);
   assert.match(tpl.out, /Completa \\"billing\\"/);
+  const none = sh(['init', '--answers-template'], home, { ...x, PATH: noBin }, ws);
+  assert.match(none.out, /No se detectó ningún asistente/);
   const answers = path.join(ws, 'a.json');
   fs.writeFileSync(answers, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'claude', billing: 'subscription' }] }));
-  const dry = sh(['init', '--answers', answers, '--dry-run'], home, x, ws);
+  const dry = sh(['init', '--answers', answers, '--dry-run'], home, { ...x, PATH: withClaude }, ws);
   assert.match(dry.out, /^Cambios$/m); assert.match(dry.out, /Lidera: claude, modelo más fuerte/); assert.match(dry.out, /Suscripción/);
   clean('init dry-run', dry.out);
   // an approval message: config set that needs a yes, no terminal
