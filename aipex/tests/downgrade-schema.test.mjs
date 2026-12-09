@@ -95,13 +95,40 @@ test('approvals: a version-2 store issues no token, approves nothing, stays inta
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, v2('approvals', { version: 2, tokens: [] }));
     const before = sha(file);
-    const r = issueApproval('chg-1', { env, terminal: () => () => {} });
-    assert.equal(r.ok, false);
-    assert.equal(r.id, 'SCHEMA_NEWER');
-    assert.equal(checkApproval('chg-1', 'tok', { env }), false);
-    assert.equal(consumeApproval('chg-1', 'tok', { env }), false);
+    const isNewerErr = (e) => e instanceof SchemaNewerError && e.code === 3;
+    assert.throws(() => issueApproval('chg-1', { env, terminal: () => () => {} }), isNewerErr);
+    assert.throws(() => checkApproval('chg-1', 'tok', { env }), isNewerErr);
+    assert.throws(() => consumeApproval('chg-1', 'tok', { env }), isNewerErr);
     assert.equal(sha(file), before);
     assert.ok(home);
+  } finally { cleanup(); }
+});
+
+// A1: a caller used to read a refusal as "no terminal" or "bad token" (exit 5); the error now reaches the command and ends it with exit 3.
+test('approvals v2: pause --dry-run with a terminal ends with SCHEMA_NEWER, not OWNER_ORDER_REQUIRED', async () => {
+  const { env, cleanup } = sandbox();
+  try {
+    const file = userPath(env, 'approvals');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, v2('approvals', { version: 2, tokens: [] }));
+    const before = sha(file);
+    const { cli } = await import('../scripts/pause.mjs');
+    assert.throws(() => cli(['pause', '--dry-run'], { env, log: () => {}, err: () => {}, terminal: () => () => {} }), (e) => e instanceof SchemaNewerError && e.code === 3);
+    assert.equal(sha(file), before);
+  } finally { cleanup(); }
+});
+
+test('approvals v2: the command line exits 3 with a token in hand (check path)', () => {
+  const { env, aipex, cleanup } = sandbox();
+  try {
+    const file = userPath(env, 'approvals');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, v2('approvals', { version: 2, tokens: [] }));
+    const before = sha(file);
+    const r = aipex(['pause', '--reason', 'x'], { AIPEX_HUMAN_APPROVAL: 'sometoken' });
+    assert.equal(r.code, 3, r.out);
+    assert.match(r.out, /SCHEMA_NEWER/);
+    assert.equal(sha(file), before);
   } finally { cleanup(); }
 });
 
