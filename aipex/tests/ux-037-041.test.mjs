@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setup } from './config-fixture.mjs';
-import { world } from './onboard-fixture.mjs';
+import { world, runInit } from './onboard-fixture.mjs';
 import { run as aipex, parseArgs, hoistGlobals, helpText, COMMANDS, UsageError } from '../install.mjs';
 import { cli as statusCli } from '../scripts/status.mjs';
 import { cli as reportCli } from '../scripts/report.mjs';
@@ -58,6 +58,29 @@ test('038 R1: a fresh status ends with one Next line; the verdict is unchanged',
   assert.equal(verdict, 'attention'); // a fresh install has its layout pending
   assert.equal(r.out.split('\n')[0], `Status: ${verdict}`);
   assert.equal(r.out.split('\n').filter((l) => l.startsWith('Status:')).length, 1);
+});
+test('038 R1 (amendment 2026-12-09): after init, a router absent only for NO_LEDGER does not send the person back to init', () => {
+  const w = world({ files: { 'user:layout': { layout: 1 } } }); // layout current, so the Next line is about init or nothing
+  assert.equal(runInit(w, [], { input: ['8', '6', 'y'] }).code, 0);
+  const env = { ...w.env, AIPEX_WORKSPACE: w.ws };
+  const r = cap(statusCli, ['--no-probe'], env);
+  assert.doesNotMatch(r.out, /Next: aipex init/);
+  assert.match(r.out, /^Router: no routed work yet$/m);
+  assert.doesNotMatch(r.out, /^Router: not set up/m);
+  assert.match(r.out, /^Limits: /m); // accounts exist after init: limits is not "not set up"
+  assert.doesNotMatch(r.out, /^Limits: not set up/m);
+  const j = JSON.parse(cap(statusCli, ['--no-probe', '--json'], env).out).data;
+  assert.equal(j.router.state, 'absent'); // JSON unchanged
+  assert.equal(j.router.reason, 'NO_LEDGER');
+  const pt = cap(statusCli, ['--no-probe', '--lang', 'pt'], env);
+  assert.match(pt.out, /^Roteador: nenhum trabalho roteado ainda$/m);
+  assert.doesNotMatch(pt.out, /Próximo passo: aipex init/);
+});
+test('038 R1: with no accounts (limits absent) the Next line is still init', () => {
+  const s = setup({ 'user:layout': { layout: 1 }, 'ws:layout': { layout: 1 } });
+  const r = cap(statusCli, ['--no-probe'], { ...s.env, AIPEX_WORKSPACE: s.ws });
+  assert.match(r.out, /^Limits: not set up$/m);
+  assert.equal(r.out.split('\n').at(-1), 'Next: aipex init');
 });
 test('038 R3: empty lists say how to fill them; report list shows the summary', () => {
   const w = world();

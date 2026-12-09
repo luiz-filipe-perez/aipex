@@ -8,7 +8,7 @@ After install `status` shows `attention` and "not set up" with no next step, lis
 
 ## 2. Decision
 
-- **R1 Next line.** `status` (human output) ends with one `Next:` line: `Next: aipex migrate` when the layout migration is pending, else `Next: aipex init` when config, limits or router is "not set up". The verdict word and every gate are **unchanged**: a fresh install stays `attention` when a doctor warning or a pending migration says so. (The draft wanted `ok`; that changes what the verdict means, so it is left to its own decision.)
+- **R1 Next line.** `status` (human output) ends with one `Next:` line: `Next: aipex migrate` when the layout migration is pending, else `Next: aipex init` when config, limits or router is "not set up". *Amendment 2026-12-09:* a router that is absent only with reason `NO_LEDGER` while config is set (no routed work yet; `init` never creates a ledger) does not count, so it never sends the person back to `init`; its human line reads `Router: no routed work yet` (pt `Roteador: nenhum trabalho roteado ainda`). JSON `state`/`reason` are unchanged. The verdict word and every gate are **unchanged**: a fresh install stays `attention` when a doctor warning or a pending migration says so. (The draft wanted `ok`; that changes what the verdict means, so it is left to its own decision.)
 - **R3 Empty states.** `aipex limits` with no account, `adjust list` with no item and `report list` with no report print one line saying how to add one. `report list` shows `code`, or the summary when there is no code.
 - **R4 Install.** `--workspace <dir>` that does not exist exits 2 (`workspace folder not found: <dir>`). When the `claude` CLI is missing the last line is `Done, but the plugin step is pending: run the claude commands above.` (exit stays 0).
 - **R5 Purge.** `--uninstall --purge` in a folder with no `.aipe/` prints `no install manifest in this workspace; nothing to purge.` instead of silence. User-level files under `~/.aipex` are user data and stay (`--purge` is per workspace, documented in the line).
@@ -43,7 +43,7 @@ stdout lines as above; only R4 changes a code (exit 2 for a missing workspace). 
   - `init` real (no `--dry-run`) with no terminal still exits 5 `NO_TERMINAL`; `--answers` without a valid token still exits 5.
 - Installer migrating the workspace layout (A2): **done in R6** (it already did; now pinned by a test and the conflict case says the command). The `--workspace`-less install writing into the current folder (A3) is unchanged.
 - R2 (round 4): implemented, see §5. Not done: naming the bad answer key in every error (the validator already carries `key`).
-- `status` "Router: not set up" after `init` (A7): needs its own repro.
+- `status` "Router: not set up" after `init` (A7): reproduced and fixed by the amendment of 2026-12-09 (R1).
 
 ## 6. Out of scope
 

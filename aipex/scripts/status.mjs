@@ -188,7 +188,7 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // Router
   const rt = data.router;
-  if (rt.state === 'absent') lines.push(`${label('ST_LABEL_ROUTER')}: ${L('ST_ABSENT')}`);
+  if (rt.state === 'absent') lines.push(`${label('ST_LABEL_ROUTER')}: ${L(rt.reason === 'NO_LEDGER' && data.config.state === 'ok' ? 'ST_ROUTER_NO_WORK' : 'ST_ABSENT')}`);
   else if (rt.state === 'unavailable') lines.push(`${label('ST_LABEL_ROUTER')}: ${L('ST_UNAVAILABLE', { reason: rt.reason })}`);
   else {
     const brake = rt.brakes.length
@@ -236,7 +236,9 @@ function formatHuman(data, lang, wsFlag = null) {
   else lines.push(`${label('ST_LABEL_AGENTISTICS')}: ${L('ST_AG_ACTIVE', { s1: ag.signals.S1, s2: ag.signals.S2, live: ag.liveSessions })}`);
 
   // 038 R1: one next step. Display only: the verdict and every gate are untouched.
-  const unset = [data.limits, data.router, data.config].some((x) => x.state === 'absent');
+  // Amendment 2026-12-09: a router absent only for NO_LEDGER (config set, no routed work yet) is not something init can fix.
+  const routerUnset = data.router.state === 'absent' && !(data.router.reason === 'NO_LEDGER' && data.config.state === 'ok');
+  const unset = data.limits.state === 'absent' || data.config.state === 'absent' || routerUnset;
   if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: wsFlag ? `aipex migrate --workspace ${wsFlag}` : 'aipex migrate' }));
   else if (lay.newer) lines.push(L('ST_NEXT', { cmd: L('ST_UPDATE_AIPEX') }));
   else if (unset) lines.push(L('ST_NEXT', { cmd: 'aipex init' }));

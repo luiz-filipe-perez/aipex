@@ -114,6 +114,17 @@ test('P3: status human output reports Mode: standalone|agentistics on the Agenti
   assert.match(onLines[0], /Mode: agentistics/);
 });
 
+test('P3 (amendment 2026-12-09): pt translates the mode word, English keeps the literal', () => {
+  const w = makeWorld();
+  const off = w.run(['status', '--lang', 'pt'], w.standaloneEnv);
+  const on = w.run(['status', '--lang', 'pt'], w.agentisticsEnv);
+  for (const r of [off, on]) assert.doesNotMatch(r.stdout, /Mode:/);
+  assert.match(off.stdout, /\(modo: independente\)/);
+  assert.match(on.stdout, /\(modo: agentistics,/);
+  const en = w.run(['status', '--lang', 'en'], w.standaloneEnv);
+  assert.match(en.stdout, /\(Mode: standalone\)/);
+});
+
 test('P2 (N1 & N4): registered leader diverges only in liveFronts.count; explicit --session makes data.role identical', () => {
   const w = makeWorld();
   const rolesDir = path.join(w.ws, '.aipex', 'roles');

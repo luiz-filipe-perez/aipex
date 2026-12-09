@@ -21,6 +21,7 @@ const M = {
   ST_VERDICT_ATTENTION: ['attention', 'atenção'],
   ST_VERDICT_BLOCKED: ['blocked', 'bloqueado'],
   ST_ABSENT: ['not set up', 'não configurado'],
+  ST_ROUTER_NO_WORK: ['no routed work yet', 'nenhum trabalho roteado ainda'],
   ST_UNAVAILABLE: ['unavailable ({reason})', 'indisponível ({reason})'],
 
   ST_ROLE_NONE: ['none (no record for {session})', 'nenhum (sem registro para {session})'],
@@ -65,9 +66,9 @@ const M = {
   ST_DOCTOR_LINE: ['{errors} errors, {warns} warnings{ids}, run aipex doctor', '{errors} erros, {warns} avisos{ids}, rode aipex doctor'],
   ST_DOCTOR_CLEAN: ['0 errors, 0 warnings', '0 erros, 0 avisos'],
 
-  ST_AG_ACTIVE: ['active (Mode: agentistics, S1={s1}, S2={s2}, live={live})', 'ativo (Mode: agentistics, S1={s1}, S2={s2}, ativas={live})'],
-  ST_AG_ABSENT: ['not detected (Mode: standalone)', 'não detectado (Mode: standalone)'],
-  ST_AG_UNAVAILABLE: ['unavailable ({reason}, Mode: standalone)', 'indisponível ({reason}, Mode: standalone)'],
+  ST_AG_ACTIVE: ['active (Mode: agentistics, S1={s1}, S2={s2}, live={live})', 'ativo (modo: agentistics, S1={s1}, S2={s2}, ativas={live})'],
+  ST_AG_ABSENT: ['not detected (Mode: standalone)', 'não detectado (modo: independente)'],
+  ST_AG_UNAVAILABLE: ['unavailable ({reason}, Mode: standalone)', 'indisponível ({reason}, modo: independente)'],
 
   ST_ROLE_UNREADABLE: ['Role record is invalid.', 'O registro de papel é inválido.'],
   ST_AGENTISTICS_UNAVAILABLE: ['agentistics.mode is "on" but no Agentistics signal was found; running without it', 'agentistics.mode está "on" mas nenhum sinal do Agentistics foi encontrado; rodando sem ele'],
