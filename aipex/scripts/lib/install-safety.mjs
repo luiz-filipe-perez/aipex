@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { userDir, userPath, stateDir, assertWritable } from './paths.mjs';
-import { writeGuarded, renameGuarded, removeTreeGuarded } from './safe-fs.mjs';
+import { writeGuarded, renameGuarded, removeTreeGuarded, refuseNewer } from './safe-fs.mjs';
+import { SchemaNewerError, newerIn } from './state-schema.mjs';
 
 export const BACKUP_SCHEMA = 'aipex/backup/1';
 export const POINTER_SCHEMA = 'aipex/runtime-current/1';
@@ -46,16 +47,21 @@ export function stateFiles(env, ws) {
 }
 const baseOf = (root, env, ws) => (root === 'user' ? userDir(env) : stateDir(ws));
 
-const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, '').replace('T', '-');
+// yyyymmdd-hhmmss.mmm: two backups in the same second still sort by time (a counter `-2` only breaks a tie inside one millisecond).
+const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/Z$/, '').replace('T', '-');
 const safeName = (s) => String(s).replace(/[^0-9A-Za-z.+_-]/g, '_');
+
+const BACKUP_NAME = /^(\d{8}-\d{6}(?:\.\d{3})?)(?:-(\d+))?-(rollback-)?from-/;
+const backupKey = (n) => { const m = BACKUP_NAME.exec(n); return { t: m[1], c: m[2] ? Number(m[2]) : 1 }; };
 
 /** Backup folders, newest first. `rollback` ones (taken before a state restore) are marked in the name. */
 export function listBackups(env) {
   const d = backupsDir(env);
   let names = [];
   try { names = fs.readdirSync(d); } catch { return []; }
-  return names.filter((n) => /^\d{8}-\d{6}(-\d+)?-(rollback-)?from-/.test(n) && isDir(path.join(d, n)))
-    .sort().reverse().map((n) => ({ name: n, dir: path.join(d, n), rollback: /-rollback-from-/.test(n) }));
+  return names.filter((n) => BACKUP_NAME.test(n) && isDir(path.join(d, n)))
+    .sort((a, b) => { const x = backupKey(a), y = backupKey(b); return x.t < y.t ? -1 : x.t > y.t ? 1 : x.c - y.c; }).reverse()
+    .map((n) => ({ name: n, dir: path.join(d, n), rollback: /-rollback-from-/.test(n) }));
 }
 
 /**
@@ -63,7 +69,7 @@ export function listBackups(env) {
  * Returns `null` when there is no state (a new install), `{ skipped: true, dir }` when the newest backup already holds exactly this state,
  * or `{ dir, files }`. Throws before the install writes anything when it cannot finish; a partial folder is removed.
  */
-export function makeBackup({ env = process.env, ws = null, fromVersion = 'unknown', kind = '' } = {}) {
+export function makeBackup({ env = process.env, ws = null, fromVersion = 'unknown', kind = '', rotate = true } = {}) {
   const list = stateFiles(env, ws);
   if (!list.length) return null;
   const entries = list.map((f) => {
@@ -78,8 +84,9 @@ export function makeBackup({ env = process.env, ws = null, fromVersion = 'unknow
   const root = backupsDir(env);
   const label = `from-${safeName(fromVersion)}`;
   const base = stamp(new Date());
-  let name = `${base}-${kind}${label}`;
-  for (let i = 2; fs.existsSync(path.join(root, name)); i++) name = `${base}-${i}-${kind}${label}`;
+  // The same instant as a backup that exists: the counter goes one above the highest seen, so the new one sorts newest.
+  const used = listBackups(env).map((x) => x.name).filter((n) => n.startsWith(`${base}-`)).map((n) => backupKey(n).c);
+  let name = used.length ? `${base}-${Math.max(...used) + 1}-${kind}${label}` : `${base}-${kind}${label}`;
   const dir = path.join(root, name);
   const roots = [userDir(env)];
   try {
@@ -91,8 +98,27 @@ export function makeBackup({ env = process.env, ws = null, fromVersion = 'unknow
     try { removeTreeGuarded(dir, roots); } catch {}
     throw e;
   }
-  for (const old of listBackups(env).slice(KEEP_BACKUPS)) { try { removeTreeGuarded(old.dir, roots); } catch {} }
-  return { dir, files: entries.length };
+  if (rotate) rotateBackups(env);
+  return { dir, files: entries.length, created: true };
+}
+
+/** Keeps the newest KEEP_BACKUPS folders (by the time in the name, not by what is listed first). */
+export function rotateBackups(env) {
+  for (const old of listBackups(env).slice(KEEP_BACKUPS)) { try { removeTreeGuarded(old.dir, [userDir(env)]); } catch {} }
+}
+
+/**
+ * Closes a backup taken with `rotate: false` once the install is over: when the state turned out byte-identical to what was copied
+ * (the install wrote nothing to it), the copy is dropped, so an idempotent install leaves no new backup; otherwise the old ones are rotated.
+ */
+export function settleBackup(r, { env = process.env, ws = null } = {}) {
+  if (!r || !r.created) return 'skipped';
+  const m = readJson(path.join(r.dir, 'manifest.json'));
+  const now = stateFiles(env, ws).map((f) => [f.root, f.path, sha(fs.readFileSync(path.join(baseOf(f.root, env, ws), f.path)))]);
+  const was = m && Array.isArray(m.files) ? m.files.map((e) => [e.root, e.path, e.sha256]) : null;
+  if (was && JSON.stringify(was) === JSON.stringify(now)) { try { removeTreeGuarded(r.dir, [userDir(env)]); } catch {} return 'dropped'; }
+  rotateBackups(env);
+  return 'kept';
 }
 
 /** The newest backup an install (not a rollback) made, with its manifest checked against the bytes on disk; `null` when none. */
@@ -109,16 +135,28 @@ export function newestBackup(env) {
   return { ...b, manifest: m };
 }
 
-/** Puts the files of a verified backup back (atomic write per file). Files created after the backup are left alone. Returns the count. */
-export function restoreBackup(b, { env = process.env, ws = null } = {}) {
-  let n = 0;
-  for (const f of b.manifest.files) {
-    if (f.root === 'workspace' && !ws) continue;
-    const to = path.join(baseOf(f.root, env, ws), f.path);
-    assertWritable(to, { roots: [f.root === 'user' ? userDir(env) : stateDir(ws)] });
-    writeGuarded(to, fs.readFileSync(path.join(b.dir, f.root, f.path)), [f.root === 'user' ? userDir(env) : stateDir(ws)]);
-    n++;
+const restoreTargets = (b, env, ws) => b.manifest.files.filter((f) => !(f.root === 'workspace' && !ws)).map((f) => {
+  const root = f.root === 'user' ? userDir(env) : stateDir(ws);
+  return { from: path.join(b.dir, f.root, f.path), to: path.join(baseOf(f.root, env, ws), f.path), root };
+});
+
+/**
+ * Checks, before anything is written, that every destination is writable and that neither the file there nor the bytes to put there
+ * carry a schema newer than this AIPEx understands (throws SchemaNewerError). A restore is all or nothing.
+ */
+export function preflightRestore(b, { env = process.env, ws = null } = {}) {
+  for (const t of restoreTargets(b, env, ws)) {
+    assertWritable(t.to, { roots: [t.root] });
+    refuseNewer(t.to);
+    if (newerIn(fs.readFileSync(t.from, 'utf8'))) throw new SchemaNewerError(path.basename(t.to));
   }
+}
+
+/** Puts the files of a verified backup back (atomic write per file) after a preflight of all of them. Files created after the backup are left alone. Returns the count. */
+export function restoreBackup(b, { env = process.env, ws = null } = {}) {
+  preflightRestore(b, { env, ws });
+  let n = 0;
+  for (const t of restoreTargets(b, env, ws)) { writeGuarded(t.to, fs.readFileSync(t.from), [t.root]); n++; }
   return n;
 }
 

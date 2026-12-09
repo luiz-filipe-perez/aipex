@@ -46,7 +46,7 @@ Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.2.0
 node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
-`--ref aipex-v0.3.0` instala exatamente essa release. Antes de gravar qualquer coisa por cima de uma instalação existente, copia o seu estado para `~/.aipex/backups/<data-hora>-from-<versão>/` (guarda as três mais novas). Para voltar: `node aipex/install.mjs --rollback` (com `--dry-run` para ver antes, `--with-state` para restaurar também o estado guardado). `aipex --version` diz qual versão e release você usa. Spec [044](specs/044-safe-updates.md).
+`--ref aipex-v0.3.0` instala exatamente essa release. Antes de gravar qualquer coisa por cima de uma instalação existente, copia o seu estado para `~/.aipex/backups/<data-hora>-from-<versão>/` (guarda as três mais novas). Para voltar: `node aipex/install.mjs --rollback` (com `--dry-run` para ver antes, `--with-state` para restaurar também o estado guardado). Um segundo `--rollback --with-state` restaura de novo essa cópia; o estado de antes do rollback fica na pasta `-rollback-from-` ao lado dela em `backups/` (copie os arquivos de volta à mão se precisar). `aipex --version` diz qual versão e release você usa. Spec [044](specs/044-safe-updates.md).
 
 **Claude Code** (plugin, para todo o usuário):
 

@@ -44,6 +44,14 @@ const RULES = {
     if (!entries.length) return ['no update entries'];
     return entries.flatMap((e, i) => (/^\s*open-pull-requests-limit:\s*0\s*$/m.test(e) ? [] : [`update entry ${i + 1} lacks open-pull-requests-limit: 0`]));
   },
+  '.claude-plugin/marketplace.json': (text) => { // 029 §3.3 item 3: the marketplace at the repository root, one plugin `aipex` from ./aipex
+    let m; try { m = JSON.parse(text); } catch { return ['not valid JSON']; }
+    const out = [];
+    if (m.name !== 'aipex') out.push('name is not "aipex"');
+    const p = Array.isArray(m.plugins) ? m.plugins : [];
+    if (p.length !== 1 || p[0].name !== 'aipex' || p[0].source !== './aipex') out.push('plugins must be exactly aipex with source ./aipex');
+    return out;
+  },
   'bunfig.toml': (text) => {
     let sec = '';
     for (const l of code(text)) {

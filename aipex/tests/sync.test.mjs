@@ -20,7 +20,8 @@ const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sync-')); m
 const commit = (dir, msg) => { g(dir, 'add', '-A'); g(dir, 'commit', '-qm', msg); };
 
 const upstreamMd = (tag, sha, files = Object.keys(RULE_FILES)) => `| Last synced AIPe tag | ${tag} |\n| Last synced AIPe commit | \`${sha}\` |\n\n## Edits to upstream files (029 §3.3)\n\n| File | Change | Why |\n|---|---|---|\n${files.map((f) => `| \`${f}\` | x | y |`).join('\n')}\n`;
-const RULE_FILES = { '.github/workflows/release.yml': 1, '.github/dependabot.yml': 1, 'bunfig.toml': 1 };
+const MARKET = '{"name":"aipex","plugins":[{"name":"aipex","source":"./aipex"}]}';
+const RULE_FILES = { '.github/workflows/release.yml': 1, '.github/dependabot.yml': 1, '.claude-plugin/marketplace.json': 1, 'bunfig.toml': 1 };
 
 // Upstream at v1, and a fork of it carrying the 029 §3.3 guards, an aipex/ folder and UPSTREAM.md.
 function setup() {
@@ -39,6 +40,7 @@ function setup() {
   put(fork, '.github/workflows/release.yml', `jobs:\n  one:\n    if: ${GUARD}true\n  two:\n    if: ${GUARD}true\n`);
   put(fork, '.github/dependabot.yml', 'updates:\n  - package-ecosystem: a\n    open-pull-requests-limit: 0\n');
   put(fork, 'bunfig.toml', '[test]\npathIgnorePatterns = ["aipex/**"]\n');
+  put(fork, '.claude-plugin/marketplace.json', MARKET);
   put(fork, 'aipex/skills/mine/SKILL.md', 'mine');
   put(fork, 'UPSTREAM.md', upstreamMd('v1', sha));
   commit(fork, 'fork edits');
@@ -73,8 +75,10 @@ test('T2 a v2 editing the guarded line conflicts there only; take upstream and r
 test('T3 each missing guard is named, and the table drives the rules', () => {
   const t = tmp();
   put(t, 'UPSTREAM.md', upstreamMd('v1', 'abc1234'));
-  assert.equal(checkEdits(t).length, 3);
+  assert.equal(checkEdits(t).length, 4);
   put(t, 'bunfig.toml', '[test]\npathIgnorePatterns = ["aipex/**"]\n');
+  assert.equal(checkEdits(t).length, 3);
+  put(t, '.claude-plugin/marketplace.json', MARKET);
   assert.equal(checkEdits(t).length, 2);
   put(t, 'UPSTREAM.md', upstreamMd('v1', 'abc1234', ['bunfig.toml', 'extra.txt']));
   const p = checkEdits(t).join('\n');
@@ -171,4 +175,16 @@ test('T5 a v2 skill named like an AIPEx skill merges clean but breaks the contra
 test('T6 no script of this spec offers rebase or squash (the check is the only helper; the runbook steps are manual git, q1)', () => {
   const src = fs.readFileSync(path.join(here, '..', 'scripts', 'sync-check.mjs'), 'utf8');
   assert.doesNotMatch(src, /rebase|squash/i);
+});
+
+test('T3 the root marketplace must be valid JSON named aipex with only the plugin aipex from ./aipex', () => {
+  const { fork } = setup();
+  const f = '.claude-plugin/marketplace.json';
+  for (const body of ['{nope', '{"name":"x","plugins":[{"name":"aipex","source":"./aipex"}]}', '{"name":"aipex","plugins":[{"name":"aipex","source":"./"}]}',
+    '{"name":"aipex","plugins":[{"name":"aipex","source":"./aipex"},{"name":"aipe","source":"./"}]}']) {
+    put(fork, f, body);
+    assert.match(checkEdits(fork).join('\n'), /marketplace\.json: /, body);
+  }
+  put(fork, f, MARKET);
+  assert.deepEqual(checkEdits(fork), []);
 });

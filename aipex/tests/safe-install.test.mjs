@@ -115,7 +115,7 @@ test('R10 a backup with a manifest of hashes is made before installing over an e
     assert.match(r.out, /backup of your state \(\d+ files\):/);
     const dirs = fs.readdirSync(path.join(w.user, 'backups'));
     assert.equal(dirs.length, 1);
-    assert.match(dirs[0], new RegExp(`^\\d{8}-\\d{6}-from-${VERSION.replaceAll('.', '\\.')}$`));
+    assert.match(dirs[0], new RegExp(`^\\d{8}-\\d{6}\\.\\d{3}-from-${VERSION.replaceAll('.', '\\.')}$`));
     const b = path.join(w.user, 'backups', dirs[0]);
     const m = JSON.parse(fs.readFileSync(path.join(b, 'manifest.json'), 'utf8'));
     assert.equal(m.schema, 'aipex/backup/1');
@@ -159,17 +159,64 @@ test('R10 a second install with nothing new changes no file and makes no new bac
   } finally { w.done(); }
 });
 
-test('R10 only the 3 newest backups are kept', () => {
+test('R10 only the 3 newest backups are kept (and it is the newest ones that stay)', () => {
   const w = world();
   try {
     const OLD = withOldState(w);
+    const dirs = () => new Set(fs.existsSync(path.join(w.user, 'backups')) ? fs.readdirSync(path.join(w.user, 'backups')) : []);
+    const made = [];
     // flip the runtime between the two builds, changing the state each time, so every install has something to protect
     for (let i = 0; i < 5; i++) {
-      assert.equal(w.run(i % 2 ? OLD : NEW, ['config', 'set', 'hints.agentistics', i % 2 ? 'true' : 'false', '--layer', 'user']).code, 0);
-      assert.equal(w.run(i % 2 ? NEW : OLD, ['--workspace', w.ws, ...INSTALL]).code, 0);
+      assert.equal(w.run(i % 2 ? NEW : OLD, ['config', 'set', 'hints.agentistics', i % 2 ? 'true' : 'false', '--layer', 'user']).code, 0);
+      const was = dirs();
+      assert.equal(w.run(i % 2 ? OLD : NEW, ['--workspace', w.ws, ...INSTALL]).code, 0);
+      const fresh = [...dirs()].filter((n) => !was.has(n));
+      assert.equal(fresh.length, 1, `install ${i} made ${fresh.length} backups`);
+      made.push(fresh[0]);
     }
-    const n = fs.readdirSync(path.join(w.user, 'backups')).length;
-    assert.equal(n, 3);
+    assert.deepEqual([...dirs()].sort(), made.slice(-3).sort(), 'the kept backups are not the 3 newest ones (the one just made must be among them)');
+  } finally { w.done(); }
+});
+
+test('R10 backups made in the same second keep their order: the newest stays, the oldest goes', async () => {
+  const { makeBackup, listBackups } = await import('../scripts/lib/install-safety.mjs');
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-bk-')));
+  const env = { ...process.env, HOME: tmp, USERPROFILE: tmp, AIPEX_HOME: '' };
+  const real = Date.prototype.toISOString;
+  try {
+    fs.mkdirSync(path.join(tmp, '.aipex'), { recursive: true });
+    Date.prototype.toISOString = () => '2026-12-09T10:00:00.000Z'; // every backup gets the same time: only the counter tells them apart
+    for (let i = 1; i <= 5; i++) {
+      fs.writeFileSync(path.join(tmp, '.aipex', 'config.json'), `{"n":${i}}\n`);
+      assert.ok(makeBackup({ env, fromVersion: '1.0.0' }).dir);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(listBackups(env)[0].dir, 'user', 'config.json'), 'utf8')).n, i, `after backup ${i} the newest listed is not the one just made`);
+    }
+    const kept = listBackups(env).map((b) => JSON.parse(fs.readFileSync(path.join(b.dir, 'user', 'config.json'), 'utf8')).n);
+    assert.deepEqual(kept, [5, 4, 3]);
+  } finally { Date.prototype.toISOString = real; fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('R10 an install that only adds a harness still backs up the state first (N3); an install that writes nothing makes no backup', () => {
+  const w = world();
+  try {
+    assert.equal(w.run(NEW, ['--workspace', w.ws, ...INSTALL]).code, 0); // first install: no state yet, no backup
+    assert.ok(!fs.existsSync(path.join(w.user, 'backups')));
+    const before = stateOf(w);
+    const r = w.run(NEW, ['--workspace', w.ws, '--harness', 'codex,gemini']);
+    assert.equal(r.code, 0, r.out);
+    const after = stateOf(w);
+    assert.notDeepEqual(after, before, 'adding a harness was expected to write to the workspace state');
+    const names = fs.readdirSync(path.join(w.user, 'backups'));
+    assert.equal(names.length, 1, names.join(','));
+    const m = JSON.parse(fs.readFileSync(path.join(w.user, 'backups', names[0], 'manifest.json'), 'utf8'));
+    const listed = { user: {}, ws: {} };
+    for (const f of m.files) listed[f.root === 'user' ? 'user' : 'ws'][f.path] = f.sha256;
+    for (const side of ['user', 'ws']) for (const [rel, h] of Object.entries(before[side])) assert.equal(listed[side][rel], h, `${side}/${rel}: the backup does not hold the state from before`);
+    // the same command again writes nothing and so leaves no new backup
+    const snap = w.all();
+    assert.equal(w.run(NEW, ['--workspace', w.ws, '--harness', 'codex,gemini']).code, 0);
+    assert.deepEqual(w.all(), snap);
+    assert.equal(fs.readdirSync(path.join(w.user, 'backups')).length, 1);
   } finally { w.done(); }
 });
 
@@ -351,5 +398,56 @@ test('R13 --ref rejects what is not a release tag and a tag that is not there; n
     assert.match(r.out, /could not fetch aipex-v8\.8\.8; nothing was installed/);
     assert.deepEqual(w.all(), snap);
     assert.equal(w.run(NEW, ['--ref', 'aipex-v9.9.9', '--rollback', '--workspace', w.ws]).code, 2);
+  } finally { w.done(); }
+});
+
+test('R12 --rollback --with-state: a current state file of a newer schema stops everything before the first write (A1)', () => {
+  const w = world();
+  try {
+    withOldState(w);
+    assert.equal(w.run(NEW, ['--workspace', w.ws, ...INSTALL]).code, 0);
+    assert.equal(w.run(NEW, ['config', 'set', 'hints.agentistics', 'true', '--layer', 'user']).code, 0); // config.json now differs from the backup
+    fs.appendFileSync(path.join(w.ws, '.aipex', 'adjustments.md'), '\nlater edit\n');
+    fs.writeFileSync(path.join(w.user, 'state', 'hints.json'), `${JSON.stringify({ schema: 'aipex/hints/2', agentistics: { count: 9 } })}\n`); // written by a newer AIPEx
+    const snap = w.all();
+    const r = w.run(NEW, ['--rollback', '--with-state', '--workspace', w.ws]);
+    assert.equal(r.code, 3, r.out);
+    assert.match(r.out, /hints\.json.*newer AIPEx/s);
+    assert.doesNotMatch(r.out, /rolled back runtime/, 'a success line was printed before the refusal');
+    assert.deepEqual(w.all(), snap, 'the refused rollback changed a byte (the tree must be identical)');
+  } finally { w.done(); }
+});
+
+test('R12 --rollback --with-state: a backup that holds a newer-schema file is refused whole too', () => {
+  const w = world();
+  try {
+    withOldState(w);
+    fs.writeFileSync(path.join(w.user, 'state', 'hints.json'), `${JSON.stringify({ schema: 'aipex/hints/2', agentistics: { count: 9 } })}\n`);
+    assert.equal(w.run(NEW, ['--workspace', w.ws, ...INSTALL]).code, 0); // the backup copies it as it is
+    assert.equal(w.run(NEW, ['config', 'set', 'hints.agentistics', 'true', '--layer', 'user']).code, 0);
+    fs.writeFileSync(path.join(w.user, 'state', 'hints.json'), `${JSON.stringify({ schema: 'aipex/hints/1', agentistics: { count: 1 } })}\n`);
+    const snap = w.all();
+    const r = w.run(NEW, ['--rollback', '--with-state', '--workspace', w.ws]);
+    assert.equal(r.code, 3, r.out);
+    assert.doesNotMatch(r.out, /rolled back runtime/);
+    assert.deepEqual(w.all(), snap);
+  } finally { w.done(); }
+});
+
+test('R13 --ref when ~/.aipex/src/<tag> exists without the installer: a clear message in 3 languages, no stack trace, no temp folder left (N4)', () => {
+  const w = world();
+  try {
+    const url = fakeRepo(w.tmp, ['aipex-v9.9.9']);
+    const dir = path.join(w.user, 'src', 'aipex-v9.9.9');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'stray.txt'), 'x');
+    for (const [lang, re] of [['en', /already exists but does not hold the installer of aipex-v9\.9\.9/], ['pt', /ja existe mas nao tem o instalador de aipex-v9\.9\.9/], ['es', /ya existe pero no tiene el instalador de aipex-v9\.9\.9/]]) {
+      const r = w.run(NEW, ['--ref', 'aipex-v9.9.9', '--workspace', w.ws, ...INSTALL], { AIPEX_REPO_URL: url, AIPEX_LANG: lang });
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, re);
+      assert.doesNotMatch(r.out, /ENOTEMPTY|\n\s+at /);
+      assert.deepEqual(fs.readdirSync(path.join(w.user, 'src')), ['aipex-v9.9.9'], 'a temp folder was left behind');
+      assert.ok(fs.existsSync(path.join(dir, 'stray.txt')), 'the folder that was there was touched');
+    }
   } finally { w.done(); }
 });

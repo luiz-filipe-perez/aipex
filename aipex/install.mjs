@@ -40,7 +40,7 @@ const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test thes
 import crypto from "node:crypto";
 import { isLang, lang as envLang } from "./scripts/lib/common-i18n.mjs";
 import { describeInstall, fromText, gitOrigin } from "./scripts/lib/install-version.mjs";
-import { dropTree, makeBackup, newestBackup, restoreBackup, runtimeStatus, preserveRuntime, newestRuntimeDir, readPointer, writePointer, runtimeManifestOf, runtimeBase, stateFiles } from "./scripts/lib/install-safety.mjs";
+import { dropTree, makeBackup, newestBackup, restoreBackup, preflightRestore, settleBackup, runtimeStatus, preserveRuntime, newestRuntimeDir, readPointer, writePointer, runtimeManifestOf, runtimeBase, stateFiles } from "./scripts/lib/install-safety.mjs";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock, removeListed };
 
@@ -82,7 +82,7 @@ const T = {
     verLine: "aipex {version} ({from})", verRuntime: "runtime in use: {dir}", verNoRuntime: "runtime: not installed yet",
     backupMade: "backup of your state ({n} files): {dir}", backupSame: "backup: your state is already saved in {dir}", backupFail: "could not back up your state; nothing was installed",
     runtimeKept: "the runtime of this version changed; the old one is kept as", rtFail: "could not write the runtime; the previous one is intact",
-    refBad: "--ref takes a release tag like aipex-v0.3.0, or latest", refDry: "would fetch {url} at {tag} into {dir} and run its installer", refFail: "could not fetch {tag}; nothing was installed",
+    refBad: "--ref takes a release tag like aipex-v0.3.0, or latest", refDry: "would fetch {url} at {tag} into {dir} and run its installer", refFail: "could not fetch {tag}; nothing was installed", refDirBusy: "{dir} already exists but does not hold the installer of {tag}; move or delete that folder and run again (nothing was installed)",
     refNoTag: "no aipex-v* release tag found at {url}", refNeedsInstall: "--ref cannot be combined with --uninstall or --rollback",
     rbNone: "nothing to roll back to: no earlier runtime is recorded. Nothing was written.", rbMissing: "the earlier runtime {dir} is gone; nothing was written.",
     rbPlan: "would roll back runtime {from} -> {to}", rbDone: "rolled back runtime {from} -> {to}", rbHook: "pre-commit guard now points at {to}", rbShim: "the aipex shim now runs the installer of the earlier version; to move forward again run it with --ref <tag>",
@@ -111,7 +111,7 @@ const T = {
     verLine: "aipex {version} ({from})", verRuntime: "runtime em uso: {dir}", verNoRuntime: "runtime: ainda nao instalado",
     backupMade: "copia de seguranca do seu estado ({n} arquivos): {dir}", backupSame: "copia de seguranca: seu estado ja esta guardado em {dir}", backupFail: "nao foi possivel guardar o seu estado; nada foi instalado",
     runtimeKept: "o runtime desta versao mudou; o antigo foi guardado como", rtFail: "nao foi possivel gravar o runtime; o anterior esta intacto",
-    refBad: "--ref recebe uma tag de release como aipex-v0.3.0, ou latest", refDry: "buscaria {url} em {tag} para {dir} e rodaria o instalador de la", refFail: "nao foi possivel buscar {tag}; nada foi instalado",
+    refBad: "--ref recebe uma tag de release como aipex-v0.3.0, ou latest", refDry: "buscaria {url} em {tag} para {dir} e rodaria o instalador de la", refFail: "nao foi possivel buscar {tag}; nada foi instalado", refDirBusy: "{dir} ja existe mas nao tem o instalador de {tag}; mova ou apague essa pasta e rode de novo (nada foi instalado)",
     refNoTag: "nenhuma tag de release aipex-v* em {url}", refNeedsInstall: "--ref nao combina com --uninstall nem com --rollback",
     rbNone: "nada para voltar: nenhum runtime anterior registrado. Nada foi gravado.", rbMissing: "o runtime anterior {dir} nao existe mais; nada foi gravado.",
     rbPlan: "voltaria o runtime {from} -> {to}", rbDone: "runtime revertido {from} -> {to}", rbHook: "o guarda de pre-commit agora aponta para {to}", rbShim: "o atalho aipex agora roda o instalador da versao anterior; para avancar de novo rode-o com --ref <tag>",
@@ -140,7 +140,7 @@ const T = {
     verLine: "aipex {version} ({from})", verRuntime: "runtime en uso: {dir}", verNoRuntime: "runtime: aún no instalado",
     backupMade: "copia de seguridad de tu estado ({n} archivos): {dir}", backupSame: "copia de seguridad: tu estado ya está guardado en {dir}", backupFail: "no se pudo guardar tu estado; no se instaló nada",
     runtimeKept: "el runtime de esta versión cambió; el antiguo se conservó como", rtFail: "no se pudo escribir el runtime; el anterior está intacto",
-    refBad: "--ref recibe una etiqueta de release como aipex-v0.3.0, o latest", refDry: "traería {url} en {tag} a {dir} y ejecutaría su instalador", refFail: "no se pudo traer {tag}; no se instaló nada",
+    refBad: "--ref recibe una etiqueta de release como aipex-v0.3.0, o latest", refDry: "traería {url} en {tag} a {dir} y ejecutaría su instalador", refFail: "no se pudo traer {tag}; no se instaló nada", refDirBusy: "{dir} ya existe pero no tiene el instalador de {tag}; mueve o borra esa carpeta y ejecuta otra vez (no se instaló nada)",
     refNoTag: "no hay ninguna etiqueta de release aipex-v* en {url}", refNeedsInstall: "--ref no se combina con --uninstall ni con --rollback",
     rbNone: "nada a lo que volver: no hay un runtime anterior registrado. No se escribió nada.", rbMissing: "el runtime anterior {dir} ya no existe; no se escribió nada.",
     rbPlan: "volvería el runtime {from} -> {to}", rbDone: "runtime revertido {from} -> {to}", rbHook: "la guarda de pre-commit ahora apunta a {to}", rbShim: "el atajo aipex ahora ejecuta el instalador de la versión anterior; para avanzar otra vez ejecútalo con --ref <tag>",
@@ -202,12 +202,6 @@ function originOf(opts) {
   const self = realOr(fileURLToPath(import.meta.url));
   const rel = path.relative(realOr(userDir()), self);
   return { source: o.source, ref: o.ref, commit: o.commit, ...(rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? { installer: posix(rel) } : {}) };
-}
-
-/** True when installing would change the runtime folder of this version (spec 044 R10 asks for a backup first then). */
-export function runtimeWillChange(env = process.env, mod = MOD_DIR) {
-  const v = JSON.parse(fs.readFileSync(path.join(mod, "package.json"), "utf8")).version;
-  return runtimeStatus(runtimeDirOf(env, v), runtimeSource(mod)) !== "same";
 }
 
 /**
@@ -569,9 +563,14 @@ export function parseArgs(argv, msg = T.en) {
 export function backupFirst(opts, msg, ws, env = process.env) {
   const was = readPointer(env);
   const from = (was && was.current) || newestRuntimeDir(env) || "unknown";
-  let r;
-  try { r = makeBackup({ env, ws, fromVersion: from }); } catch (e) { throw new InstallError(`${msg.backupFail}: ${e.message}`); }
+  try { return makeBackup({ env, ws, fromVersion: from, rotate: false }); } catch (e) { throw new InstallError(`${msg.backupFail}: ${e.message}`); }
+}
+
+/** Closes the backup of `backupFirst`: an install that wrote nothing to the state leaves no new copy; otherwise says where the copy is. */
+export function backupSettle(r, opts, msg, ws, env = process.env) {
   if (!r) return;
+  const how = settleBackup(r, { env, ws });
+  if (how === "dropped") return;
   opts.log(r.skipped ? msg.backupSame.replace("{dir}", r.dir) : msg.backupMade.replace("{n}", r.files).replace("{dir}", r.dir));
 }
 
@@ -600,6 +599,7 @@ function installFromRef(argv, o, msg, log, env = process.env) {
   const inner = path.join(dir, "aipex", "install.mjs");
   if (!fs.existsSync(inner)) {
     assertWritable(dir);
+    if (fs.existsSync(dir)) throw new InstallError(msg.refDirBusy.replace("{dir}", dir).replace("{tag}", tag)); // a folder is there but holds no installer: never clone into it
     const tmp = `${dir}.tmp-${process.pid}`;
     dropTree(tmp, env);
     makeDirGuarded(path.dirname(tmp), [userDir(env)]);
@@ -608,12 +608,13 @@ function installFromRef(argv, o, msg, log, env = process.env) {
       dropTree(tmp, env);
       throw new InstallError(`${msg.refFail.replace("{tag}", tag)}${c.stderr ? `: ${c.stderr.trim().split("\n").pop()}` : ""}`);
     }
-    renameGuarded(tmp, dir, [userDir(env)]);
+    try { renameGuarded(tmp, dir, [userDir(env)]); } catch (e) { dropTree(tmp, env); throw new InstallError(msg.refDirBusy.replace("{dir}", dir).replace("{tag}", tag)); }
   }
-  if (runtimeWillChange(env, path.join(dir, "aipex"))) backupFirst({ log }, msg, o.workspace, env);
+  const bk = backupFirst({ log }, msg, o.workspace, env);
   const rest = [];
   for (let i = 0; i < argv.length; i++) { if (argv[i] === "--ref") { i++; continue; } rest.push(argv[i]); }
   const r = spawnSync(process.execPath, [inner, ...rest], { stdio: "inherit", env: { ...env, AIPEX_REEXEC: "1" } });
+  backupSettle(bk, { log }, msg, o.workspace, env);
   return r.status ?? 1;
 }
 
@@ -648,9 +649,10 @@ export function rollback(ws, opts, msg, env = process.env) {
     b = newestBackup(env);
     if (!b) throw new UsageError(msg.rbNoBackup);
     if (b.bad) throw new UsageError(msg.rbBadBackup.replace("{dir}", b.dir).replace("{file}", b.bad));
+    preflightRestore(b, { env, ws }); // every destination and every restored byte is checked before the first write (A1)
   }
   const dry = opts.dry ? `${msg.dry} ` : "";
-  opts.log(`${dry}${(opts.dry ? msg.rbPlan : msg.rbDone).replace("{from}", from).replace("{to}", to)}`);
+  if (opts.dry) opts.log(`${dry}${msg.rbPlan.replace("{from}", from).replace("{to}", to)}`);
   if (opts.dry) { opts.log(`${dry}${b ? msg.rbState.replace("{dir}", b.dir).replace("{n}", b.manifest.files.length) : msg.rbNoState}`); return 0; }
   if (b) {
     let saved;
@@ -669,6 +671,7 @@ export function rollback(ws, opts, msg, env = process.env) {
     else opts.log(msg.rbShimGone.replace("{path}", installer || "-"));
   }
   writePointer(env, to, from);
+  opts.log(msg.rbDone.replace("{from}", from).replace("{to}", to)); // the success line comes last, after everything was written
   return 0;
 }
 
@@ -844,7 +847,7 @@ export function run(argv, log = console.log) {
   }
   if (o.rollback) return rollback(ws, opts, msg);
   if (o.ref) { const code = installFromRef(argv, o, msg, log); if (code !== null) return code; }
-  if (!o.dry && !o.uninstall && runtimeWillChange()) backupFirst(opts, msg, ws);
+  const bk = !o.dry && !o.uninstall ? backupFirst(opts, msg, ws) : null;
   if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
   for (const h of o.harness) {
     const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
@@ -863,6 +866,7 @@ export function run(argv, log = console.log) {
     else applyLayout(ws, opts, msg);
   }
   if (o.install || o.uninstall) applyShim(opts, msg);
+  backupSettle(bk, opts, msg, ws);
   log(opts.pending ? msg.donePending : msg.done);
   return opts.code;
 }

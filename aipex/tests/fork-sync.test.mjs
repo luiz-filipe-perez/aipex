@@ -23,7 +23,7 @@ const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'fork-sync-'
 const put = (dir, rel, body) => { const f = path.join(dir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); };
 const commit = (dir, msg) => { g(dir, 'add', '-A'); g(dir, 'commit', '-qm', msg); };
 
-const RULE_FILES = ['.github/workflows/release.yml', '.github/dependabot.yml', 'bunfig.toml'];
+const RULE_FILES = ['.github/workflows/release.yml', '.github/dependabot.yml', '.claude-plugin/marketplace.json', 'bunfig.toml'];
 const upstreamMd = (tag, sha) => [
   `| Last synced AIPe tag | ${tag} |`,
   `| Last synced AIPe commit | \`${sha}\` |`,
@@ -66,6 +66,7 @@ function setup() {
   put(fork, '.github/workflows/release.yml', `jobs:\n  one:\n    if: ${GUARD}true\n`);
   put(fork, '.github/dependabot.yml', 'updates:\n  - package-ecosystem: a\n    open-pull-requests-limit: 0\n');
   put(fork, 'bunfig.toml', '[test]\npathIgnorePatterns = ["aipex/**"]\n');
+  put(fork, '.claude-plugin/marketplace.json', '{"name":"aipex","plugins":[{"name":"aipex","source":"./aipex"}]}');
   put(fork, 'NOTICE', 'blpsoares and Luiz Filipe Perez');
   put(fork, 'aipex/LICENSE', 'MIT blpsoares and Luiz Filipe Perez');
   put(fork, 'aipex/package.json', JSON.stringify({ name: 'aipex', author: 'Luiz Filipe Perez' }));

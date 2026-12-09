@@ -11,7 +11,7 @@ installSchemaNewerHandler(() => envLang());
 
 // Spec 044 R2: a state file written by a newer AIPEx is never overwritten or appended to. Reads at most 1 MiB (head and tail of a longer log).
 const GUARD_BYTES = 1 << 20;
-function refuseNewer(file) {
+export function refuseNewer(file) {
   let fd;
   try { fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0)); } catch { return; } // O_NONBLOCK: a FIFO here must not hang the open
   try {

@@ -15,6 +15,7 @@ This repository is a fork of [blpsoares/aipe](https://github.com/blpsoares/aipe)
 |---|---|---|
 | `.github/workflows/release.yml` | both jobs gated by `github.repository == 'blpsoares/aipe'` | the fork must never publish releases or binaries under AIPe's identity |
 | `.github/dependabot.yml` | `open-pull-requests-limit: 0` | no bot PRs on the fork |
+| `.claude-plugin/marketplace.json` | new file at the root (a new file, not a change to an upstream one), `name: "aipex"`, one plugin `aipex` with `source: "./aipex"`; `.claude-plugin/plugin.json` (`aipe`) is untouched | `claude plugin marketplace add luiz-filipe-perez/aipex` needs the marketplace at the repository root (029 §3.3 item 3, §12 item 1) |
 | `bunfig.toml` | `[test] pathIgnorePatterns = ["aipex/**"]` | `bun test` must not run AIPEx's Node test files; AIPEx's suite runs from `aipex-ci.yml` |
 
 ## Temporary patches carried
