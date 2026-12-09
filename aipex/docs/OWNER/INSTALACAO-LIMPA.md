@@ -15,7 +15,7 @@ Limite: a rede e o `claude` real não entraram; `claude plugin marketplace add/i
 | 3. rodar de novo | ok | continua 1 bloco no `AGENTS.md` (idempotente) |
 | 4. `npm install -g --prefix ~/.local ./aipex` | ok | "added 1 package"; `aipex status` funciona com o PATH novo |
 | 5. `aipex migrate` | ok, **desnecessário** | responde `Nothing to do: layout 1 already.`; o guia dizia que sem ele o `status` mostraria `migration pending` (já não acontece). **Corrigido no guia.** |
-| 6. `aipex init` (pseudo-terminal) | ok com 1 pegadinha | só pergunta pelos assistentes que **acha** (CLI no PATH ou `~/.codex` etc.). Sem nenhum, vira só "política" e nenhuma conta. **Corrigido no guia.** `Save these answers? (y/N)` com `1` cancela (`NOT_CONFIRMED`, exit 5): tem que ser `y` |
+| 6. `aipex init` (pseudo-terminal) | ok com 1 pegadinha | só pergunta pelos assistentes que **acha** (só o comando no PATH; a pasta `~/.codex` etc. não conta). Sem nenhum, vira só "política" e nenhuma conta. **Corrigido no guia.** `Save these answers? (y/N)` com `1` cancela (`NOT_CONFIRMED`, exit 5): tem que ser `y` |
 | 7. `status`, `doctor`, `limits` | como o guia diz, mais um aviso | depois do `init`: `LIMITS_STALE`, `doctor` exit 4, e **três `CATALOG_GAP`** (não citados no guia). **Corrigido no guia.** |
 | 8. `aipex route --kind docs --dry-run` | **falha com só Codex**: `CATALOG_GAP`, `codex-mid: MODEL_NULL`, exit 13 | o catálogo que acompanha o AIPEx só tem modelos para o Claude. O exemplo do guia (`claude sonnet medium`) só vale com conta Claude. **Guia corrigido; defeito de produto A13.** |
 | 8. `aipex-role set/get` | ok | grava e lê a sessão |

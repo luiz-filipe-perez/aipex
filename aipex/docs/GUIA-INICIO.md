@@ -97,7 +97,7 @@ aipex init
 ```
 
 - Rode num terminal de verdade (precisa de uma pessoa; sem terminal ele recusa com `NO_TERMINAL`).
-- Ele só pergunta pelos assistentes que **acha na máquina** (o comando `claude`, `codex`, `gemini`… no PATH, ou a pasta `~/.claude`, `~/.codex`…). Sem nenhum, mostra só a política e pergunta `Save these answers?` sem pergunta de conta; depois disso o `route` não tem conta nenhuma.
+- Ele só pergunta pelos assistentes que **acha na máquina** (o comando `claude`, `codex`, `gemini`… precisa estar no PATH; só a pasta `~/.claude` ou `~/.codex` não basta). Sem nenhum comando no PATH, o `init` grava só a política e pergunta `Save these answers?` sem pergunta de conta; depois disso o `route` não tem conta nenhuma.
 - Responda **todas** as perguntas, uma por assistente. Resposta vazia ou inválida cancela tudo (`NO_ANSWER`, nada é gravado).
 - "Não sei" é resposta válida, mas deixa aquela conta fora da escolha de modelo.
 - No fim ele mostra a lista de mudanças e pergunta `Save these answers? (y/N)`. Digite `y`.
