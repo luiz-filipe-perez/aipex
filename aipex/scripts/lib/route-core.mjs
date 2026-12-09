@@ -49,9 +49,27 @@ const MSG = {
   PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing, so there is no step to climb from.', 'A decisão anterior não despachou nada, então não há degrau de onde subir.'],
   OWNER_PAUSE: ['You paused AIPEx (policy.pause): nothing new opens until you lift it.', 'Você pausou o AIPEx (policy.pause): nada novo abre até você liberar.'],
 };
+const MSG_ES = {
+  LEADERSHIP_NOT_ROUTED: 'El liderazgo no se enruta: los coordinadores los abre el dueño.',
+  USAGE: 'Pasa --kind o --signals.',
+  KIND_UNKNOWN: `Tipo desconocido. Tipos válidos: ${KINDS.join(', ')}.`,
+  SIGNAL_UNKNOWN: `Señal o tamaño desconocido. Señales válidas: ${SIGNALS.join(', ')}. Tamaños: small, medium, large.`,
+  AUTHOR_REQUIRED: 'qa y review necesitan --author-model y --author-harness.',
+  REASON_SHORT: 'Un motivo tiene al menos 15 caracteres.',
+  EFFECTIVE_VERSION: 'El enrutador acepta solo aipex/effective/1.',
+  CATALOG_GAP: 'Ningún asistente habilitado tiene un peldaño de esta clase con modelo: corrige el catálogo, nunca el valor por defecto del asistente.',
+  CATALOG_GAP_NOARG: 'Ningún asistente habilitado recibe argumento de modelo (esperado para cursor, copilot, kimi): enruta por uno que sí lo reciba (claude, codex, gemini).',
+  NO_CANDIDATE: 'No quedó ningún candidato; skipped[] dice por qué.',
+  QA_NO_OTHER_MODEL: 'Ningún candidato corre en otro modelo o familia distinta a la del autor: el QA nunca corre en el mismo modelo.',
+  FAILURE_UNKNOWN: `--last-failure desconocido. Valores válidos: ${FAILURES.join(', ')}.`,
+  ATTEMPT_INVALID: '--attempt es un número entero desde 1.',
+  PREV_NOT_DISPATCHED: 'La decisión anterior no despachó nada, así que no hay peldaño desde el cual subir.',
+  OWNER_PAUSE: 'Pausaste AIPEx (policy.pause): no se abre nada nuevo hasta que lo liberes.',
+};
+for (const k of Object.keys(MSG)) MSG[k] = [MSG[k][0], MSG[k][1], MSG_ES[k] ?? MSG[k][0]];
 // 010 §6.1 and skills/dispatch section 6: what an exhausted ladder hands to the owner.
-const RULE = ['Two attempts, then deliver as is and the owner decides.', 'Duas tentativas, depois entregue como está e o dono decide.'];
-const fail = (exit, id, extra = {}, msg = id) => ({ exit, error: { id, message_en: MSG[msg][0], message_pt: MSG[msg][1], ...extra } });
+const RULE = ['Two attempts, then deliver as is and the owner decides.', 'Duas tentativas, depois entregue como está e o dono decide.', 'Dos intentos, luego entrega como está y el dueño decide.'];
+const fail = (exit, id, extra = {}, msg = id) => ({ exit, error: { id, message_en: MSG[msg][0], message_pt: MSG[msg][1], message_es: MSG[msg][2], ...extra } });
 
 /** 010 §3.3: the kind, the row that matched, and whether the silent variant or startsStrong applies. */
 export function classify({ kind, signals = [], size } = {}) {
@@ -230,6 +248,7 @@ function question(a) {
     needs: 'billing', account: a.id, harness: a.harness, label: a.label,
     question_en: `How is "${a.label}" paid? I will not send it work until you tell me.`,
     question_pt: `Como "${a.label}" é cobrada? Não mando trabalho para ela até você me dizer.`,
+    question_es: `¿Cómo se paga "${a.label}"? No le envío trabajo hasta que me lo digas.`,
     options: ['subscription', 'api-company', 'api-personal', 'free', 'local', 'unknown'],
     store: `aipex account add --id ${a.id}`,
   };
@@ -662,6 +681,7 @@ function routeBase(task, effective, limits, catalog, now, ledgerSummary = null, 
       maxFronts: n, class: pick.rung.class, until,
       message_en: `decelerating: ${n} front${n === 1 ? '' : 's'}, class ${pick.rung.class}, until ${until || 'the next reset'}`,
       message_pt: `desacelerando: ${n} frente${n === 1 ? '' : 's'}, classe ${pick.rung.class}, até ${until || 'o próximo reinício'}`,
+      message_es: `desacelerando: ${n} frente${n === 1 ? '' : 's'}, clase ${pick.rung.class}, hasta ${until || 'el próximo reinicio'}`,
     };
     reasons.push({ code: 'DECELERATE', detail: decelerate.message_en.slice('decelerating: '.length) });
   }
@@ -809,7 +829,7 @@ export function route(task, effective, limits, catalog, now, ledgerSummary = nul
   if (s < maxUp && st) return finish(st.r, s + 1, ev, [{ code: 'ESCALATED', detail: ev }, ...cross]);
 
   // Exhausted (maxStepsUp reached, or nothing above): exit 10, the owner decides; the proposed step needs approval.
-  const extra = { exhausted: true, rule_en: RULE[0], rule_pt: RULE[1] };
+  const extra = { exhausted: true, rule_en: RULE[0], rule_pt: RULE[1], rule_es: RULE[2] };
   const why = { code: 'ESCALATION_EXHAUSTED', detail: st ? `${s} of ${maxUp} steps up` : 'top of the ladder' };
   if (st && dispatched(st.r)) {
     const d = st.r.decision;

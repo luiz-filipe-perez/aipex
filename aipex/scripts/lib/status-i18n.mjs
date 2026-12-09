@@ -1,8 +1,9 @@
+import { withEs, pick, msgObj } from './common-i18n.mjs';
 // Spec 024 §3.3 message catalog for `aipex status`, en and pt. Every human sentence has an ST_* id.
 const M = {
   ST_USAGE: [
-    'usage: aipex status [--session ID] [--no-probe] [--strict] [--quiet] [--json] [--lang en|pt]',
-    'uso: aipex status [--session ID] [--no-probe] [--strict] [--quiet] [--json] [--lang en|pt]',
+    'usage: aipex status [--session ID] [--no-probe] [--strict] [--quiet] [--json] [--lang en|es|pt]',
+    'uso: aipex status [--session ID] [--no-probe] [--strict] [--quiet] [--json] [--lang en|es|pt]',
   ],
   ST_LABEL_STATUS: ['Status', 'Estado'],
   ST_LABEL_ROLE: ['Role', 'Papel'],
@@ -74,11 +75,52 @@ const M = {
   ST_AGENTISTICS_UNAVAILABLE: ['agentistics.mode is "on" but no Agentistics signal was found; running without it', 'agentistics.mode está "on" mas nenhum sinal do Agentistics foi encontrado; rodando sem ele'],
 };
 
-export function stMessages(id, vars = {}) {
-  const [en, pt] = M[id] || [id, id];
-  const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
-  return { message_en: fill(en), message_pt: fill(pt) };
-}
+const ES = {
+  ST_USAGE: 'uso: aipex status [--session ID] [--no-probe] [--strict] [--quiet] [--json] [--lang en|es|pt]',
+  ST_LABEL_STATUS: 'Estado', ST_LABEL_ROLE: 'Rol', ST_LABEL_CONFIG: 'Configuración', ST_LABEL_LIMITS: 'Límites', ST_LABEL_ROUTER: 'Enrutador',
+  ST_LABEL_CORTEX: 'Cortex', ST_LABEL_LEDGER: 'Registro', ST_LABEL_LAYOUT: 'Diseño', ST_LABEL_DOCTOR: 'Diagnóstico', ST_LABEL_AGENTISTICS: 'Agentistics',
+  ST_CATALOG_FILL: 'completa "model" en las filas vacías de catalog.json en tu carpeta de usuario de AIPEx y ejecuta: aipex catalog validate',
+  ST_NEXT: 'Siguiente paso: {cmd}',
+  ST_VERDICT_OK: 'ok', ST_VERDICT_ATTENTION: 'atención', ST_VERDICT_BLOCKED: 'bloqueado',
+  ST_ABSENT: 'sin configurar', ST_ROUTER_NO_WORK: 'aún no hay trabajo enrutado', ST_UNAVAILABLE: 'no disponible ({reason})',
+  ST_ROLE_NONE: 'ninguno (sin registro para {session})',
+  ST_ROLE_LINE: '{role}{where}{since}{task}',
+  ST_ROLE_WHERE_BOTH: ' de {product}/{front}', ST_ROLE_WHERE_FRONT: ' de {front}',
+  ST_ROLE_SINCE: ', desde {time}', ST_ROLE_TASK: ', tarea {task}',
+  ST_CONFIG_LINE: 'perfil {preset}, {profile}{overrides}',
+  ST_CONFIG_OVERRIDES: ', {n} sobrescritura(s) temporal(es) hasta {until}',
+  ST_LIMITS_READING: '{label} {pct}% restante en {window}{units} {band}, {fresh}',
+  ST_LIMITS_UNITS: ' ({rem} de {cap} unidades)',
+  ST_LIMITS_NONE: '{label} sin lectura, {band}, ninguna (sin lectura{why})',
+  ST_LIMITS_WHY_UNROUTED: '; sin trabajo enrutado, Spec 016',
+  ST_LIMITS_MORE: '+{n} más, mira aipex limits',
+  ST_USE_IT: 'use-it: {label} ({harness}): {tokens} tokens antes del reinicio de {window} ({date})',
+  ST_FRESH: 'actual {min} min', ST_STALE: 'antigua {min} min',
+  ST_ROUTER_LINE: '{fronts} frentes activos, paralelo {used} de {max}{brake}{mix}',
+  ST_ROUTER_BRAKE: ', {code}{harness}', ST_ROUTER_BRAKE_HARNESS: ' en {harness}',
+  ST_ROUTER_MIX_OK: ', mezcla en la meta', ST_ROUTER_MIX_OVER: ', mezcla por encima de la meta ({list})',
+  ST_CORTEX_LINE: '{live} activo(s) de {cap}, {nudge}',
+  ST_LEDGER_LINE: '{tasks} tareas, valor {state} ({entries} entradas: antes {before}, después {after}){ready}',
+  ST_LEDGER_ON: 'activado', ST_LEDGER_OFF: 'desactivado',
+  ST_LEDGER_READY: '; ya alcanza para comparar: aipex value compare, aipex spend --week',
+  ST_CORTEX_EMPTY: 'ninguna consulta, {nudge}', ST_CORTEX_NUDGE_NONE: 'sin aviso', ST_CORTEX_NUDGE_CODE: 'aviso {code}',
+  ST_LAYOUT_CURRENT: 'actual, sin migración pendiente', ST_LAYOUT_PENDING: 'migración pendiente (ws {ws}, usuario {user})',
+  ST_LAYOUT_NEWER: 'escrito por un AIPEx más nuevo, actualiza AIPEx',
+  ST_UPDATE_AIPEX: 'actualiza AIPEx (no ejecutes migrate)',
+  ST_DOCTOR_LINE: '{errors} errores, {warns} avisos{ids}, ejecuta aipex doctor',
+  ST_DOCTOR_CLEAN: '0 errores, 0 avisos',
+  ST_AG_ACTIVE: 'activo (modo: agentistics, S1={s1}, S2={s2}, activas={live})',
+  ST_AG_ABSENT: 'no detectado (modo: standalone)',
+  ST_AG_UNAVAILABLE: 'no disponible ({reason}, modo: standalone)',
+  ST_ROLE_UNREADABLE: 'El registro de rol no es válido.',
+  ST_AGENTISTICS_UNAVAILABLE: 'agentistics.mode está en "on" pero no se encontró ninguna señal de Agentistics; sigo sin él',
+};
+const T = withEs(M, ES);
 
-export const stText = (id, lang = 'en', vars = {}) => stMessages(id, vars)[`message_${lang === 'pt' ? 'pt' : 'en'}`];
+export function stMessages(id, vars = {}) {
+  const tuple = T[id] || [id, id, id];
+  const fill = (x) => x.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+  return msgObj(tuple, fill);
+}
+export const stText = (id, lang = 'en', vars = {}) => stMessages(id, vars)[`message_${lang}`] || stMessages(id, vars).message_en;
 export const ST_IDS = Object.keys(M);

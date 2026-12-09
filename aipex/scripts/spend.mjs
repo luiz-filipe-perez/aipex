@@ -1,5 +1,6 @@
 // `aipex spend` and `aipex spend report` (Spec 011 §3.2, §3.6). Read-only over workspace ledger, config, catalog and stored limits.
 import fs from 'node:fs';
+import { LANGS } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { wsPath, userPath } from './lib/paths.mjs';
@@ -35,7 +36,7 @@ function parseSpendArgs(argv) {
     else if (a === '--lang' && args[i + 1] !== undefined) o.lang = args[++i];
     else throw new Exit(2, 'USAGE');
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'USAGE');
+  if (o.lang && !LANGS.includes(o.lang)) throw new Exit(2, 'USAGE');
   if (isReport) {
     if (!['week', 'month'].includes(o.period) || (o.md && o.json)) throw new Exit(2, 'USAGE');
   } else {
@@ -147,7 +148,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       ledgerLines = parseLedger(text);
       skippedLines = text.split('\n').filter((l) => l.trim()).length - ledgerLines.length;
     } catch (e) { if (e && e.code !== 'ENOENT') {
-      if (json) emit(false, null, [], [{ id: 'LEDGER_UNREADABLE', message_en: e.message, message_pt: e.message }]); else err(`LEDGER_UNREADABLE: ${e.message}`);
+      if (json) emit(false, null, [], [{ id: 'LEDGER_UNREADABLE', message_en: e.message, message_pt: e.message, message_es: e.message }]); else err(`LEDGER_UNREADABLE: ${e.message}`);
       return 3;
     } }
     const tz = env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';

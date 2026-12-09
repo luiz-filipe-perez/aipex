@@ -17,7 +17,7 @@ const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const USAGE = 'usage: aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <code>] [--readback <json>] | --retry <step>]';
 const VALUED = new Set(['session', 'from', 'ack', 'result', 'code', 'retry', 'readback']);
 
-const err = (id, message, hint = '') => ({ id, key: null, message_en: message, message_pt: message, hint });
+const err = (id, message, hint = '') => ({ id, key: null, message_en: message, message_pt: message, message_es: message, hint });
 
 function parse(argv) {
   const [sub, ...rest] = argv;

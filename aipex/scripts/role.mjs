@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { makeT, lang } from './lib/common-i18n.mjs';
+import { makeT, lang, L } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath, userConfigDisplay, assertContained } from './lib/paths.mjs';
 import { fitContext, MAX_CTX } from './lib/context-budget.mjs';
@@ -39,6 +39,18 @@ const ERR = {
   UNREADABLE: ['unreadable role file', 'arquivo de papel ilegivel', '', ''],
   NO_WORKSPACE: ['no AIPe workspace found', 'workspace do AIPe nao encontrado', '', ''],
 };
+const ERR_ES = {
+  ADAPTER_ONLY: ['--transport, --status y --ack son del adaptador de Agentistics, no del comando del núcleo', `Sigue ${METHOD}.`],
+  SAME_SESSION: ['la sesión nueva y la antigua son la misma', 'Pasa el id de la sesión nueva.'],
+  PREDECESSOR_MISSING: ['no se encontró el rol de la sesión antigua', 'Revisa --from.'],
+  ALREADY_INHERITED: ['la sesión antigua ya fue reemplazada por otra', 'El PE decide quién asume el rol.'],
+  SUCCESSOR_HAS_ROLE: ['la sesión nueva ya tiene un rol', 'El PE decide quién asume el rol.'],
+  TOO_MANY_SUBORDINATES: [`más de ${MAX_SUBS} subordinados`, 'Traspasa por partes o cierra antes las sesiones ociosas.'],
+  USAGE: ['entrada no válida', ''],
+  UNREADABLE: ['archivo de rol ilegible', ''],
+  NO_WORKSPACE: ['no se encontró el workspace de AIPe', ''],
+};
+for (const k of Object.keys(ERR)) ERR[k].push(...(ERR_ES[k] || [ERR[k][0], ERR[k][2]]));
 
 const T = makeT({
   en: {
@@ -110,6 +122,41 @@ const T = makeT({
     ctxHandoff: 'A passagem de {old} esta incompleta: {n} passos abertos, proximo "{step}".',
     ctxMismatch: 'ROLE_MISMATCH: registrada como {role}, mas o rotulo no Agentistics nao tem [ LÍDER ]. Nada foi alterado.',
     ctxOver: 'Contexto do AIPEx nao injetado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Rode aipex-role get --session <id> para ler o papel.',
+  },
+  es: {
+    badId: '{field} ausente o no válido',
+    badRole: 'el rol debe ser manager, leader, worker o cortex',
+    badTask: 'task no válida (letras, dígitos, _ . : -, hasta 128)',
+    badHandoff: 'handoff debe ser una ruta dentro del workspace (relativa, sin ..)',
+    cxSuper: 'un cortex necesita --superior, una sesión con rol leader o manager',
+    cxConsult: 'un cortex necesita --consult-id',
+    consultOnly: '--consult-id es solo para el rol cortex',
+    badName: '{field} no válido',
+    same: 'la sesión nueva y la antigua son la misma',
+    oldMissing: 'no se encontró el rol de la sesión antigua "{id}"',
+    unreadable: 'archivo de rol ilegible {file}',
+    unknownCmd: 'uso: role.mjs set|get|inherit|roster|context',
+    unknownLive: 'vitalidad desconocida (sin liveSessionsCommand en {cfg}); mostrando todo',
+    noWorkspace: 'no se encontró el workspace de AIPe (sin carpeta .aipe/; define AIPEX_WORKSPACE)',
+    unknownFlag: 'opción desconocida --{field}',
+    none: '(ningún rol registrado)',
+    ctxActive: 'AIPEx está activo en este workspace: valen las skills operate-laws y leadership.',
+    ctxId: 'El id de esta sesión es {id}; pásalo como --session {id} a aipex-role.',
+    ctxFail: 'No se pudo leer el rol de esta sesión; sin rol registrado el arreglo es A y la sesión responde al PE.',
+    ctxNoId: 'El hook no vio ningún id de sesión; aipex-role necesita --session <id>.',
+    ctxNoRole: 'Esta sesión no tiene rol registrado.',
+    ctxOverride: 'Sobrescritura {id}: {what} hasta {until} ({by}).',
+    ctxByYou: 'definida por ti', ctxByAi: 'propuesta por la IA',
+    ctxRole: 'Esta sesión es {role}{front}{product}.',
+    ctxFront: ' del frente "{front}"',
+    ctxProduct: ' (producto "{product}")',
+    ctxSup: 'Su superior es la sesión {sup}, que recibe los reportes en lugar del PE.',
+    ctxSupDead: 'El superior {sup} no está vivo; el PE decide quién lo reemplaza.',
+    ctxCortex: 'Rol: cortex de {sup}. Solo lectura en el código; una pregunta; reporte en cortex/{id}/report.md.',
+    ctxA: 'En el arreglo A la sesión responde al PE.',
+    ctxHandoff: 'El traspaso de {old} está incompleto: {n} pasos abiertos, siguiente "{step}".',
+    ctxMismatch: 'ROLE_MISMATCH: registrada como {role}, pero la etiqueta en Agentistics no tiene [ LÍDER ]. No se cambió nada.',
+    ctxOver: 'Contexto de AIPEx no inyectado: OVER_BUDGET, {actual} de {limit} caracteres (+{excess}). Ejecuta aipex-role get --session <id> para leer el rol.',
   },
 });
 
@@ -359,9 +406,9 @@ function printEnvelope(command, { data = null, warnings = [], errors = [], needs
 
 function envelopeError(e) {
   const id = e.errId || (e.code === 3 ? 'UNREADABLE' : e.code === 2 ? 'USAGE' : 'ERROR');
-  const [en, pt, hEn, hPt] = ERR[id] || [e.message, e.message, '', ''];
-  const hint = lang() === 'pt' ? hPt : hEn;
-  return { id, key: null, message_en: id === 'USAGE' ? e.message : en, message_pt: id === 'USAGE' ? e.message : pt, hint };
+  const [en, pt, hEn, hPt, es, hEs] = ERR[id] || [e.message, e.message, '', '', e.message, ''];
+  const hint = L(lang(), hEn, hPt, hEs);
+  return { id, key: null, message_en: id === 'USAGE' ? e.message : en, message_pt: id === 'USAGE' ? e.message : pt, message_es: id === 'USAGE' ? e.message : es, hint };
 }
 
 function cmdRoster(o, ws) {

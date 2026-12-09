@@ -17,9 +17,11 @@ const SUBAGENT_TOOLS = ['Task', 'Agent'];
 const HELP = new Set(['--version', '-v', '-V', '--help', '-h']);
 const MSG = {
   subagent: ['This dispatch names no model, so it would inherit the session\'s. Run `aipex route` and pass its model.',
-    'Este despacho não diz o modelo e herdaria o da sessão. Rode `aipex route` e passe o modelo dele.'],
+    'Este despacho não diz o modelo e herdaria o da sessão. Rode `aipex route` e passe o modelo dele.',
+    'Este despacho no indica el modelo y heredaría el de la sesión. Ejecuta `aipex route` y pasa su modelo.'],
   shell: ['This command starts {h} without its model flag ({flag}), so it would use the harness default. Run `aipex route` and pass its model.',
-    'Este comando abre {h} sem a opção de modelo ({flag}) e usaria o padrão do assistente. Rode `aipex route` e passe o modelo dele.'],
+    'Este comando abre {h} sem a opção de modelo ({flag}) e usaria o padrão do assistente. Rode `aipex route` e passe o modelo dele.',
+    'Este comando abre {h} sin la opción de modelo ({flag}) y usaría el valor por defecto del asistente. Ejecuta `aipex route` y pasa su modelo.'],
 };
 const explicit = (m) => typeof m === 'string' && m.trim() !== '' && m.trim() !== 'inherit';
 
@@ -72,10 +74,10 @@ function segments(command) {
 
 /**
  * Pure decision: `{ deny: false }` or `{ deny: true, reason }`. `hasModelAgent(name)` says whether a role agent
- * of that name carries `model`; `harnesses` is the catalog's `harnesses` map; `lang` is `en` or `pt`.
+ * of that name carries `model`; `harnesses` is the catalog's `harnesses` map; `lang` is `en`, `es` or `pt`.
  */
 export function guardDecision(input, { hasModelAgent, harnesses = {}, lang = 'en' }) {
-  const i = lang === 'pt' ? 1 : 0;
+  const i = lang === 'pt' ? 1 : lang === 'es' ? 2 : 0;
   const tool = input && input.tool_name;
   const ti = (input && input.tool_input) || {};
   if (SUBAGENT_TOOLS.includes(tool)) {

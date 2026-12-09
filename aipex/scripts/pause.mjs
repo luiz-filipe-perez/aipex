@@ -2,6 +2,7 @@
 // stop order, `policy.pause` in the user layer. Only the owner: an interactive yes, or a single-use approval token
 // (the mechanism of `aipex init` and `aipex account add`); anything else is refused and nothing is written.
 import crypto from 'node:crypto';
+import { LANGS } from './lib/common-i18n.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { nowMs } from './lib/config-core.mjs';
 import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.mjs';
@@ -20,7 +21,7 @@ function parse(argv, op) {
     else if (VALUE[a] && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !(a === '--reason' && op === 'resume')) o[VALUE[a]] = argv[++i]; // a value never swallows the next flag
     else return null;
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) return null;
+  if (o.lang && !LANGS.includes(o.lang)) return null;
   if (o.reason !== undefined && !o.reason.trim()) return null;
   return o;
 }

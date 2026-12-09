@@ -1,7 +1,8 @@
-// `aipex doctor [--json] [--lang en|pt]`: the usage-limit findings of Spec 012 §8 (Spec 017): LIMITS_STALE,
+// `aipex doctor [--json] [--lang en|es|pt]`: the usage-limit findings of Spec 012 §8 (Spec 017): LIMITS_STALE,
 // ACCOUNT_UNMAPPED, PRICE_INVERSION_AHEAD, CAPACITY_UNKNOWN; and CATALOG_GAP (Spec 010 §3.4). Read-only. Exit 4 when there is a warning or an error (012 §2); info alone exits 0.
 // LEGACY_PATH_PRESENT (info) and STRAY_USER_ROLES (Spec 015 §4.5). The other findings of §8 belong to the slices that own their data and print in this same output later.
 import fs from 'node:fs';
+import { LANGS, L } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { userPath, wsPath, legacyWsDir, legacyUserDir, legacyDisplay, strayUserRolesDir, strayUserRolesShown } from './lib/paths.mjs';
@@ -23,7 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ADAPTERS } from './lib/harness-adapters.mjs';
 
-const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--fix-safe] [--lang en|pt]';
+const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--fix-safe] [--lang en|es|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
@@ -329,12 +330,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function budgetReport({ o, lang, env, log, err }) {
   let report;
   try {
-    const sessionStart = { en: worstSessionStart(ROOT, 'en', env), pt: worstSessionStart(ROOT, 'pt', env) };
+    const sessionStart = { en: worstSessionStart(ROOT, 'en', env), pt: worstSessionStart(ROOT, 'pt', env), es: worstSessionStart(ROOT, 'es', env) };
     report = measureBudget({ root: ROOT, fragment: renderFragment(), sessionStart });
   } catch (e) { err(`budget: ${e.message}`); return 1; }
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { budget: report }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
-    log(`${lang === 'pt' ? 'Orçamento fixo por sessão' : 'Fixed per-session budget'} (${report.measuredAt}; tokens = ${report.formula}, estimate)`);
+    log(`${L(lang, 'Fixed per-session budget', 'Orçamento fixo por sessão', 'Presupuesto fijo por sesión')} (${report.measuredAt}; tokens = ${report.formula}, ${L(lang, 'estimate', 'estimate', 'estimación')})`);
     for (const i of report.items) {
       const cap = i.limit === null ? `lines ${i.lines}/${i.lineLimit}` : `cap ${i.limit}`;
       log(`${i.status.padEnd(4)} ${i.id}: ${i.chars} chars, ~${i.tokens} tokens, ${cap}`);
@@ -353,18 +354,18 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else if (argv[i] === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else { err(USAGE); return 2; }
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) { err(USAGE); return 2; }
+  if (o.lang && !LANGS.includes(o.lang)) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
   if (o.budget) return budgetReport({ o, lang, env, log, err });
   // 012 §8: --fix-safe removes only expired backups; it never touches a configuration value (caps, billing, permissiveness)
   let fixed = null;
   if (o.fixSafe) {
     try { fixed = pruneSnapshots({ env, now: nowMs(undefined, env) }); } catch {
-      err(lang === 'pt' ? 'Não limpei as cópias: a pasta de cópias é um link ou está fora da pasta do usuário.' : 'Snapshots were not cleaned: the snapshots folder is a link or outside the user folder.');
+      err(L(lang, 'Snapshots were not cleaned: the snapshots folder is a link or outside the user folder.', 'Não limpei as cópias: a pasta de cópias é um link ou está fora da pasta do usuário.', 'No limpié las copias: la carpeta de copias es un enlace o está fuera de la carpeta del usuario.'));
       return 3;
     }
   }
-  if (fixed && !o.json) log(lang === 'pt' ? `Cópias antigas removidas: ${fixed.length}` : `Old snapshots removed: ${fixed.length}`);
+  if (fixed && !o.json) log(L(lang, `Old snapshots removed: ${fixed.length}`, `Cópias antigas removidas: ${fixed.length}`, `Copias antiguas eliminadas: ${fixed.length}`));
   const ws = findWorkspace(env);
   const r = loadEffectiveConfig({ workspace: ws, env });
   const cat = loadCatalog({ env });
@@ -378,7 +379,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
       else {
         for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
-        if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');
+        if (!findings.length) log(L(lang, 'No findings.', 'Nenhum achado.', 'Ningún hallazgo.'));
       }
       return findings.some((f) => f.severity !== 'info') ? 4 : 0;
     }
@@ -400,7 +401,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);
-    if (!findings.length) log(lang === 'pt' ? 'Nenhum achado.' : 'No findings.');
+    if (!findings.length) log(L(lang, 'No findings.', 'Nenhum achado.', 'Ningún hallazgo.'));
     maybeHint({ env, effective: r.effective, tty, quiet: o.quiet, lang, log });
   }
   return findings.some((f) => f.severity !== 'info') ? 4 : 0; // 012 §2: exit 4 is for warnings and errors; info alone is not a problem

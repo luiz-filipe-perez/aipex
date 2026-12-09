@@ -1,6 +1,7 @@
 // `aipex account add` (Spec 010 §4.2 questions 3 to 6 for one account; 012 §6.2; the `store` command of the exit 12
 // question, 010 §4.3). Same writer, same human yes as `aipex init`; billing is asked, never filled in (A14).
 import { lang as envLang } from './lib/common-i18n.mjs';
+import { LANGS, L } from './lib/common-i18n.mjs';
 import { nowMs } from './lib/config-core.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { readUserFiles, lastJournaled } from './lib/config-write.mjs';
@@ -21,7 +22,7 @@ function parse(argv) {
     else if (VALUE[a] && argv[i + 1] !== undefined) o[VALUE[a]] = argv[++i];
     else return null;
   }
-  if ((o.lang && !['en', 'pt'].includes(o.lang)) || (!o.id && !o.harness) || (o.id && o.harness)) return null;
+  if ((o.lang && !LANGS.includes(o.lang)) || (!o.id && !o.harness) || (o.id && o.harness)) return null;
   return o;
 }
 
@@ -35,7 +36,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (json) emit(false, null, [e]); else err(`${id}: ${e[`message_${lang}`]}`);
     return code;
   };
-  if (argv[0] === 'list') { err(lang === 'pt' ? 'account list nao existe: veja as contas com `aipex limits` ou `aipex config show --effective`; adicione com `aipex account add`.' : 'account list does not exist: see accounts with `aipex limits` or `aipex config show --effective`; add one with `aipex account add`.'); return 2; }
+  if (argv[0] === 'list') { err(L(lang, 'account list does not exist: see accounts with `aipex limits` or `aipex config show --effective`; add one with `aipex account add`.', 'account list nao existe: veja as contas com `aipex limits` ou `aipex config show --effective`; adicione com `aipex account add`.', 'account list no existe: mira las cuentas con `aipex limits` o `aipex config show --effective`; añade una con `aipex account add`.')); return 2; }
   if (!o) { if (json) return fail(2, 'ACCOUNT_USAGE'); err(onboardText('ACCOUNT_USAGE', lang)); return 2; }
   const cat = loadCatalog({ env });
   if (!cat.ok) return fail(3, cat.errors[0].id);

@@ -1,3 +1,4 @@
+import { withEs, msgObj } from './common-i18n.mjs';
 // Messages for Spec 017 codes and the limits findings of `aipex doctor` (Spec 012 §7.2), en and pt. Never prints a value.
 const M = {
   NOT_CONFIGURED: ['This usage source is turned off in limits.sources.', 'Esta fonte de uso está desligada em limits.sources.'],
@@ -27,11 +28,40 @@ const M = {
   LIMITS_READER_FORMAT: ['The usage reader for {harness} failed to parse output (verified with {version} on {date}); the output format may have changed.', 'O leitor de uso para {harness} falhou ao ler a saída (verificado com {version} em {date}); o formato pode ter mudado.'],
 };
 
+
+const ES = {
+  NOT_CONFIGURED: 'Esta fuente de uso está desactivada en limits.sources.',
+  SOURCE_ABSENT: 'No hay lectura de uso para esta cuenta, o el comando de uso no está instalado.',
+  SOURCE_ERROR: 'El comando de uso falló o tardó más de 5 segundos.',
+  PARSE_ERROR: 'La fuente de uso respondió algo que AIPEx no puede leer.',
+  NO_READING: 'La fuente existe, pero no tiene medidor para este harness.',
+  ACCOUNT_UNMAPPED: 'Una lectura de uso cita una cuenta que no declaraste, así que no se usa.',
+  EXPIRED: 'La ventana ya se reinició después de esta lectura.',
+  STALE: 'La lectura es más antigua que el plazo permitido.',
+  NO_CAP: 'No se conoce un tope para esta ventana, así que no puede activar un freno.',
+  LEDGER_BLIND_SPOT: 'El registro solo ve el trabajo que AIPEx enrutó.',
+  BILLING_UNKNOWN: 'No sé cómo se paga esta cuenta.',
+  CAPACITY_UNKNOWN: 'Esta suscripción no tiene tamaño de plan declarado; los frenos usan un plan base.',
+  LIMITS_STALE: 'Toda fuente de uso activada está desactualizada o ausente para esta cuenta.',
+  CATALOG_GAP: 'Una clase que usa algún tipo no tiene peldaño con modelo en un harness habilitado; las rutas de esa clase salen con 13.',
+  PRICE_INVERSION_AHEAD: 'Dos modelos de una clase cambian el orden de costo el {date}.',
+  LEGACY_PATH_PRESENT: 'La carpeta antigua {path} sigue ahí después de la migración. AIPEx nunca la lee. Para eliminarla, ejecuta: {command}',
+  STRAY_USER_ROLES: '{path} no forma parte del diseño y ningún script la lee. Mueve lo que necesites o elimina la carpeta tú mismo.',
+  RUNTIME_OLD: 'Se pueden eliminar {count} versión(es) antigua(s) del runtime. Ejecuta: aipex runtime gc',
+  USE_IT: 'use-it: {label} ({harness}): {tokens} tokens antes del reinicio de {window} ({date})',
+  HARDLIMIT_NO_CURRENCY: 'El hardLimit de esta cuenta no tiene moneda, así que no se aplica. Define hardLimit.currency.',
+  READER_NETWORK_NOTE: 'Nota: el lector de uso de {harness} puede usar la red.',
+  NO_SPEND_CEILING: 'Esta cuenta de pago por uso no tiene un tope de gasto (hardLimit) declarado.',
+  READER_PARTIAL: 'Algunas ventanas de uso no se pudieron leer y se omitieron.',
+  LIMITS_READER_ABSENT: 'El lector de uso de {harness} no está instalado en esta máquina.',
+  LIMITS_READER_FORMAT: 'El lector de uso de {harness} no pudo leer la salida (verificado con {version} el {date}); el formato puede haber cambiado.',
+};
+const T = withEs(M, ES);
 export const LIMITS_CODES = Object.keys(M);
 
 /** `{ message_en, message_pt }` for a code; `{date}`, `{path}`, `{command}`, `{count}`, `{harness}` and `{version}` are filled from `vars`. */
 export function limitsMessage(code, vars = {}) {
-  const [en, pt] = M[code] || [code, code];
+  const tuple = T[code] || [code, code, code];
   const fill = (s) => s.replace(/\{(date|path|command|count|harness|version|label|tokens|window)\}/g, (_, k) => vars[k] ?? '');
-  return { message_en: fill(en), message_pt: fill(pt) };
+  return msgObj(tuple, fill);
 }

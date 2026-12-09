@@ -2,6 +2,7 @@
 // (user journal); team file: `.aipex/adjustments.md` (workspace journal, every write needs a human yes).
 // Journal first, then the atomic write, guarded by the hash read at the start (exit 9). Never executes a rule.
 import fs from 'node:fs';
+import { LANGS, L, pick } from './lib/common-i18n.mjs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -19,7 +20,7 @@ import { workspaceId, approvals, isApproved, rootOf } from './lib/adjust-io.mjs'
 
 const USAGE = 'usage: aipex adjust add <rule> [--why text] [--until time] [--kind tone|format|language|naming|commit-style|docs-style|package-manager] [--route "preferHarness=a,b kinds=k"] [--asked-by who] [--quote text]\n'
   + '       aipex adjust list [--effective] | show <id> | edit <id> [--rule R] [--kind K|none] [--why W] [--until T|none] [--route R|none]\n'
-  + '       aipex adjust pause|resume|remove|promote|approve <id>     (all: [--dry-run] [--json] [--workspace <dir>] [--lang en|pt] [--quiet] [--no-color])';
+  + '       aipex adjust pause|resume|remove|promote|approve <id>     (all: [--dry-run] [--json] [--workspace <dir>] [--lang en|es|pt] [--quiet] [--no-color])';
 const M = {
   USAGE: [USAGE, USAGE],
   NO_WORKSPACE: ['no AIPe workspace found', 'nenhum workspace AIPe encontrado'],
@@ -43,8 +44,32 @@ const M = {
   Q_YES: ['Apply this change? (y/N)', 'Aplicar esta mudança? (s/N)'],
   TOKEN_SENT: ['approval token written to your terminal only', 'token de aprovação escrito só no seu terminal'],
 };
-const msg = (id, lang) => (M[id] || [id, id])[lang === 'pt' ? 1 : 0];
-const err = (id, extra = {}) => ({ id, message_en: msg(id, 'en'), message_pt: msg(id, 'pt'), ...extra });
+const M_ES = {
+  NO_WORKSPACE: "no se encontró ningún workspace de AIPe",
+  ADJ_MALFORMED: "un archivo de ajustes tiene una línea mal formada; corrígela a mano, no se escribió nada",
+  ADJ_DUPLICATE: "un archivo de ajustes tiene un id o una regla duplicados; no se escribió nada",
+  ADJ_RULE_LENGTH: `la regla debe ser una frase de 1 a ${MAX_RULE} caracteres`,
+  ADJ_RULE_INVISIBLE: "una regla, why, asked-by, quote o route no pueden tener caracteres invisibles o de control (un salto de línea, o U+FE0F después de un emoji); quítalos e inténtalo de nuevo",
+  ADJ_UNKNOWN: "no existe ese id de ajuste (mira `aipex adjust list`)",
+  ADJ_REFUSE_SECRET: "rechazado: la regla tiene texto con forma de secreto, personal o confidencial. Di qué hacer sin el valor (no se escribió nada)",
+  ADJ_REFUSE_COMMAND: "rechazado: un ajuste es una regla, no un comando. Describe el hábito con palabras y ejecuta el comando a mano (no se escribió nada)",
+  ADJ_REFUSE_BOUNDARY: "rechazado: una regla no puede escribir fuera del repositorio ni saltarse una aprobación humana. Mantenla dentro del proyecto (no se escribió nada)",
+  ADJ_REFUSE_SILENT_CHECK: "rechazado: una regla no puede apagar una comprobación que puede fallar en silencio. Propón un flujo más estrecho que la mantenga (no se escribió nada)",
+  ADJ_USE_CONFIG: "esto es configuración (gasto, tope, permisividad o un modelo), no un ajuste: usa aipex config / config-chat. Una preferencia suave de harness puede usar --route (no se escribió nada)",
+  ADJ_BAD_KIND: `kind debe ser uno de: ${KINDS.join(', ')}`,
+  ADJ_BAD_ROUTE: "route debe ser: preferHarness=a,b kinds=x,y",
+  ADJ_BAD_DATE: "until debe ser una fecha o timestamp ISO 8601",
+  ADJ_BUDGET: `los ajustes activos pasarían de ${MAX_ACTIVE} ítems o del presupuesto de la sesión. No se cortó ni se escribió nada: consolida o quita uno, la propuesta los lista`,
+  NEEDS_YES: "este cambio necesita un sí humano (texto libre fuera de las categorías cerradas de --kind, el archivo del equipo o el ítem de otra persona). Ejecútalo en una terminal, o --dry-run y luego AIPEX_HUMAN_APPROVAL=<token>",
+  NOT_CONFIRMED: "no confirmado; no se escribió nada",
+  ADJ_CONCURRENT: "el archivo cambió entretanto; no se escribió nada, ejecútalo de nuevo",
+  Q_YES: "¿Aplicar este cambio? (s/N)",
+  TOKEN_SENT: "token de aprobación escrito solo en tu terminal",
+};
+M.USAGE = [USAGE, USAGE, USAGE];
+for (const k of Object.keys(M)) if (k !== 'USAGE') M[k] = [M[k][0], M[k][1], M_ES[k] ?? M[k][0]];
+const msg = (id, lang) => pick(M[id] || [id, id, id], lang);
+const err = (id, extra = {}) => ({ id, message_en: msg(id, 'en'), message_pt: msg(id, 'pt'), message_es: msg(id, 'es'), ...extra });
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const read = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
 const VALUE = new Set(['--why', '--until', '--route', '--asked-by', '--quote', '--rule', '--kind', '--workspace', '--lang']);
@@ -73,10 +98,10 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   const lang = (o && o.lang) || envLang(env);
   const json = o ? !!o.json : argv.includes('--json');
   const emit = (ok, data, errors, needsApproval = null, warnings = []) => log(JSON.stringify({ ok, command: `adjust ${verb}`, schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
-  const fail = (code, e) => { if (json) emit(false, null, [e]); else elog(`${e.id}: ${e[`message_${lang === 'pt' ? 'pt' : 'en'}`]}`); return code; };
+  const fail = (code, e) => { if (json) emit(false, null, [e]); else elog(`${e.id}: ${e[`message_${lang}`]}`); return code; };
   const VERBS = ['add', 'list', 'show', 'edit', 'pause', 'resume', 'remove', 'promote', 'approve'];
   const needId = ['show', 'edit', 'pause', 'resume', 'remove', 'promote', 'approve'].includes(verb);
-  if (!o || !VERBS.includes(verb) || (o.lang && !['en', 'pt'].includes(o.lang)) || (verb === 'add' ? o.pos.length !== 1 : needId ? o.pos.length !== 1 : o.pos.length)) return fail(2, err('USAGE'));
+  if (!o || !VERBS.includes(verb) || (o.lang && !LANGS.includes(o.lang)) || (verb === 'add' ? o.pos.length !== 1 : needId ? o.pos.length !== 1 : o.pos.length)) return fail(2, err('USAGE'));
   const ws = o.workspace ? path.resolve(o.workspace) : findWorkspace(env);
   if (!ws) return fail(3, err('NO_WORKSPACE'));
   const at = nowMs(undefined, env);
@@ -99,7 +124,7 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
       const data = { items: eff.items.map(view), notices: eff.notices, conflicts: eff.conflicts };
       if (json) emit(true, data, [], null, warn);
       else {
-        if (!eff.items.length) log(lang === 'pt' ? 'Nenhum ajuste ainda. Adicione: aipex adjust add "<regra>" --kind <categoria> --why "<motivo>"' : 'No adjustments yet. Add one: aipex adjust add "<rule>" --kind <category> --why "<reason>"');
+        if (!eff.items.length) log(L(lang, 'No adjustments yet. Add one: aipex adjust add "<rule>" --kind <category> --why "<reason>"', 'Nenhum ajuste ainda. Adicione: aipex adjust add "<regra>" --kind <categoria> --why "<motivo>"', 'Aún no hay ajustes. Añade uno: aipex adjust add "<regla>" --kind <categoría> --why "<motivo>"'));
         for (const i of eff.items) log(`${i.id} [${i.source}, ${i.expired ? 'expired' : i.state}] ${i.rule}${i.until ? ` (until ${i.until})` : ''}${i.overrides ? ` (overrides team ${i.overrides})` : ''}${i.state === 'active' && !okd(i) ? ` (awaiting your yes: aipex adjust approve ${i.id})` : ''}${i.conflict ? ' (CONFLICT)' : ''}`);
         for (const n of eff.notices) log(`notice: ${n}`);
         if (eff.conflicts.length) log(`conflict: ${eff.conflicts.join(', ')} contradict each other: pause, edit or remove one`);
@@ -200,7 +225,8 @@ export function cli(argv, { log: rawLog = console.log, err: rawErr = console.err
   const summary = `${op} ${target ? target.id : ''} (${writeSource}): ${to || from}`;
   // 040 R2: say which rule asked for the yes, not only that one is needed
   const WHY_PT = { 'free text': 'texto livre', 'git, verification or other people': 'git, verificação ou outras pessoas' };
-  const yes = () => { const team = toSource === 'team' || source === 'team'; const en = team ? 'it touches the team file' : hint ? `the rule is ${hint}` : 'it is someone else\'s item or an approval'; const pt = team ? 'mexe no arquivo do time' : hint ? `a regra é ${WHY_PT[hint]}` : 'é o item de outra pessoa ou uma aprovação'; const e = err('NEEDS_YES'); return { ...e, message_en: `${e.message_en} Reason: ${en}.`, message_pt: `${e.message_pt} Motivo: ${pt}.` }; };
+  const WHY_ES = { 'free text': 'texto libre', 'git, verification or other people': 'git, verificación u otras personas' };
+  const yes = () => { const team = toSource === 'team' || source === 'team'; const en = team ? 'it touches the team file' : hint ? `the rule is ${hint}` : 'it is someone else\'s item or an approval'; const pt = team ? 'mexe no arquivo do time' : hint ? `a regra é ${WHY_PT[hint]}` : 'é o item de outra pessoa ou uma aprovação'; const es = team ? 'toca el archivo del equipo' : hint ? `la regla es ${WHY_ES[hint]}` : 'es el ítem de otra persona o una aprobación'; const e = err('NEEDS_YES'); return { ...e, message_en: `${e.message_en} Reason: ${en}.`, message_pt: `${e.message_pt} Motivo: ${pt}.`, message_es: `${e.message_es} Motivo: ${es}.` }; };
   if (o.dryRun) {
     let issued = false;
     if (needs) { const r = issueApproval(changeId, { env, now: at, bind: `adjust:${hash}`, ...(terminal ? { terminal } : {}) }); if (!r.ok) return fail(5, yes()); issued = true; }

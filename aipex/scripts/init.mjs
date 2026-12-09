@@ -3,7 +3,7 @@
 // journaled change at the user layer; never the workspace layer. Prompts read an injected line list in tests.
 import fs from 'node:fs';
 import path from 'node:path';
-import { lang as envLang } from './lib/common-i18n.mjs';
+import { lang as envLang, isLang, L as LL } from './lib/common-i18n.mjs';
 import { nowMs, loadEffectiveConfig } from './lib/config-core.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGapFixable } from './lib/route-core.mjs';
@@ -13,41 +13,60 @@ import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
 import { validateAnswers, planChange, answersChangeId, accountId, SECTIONS, ANSWERS_SCHEMA, BILLING_KINDS } from './lib/onboard-core.mjs';
 import { detectHarnesses, loadOffers, makeReader, makeAsk, askAccount, answeredByPerson } from './lib/onboard-ask.mjs';
 
-const PT_KEYS = {
-  'policy.preset': 'perfil', 'policy.permissiveness': 'liberdade para decidir', 'policy.caps.parallel.max': 'tarefas ao mesmo tempo',
-  'policy.leadership.mode': 'modo de liderança', 'policy.leadership.harness': 'quem lidera', 'policy.leadership.harnesses': 'ordem da liderança',
-  'policy.harnesses.disabled': 'assistentes desligados', 'policy.neverUse': 'modelos proibidos',
+// 043: plain words of the diff, one block per language (en has none: it shows the raw keys). Adding a language = one block.
+const LOC = {
+  pt: {
+    keys: { 'policy.preset': 'perfil', 'policy.permissiveness': 'liberdade para decidir', 'policy.caps.parallel.max': 'tarefas ao mesmo tempo',
+      'policy.leadership.mode': 'modo de liderança', 'policy.leadership.harness': 'quem lidera', 'policy.leadership.harnesses': 'ordem da liderança',
+      'policy.harnesses.disabled': 'assistentes desligados', 'policy.neverUse': 'modelos proibidos' },
+    fields: { harness: 'assistente', label: 'nome', billing: 'como paga', plan: 'plano', windows: 'janelas de uso', pool: 'compartilhada com equipe', hardLimit: 'limite de gasto', approver: 'quem aprova', answeredAt: 'respondida em', answeredBy: 'respondida por' },
+    account: (l) => `conta "${l}"`, mix: (k) => `mistura de ${k}`, approverYou: 'quem aprova: você', approver: (n) => `quem aprova: ${n}`,
+    billing: { subscription: 'Assinatura', 'api-company': 'Pago por uso, pela empresa', 'api-personal': 'Pago por uso, por você', free: 'Plano gratuito', local: 'Modelo nesta máquina', unknown: 'Não sei' },
+    preset: { liberal: 'Qualidade', moderate: 'Equilíbrio', conservative: 'Economia' },
+    words: { strongest: 'um só, no modelo mais forte', multimodel: 'vários, em ordem', human: 'você', self: 'você', week: 'semana', day: 'dia', month: 'mês' },
+    perm: ['Sempre perguntar', 'Perguntar antes do que é caro', 'Decidir e avisar', 'Decidir dentro dos limites'],
+    yes: 'sim', no: 'não', date: (d, h) => `${d.dd}/${d.mm}/${d.yyyy} ${h}`,
+  },
+  es: {
+    keys: { 'policy.preset': 'perfil', 'policy.permissiveness': 'libertad para decidir', 'policy.caps.parallel.max': 'tareas a la vez',
+      'policy.leadership.mode': 'modo de liderazgo', 'policy.leadership.harness': 'quién lidera', 'policy.leadership.harnesses': 'orden del liderazgo',
+      'policy.harnesses.disabled': 'asistentes apagados', 'policy.neverUse': 'modelos prohibidos' },
+    fields: { harness: 'asistente', label: 'nombre', billing: 'cómo paga', plan: 'plan', windows: 'ventanas de uso', pool: 'compartida con equipo', hardLimit: 'límite de gasto', approver: 'quién aprueba', answeredAt: 'respondida el', answeredBy: 'respondida por' },
+    account: (l) => `cuenta "${l}"`, mix: (k) => `mezcla de ${k}`, approverYou: 'quién aprueba: tú', approver: (n) => `quién aprueba: ${n}`,
+    billing: { subscription: 'Suscripción', 'api-company': 'Pago por uso, por la empresa', 'api-personal': 'Pago por uso, por ti', free: 'Plan gratuito', local: 'Modelo en esta máquina', unknown: 'No lo sé' },
+    preset: { liberal: 'Calidad', moderate: 'Equilibrio', conservative: 'Economía' },
+    words: { strongest: 'uno solo, en el modelo más fuerte', multimodel: 'varios, en orden', human: 'tú', self: 'tú', week: 'semana', day: 'día', month: 'mes' },
+    perm: ['Preguntar siempre', 'Preguntar antes de lo caro', 'Decidir y avisar', 'Decidir dentro de los límites'],
+    yes: 'sí', no: 'no', date: (d, h) => `${d.dd}/${d.mm}/${d.yyyy} ${h}`,
+  },
 };
-const PT_FIELDS = { harness: 'assistente', label: 'nome', billing: 'como paga', plan: 'plano', windows: 'janelas de uso', pool: 'compartilhada com equipe', hardLimit: 'limite de gasto', approver: 'quem aprova', answeredAt: 'respondida em', answeredBy: 'respondida por' };
-/** Plain-words name of a changed key for the pt diff: never a raw key and never the English word "account". */
-function ptLabel(key, accountLabel, field, approvers = {}) {
-  if (accountLabel) { const f = String(field || '').replace(/^\./, ''); return f ? `conta "${accountLabel}": ${PT_FIELDS[f] || f}` : `conta "${accountLabel}"`; }
-  if (PT_KEYS[key]) return PT_KEYS[key];
-  if (key.startsWith('policy.mix.')) return `mistura de ${key.slice(11)}`;
-  if (key.startsWith('approvers.')) return key === 'approvers.self' ? 'quem aprova: você' : `quem aprova: ${(approvers[key.slice(10)] && approvers[key.slice(10)].label) || key.slice(10)}`;
+/** Plain-words name of a changed key for the diff: never a raw key and never the English word "account". */
+function locLabel(lang, key, accountLabel, field, approvers = {}) {
+  const L = LOC[lang];
+  if (accountLabel) { const f = String(field || '').replace(/^\./, ''); return f ? `${L.account(accountLabel)}: ${L.fields[f] || f}` : L.account(accountLabel); }
+  if (L.keys[key]) return L.keys[key];
+  if (key.startsWith('policy.mix.')) return L.mix(key.slice(11));
+  if (key.startsWith('approvers.')) return key === 'approvers.self' ? L.approverYou : L.approver((approvers[key.slice(10)] && approvers[key.slice(10)].label) || key.slice(10));
   return key;
 }
-const PT_BILLING = { subscription: 'Assinatura', 'api-company': 'Pago por uso, pela empresa', 'api-personal': 'Pago por uso, por você', free: 'Plano gratuito', local: 'Modelo nesta máquina', unknown: 'Não sei' };
-const PT_PRESET = { liberal: 'Qualidade', moderate: 'Equilíbrio', conservative: 'Economia' };
-const PT_WORDS = { strongest: 'um só, no modelo mais forte', multimodel: 'vários, em ordem', human: 'você', self: 'você', week: 'semana', day: 'dia', month: 'mês' };
-const PT_PERM = ['Sempre perguntar', 'Perguntar antes do que é caro', 'Decidir e avisar', 'Decidir dentro dos limites'];
 const pad = (n) => String(n).padStart(2, '0');
-/** Plain-words value for the pt diff: the words of the questions, a dd/mm/aaaa hh:mm date (UTC), sim/não. */
-function ptValue(key, v, approvers = {}) {
+/** Plain-words value for the diff: the words of the questions, a dd/mm/aaaa hh:mm date (UTC), yes/no in the language. */
+function locValue(lang, key, v, approvers = {}) {
+  const L = LOC[lang];
   if (/\.approver$/.test(key) && typeof v === 'string' && v !== 'self') return (approvers[v] && approvers[v].label) || v;
   if (v === null || v === undefined) return '-';
-  if (typeof v === 'boolean') return v ? 'sim' : 'não';
-  if (Array.isArray(v)) return v.length ? v.map((x) => ptValue(key, x)).join(', ') : '-';
+  if (typeof v === 'boolean') return v ? L.yes : L.no;
+  if (Array.isArray(v)) return v.length ? v.map((x) => locValue(lang, key, x)).join(', ') : '-';
   if (typeof v === 'object') {
-    if (v.amount !== undefined) return `${v.amount}/${PT_WORDS[v.per] || v.per}`;
+    if (v.amount !== undefined) return `${v.amount}/${L.words[v.per] || v.per}`;
     if (typeof v.label === 'string') return v.label;
     return JSON.stringify(v);
   }
-  if (typeof v === 'number') return key === 'policy.permissiveness' ? PT_PERM[v] || String(v) : String(v);
-  if (/\.billing$/.test(key)) return PT_BILLING[v] || v;
-  if (key === 'policy.preset') return PT_PRESET[v] || v;
-  if (/^\d{4}-\d\d-\d\dT/.test(v)) { const d = new Date(v); return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; }
-  return PT_WORDS[v] || v;
+  if (typeof v === 'number') return key === 'policy.permissiveness' ? L.perm[v] || String(v) : String(v);
+  if (/\.billing$/.test(key)) return L.billing[v] || v;
+  if (key === 'policy.preset') return L.preset[v] || v;
+  if (/^\d{4}-\d\d-\d\dT/.test(v)) { const d = new Date(v); return L.date({ dd: pad(d.getUTCDate()), mm: pad(d.getUTCMonth() + 1), yyyy: d.getUTCFullYear() }, `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`); }
+  return L.words[v] || v;
 }
 const isObjLike = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const VALUE = { '--only': 'only', '--answers': 'answers', '--harness': 'harness', '--lang': 'lang' };
@@ -60,7 +79,7 @@ const parse = (argv) => {
     else if (VALUE[a] && argv[i + 1] !== undefined) o[VALUE[a]] = argv[++i];
     else return null;
   }
-  if ((o.lang && !['en', 'pt'].includes(o.lang)) || (o.only && !SECTIONS.includes(o.only))) return o.only && !SECTIONS.includes(o.only) ? { sectionBad: o.only } : null;
+  if ((o.lang && !isLang(o.lang)) || (o.only && !SECTIONS.includes(o.only))) return o.only && !SECTIONS.includes(o.only) ? { sectionBad: o.only } : null;
   if (o.answers && (o.full || o.edit || o.only)) return null;
   if (o.template && (o.answers || o.full || o.edit || o.only || o.dryRun)) return null;
   return o;
@@ -92,14 +111,14 @@ export function commit({ o, env, lang, now, log, err, terminal, files, last, ctx
   const label = (key) => {
     const m = /^accounts\[(sha256:[0-9a-f]+)\](.*)$/.exec(key);
     const e = m && (plan.accounts.accounts || []).find((x) => x.id === m[1]);
-    if (lang === 'pt') return ptLabel(key, m && (e && e.label ? e.label : m[1].slice(0, 15)), m && m[2], plan.accounts.approvers || {});
+    if (LOC[lang]) return locLabel(lang, key, m && (e && e.label ? e.label : m[1].slice(0, 15)), m && m[2], plan.accounts.approvers || {});
     return m ? `account "${e && e.label ? e.label : m[1].slice(0, 15)}"${m[2]}` : key;
   };
   const show = (x) => (x === null || x === undefined ? '-' : typeof x === 'string' ? x : JSON.stringify(x));
   if (!o.json) {
     log(onboardText('DIFF_TITLE', lang));
     if (!plan.changes.length && !plan.kept.length) log(`  ${onboardText('DIFF_NONE', lang)}`);
-    for (const c of plan.changes) log(lang === 'pt' ? `  ${label(c.key)}  ${ptValue(c.key, c.from, plan.accounts.approvers || {})} -> ${ptValue(c.key, c.to, plan.accounts.approvers || {})}` : `  ${label(c.key)}  ${show(c.from)} -> ${show(c.to)}`);
+    for (const c of plan.changes) log(LOC[lang] ? `  ${label(c.key)}  ${locValue(lang, c.key, c.from, plan.accounts.approvers || {})} -> ${locValue(lang, c.key, c.to, plan.accounts.approvers || {})}` : `  ${label(c.key)}  ${show(c.from)} -> ${show(c.to)}`);
     for (const k of plan.kept) log(`  ${label(k)}  ${onboardText('KEPT', lang)}`);
     if (derived.leadership && derived.leadership.harness) log(onboardText('SUMMARY_LEAD', lang, { harness: derived.leadership.harness }));
   }

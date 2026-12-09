@@ -1,9 +1,9 @@
-import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from './common-i18n.mjs';
+import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, LAYOUT_OLD_ES, LAYOUT_NEWER_ES, withEs, pick, msgObj } from './common-i18n.mjs';
 // Spec 011 en/pt messages for `aipex spend` and `aipex spend report`.
 const M = {
   USAGE: [
-    'usage: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n       aipex spend report --period week|month [--lang en|pt] [--md|--json]',
-    'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|pt]\n       aipex spend --week [--json] [--lang en|pt]\n       aipex spend report --period week|month [--lang en|pt] [--md|--json]',
+    'usage: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|es|pt]\n       aipex spend --week [--json] [--lang en|es|pt]\n       aipex spend report --period week|month [--lang en|es|pt] [--md|--json]',
+    'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|es|pt]\n       aipex spend --week [--json] [--lang en|es|pt]\n       aipex spend report --period week|month [--lang en|es|pt] [--md|--json]',
   ],
   NO_WORKSPACE: ['No AIPe workspace here: there is no ledger to read.', 'Nenhum workspace AIPe aqui: não há registro para ler.'],
   EFFECTIVE_INVALID: ['The configuration does not validate; see errors.', 'A configuração não valida; veja os erros.'],
@@ -31,5 +31,24 @@ const M = {
   TOP_FRONTS: ['Largest fronts', 'Maiores frentes'],
 };
 
-export const spendMessage = (id) => ({ message_en: (M[id] || [id])[0], message_pt: (M[id] || [id, id])[1] });
-export const spendText = (id, lang = 'en') => spendMessage(id)[lang === 'pt' ? 'message_pt' : 'message_en'];
+const ES = {
+  LAYOUT_OLD: LAYOUT_OLD_ES, LAYOUT_NEWER: LAYOUT_NEWER_ES,
+  USAGE: 'uso: aipex spend [--by front|day|week|account|harness|class] [--front unit|journey] [--since <date>] [--until <date>] [--json] [--lang en|es|pt]\n       aipex spend --week [--json] [--lang en|es|pt]\n       aipex spend report --period week|month [--lang en|es|pt] [--md|--json]',
+  NO_WORKSPACE: 'No hay un workspace de AIPe aquí: no hay registro que leer.',
+  EFFECTIVE_INVALID: 'La configuración no valida; mira los errores.',
+  CAT_JSON: 'El archivo de catálogo del usuario no es un JSON válido.',
+  FRONT_FLAG_ONLY: '--front solo vale con --by front.',
+  LEDGER_BLIND_SPOT: 'El registro solo ve el trabajo que AIPEx enrutó.',
+  UNPRICED: 'Algunas líneas no tenían desglose de tokens ni precio fechado y quedaron sin precio.',
+  NO_OUTCOME: 'No se registró ningún resultado enrutado en este período.',
+  TITLE_SPEND: 'Gastos', TITLE_REPORT: 'Reporte de gastos', TOTAL: 'Total',
+  PERIOD_WEEK: 'semana', PERIOD_MONTH: 'mes',
+  LEVERAGE: 'Aprovechamiento de las suscripciones', IDLE: 'Capacidad ociosa antes del reinicio', CEILINGS: 'Topes de pago por uso (API)',
+  TITLE_WEEK: 'Semana', REPORTED: 'informado', ESTIMATED: 'estimado',
+  BY_CLASS: 'Por clase', BY_HARNESS: 'Por harness',
+  SKIPPED: 'líneas ilegibles del registro omitidas', TOP_FRONTS: 'Frentes más grandes',
+};
+const T = withEs(M, ES);
+export const SPEND_IDS = Object.keys(M);
+export const spendMessage = (id) => msgObj(T[id] || [id, id, id]);
+export const spendText = (id, lang = 'en') => pick(T[id] || [id, id, id], lang);

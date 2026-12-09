@@ -1,6 +1,6 @@
 // Spec 010 §4.2 questions and Spec 012 §7.2 style messages for onboarding, en and pt. Short, plain words.
 // Prompts never carry a default for how an account is paid (Spec 010 §4.2, 012 A33).
-import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './common-i18n.mjs';
+import { NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT, NO_TERMINAL_ES, APPROVAL_STORE_ES, withEs, pick, msgObj } from './common-i18n.mjs';
 import { CONFIG_BUSY_TEXT } from './config-write.mjs';
 const M = {
   // questions
@@ -55,7 +55,7 @@ const M = {
   TEMPLATE_HELP: ['Fill in "billing" for each account, save as a file, then: aipex init --answers <file> --dry-run', 'Preencha "billing" de cada conta, salve como arquivo e rode: aipex init --answers <arquivo> --dry-run'],
   TEMPLATE_HELP_NONE: ['No assistant was detected on this machine, so "accounts" is empty. Install an assistant (or add a row by hand with its "harness" and "billing"), save as a file, then: aipex init --answers <file> --dry-run', 'Nenhum assistente foi detectado nesta máquina, então "accounts" está vazio. Instale um assistente (ou acrescente uma linha à mão com "harness" e "billing"), salve como arquivo e rode: aipex init --answers <arquivo> --dry-run'],
   // errors
-  USAGE: ['usage: aipex init [--full] [--only <section>] [--edit] [--answers <file>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|pt]', 'uso: aipex init [--full] [--only <seção>] [--edit] [--answers <arquivo>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|pt]'],
+  USAGE: ['usage: aipex init [--full] [--only <section>] [--edit] [--answers <file>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|es|pt]', 'uso: aipex init [--full] [--only <seção>] [--edit] [--answers <arquivo>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|es|pt]'],
   NO_TERMINAL: [`${NO_TERMINAL_EN} Or give --answers with an approval token.`, `${NO_TERMINAL_PT} Ou passe --answers com um token de aprovação.`],
   APPROVAL_STORE: [APPROVAL_STORE_EN, APPROVAL_STORE_PT],
   NO_ANSWER: ['No answer was given, so nothing was written.', 'Nenhuma resposta foi dada, então nada foi gravado.'],
@@ -77,10 +77,10 @@ const M = {
   CONFIG_INVALID: ['The configuration does not validate after this change, so the old files were put back.', 'A configuração não passou na checagem depois desta mudança, então os arquivos antigos voltaram.'],
   CONFIG_BUSY: CONFIG_BUSY_TEXT,
   CONFIG_CONCURRENT: ['A configuration file changed while you answered. Nothing was written; run again.', 'Um arquivo de configuração mudou enquanto você respondia. Nada foi gravado; rode de novo.'],
-  ACCOUNT_USAGE: ['usage: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]', 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|pt]'],
+  ACCOUNT_USAGE: ['usage: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|es|pt]', 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|es|pt]'],
   ACCOUNT_AMBIGUOUS: ['Two accounts have this id. Nothing was changed; fix accounts.json by hand.', 'Duas contas têm este id. Nada foi mudado; corrija o accounts.json à mão.'],
   ACCOUNT_UNKNOWN: ['No account matches this id. Use --harness to add one.', 'Nenhuma conta tem esse id. Use --harness para adicionar uma.'],
-  PAUSE_USAGE: ['usage: aipex pause [--reason "<words>"] [--dry-run] [--json] [--lang en|pt] | aipex resume [--dry-run] [--json] [--lang en|pt]', 'uso: aipex pause [--reason "<palavras>"] [--dry-run] [--json] [--lang en|pt] | aipex resume [--dry-run] [--json] [--lang en|pt]'],
+  PAUSE_USAGE: ['usage: aipex pause [--reason "<words>"] [--dry-run] [--json] [--lang en|es|pt] | aipex resume [--dry-run] [--json] [--lang en|es|pt]', 'uso: aipex pause [--reason "<palavras>"] [--dry-run] [--json] [--lang en|es|pt] | aipex resume [--dry-run] [--json] [--lang en|es|pt]'],
   POLICY_UNREADABLE: ['Your user policy file (policy.json, in your AIPEx folder) cannot be read as JSON, so the pause setting was not written. Fix or delete that file, then run this again.', 'O seu arquivo de política de usuário (policy.json, na sua pasta do AIPEx) não pôde ser lido como JSON, então o pause não foi gravado. Conserte ou apague esse arquivo e rode de novo.'],
   PAUSE_PLAN: ['This would set policy.pause to true (pause) in your user folder. Nothing was written.', 'Isto poria policy.pause em true (pausar) na sua pasta de usuário. Nada foi gravado.'],
   RESUME_PLAN: ['This would set policy.pause to false (resume) in your user folder. Nothing was written.', 'Isto poria policy.pause em false (retomar) na sua pasta de usuário. Nada foi gravado.'],
@@ -94,11 +94,92 @@ const M = {
   OWNER_ORDER_INVALID: ['The approval token is not valid for this order.', 'O token de aprovação não vale para esta ordem.'],
 };
 
-/** `{ message_en, message_pt }` for an id; `{key}` and other `{vars}` are filled in. Unknown ids fall back to the id. */
+const ES = {
+  QUICK_INTRO: 'Configuración rápida: una pregunta por cuenta de asistente.',
+  NO_HARNESS: 'No se encontró ningún asistente en esta máquina. Nada que configurar.',
+  Q_BILLING: '¿Cómo pagas la cuenta "{label}"? (asistente: {harness})',
+  Q_BILLING_HINT: 'Ninguna opción viene marcada. Escribe su número.',
+  O_SUB_OTHER: 'Suscripción (otro plan, o no sé cuál)',
+  O_COMPANY: 'Pago por uso, por la empresa',
+  O_PERSONAL: 'Pago por uso, por ti',
+  O_FREE: 'Plan gratuito',
+  O_LOCAL: 'Un modelo en esta máquina',
+  O_UNKNOWN: 'No lo sé',
+  Q_KEEPS: 'Enter conserva: {value}',
+  Q_POOL: '¿Estos créditos se comparten con un equipo? (s/N)',
+  Q_CEILING: '¿Hay un límite de gasto que no se puede pasar? Escribe el valor por día o por mes, como 50/mes. Enter para ninguno.',
+  Q_APPROVER: '¿Quién aprueba el modelo más caro?',
+  Q_APPROVER_LABEL: 'Nombre de esa persona (solo una etiqueta):',
+  Q_HARNESSES: '¿Qué asistentes puedo usar? Números separados por comas, o Enter para todos.',
+  Q_LEAD: '¿Cuál lidera, coordinando a los otros?',
+  Q_LEAD_ONE: '¿Qué asistente lidera? Escribe el número, o Enter para {harness}.',
+  Q_LEAD_MANY: '¿En qué orden? Números separados por comas.',
+  Q_PRESET: '¿Qué es lo más importante?',
+  Q_PERM: '¿Cuánta libertad tengo para decidir solo? Enter conserva el valor del perfil.',
+  Q_CAPS: '¿Cuántas tareas a la vez? Un número, o Enter para el valor del perfil.',
+  Q_NEVER: '¿Algún modelo prohibido? Escribe el nombre del modelo, como modelo-x, o asistente:nivel, como h-a:frontier. Sepáralos con comas. Enter para ninguno.',
+  Q_MIX: '¿Alguna regla de mezcla? Ejemplo: h-a mid=70 strong=30 (el asistente, luego cada grupo con su porcentaje; la suma es 100). Enter para ninguna.',
+  Q_CONFIRM: '¿Guardar estas respuestas? (s/N)',
+  KEY_YOU: 'Tú', KEY_OTHER: 'Otra persona', KEY_NOBODY: 'Nadie',
+  LEAD_ONE: 'Uno solo, en el modelo más fuerte',
+  LEAD_MANY: 'Varios, en orden de preferencia',
+  PRESET_Q: 'Calidad', PRESET_B: 'Equilibrio', PRESET_E: 'Economía',
+  PERM_0: 'Preguntar siempre', PERM_1: 'Preguntar antes de lo caro', PERM_2: 'Decidir y avisar', PERM_3: 'Decidir dentro de los límites',
+  SUMMARY_LEAD: 'Lidera: {harness}, modelo más fuerte',
+  DIFF_TITLE: 'Cambios', DIFF_NONE: 'Nada que cambiar.',
+  KEPT: 'conservado (tu edición)',
+  SAVED: 'Guardado como cambio {id}.',
+  NEXT_CATALOG: 'Siguiente paso: completa "model" en las filas vacías de catalog.json en tu carpeta de usuario de AIPEx y ejecuta: aipex catalog validate',
+  DRY: '[simulacro] No se escribió nada.',
+  TOKEN_SENT: 'Se escribió un token de un solo uso en tu terminal. Ejecuta el mismo comando sin --dry-run, con AIPEX_HUMAN_APPROVAL=<token>.',
+  DRY_NO_TOKEN: '[simulacro] Solo lectura: no se emitió ningún token (sin terminal). No se escribió nada. Para aplicar, ejecuta el mismo comando en una terminal: ahí escribe un token de un solo uso.',
+  DRY_PENDING: 'Asistentes aún sin respuesta de facturación: {list}. Ejecuta: aipex init --answers-template',
+  TEMPLATE_HELP: 'Completa "billing" de cada cuenta, guarda como archivo y ejecuta: aipex init --answers <archivo> --dry-run',
+  TEMPLATE_HELP_NONE: 'No se detectó ningún asistente en esta máquina, así que "accounts" está vacío. Instala un asistente (o añade una fila a mano con su "harness" y "billing"), guarda como archivo y ejecuta: aipex init --answers <archivo> --dry-run',
+  USAGE: 'uso: aipex init [--full] [--only <sección>] [--edit] [--answers <archivo>] [--dry-run] [--answers-template] [--harness <h>] [--json] [--lang en|es|pt]',
+  NO_TERMINAL: `${NO_TERMINAL_ES} O pasa --answers con un token de aprobación.`,
+  APPROVAL_STORE: APPROVAL_STORE_ES,
+  NO_ANSWER: 'No se dio ninguna respuesta, así que no se escribió nada.',
+  NOT_CONFIRMED: 'No se confirmó, así que no se escribió nada.',
+  APPROVAL_REQUIRED: 'Estas respuestas necesitan el sí de una persona. Ejecuta con --dry-run en una terminal para recibir un token.',
+  APPROVAL_INVALID: 'El token de aprobación no vale para este archivo de respuestas.',
+  ANSWERS_FILE: 'El archivo de respuestas no existe o no es un JSON válido.',
+  ANSWER_SCHEMA: 'El archivo de respuestas debe decir "schema": "aipex/answers/1".',
+  ANSWER_BILLING_MISSING: 'La cuenta `{key}` no tiene `billing`. No hay valor por defecto: di cómo se paga.',
+  ANSWER_BILLING_INVALID: '`{key}` no es una de las opciones de facturación.',
+  ANSWER_PLAN_UNKNOWN: '`{key}` no es un plan que se ofrezca para este asistente.',
+  ANSWER_PLAN_BILLING: '`{key}`: solo una suscripción tiene plan.',
+  ANSWER_POOL_BILLING: '`{key}`: solo los créditos de API de la empresa se pueden compartir.',
+  ANSWER_HARNESS_UNKNOWN: '`{key}` cita un asistente que el catálogo no conoce.',
+  ANSWER_RANGE: '`{key}` está fuera del rango permitido.',
+  ANSWER_TYPE: '`{key}` tiene un tipo de valor incorrecto.',
+  ANSWER_MIX_SUM: 'La mezcla de `{key}` no suma 100.',
+  SECTION_UNKNOWN: 'Sección `{key}` desconocida o aún no admitida.',
+  CONFIG_INVALID: 'La configuración no pasó la revisión después de este cambio, así que se restauraron los archivos antiguos.',
+  CONFIG_CONCURRENT: 'Un archivo de configuración cambió mientras respondías. No se escribió nada; ejecútalo de nuevo.',
+  ACCOUNT_USAGE: 'uso: aipex account add [--id <id> | --harness <h> [--identifier <x>] [--label <l>]] [--dry-run] [--json] [--lang en|es|pt]',
+  ACCOUNT_AMBIGUOUS: 'Dos cuentas tienen este id. No se cambió nada; corrige accounts.json a mano.',
+  ACCOUNT_UNKNOWN: 'Ninguna cuenta tiene ese id. Usa --harness para añadir una.',
+  PAUSE_USAGE: 'uso: aipex pause [--reason "<palabras>"] [--dry-run] [--json] [--lang en|es|pt] | aipex resume [--dry-run] [--json] [--lang en|es|pt]',
+  POLICY_UNREADABLE: 'Tu archivo de política de usuario (policy.json, en tu carpeta de AIPEx) no se pudo leer como JSON, así que no se escribió el pause. Corrige o elimina ese archivo y ejecútalo de nuevo.',
+  PAUSE_PLAN: 'Esto pondría policy.pause en true (pausar) en tu carpeta de usuario. No se escribió nada.',
+  RESUME_PLAN: 'Esto pondría policy.pause en false (reanudar) en tu carpeta de usuario. No se escribió nada.',
+  Q_PAUSE: '¿Pausar AIPEx? No se abrirá nada nuevo hasta que reanudes. (s/N)',
+  Q_RESUME: '¿Reanudar AIPEx? Puede volver a abrirse trabajo nuevo. (s/N)',
+  PAUSE_DONE: 'AIPEx está en pausa (cambio {id}). Para liberarlo: aipex resume',
+  RESUME_DONE: 'AIPEx volvió a trabajar (cambio {id}).',
+  PAUSE_ALREADY: 'AIPEx ya está en pausa. No se cambió nada.',
+  RESUME_ALREADY: 'AIPEx no está en pausa. No se cambió nada.',
+  OWNER_ORDER_REQUIRED: `${NO_TERMINAL_ES} Solo el dueño pausa o reanuda AIPEx: responde que sí allí, o usa --dry-run allí para recibir un token.`,
+  OWNER_ORDER_INVALID: 'El token de aprobación no vale para esta orden.',
+};
+const T = withEs(M, ES);
+
+/** `{ message_en, message_pt, message_es }` for an id; `{key}` and other `{vars}` are filled in. Unknown ids fall back to the id. */
 export function onboardMessages(id, vars = {}) {
-  const [en, pt] = M[id] || [id, id];
-  const fill = (s) => s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
-  return { message_en: fill(en), message_pt: fill(pt) };
+  const tuple = T[id] || [id, id, id];
+  const fill = (x) => x.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
+  return msgObj(tuple, fill);
 }
-export const onboardText = (id, lang, vars) => onboardMessages(id, vars)[`message_${lang === 'pt' ? 'pt' : 'en'}`];
+export const onboardText = (id, lang, vars) => onboardMessages(id, vars)[`message_${lang}`] || onboardMessages(id, vars).message_en;
 export const ONBOARD_IDS = Object.keys(M);

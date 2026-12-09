@@ -14,7 +14,7 @@ import { fileBody, applyChange, readUserFiles, acquireConfigLock, CONFIG_BUSY_TE
 import { shippedCatalog, mergeCatalog, validateCatalog } from './lib/catalog.mjs';
 import { issueApproval, checkApproval, consumeApproval } from './lib/approvals.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
-import { lang as envLang } from './lib/common-i18n.mjs';
+import { lang as envLang, isLang, L } from './lib/common-i18n.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { makeReader, makeAsk } from './lib/onboard-ask.mjs';
 import { KEY_DOCS } from './lib/config-keys.mjs';
@@ -65,12 +65,54 @@ const M = {
   ADJ_UNDO_WRITE: [3, '`{key}` could not be written back (read-only or in use); nothing was changed.', '`{key}` não pôde ser gravado de volta (somente leitura ou em uso); nada foi alterado.'],
   PROFILE_EXISTS: [3, 'The profile or file `{key}` already exists.', 'O perfil ou arquivo `{key}` já existe.'],
 };
+const RT = ' Un token de aprobación que usaste ya se gastó: ejecuta con --dry-run de nuevo para obtener otro y repite.';
+const M_ES = {
+  USAGE: 'Uso: aipex config set <clave> <valor> [--layer L] [--why "..."] [--expires 2h] [--dry-run] | aipex explain <clave> | aipex history | aipex undo [id] | aipex profile list|use|diff|create | aipex export [--out f] | aipex overrides list|cancel <id>|extend <id> <duración> | aipex config get|unset <clave> | aipex reset [--layer L] [--keys glob] | aipex import <archivo> | aipex validate | aipex config migrate',
+  UNKNOWN_KEY: '`{key}` no es una configuración.{hint}',
+  UNKNOWN_PROFILE: '`{key}` no es un perfil.',
+  UNKNOWN_CHANGE: 'No existe el cambio `{key}` para deshacer.',
+  UNKNOWN_OVERRIDE: 'No existe la sobrescritura activa `{key}`.',
+  LAYER_NOT_ALLOWED: '`{key}` no se puede escribir en esta capa.',
+  ACCOUNT_KEY: '`{key}` es un dato de tu cuenta: lo respondes tú, con `aipex account add`, nunca por aquí.',
+  PAUSE_KEY: 'Solo `aipex pause` y `aipex resume` cambian `{key}`.',
+  EXEC_KEY: '`{key}` ejecuta un comando: edita a mano tu config.json de usuario.',
+  SECRET_IN_CONFIG: 'El valor de `{key}` parece un secreto, así que se rechaza.',
+  FILE_UNREADABLE: '`{key}` no es un JSON legible; corrígelo o elimínalo.',
+  OTHER_WORKSPACE: '`{key}` es de otro workspace: ejecútalo dentro de él (o con --workspace).',
+  NO_STATE_DIR: 'No hay un workspace de AIPe aquí para la capa workspace.',
+  CONFIG_INVALID: 'La configuración no cargaría con este cambio, así que se rechaza.',
+  CONFIG_CONCURRENT: 'Un archivo cambió durante la ejecución; ejecútalo de nuevo.',
+  RESET_BUSY: 'Otro proceso de aipex está escribiendo la configuración ahora mismo. No se eliminó nada.'+RT,
+  RESET_CONCURRENT: 'Un archivo cambió durante la ejecución (CONFIG_CONCURRENT). No se eliminó nada.'+RT,
+  RESET_MOVE_FAILED: 'El sistema rechazó mover los archivos ({key}). No se eliminó nada.'+RT,
+  RESET_JOURNAL_FAILED: 'No se pudo registrar el cambio en el diario ({key}), así que todo volvió a su lugar. No se eliminó nada.'+RT,
+  RESET_STRANDED: 'El reset se detuvo y algunos archivos no se pudieron devolver. Están a salvo en `{key}`: copia a mano el contenido de `{key}` de vuelta a la carpeta de aipex que contiene `state/` (por ejemplo, `{key}/state/overrides.json` va a `<carpeta de aipex>/state/overrides.json`, y no a `state/state/`). Un token de aprobación que usaste ya se gastó: ejecuta con --dry-run de nuevo para obtener otro.',
+  EXPIRES_BAD: '`{key}` no es un momento futuro (30m, 2h, 1d, fri, eod, eow o ISO 8601).',
+  EXPIRES_TOO_LONG: 'Un cambio temporal dura como máximo 7 días cuando aumenta y 30 cuando reduce; para más, haz una edición normal (sin --expires).',
+  EXPIRES_REQUIRED: '`{key}` es solo temporal: indica --expires.',
+  WHY_REQUIRED: 'Un cambio hecho por la IA (`--via skill`) necesita --why.',
+  APPROVAL_REQUIRED: 'Esto necesita tu sí. Ejecútalo en una terminal, o ejecútalo con --dry-run en una terminal y repite con AIPEX_HUMAN_APPROVAL=<token>. No se escribió nada.',
+  APPROVAL_INVALID: 'El token de aprobación no vale para este cambio. No se escribió nada.',
+  UNDO_UNSUPPORTED: '`{key}` no se puede deshacer con este comando (los cambios de cuenta y catálogo guardan una copia en tu carpeta de estado de usuario).',
+  ADJ_UNDO_SCOPE: '`{key}` no es un ajuste de este workspace, o su archivo no es uno de los dos archivos de ajustes: no se tocó nada.',
+  ADJ_UNDO_CHANGED: '`{key}` cambió después de ese ajuste (o el archivo no se puede leer, o el ítem restaurado no cabría); deshacer lo sobrescribiría, así que no se escribió nada.',
+  ADJ_UNDO_APPROVE: '`{key}` no tiene un cambio de línea que deshacer (una aprobación o una edición sin efecto); usa `aipex adjust pause` o `remove`.',
+  IMPORT_BAD: '`{key}` no es un archivo de preset válido de AIPEx (un JSON común, regular, de menos de 64 KB, schema aipex/preset/1).',
+  IMPORT_KEY: '`{key}` no es una configuración que un preset pueda traer.',
+  SCHEMA_NEWER: '`{key}` lo escribió una versión más nueva de AIPEX. Actualiza antes de editar.',
+  SCHEMA_OLD: '`{key}` tiene una versión de schema antigua y no hay paso de migración para ella.',
+  NOT_BUILT: '`{key}` no existe: abriría un editor, así que queda para la edición a mano.',
+  ADJ_BUDGET: 'Deshacer `{key}` dejaría más de 15 ajustes activos o desbordaría el bloque de la sesión (equipo y local juntos). No se escribió nada: quita o pausa uno antes.',
+  ADJ_UNDO_WRITE: '`{key}` no se pudo escribir de vuelta (solo lectura o en uso); no se cambió nada.',
+  PROFILE_EXISTS: 'El perfil o archivo `{key}` ya existe.',
+};
+for (const k of Object.keys(M)) M[k] = [...M[k].slice(0, 3), M_ES[k] ?? M[k][1]];
 
 class Fail extends Error { constructor(id, key = '', extra = {}) { super(id); this.id = id; this.key = key; this.extra = extra; } }
 const errorOf = (id, key, extra = {}) => {
-  const [, en, pt] = M[id];
+  const [, en, pt, es] = M[id];
   const fill = (s) => s.split('{key}').join(key).split('{hint}').join(extra.suggest ? ` ${extra.suggest}?` : '');
-  return { id, key: key || null, message_en: fill(en), message_pt: fill(pt) };
+  return { id, key: key || null, message_en: fill(en), message_pt: fill(pt), message_es: fill(es) };
 };
 
 // ---- small helpers
@@ -252,7 +294,7 @@ function gate(ctx, { op, bind, need, judged, data, summary, scope = null }) {
   const say = ctx.o.json ? ctx.err : ctx.log;
   say(summary);
   const q = makeAsk({ reader, log: say, lang: ctx.lang });
-  if (!q.yesNo(ctx.lang === 'pt' ? 'Aplicar? [s/N]' : 'Apply? [y/N]')) return refuse('APPROVAL_REQUIRED');
+  if (!q.yesNo(L(ctx.lang, 'Apply? [y/N]', 'Aplicar? [s/N]', '¿Aplicar? [s/N]'))) return refuse('APPROVAL_REQUIRED');
   return { approvedBy: 'human' };
 }
 
@@ -526,7 +568,7 @@ function explainCmd(ctx, [key]) {
   if (!key) throw new Fail('USAGE');
   const spec = specFor(key) || KEY_PATTERNS().includes(key) && keySpec(key.replaceAll('*', 'free'));
   if (!spec) throw new Fail('UNKNOWN_KEY', key, { suggest: suggest(key) });
-  const [risk, en, pt] = KEY_DOCS[spec.key];
+  const [risk, en, pt, es] = KEY_DOCS[spec.key];
   const none = Object.fromEntries(['policy', 'config', 'accounts', 'plans', 'overrides'].map((n) => [userPath(ctx.env, n), null]));
   const def = flatEffective(load(ctx, { overlay: none }).effective);
   const r = loadEffectiveConfig({ workspace: ctx.workspace, env: ctx.env, now: ctx.now });
@@ -540,11 +582,11 @@ function explainCmd(ctx, [key]) {
   const allowed = spec.t === 'enum' ? spec.values.join(' | ') : spec.t === 'int' || spec.t === 'num' ? `${spec.t === 'int' ? 'integer' : 'number'} ${spec.min ?? ''}..${spec.max ?? ''}`
     : spec.t === 'bool' ? 'true | false' : spec.t === 'arr' ? `list${spec.values ? ` of ${spec.values.join(' | ')}` : spec.gate ? ' of <harness or *>:<class or bucket>' : ''}` : spec.t === 'brakes' ? 'list of brakes' : 'text';
   const data = {
-    key, description_en: en, description_pt: pt, risk, allowed, default: under(def), layers: spec.layers,
+    key, description_en: en, description_pt: pt, description_es: es, risk, allowed, default: under(def), layers: spec.layers,
     current: under(now), source: p ? { layer: p.layer, file: p.file, env: p.env, overrideId: p.overrideId } : { layer: 'default' },
   };
-  return out(ctx, data, [key, ctx.lang === 'pt' ? pt : en, `${ctx.lang === 'pt' ? 'valores' : 'values'}: ${allowed}`, `default: ${JSON.stringify(data.default)}`,
-    `${ctx.lang === 'pt' ? 'camadas' : 'layers'}: ${spec.layers.join(', ')}`, `${ctx.lang === 'pt' ? 'atual' : 'current'}: ${JSON.stringify(data.current)} (${data.source.layer}${data.source.file ? ` ${data.source.file}` : ''})`]);
+  return out(ctx, data, [key, L(ctx.lang, en, pt, es), `${L(ctx.lang, 'values', 'valores', 'valores')}: ${allowed}`, `default: ${JSON.stringify(data.default)}`,
+    `${L(ctx.lang, 'layers', 'camadas', 'capas')}: ${spec.layers.join(', ')}`, `${L(ctx.lang, 'current', 'atual', 'actual')}: ${JSON.stringify(data.current)} (${data.source.layer}${data.source.file ? ` ${data.source.file}` : ''})`]);
 }
 
 function historyCmd(ctx, rest) {
@@ -817,8 +859,8 @@ function profileKeys(ctx, name) {
 }
 
 const effectOf = (ctx, name) => {
-  const [, en, pt] = KEY_DOCS['policy.profile'];
-  const text = ctx.lang === 'pt' ? pt : en;
+  const [, en, pt, es] = KEY_DOCS['policy.profile'];
+  const text = L(ctx.lang, en, pt, es);
   const parts = text.slice(text.indexOf(':') + 2).replace(/\.$/, '').split(', ');
   return parts.find((p) => p.startsWith(`${name} `)) || text;
 };
@@ -856,7 +898,7 @@ function profileCmd(ctx, [sub, a, b, ...extra]) {
     const fields = keys.map((key) => {
       const x = base(left, key); const y = right ? base(right, key) : e.get(key) ?? null;
       const doc = docFor(key);
-      return { key, a: x, b: y, effect: key === 'policy.profile' ? `${x ?? '-'}: ${x ? effectOf(ctx, x) : '-'} / ${y ?? '-'}: ${y ? effectOf(ctx, y) : '-'}` : doc ? doc[ctx.lang === 'pt' ? 2 : 1] : key };
+      return { key, a: x, b: y, effect: key === 'policy.profile' ? `${x ?? '-'}: ${x ? effectOf(ctx, x) : '-'} / ${y ?? '-'}: ${y ? effectOf(ctx, y) : '-'}` : doc ? L(ctx.lang, doc[1], doc[2], doc[3]) : key };
     }).filter((f) => !same(f.a, f.b));
     return out(ctx, { a, b: b || 'current', fields }, fields.length ? fields.map((f) => `${f.key}  ${JSON.stringify(f.a)} -> ${JSON.stringify(f.b)}  ${f.effect}`) : ['No difference. / Sem diferença.']);
   }
@@ -1263,7 +1305,7 @@ function validateCmd(ctx, rest) {
     }
   }
   ctx.warnings.push(...warnings);
-  return out(ctx, { valid: !errors.length }, errors.length ? errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`] || e.message_en}`) : ['Valid. / Válido.'], errors.length ? 3 : 0, null, errors);
+  return out(ctx, { valid: !errors.length }, errors.length ? errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`] || e.message_en}`) : [L(ctx.lang, 'Valid.', 'Válido.', 'Válido.')], errors.length ? 3 : 0, null, errors);
 }
 
 /** Every schema is at version 1 and there is no step to run yet: this reports each file and refuses a newer one (012 §7.3). A step table goes here when a schema moves to 2. */
@@ -1280,7 +1322,7 @@ function migrateCmd(ctx, rest) {
       files.push({ layer, file: `${n}.json`, version: v, status });
     }
   }
-  return out(ctx, { files, changed: false }, errors.length ? errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`) : ['Nothing to migrate. / Nada a migrar.'], errors.length ? 3 : 0, null, errors);
+  return out(ctx, { files, changed: false }, errors.length ? errors.map((e) => `${e.id}: ${e[`message_${ctx.lang}`]}`) : [L(ctx.lang, 'Nothing to migrate.', 'Nada a migrar.', 'Nada que migrar.')], errors.length ? 3 : 0, null, errors);
 }
 
 // ---- entry
@@ -1299,7 +1341,7 @@ function parse(argv) {
     else if (VALUE.includes(name) && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) o[camel(name)] = argv[++i];
     else return { o: { json: argv.includes('--json') }, args, bad: true };
   }
-  const bad = (o.lang && !['en', 'pt'].includes(o.lang)) || (o.layer && !LAYERS.includes(o.layer)) || (o.via && !['cli', 'skill'].includes(o.via));
+  const bad = (o.lang && !isLang(o.lang)) || (o.layer && !LAYERS.includes(o.layer)) || (o.via && !['cli', 'skill'].includes(o.via));
   return { o, args, bad };
 }
 

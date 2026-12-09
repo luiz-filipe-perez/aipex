@@ -1,4 +1,4 @@
-import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from './common-i18n.mjs';
+import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, LAYOUT_OLD_ES, LAYOUT_NEWER_ES, withEs, pick, msgObj } from './common-i18n.mjs';
 // Spec 012 §7.2 message catalog for the configuration library, en and pt. Never prints a value.
 const M = {
   LAYOUT_OLD: [LAYOUT_OLD_EN, LAYOUT_OLD_PT],
@@ -43,25 +43,68 @@ VAL_TYPE: ['`{key}` has the wrong type of value.', '`{key}` tem um tipo de valor
   JOURNAL_BROKEN: ['Journal `{key}` is unreadable or contains an invalid entry for `aipex/journal/1`.', 'O journal `{key}` está ilegível ou contém uma entrada inválida para `aipex/journal/1`.'],
 };
 
+const ES = {
+  LAYOUT_OLD: LAYOUT_OLD_ES, LAYOUT_NEWER: LAYOUT_NEWER_ES,
+  VAL_ENUM: '`{key}` tiene un valor fuera de las opciones permitidas.',
+  VAL_RANGE: '`{key}` está fuera del rango permitido.',
+  HARDLIMIT_NO_CURRENCY: 'Falta `{key}`: sin moneda el hardLimit NO se aplica (no hay tope de gasto).',
+  HARDLIMIT_CREDIT_NOT_ENFORCED: '`{key}` es crédito: solo dimensiona la capacidad, el enrutador no aplica tope de gasto para él (usa day o month).',
+  VAL_TYPE: '`{key}` tiene un tipo de valor incorrecto.',
+  VAL_JSON: '`{key}` no es un JSON válido; corrige o elimina el archivo.',
+  VAL_ONEOF: '`{key}` trae `reserveUnits` y `atPct` a la vez; deja solo uno.',
+  LAYER_FORBIDDEN: '`{key}` no puede estar en esta capa. Las cuentas y los aprobadores viven solo en tu carpeta de usuario.',
+  EXEC_FORBIDDEN: 'Se encontró un comando en un archivo compartido (`{key}`). Los comandos solo valen en tu configuración de usuario.',
+  MIX_SUM: 'Las metas de mezcla de `{key}` no suman 100.',
+  UNKNOWN_KEY: '`{key}` no es una configuración.',
+  SCHEMA_NEWER: '`{key}` lo escribió una versión más nueva de AIPEX. Actualiza antes de editar.',
+  GATE_SYNTAX: '`{key}` tiene una puerta que no sigue `<harness o *>:<clase o franja>` ni es un id de peldaño.',
+  POOL_BILLING: '`{key}`: solo los créditos de API de la empresa pueden compartirse.',
+  ACCOUNT_DUPLICATE: '`{key}` repite el id de otra cuenta.',
+  QA_SAME_MODEL: '`policy.qa.differentModel` no puede ser false: el QA siempre corre en otro modelo.',
+  OVERRIDE_UNAPPROVED: 'La sobrescritura `{key}` aumenta gasto o permisividad sin el sí de una persona, así que no se armó nada.',
+  BILLING_UNKNOWN: 'No sé cómo se paga `{key}`, así que no le envío trabajo. Dime cómo pagas.',
+  BILLING_NOT_HUMAN: 'La facturación de `{key}` no vino de una persona, así que cuenta como desconocida.',
+  CAPACITY_UNKNOWN: '`{key}` no tiene tamaño de plan declarado, así que sus frenos usan un plan base, la lectura más estricta.',
+  WORKSPACE_LOOSENS: 'El proyecto pide un `{key}` más flojo que el tuyo; vale el tuyo.',
+  BRAKE_ACTION_RENAMED: '`{key}` dice `stopNew`, ahora `minimum`: cerca del límite AIPEx desacelera en vez de parar. Se conservó tu valor.',
+  LEADERSHIP_EMPTY: 'El liderazgo multimodelo no lista ningún harness, así que el liderazgo se queda en el modelo más fuerte.',
+  UPSTREAM_ABSENT: 'No se encontró ninguna carpeta ni archivo de política upstream; las propuestas se generaron desde la configuración de AIPEx.',
+  UPSTREAM_UNREADABLE: 'Un archivo o carpeta de política upstream no se puede leer o apunta fuera del workspace.',
+  NO_STATE_DIR: 'Esta carpeta no tiene directorio de estado de AIPEx. Ejecuta `aipex` sin comando (eso instala) o `aipex migrate` primero.',
+  CONFLICT_LAYERS: '`{key}` está definido en varias capas con valores distintos; gana `{winner}`.',
+  CATALOG_STALE: 'Los datos del catálogo tienen más de 30 días (actualizado el {date}). Ejecuta: aipex catalog refresh',
+  CATALOG_STALE_MODELS: '{count} modelo(s) nuevo(s) de la revisión {reviewId} aún no están en el catálogo. Ejecuta: aipex catalog apply {reviewId}',
+  PLANS_STALE: 'Los datos de planes tienen más de 30 días (actualizado el {date}).',
+  OVERRIDE_EXPIRING: 'La sobrescritura temporal `{key}` vence en menos de 24 horas ({date}).',
+  OVERRIDE_RAISING_ACTIVE: 'La sobrescritura temporal `{key}` está activa y eleva gasto o permisividad.',
+  CLOCK_SKEW: 'El reloj del sistema retrocedió más de 5 minutos; se conservaron las sobrescrituras activas.',
+  EXEC_IN_SHARED: 'Se encontró un comando en un archivo del proyecto (`{key}`). Los comandos solo valen en tu configuración de usuario.',
+  SECRET_IN_CONFIG: 'Se encontró una cadena con forma de secreto en `{key}`. Quítala y usa una referencia del cofre.',
+  ENV_BILLING_TRAP: 'La variable de entorno `{envVar}` está definida y puede poner `{harness}` ({account}) en pago por uso mientras la cuenta dice suscripción.',
+  SCHEMA_OLD: '`{key}` usa una versión de schema antigua y necesita migración. Ejecuta: aipex config migrate',
+  JOURNAL_BROKEN: 'El journal `{key}` está ilegible o contiene una entrada no válida para `aipex/journal/1`.',
+};
+const T = withEs(M, ES);
+
 // Spec 023 §3.1: the one place the Cortex label lives (`term.cortex`); a rename changes these two strings.
 const TERMS = { 'term.cortex': ['Cortex', 'Córtex'] };
 
 /** The label of a term (`term.cortex`) in `lang` (`en` or `pt`). */
-export const term = (id, lang = 'en') => TERMS[id][lang === 'pt' ? 1 : 0];
+export const term = (id, lang = 'en') => pick(TERMS[id], lang);
 
 const SYNC = {
-  SY_WRITTEN: ['written', 'gravado'], SY_UNCHANGED: ['unchanged', 'inalterado'], SY_WOULD: ['would write', 'simularia'],
-  SY_ABSENT: ['upstream absent', 'upstream ausente'], SY_NODIFF: ['no differences', 'sem diferenças'],
-  SY_CHANGED: ['{n} changed lines', '{n} linhas alteradas'],
+  SY_WRITTEN: ['written', 'gravado', 'escrito'], SY_UNCHANGED: ['unchanged', 'inalterado', 'sin cambios'], SY_WOULD: ['would write', 'simularia', 'escribiría'],
+  SY_ABSENT: ['upstream absent', 'upstream ausente', 'upstream ausente'], SY_NODIFF: ['no differences', 'sem diferenças', 'sin diferencias'],
+  SY_CHANGED: ['{n} changed lines', '{n} linhas alteradas', '{n} líneas modificadas'],
 };
 /** Human text of `aipex sync-upstream` in `lang`; `{n}` is filled from `vars`. */
-export const syncText = (id, lang, vars = {}) => SYNC[id][lang === 'pt' ? 1 : 0].replace(/\{n\}/g, vars.n ?? '');
+export const syncText = (id, lang, vars = {}) => pick(SYNC[id], lang).replace(/\{n\}/g, vars.n ?? '');
 
 /** `{ message_en, message_pt }` for an id; unknown ids fall back to the id itself. */
 export function messages(id, key = '', vars = {}) {
-  const [en, pt] = M[id] || [id, id];
+  const tuple = T[id] || [id, id, id];
   const fill = (s) => s.replace(/\{key\}/g, key).replace(/\{(winner|date|envVar|harness|account|count|reviewId)\}/g, (_, k) => vars[k] ?? '');
-  return { message_en: fill(en), message_pt: fill(pt) };
+  return msgObj(tuple, fill);
 }
 
 export const MESSAGE_IDS = Object.keys(M);

@@ -95,10 +95,34 @@ const T = {
       '  Prefira isto a --no-verify, que desliga todos os ganchos.',
       '',
     ].join('\n'),
+  es: (v, escape) =>
+    [
+      '',
+      '  COMMIT BLOQUEADO: archivos que deben cambiar juntos están solo a medias en el stage.',
+      '',
+      `  En el stage: ${v.present.join(', ')}`,
+      `  Quedó fuera: ${v.missing.join(', ')}`,
+      '',
+      '  Estos archivos se mantienen sincronizados a propósito. Si solo cambia uno,',
+      '  la herramienta que lee el otro sigue con instrucciones viejas, y nada',
+      '  se rompe lo bastante fuerte como para que alguien lo note.',
+      '',
+      '  Qué hacer:',
+      `    1. Lleva el mismo cambio a: ${v.missing.join(', ')}`,
+      `    2. Ponlo en el stage:  git add ${v.missing.join(' ')}`,
+      '    3. Haz commit de nuevo.',
+      '',
+      '  Si solo un archivo necesita cambiar de verdad (una errata, una sección que',
+      '  existe en uno solo), repite el commit así:',
+      `    ${escape}=1 git commit ...`,
+      '  Prefiere esto a --no-verify, que apaga todos los hooks.',
+      '',
+    ].join('\n'),
 };
 const RELEASED = {
   en: `  ${ESCAPE} is set: commit allowed anyway.\n`,
   pt: `  ${ESCAPE} ligado: commit liberado mesmo assim.\n`,
+  es: `  ${ESCAPE} activado: commit permitido de todos modos.\n`,
 };
 
 /** Pure decision: {code, stderr}. */

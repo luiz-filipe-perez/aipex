@@ -2,6 +2,7 @@
 // validates it offline and optionally runs install smoke in a temporary HOME.
 // Reads only the source root, writes only the out folder, makes no network call.
 import fs from 'node:fs';
+import { LANGS } from './lib/common-i18n.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -33,7 +34,7 @@ function parse(argv) {
     else if (!a.startsWith('--') && o.channel === null) o.channel = a;
     else return null;
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) return null;
+  if (o.lang && !LANGS.includes(o.lang)) return null;
   if (o.channel !== 'all' && !CHANNELS.includes(o.channel)) return null;
   return o;
 }

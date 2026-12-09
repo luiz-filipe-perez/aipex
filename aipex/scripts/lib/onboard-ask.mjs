@@ -84,11 +84,11 @@ export function makeAsk({ reader, log, lang }) {
     return null;
   };
   /** y/n; Enter means `fallback` (default no). */
-  const yesNo = (text, fallback = false) => { const l = ask(text); if (l === null) return null; return l === '' ? fallback : /^(y|yes|s|sim)$/i.test(l); };
+  const yesNo = (text, fallback = false) => { const l = ask(text); if (l === null) return null; return l === '' ? fallback : /^(y|yes|s|sim|si|sí)$/i.test(l); };
   return { ask, pick, yesNo, t };
 }
 
-const CEILING = /^(\d+(?:\.\d+)?)\s*\/\s*(day|month|dia|mes|mês)$/i;
+const CEILING = /^(\d+(?:\.\d+)?)\s*\/\s*(day|month|dia|día|mes|mês)$/i;
 /**
  * Questions 3 to 6 for one account. `parts` picks which: `billing` (with the plan, and the pool for company API),
  * `ceiling`, `approver`. `cur` is the stored entry (its human answers are what Enter keeps, never a guess).
@@ -117,7 +117,7 @@ export function askAccount(q, { harness, label, identifier = null, offers = [], 
       const l = q.ask(q.t('Q_CEILING'));
       if (l === null) return null;
       if (l === '') { out.hardLimit = cur && cur.hardLimit ? cur.hardLimit : null; break; }
-      if (/^(none|nenhum)$/i.test(l)) { out.hardLimit = null; break; }
+      if (/^(none|nenhum|ninguno|ninguna)$/i.test(l)) { out.hardLimit = null; break; }
       const m = CEILING.exec(l);
       if (m) { out.hardLimit = { amount: Number(m[1]), per: /^d/i.test(m[2]) ? 'day' : 'month' }; break; }
       if (k === TRIES - 1) return null;

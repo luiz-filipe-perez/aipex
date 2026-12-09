@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // `aipex status` (Spec 024): read-only composition of role, effective config, limits, router, cortex, layout, doctor, agentistics.
 import fs from 'node:fs';
+import { LANGS } from './lib/common-i18n.mjs';
 import { fileURLToPath } from 'node:url';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
@@ -44,7 +45,7 @@ function parseArgs(argv) {
     else if (a === '--quiet') o.quiet = true;
     else if (a === '--json') o.json = true;
     else if (a === '--workspace' && argv[i + 1] !== undefined) o.workspace = argv[++i];
-    else if (a === '--lang' && ['en', 'pt'].includes(argv[i + 1])) o.lang = argv[++i];
+    else if (a === '--lang' && LANGS.includes(argv[i + 1])) o.lang = argv[++i];
     else if (a === '--session' && argv[i + 1] !== undefined && ID_RE.test(argv[i + 1])) o.session = argv[++i];
     else return null;
   }
@@ -422,7 +423,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     return 0;
   } catch (e) {
     const msgText = e && e.message ? e.message : String(e);
-    if (json) emit(false, null, [], [{ id: 'STATUS_ERROR', message_en: msgText, message_pt: msgText }]);
+    if (json) emit(false, null, [], [{ id: 'STATUS_ERROR', message_en: msgText, message_pt: msgText, message_es: msgText }]);
     else err(msgText);
     return 1;
   }

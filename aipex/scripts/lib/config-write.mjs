@@ -55,8 +55,8 @@ export function lastJournaled(env) {
 
 export const fileBody = (name, obj) => `${JSON.stringify({ schema: FILES[name], version: 1, ...obj }, null, 2)}\n`;
 
-/** The one text of `CONFIG_BUSY` (en, pt): config-cmd, onboard-i18n and catalog show this same pair. */
-export const CONFIG_BUSY_TEXT = ['Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.'];
+/** The one text of `CONFIG_BUSY` (en, pt, es): config-cmd, onboard-i18n and catalog show this same pair. */
+export const CONFIG_BUSY_TEXT = ['Another aipex process is writing the configuration right now; run this again in a moment.', 'Outro processo do aipex está gravando a configuração agora; rode de novo em instantes.', 'Otro proceso de aipex está escribiendo la configuración ahora mismo; ejecútalo de nuevo en un momento.'];
 
 const heldConfigLocks = new Map(); // lock file -> depth, so one process may nest the common lock (R2-N5)
 

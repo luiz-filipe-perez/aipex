@@ -38,6 +38,7 @@ import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 
 const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test these yet (2026-12-02)
 import crypto from "node:crypto";
+import { isLang, lang as envLang } from "./scripts/lib/common-i18n.mjs";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock, removeListed };
 
@@ -91,12 +92,31 @@ const T = {
     pathOk: "PATH: ok", pathMissing: "PATH: faltando; ponha voce mesmo esta linha no seu perfil do shell (o AIPEx nunca o edita):", needInstallNotUninstall: "--install nao combina com --uninstall",
     guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
   },
+  es: {
+    claudeMissing: "No se encontró la CLI claude. Ejecuta tú mismo estos comandos:",
+    wrote: "escrito", removed: "bloque eliminado de", unchanged: "sin cambios", deleted: "eliminado",
+    noAipe: "No se encontró el workspace de AIPe (no hay .aipe/ aquí); solo se tratan el plugin y los bloques de AGENTS.md/GEMINI.md.",
+    noGit: "no es un repositorio git; se omitió el hook del pair guard.",
+    alpha: "alfa: aún sin probar en una instalación real (docs/OWNER/ROTEIRO-HARNESSES.md).",
+    dry: "[simulacro]", done: "Listo.", donePending: "Listo, pero el paso del plugin está pendiente: ejecuta los comandos claude de arriba.", noWs: "no se encontró la carpeta del workspace", nextMigrate: "Siguiente paso: aipex migrate --workspace", unknownHarness: "harness desconocido",
+    cfg: "config creada", run: "ejecutando", runtime: "runtime copiado a",
+    hookOutside: "core.hooksPath apunta fuera de este repositorio ({dir}); no se tocó. Para activar el pair guard, añade tú mismo esta línea a tu hook pre-commit:",
+    hookForeign: "el hook pre-commit existente no es un script de shell; no se tocó.",
+    unplugin: "Para quitar el plugin de Claude Code ejecuta:",
+    badFlag: "opción desconocida", needValue: "la opción necesita un valor",
+    kept: "conservado", keptWhy: "(datos del usuario; --uninstall --purge lo elimina mientras no se edite)", edited: "editado después de la instalación",
+    noRuntimeManifest: "el runtime no tiene manifiesto; se dejó en su lugar:", noManifest: "no hay manifiesto de instalación en este workspace; nada que purgar.",
+    noHarness: "--harness auto no encontró ningún harness (sin CLI en el PATH, sin ~/.claude, ~/.codex ni ~/.gemini, sin esa carpeta en el workspace). Pasa --harness claude,codex,gemini de forma explícita.",
+    autoPick: "auto:", needUninstall: "--purge exige --uninstall",
+    shim: "atajo:", shimNoBin: "--install necesita un AIPEX_BIN_DIR absoluto o HOME definido", shimForeign: "existe y no es un atajo de AIPEx; no se tocó", shimWin: "aún no es compatible con Windows",
+    pathOk: "PATH: ok", pathMissing: "PATH: falta; añade tú mismo esta línea a tu perfil de shell (AIPEx nunca lo edita):", needInstallNotUninstall: "--install no se puede combinar con --uninstall",
+    guardNote: "La guarda de modelo se activa sola después del onboarding: cuando una cuenta tenga la facturación conocida, se rechaza lanzar un subagente o un harness sin modelo explícito.",
+  },
 };
 
 export function pickLang(arg, env = process.env) {
-  if (arg === "en" || arg === "pt") return arg;
-  const e = env.AIPEX_LANG || env.LANG || "";
-  return /^pt/i.test(e) ? "pt" : "en";
+  if (isLang(arg)) return arg;
+  return envLang(env);
 }
 
 const version = () => JSON.parse(fs.readFileSync(path.join(MOD_DIR, "package.json"), "utf8")).version;
@@ -475,25 +495,91 @@ export const COMMANDS = {
   "sync-upstream": "proposed upstream policy files", package: "build marketplace packages: gemini|cursor|copilot|all",
 };
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
-export const helpText = () => ["usage: aipex [--lang en|pt] <command> [options]", "", ...Object.entries(COMMANDS).map(([k, v]) => `  ${k.padEnd(14)} ${v}`), "", "Run `aipex <command>` alone for that command's usage. Flag --lang may come before or after the command. --workspace <dir> is accepted only by adjust, config, migrate, status and sync-upstream; the other commands read the AIPEX_WORKSPACE environment variable or search up from the current folder.", "", "No `aipex` on your PATH? Run it as:  node \"" + path.join(MOD_DIR, "install.mjs") + "\" <command>", "or add to your shell profile:       alias aipex='node \"" + path.join(MOD_DIR, "install.mjs") + "\"'"].join("\n");
+// 043: the command list is English (core); a person reads it in their language through these one-line texts.
+const COMMANDS_PT = {
+  install: "(sem comando) instala ou atualiza o AIPEx aqui: --workspace <pasta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (também põe um atalho aipex no PATH)",
+  init: "primeira configuração: contas, limites, roteador (precisa de uma pessoa num terminal)",
+  status: "onde estou: papel, config, limites, roteador, cortex; termina com o próximo passo",
+  doctor: "confere a instalação; --budget, --json",
+  config: "mostra ou muda a configuração efetiva (config show --effective; set, unset, profile, undo...)",
+  limits: "limites do plano por conta",
+  account: "adiciona uma conta (account add)",
+  route: "escolhe assistente e modelo para uma tarefa (route --kind <k>)",
+  adjust: "ajustes do projeto: add, list, show, edit, pause, remove, approve",
+  report: "rascunha um relato de problema: draft, list, show, send (nada é enviado sem o seu sim)",
+  role: "role assert: confere a leitura de volta do papel da sessão",
+  "release-check": "relatório dos portões de release (scripts, não publicado)",
+  migrate: "migra o layout do estado (--dry-run primeiro)",
+  pause: "pausa as regras do AIPEx (resume desfaz)",
+  catalog: "catálogo de modelos", spend: "registro de gastos", value: "registro de valor líquido", learn: "pisos aprendidos", cortex: "worker de raciocínio pesado",
+  handoff: "passagem de liderança", hints: "dicas do Agentistics on|off", agentistics: "adaptador do Agentistics", runtime: "limpeza do runtime (gc)",
+  "sync-upstream": "arquivos de política upstream propostos", package: "monta pacotes de marketplace: gemini|cursor|copilot|all",
+};
+const COMMANDS_ES = {
+  install: "(sin comando) instala o actualiza AIPEx aquí: --workspace <carpeta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (también pone un atajo aipex en el PATH)",
+  init: "primera configuración: cuentas, límites, enrutador (necesita una persona en una terminal)",
+  status: "dónde estoy: rol, config, límites, enrutador, cortex; termina con el siguiente paso",
+  doctor: "revisa la instalación; --budget, --json",
+  config: "muestra o cambia la configuración efectiva (config show --effective; set, unset, profile, undo...)",
+  limits: "límites del plan por cuenta",
+  account: "añade una cuenta (account add)",
+  route: "elige harness y modelo para una tarea (route --kind <k>)",
+  adjust: "ajustes del proyecto: add, list, show, edit, pause, remove, approve",
+  report: "redacta un reporte de problema: draft, list, show, send (no se envía nada sin tu sí)",
+  role: "role assert: verifica la lectura de vuelta del rol de la sesión",
+  "release-check": "reporte de las puertas de release (scripts, no publicado)",
+  migrate: "migra el diseño del estado (--dry-run primero)",
+  pause: "pausa las reglas de AIPEx (resume lo deshace)",
+  catalog: "catálogo de modelos", spend: "registro de gastos", value: "registro de valor neto", learn: "pisos aprendidos", cortex: "worker de razonamiento pesado",
+  handoff: "traspaso de liderazgo", hints: "pistas de Agentistics on|off", agentistics: "adaptador de Agentistics", runtime: "limpieza del runtime (gc)",
+  "sync-upstream": "archivos de política upstream propuestos", package: "construye paquetes de marketplace: gemini|cursor|copilot|all",
+};
+const HELP_TEXT = {
+  en: { usage: "usage: aipex [--lang en|es|pt] <command> [options]",
+    tail: "Run `aipex <command>` alone for that command's usage. Flag --lang may come before or after the command. --workspace <dir> is accepted only by adjust, config, migrate, status and sync-upstream; the other commands read the AIPEX_WORKSPACE environment variable or search up from the current folder.",
+    noPath: "No `aipex` on your PATH? Run it as:  ", alias: "or add to your shell profile:       " },
+  pt: { usage: "uso: aipex [--lang en|es|pt] <comando> [opções]",
+    tail: "Rode `aipex <comando>` sozinho para ver o uso dele. A flag --lang pode vir antes ou depois do comando. --workspace <pasta> só é aceita por adjust, config, migrate, status e sync-upstream; os outros comandos leem a variável de ambiente AIPEX_WORKSPACE ou procuram a partir da pasta atual.",
+    noPath: "Sem `aipex` no seu PATH? Rode assim:  ", alias: "ou ponha no seu perfil do shell:      " },
+  es: { usage: "uso: aipex [--lang en|es|pt] <comando> [opciones]",
+    tail: "Ejecuta `aipex <comando>` solo para ver su uso. La flag --lang puede ir antes o después del comando. --workspace <carpeta> solo la aceptan adjust, config, migrate, status y sync-upstream; los demás comandos leen la variable de entorno AIPEX_WORKSPACE o buscan desde la carpeta actual.",
+    noPath: "¿No tienes `aipex` en el PATH? Ejecútalo así:  ", alias: "o añade a tu perfil de shell:         " },
+};
+export const helpText = (l = "en") => {
+  const h = HELP_TEXT[l] || HELP_TEXT.en;
+  const names = l === "pt" ? COMMANDS_PT : l === "es" ? COMMANDS_ES : {};
+  return [h.usage, "", ...Object.entries(COMMANDS).map(([k, v]) => `  ${k.padEnd(14)} ${names[k] || v}`), "", h.tail, "", h.noPath + "node \"" + path.join(MOD_DIR, "install.mjs") + "\" <" + (l === "en" ? "command" : "comando") + ">", h.alias + "alias aipex='node \"" + path.join(MOD_DIR, "install.mjs") + "\"'"].join("\n");
+};
+const U = {
+  en: { twice: "--workspace given more than once: give it once", install: "unknown command: install. Installing is the default: run `aipex` with no command (aipex --workspace <dir> --harness claude).",
+    unknown: (c, near) => `unknown command: ${c}.${near.length ? ` Did you mean: ${near.join(", ")}?` : ""} Run \`aipex --help\` for the list.`,
+    role: "usage: aipex role assert --want leader|manager|worker [--json] < readback.json", gc: "usage: aipex runtime gc [options]" },
+  pt: { twice: "--workspace informado mais de uma vez: informe uma só vez", install: "comando desconhecido: install. Instalar é o padrão: rode `aipex` sem comando (aipex --workspace <pasta> --harness claude).",
+    unknown: (c, near) => `comando desconhecido: ${c}.${near.length ? ` Quis dizer: ${near.join(", ")}?` : ""} Rode \`aipex --help\` para ver a lista.`,
+    role: "uso: aipex role assert --want leader|manager|worker [--json] < readback.json", gc: "uso: aipex runtime gc [opções]" },
+  es: { twice: "--workspace indicado más de una vez: indícalo una sola vez", install: "comando desconocido: install. Instalar es lo predeterminado: ejecuta `aipex` sin comando (aipex --workspace <carpeta> --harness claude).",
+    unknown: (c, near) => `comando desconocido: ${c}.${near.length ? ` ¿Quisiste decir: ${near.join(", ")}?` : ""} Ejecuta \`aipex --help\` para ver la lista.`,
+    role: "uso: aipex role assert --want leader|manager|worker [--json] < readback.json", gc: "uso: aipex runtime gc [opciones]" },
+};
+const argLang = (argv) => pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined);
 /** 037 R4: `--lang pt status` works like `status --lang pt`. */
 export function hoistGlobals(argv) {
   let i = 0;
   while (["--lang", "--workspace"].includes(argv[i]) && argv[i + 1] !== undefined) i += 2;
   // 041 R9: the flags go after the whole command path, so `--lang pt adjust list` is `adjust list --lang pt`.
-  return i && argv[i] && Object.hasOwn(COMMANDS, argv[i]) ? [...argv.slice(i), ...argv.slice(0, i)] : argv;
+  return i && argv[i] && (Object.hasOwn(COMMANDS, argv[i]) || !argv[i].startsWith("-") || argv[i] === "--help" || argv[i] === "-h") ? [...argv.slice(i), ...argv.slice(0, i)] : argv;
 }
 
 export function run(argv, log = console.log) {
-  if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") { log(helpText()); return 0; }
   argv = hoistGlobals(argv);
+  if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") { log(helpText(argLang(argv))); return 0; }
   // QA-UX-r2 N4: the check and the parsers must read the same value, so a repeated --workspace is refused
-  if (Object.hasOwn(COMMANDS, argv[0]) && argv.filter((x) => x === "--workspace").length > 1) throw new UsageError("--workspace given more than once: give it once");
+  if (Object.hasOwn(COMMANDS, argv[0]) && argv.filter((x) => x === "--workspace").length > 1) throw new UsageError(U[argLang(argv)].twice);
   const wi = argv.indexOf("--workspace"); // 038 R7: a --workspace folder that does not exist is a usage error for every command
   if (wi >= 0 && argv[wi + 1] !== undefined && Object.hasOwn(COMMANDS, argv[0]) && !fs.existsSync(path.resolve(argv[wi + 1])))
-    throw new UsageError(`${T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)].noWs}: ${path.resolve(argv[wi + 1])}`);
+    throw new UsageError(`${T[argLang(argv)].noWs}: ${path.resolve(argv[wi + 1])}`);
   if (argv[0] === "release-check") return releaseCheckCli(argv.slice(1), { log });
-  if (argv[0] === "role" && argv[1] !== "assert") { console.error("usage: aipex role assert --want leader|manager|worker [--json] < readback.json"); return 2; }
+  if (argv[0] === "role" && argv[1] !== "assert") { console.error(U[argLang(argv)].role); return 2; }
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
   if (MANAGE.includes(argv[0])) return manageCli(argv, { log });
@@ -501,8 +587,8 @@ export function run(argv, log = console.log) {
   if (argv[0] === "doctor") return doctorCli(argv.slice(1), { log });
   if (argv[0] === "runtime") {
     if (argv[1] === "gc") return runtimeGcCli(argv.slice(2), { log });
-    if (argv.includes("--json")) log(JSON.stringify({ ok: false, command: "runtime", schemaVersion: 1, data: null, warnings: [], errors: [{ id: "USAGE", message_en: "usage: aipex runtime gc [options]", message_pt: "uso: aipex runtime gc [opções]" }], needsApproval: null }, null, 2));
-    else console.error("usage: aipex runtime gc [options]");
+    if (argv.includes("--json")) log(JSON.stringify({ ok: false, command: "runtime", schemaVersion: 1, data: null, warnings: [], errors: [{ id: "USAGE", message_en: U.en.gc, message_pt: U.pt.gc, message_es: U.es.gc }], needsApproval: null }, null, 2));
+    else console.error(U[argLang(argv)].gc);
     return 2;
   }
   if (argv[0] === "role" && argv[1] === "assert") return roleAssertCli(argv.slice(2), { log });
@@ -524,9 +610,9 @@ export function run(argv, log = console.log) {
   if (argv[0] === "value") return valueCli(argv.slice(1), { log });
   if (argv[0] === "learn") return learnCli(argv.slice(1), { log });
   if (argv[0] && !argv[0].startsWith("-")) {
-    if (argv[0] === "install") throw new UsageError("unknown command: install. Installing is the default: run `aipex` with no command (aipex --workspace <dir> --harness claude).");
+    if (argv[0] === "install") throw new UsageError(U[argLang(argv)].install);
     const near = Object.keys(COMMANDS).filter((c) => c !== "install" && (lev(c, argv[0]) <= 2 || c.startsWith(argv[0])));
-    throw new UsageError(`unknown command: ${argv[0]}.${near.length ? ` Did you mean: ${near.join(", ")}?` : ""} Run \`aipex --help\` for the list.`);
+    throw new UsageError(U[argLang(argv)].unknown(argv[0], near));
   }
   const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
   const o = parseArgs(argv, msg);

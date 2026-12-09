@@ -1,6 +1,7 @@
 // `aipex sync-upstream` (Spec 026): renders proposed model/execution policy YAML files and unified diff.
 // Read-only over `.aipe/`; writes only under `<ws>/.aipex/upstream/`.
 import fs from 'node:fs';
+import { LANGS } from './lib/common-i18n.mjs';
 import path from 'node:path';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
@@ -14,7 +15,7 @@ import { requireLayout1 } from './migrate.mjs';
 
 // Upstream policy files are small YAML; the LCS diff is O(n*m), so refuse anything bigger (N8).
 const MAX_UPSTREAM_BYTES = 1024 * 1024;
-const USAGE = 'usage: aipex sync-upstream [--workspace <dir>] [--include-user] [--dry-run] [--json] [--lang en|pt]';
+const USAGE = 'usage: aipex sync-upstream [--workspace <dir>] [--include-user] [--dry-run] [--json] [--lang en|es|pt]';
 const MODEL_FILE = 'model-policy.yaml';
 const EXEC_FILE = 'execution-policy.yaml';
 
@@ -31,7 +32,7 @@ function parseArgs(argv) {
     else if (a === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else throw new Exit(2, 'USAGE');
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'USAGE');
+  if (o.lang && !LANGS.includes(o.lang)) throw new Exit(2, 'USAGE');
   return o;
 }
 
@@ -166,7 +167,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     return 0;
   } catch (e) {
     if (!(e instanceof Exit)) throw e;
-    const msg = e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE } : messages(e.id, e.extra.detail || '');
+    const msg = e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE, message_es: USAGE } : messages(e.id, e.extra.detail || '');
     const error = { id: e.id, key: e.extra.detail || '', ...msg, hint: '' };
     if (json) emit(false, null, [], [error]);
     else err(e.id === 'USAGE' ? USAGE : `${e.id}: ${error[`message_${lang}`]}`);

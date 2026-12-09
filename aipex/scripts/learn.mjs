@@ -1,6 +1,7 @@
 // `aipex learn status|propose|apply|forget|cortex` (Spec 030). Read-only analysis of the workspace router ledger.
 // Reports work from day one; `apply` stays refused with LEARN_GATE until the data gate of §8 is recorded in learned.json.
 import fs from 'node:fs';
+import { LANGS } from './lib/common-i18n.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { wsPath } from './lib/paths.mjs';
@@ -18,7 +19,7 @@ const USAGE = [
   '       aipex learn apply --id <floor> --quote "<the person\'s words>" [--json]',
   '       aipex learn forget [--id <floor>] [--json]',
   '       aipex learn cortex [--json]',
-  '       (every command takes --lang en|pt)',
+  '       (every command takes --lang en|es|pt)',
 ].join('\n');
 const LINE_MAX = 2048;
 const VALUE = { '--window': 'window', '--id': 'id', '--quote': 'quote', '--lang': 'lang' };
@@ -33,7 +34,7 @@ function parse(argv) {
     else if (VALUE[a] && argv[i + 1] !== undefined) o[VALUE[a]] = argv[++i];
     else throw new Exit(2, 'LEARN_USAGE');
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'LEARN_USAGE');
+  if (o.lang && !LANGS.includes(o.lang)) throw new Exit(2, 'LEARN_USAGE');
   if (o.window !== undefined && !(/^\d+d$/.test(o.window) && Number.parseInt(o.window, 10) >= 14 && Number.parseInt(o.window, 10) <= 90)) throw new Exit(2, 'LEARN_USAGE');
   return o;
 }
@@ -192,7 +193,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   } catch (x) {
     if (!(x instanceof Exit)) throw x;
     const lang = o.lang || envLang(env);
-    const e = { id: x.id, ...(x.id === 'LEARN_USAGE' ? { message_en: USAGE, message_pt: USAGE } : learnMessage(x.id, x.vars)) };
+    const e = { id: x.id, ...(x.id === 'LEARN_USAGE' ? { message_en: USAGE, message_pt: USAGE, message_es: USAGE } : learnMessage(x.id, x.vars)) };
     if (o.json) log(JSON.stringify({ ok: false, command, schemaVersion: 1, data: null, warnings: [], errors: [e], needsApproval: null }, null, 2));
     else err(x.id === 'LEARN_USAGE' ? USAGE : `${x.id}: ${e[`message_${lang}`]}`);
     return x.code;

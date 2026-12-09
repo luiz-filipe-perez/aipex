@@ -2,6 +2,7 @@
 // State lives in the user folder only (`state/limits.json`, aipex/limits-observations/1); nothing is written in a workspace.
 // Raw identities never reach the file: observations carry the hashed accountRef only.
 import fs from 'node:fs';
+import { LANGS, L } from './lib/common-i18n.mjs';
 import { findWorkspace, readUserConfig, atomicWriteJson } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { userPath, userDir, wsPath } from './lib/paths.mjs';
@@ -206,7 +207,7 @@ function humanLine(r, label, lang) {
   const text = r.binding
     ? `${fmt(r.binding.remainingPct)}% left in ${r.binding.window}${['plan', 'none'].includes(r.capacity.source)
       ? ` = ${fmt(r.binding.remainingUnits)} of ${fmt(r.capacity.units)} units` : ''} (${r.origin}, ${r.ageMinutes} min ago)`
-    : r.failure ? `${lang === 'pt' ? limitsMessage(r.failure.code).message_pt : limitsMessage(r.failure.code).message_en} (${r.failure.code})` : r.origin;
+    : r.failure ? `${limitsMessage(r.failure.code)[`message_${lang}`]} (${r.failure.code})` : r.origin;
   const caveats = r.caveats.map((c) => `\n  ${c}: ${limitsMessage(c)[`message_${lang}`]}`).join('');
   return `${head} ${text} · ${r.band}${caveats}`;
 }
@@ -292,7 +293,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       else if (sub === 'ingest' && !a.startsWith('--') || a === '-') o.positional.push(a);
       else throw usage();
     }
-    if (o.lang && !['en', 'pt'].includes(o.lang)) throw usage();
+    if (o.lang && !LANGS.includes(o.lang)) throw usage();
     const ws = findWorkspace(env);
     const r = loadEffectiveConfig({ workspace: ws, env });
     const lang = o.lang || envLang(env);
@@ -313,14 +314,14 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (json) print({ data: result.data });
     else if (result.lines) {
       for (const l of result.lines) log(l);
-      if (!sub && !result.lines.length && !ctx.accounts.length) log(lang === 'pt' ? 'Nenhuma conta ainda. Rode: aipex init (ou aipex account add)' : 'No accounts yet. Run: aipex init (or aipex account add)');
+      if (!sub && !result.lines.length && !ctx.accounts.length) log(L(lang, 'No accounts yet. Run: aipex init (or aipex account add)', 'Nenhuma conta ainda. Rode: aipex init (ou aipex account add)', 'Aún no hay cuentas. Ejecuta: aipex init (o aipex account add)'));
     }
     else log(JSON.stringify(result.data));
     if (!sub) maybeHint({ env, effective: e, tty, json, quiet, lang, log });
     return 0;
   } catch (x) {
     if (!(x instanceof Exit)) throw x;
-    const errors = [{ id: x.id, message_en: x.message, message_pt: x.message }];
+    const errors = [{ id: x.id, message_en: x.message, message_pt: x.message, message_es: x.message }];
     if (json) print({ errors }); else err(x.id === 'USAGE' ? x.message : `${x.id}: ${x.message}`);
     return x.code;
   }

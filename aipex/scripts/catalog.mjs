@@ -1,6 +1,7 @@
-// `aipex catalog show|validate [--json] [--lang en|pt]` (Spec 010 §3.2, §3.4). Read-only. `validate` exits 3
+// `aipex catalog show|validate [--json] [--lang en|es|pt]` (Spec 010 §3.2, §3.4). Read-only. `validate` exits 3
 // on an error (Spec 012 §2.2), 0 with warnings only. The catalog is the shipped data merged with the person's edits.
-import { lang as envLang, NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
+import { lang as envLang, NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT, NO_TERMINAL_ES, APPROVAL_STORE_ES, pick } from './lib/common-i18n.mjs';
+import { LANGS, L as LX } from './lib/common-i18n.mjs';
 import { loadCatalog, validateCatalog } from './lib/catalog.mjs';
 import { costKeys } from './lib/limits-core.mjs';
 import { nowMs, loadEffectiveConfig } from './lib/config-core.mjs';
@@ -14,7 +15,7 @@ import { writeGuarded } from './lib/safe-fs.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-const USAGE = 'usage: aipex catalog show|validate [--json] [--lang en|pt] | refresh [--review] [--json] | apply <review-id> [--only n,n] [--dry-run] [--json]';
+const USAGE = 'usage: aipex catalog show|validate [--json] [--lang en|es|pt] | refresh [--review] [--json] | apply <review-id> [--only n,n] [--dry-run] [--json]';
 const TEXT = {
   CAT_JSON: ['The user catalog file is not valid JSON.', 'O arquivo de catálogo do usuário não é um JSON válido.'],
   CAT_SCHEMA: ['The catalog is not aipex/catalog/1.', 'O catálogo não é aipex/catalog/1.'],
@@ -45,6 +46,36 @@ Object.assign(TEXT, {
 });
 const HSTATUS = { 'not-installed': ['CLI not installed', 'CLI não instalado'], 'no-listing': ['no listing declared', 'sem listagem declarada'], failed: ['listing failed', 'listagem falhou'], ok: ['listed', 'listado'] };
 const KIND = { 'new-model': ['new model', 'modelo novo'], 'removed-model': ['removed model (retired)', 'modelo removido (aposentado)'], 'price-changed': ['price', 'preço'], 'efforts-changed': ['efforts', 'esforços'] };
+const TEXT_ES = {
+  CAT_JSON: "El archivo de catálogo del usuario no es un JSON válido.",
+  CAT_SCHEMA: "El catálogo no es aipex/catalog/1.",
+  CAT_LAUNCH: "Una plantilla de lanzamiento de asistente está incompleta.",
+  CAT_LISTING: "El listado de un asistente necesita comando y formato lines o json.",
+  CAT_RUNG: "Un peldaño no tiene id.",
+  CAT_DUP_ID: "Dos peldaños tienen el mismo id.",
+  CAT_HARNESS_UNKNOWN: "Un peldaño cita un asistente sin lanzamiento.",
+  CAT_NO_COST: "Un peldaño no tiene precio ni costIndex.",
+  CAT_PRICE_OVERLAP: "Dos filas de precio valen en la misma fecha.",
+  CAT_EFFORTS_EMPTY: "Un peldaño no lista esfuerzo.",
+  CAT_CLASS: "Un peldaño tiene una clase desconocida.",
+  CAT_MODEL_NULL: "Un peldaño no tiene modelo: una ruta que lo necesite sale con 13.",
+  CAT_CLASS_NULL: "Un peldaño aún no tiene clase y nunca es candidato.",
+  REVIEW_NOT_FOUND: "Revisión de catálogo no encontrada.",
+  REVIEW_ALTERED: "El archivo de la revisión se alteró después de refresh --review; ejecuta refresh --review de nuevo.",
+  REVIEW_STALE: "El catálogo cambió desde esta revisión; ejecuta refresh --review de nuevo.",
+  APPROVAL_REQUIRED: "Un modelo nuevo necesita un token de aprobación humana: ejecuta apply --dry-run y define AIPEX_HUMAN_APPROVAL.",
+  APPROVAL_INVALID: "El token de aprobación no vale para esta revisión.",
+  CONFIG_CONCURRENT: "Un archivo de config cambió durante la aplicación; inténtalo de nuevo.",
+  CONFIG_INVALID: "La configuración no validó después del cambio; se deshizo.",
+  ONLY_UNKNOWN: "--only cita un cambio que no está en la revisión.",
+  NO_TERMINAL: NO_TERMINAL_ES,
+  APPROVAL_STORE: APPROVAL_STORE_ES,
+};
+for (const k of Object.keys(TEXT)) TEXT[k] = [TEXT[k][0], TEXT[k][1], TEXT_ES[k] ?? TEXT[k][2] ?? TEXT[k][0]];
+const HSTATUS_ES = { 'not-installed': 'CLI no instalado', 'no-listing': 'sin listado declarado', failed: 'el listado falló', ok: 'listado' };
+const KIND_ES = { 'new-model': 'modelo nuevo', 'removed-model': 'modelo eliminado (retirado)', 'price-changed': 'precio', 'efforts-changed': 'esfuerzos' };
+for (const k of Object.keys(HSTATUS)) HSTATUS[k].push(HSTATUS_ES[k]);
+for (const k of Object.keys(KIND)) KIND[k].push(KIND_ES[k]);
 const money = (p) => (p ? `${p.in}/${p.out} ${p.unit}` : '-');
 function describe(c, i) {
   if (c.kind === 'new-model') return `${c.rung}: class null, gate human, efforts ${c.efforts.join(',')}, price ${money(c.price)}`;
@@ -54,7 +85,7 @@ function describe(c, i) {
 }
 const REVIEW_ID = /^cr-\d{8}T\d{6}-[0-9a-f]{4}$/;
 const hashChanges = (changes) => crypto.createHash('sha256').update(JSON.stringify(changes)).digest('hex');
-const msg = (x) => ({ ...x, message_en: (TEXT[x.id] || [x.id])[0], message_pt: (TEXT[x.id] || [x.id, x.id])[1] });
+const msg = (x) => ({ ...x, message_en: (TEXT[x.id] || [x.id])[0], message_pt: (TEXT[x.id] || [x.id, x.id])[1], message_es: (TEXT[x.id] || [x.id, x.id, x.id])[2] });
 
 export function cli(argv, { log = console.log, err = console.error, env = process.env, read = defaultReader, terminal } = {}) {
   const [sub, ...rest] = argv;
@@ -64,13 +95,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   const command = `catalog ${sub || ''}`.trim();
   const envelope = (ok, data, warnings, errors, needsApproval = null) => log(JSON.stringify({ ok, command, schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
   const usageFail = () => {
-    if (o.json || rest.includes('--json')) envelope(false, null, [], [{ id: 'USAGE', message_en: USAGE, message_pt: USAGE }]);
+    if (o.json || rest.includes('--json')) envelope(false, null, [], [{ id: 'USAGE', message_en: USAGE, message_pt: USAGE, message_es: USAGE }]);
     else err(USAGE);
     return 2;
   };
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--json') o.json = true;
-    else if (rest[i] === '--lang' && ['en', 'pt'].includes(rest[i + 1])) o.lang = rest[++i];
+    else if (rest[i] === '--lang' && LANGS.includes(rest[i + 1])) o.lang = rest[++i];
     else if (refreshing && rest[i] === '--review') o.review = true;
     else if (applying && rest[i] === '--dry-run') o.dryRun = true;
     else if (applying && rest[i] === '--only' && rest[i + 1] !== undefined) o.only = rest[++i].split(',').map(Number);
@@ -79,7 +110,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   }
   if (!['show', 'validate', 'refresh', 'apply'].includes(sub) || (applying && o.id === null) || (o.only && o.only.some((n) => !Number.isInteger(n)))) return usageFail();
   const lang = o.lang || envLang(env);
-  const L = (en, pt) => (lang === 'pt' ? pt : en);
+  const L = (en, pt, es) => LX(lang, en, pt, es);
   const fail = (code, id) => { const e = msg({ id, at: command }); if (o.json) envelope(false, null, [], [e]); else err(`${id}: ${e[`message_${lang}`]}`); return code; };
   const today = () => new Date(nowMs(undefined, env)).toISOString().slice(0, 10);
 
@@ -94,11 +125,11 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       data.reviewId = id;
     }
     if (o.json) { envelope(true, data, rf.warnings, []); return 0; }
-    for (const h of rf.harnesses) log(`${h.harness}: ${HSTATUS[h.status][lang === 'pt' ? 1 : 0]}`);
-    if (!rf.changes.length) log(L('No changes.', 'Sem mudanças.'));
-    for (const c of rf.changes) log(`${c.n}. [${KIND[c.kind][lang === 'pt' ? 1 : 0]}] ${describe(c)}`);
+    for (const h of rf.harnesses) log(`${h.harness}: ${pick(HSTATUS[h.status], lang)}`);
+    if (!rf.changes.length) log(L('No changes.', 'Sem mudanças.', 'Sin cambios.'));
+    for (const c of rf.changes) log(`${c.n}. [${pick(KIND[c.kind], lang)}] ${describe(c)}`);
     for (const w of rf.warnings) log(`warn ${w.id} ${w.a} / ${w.b} (${w.class}) ${w.date}`);
-    if (data.reviewId) log(L(`Review ${data.reviewId}. Apply with: aipex catalog apply ${data.reviewId}`, `Revisão ${data.reviewId}. Aplique com: aipex catalog apply ${data.reviewId}`));
+    if (data.reviewId) log(L(`Review ${data.reviewId}. Apply with: aipex catalog apply ${data.reviewId}`, `Revisão ${data.reviewId}. Aplique com: aipex catalog apply ${data.reviewId}`, `Revisión ${data.reviewId}. Aplícala con: aipex catalog apply ${data.reviewId}`));
     return 0;
   }
 
@@ -126,7 +157,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
         if (!issued.ok) return fail(5, issued.id);
         data.tokenIssued = true;
       }
-      if (o.json) envelope(true, data, [], [], approval); else { for (const c of picked) log(`${c.n}. ${describe(c)}`); if (needs) log(L('Approval token sent to the terminal.', 'Token de aprovação enviado ao terminal.')); }
+      if (o.json) envelope(true, data, [], [], approval); else { for (const c of picked) log(`${c.n}. ${describe(c)}`); if (needs) log(L('Approval token sent to the terminal.', 'Token de aprovação enviado ao terminal.', 'Token de aprobación enviado a la terminal.')); }
       return 0;
     }
     if (needs) {
@@ -143,7 +174,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (!w.ok) return fail(w.id === 'CONFIG_CONCURRENT' || w.id === 'CONFIG_BUSY' ? 9 : 3, w.id);
     if (needs) consumeApproval(key, env.AIPEX_HUMAN_APPROVAL, { env, now, bind });
     data.written = true; data.changeId = w.id;
-    if (o.json) envelope(true, data, [], []); else log(L(`Applied ${picked.length} change(s), journal ${w.id}.`, `${picked.length} mudança(s) aplicada(s), diário ${w.id}.`));
+    if (o.json) envelope(true, data, [], []); else log(L(`Applied ${picked.length} change(s), journal ${w.id}.`, `${picked.length} mudança(s) aplicada(s), diário ${w.id}.`, `${picked.length} cambio(s) aplicado(s), diario ${w.id}.`));
     return 0;
   }
 
@@ -162,14 +193,14 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else {
       for (const x of errors) err(`error ${x.id} ${x.at}: ${x[`message_${lang}`]}`);
       for (const x of warnings) log(`warn ${x.id} ${x.at}: ${x[`message_${lang}`]}`);
-      if (!errors.length) log(lang === 'pt' ? 'Catálogo válido.' : 'Catalog valid.');
+      if (!errors.length) log(L('Catalog valid.', 'Catálogo válido.', 'Catálogo válido.'));
     }
     return errors.length ? 3 : 0;
   }
   if (o.json) { envelope(!errors.length, r.catalog, warnings, errors); return errors.length ? 3 : 0; }
   const date = new Date(nowMs(undefined, env)).toISOString().slice(0, 10);
   const { keys, by } = costKeys(r.catalog.rungs.filter((x) => x.class), date);
-  log(`${r.catalog.hash}  (${lang === 'pt' ? 'custo por' : 'cost by'} ${by}, ${date})`);
+  log(`${r.catalog.hash}  (${L('cost by', 'custo por', 'costo por')} ${by}, ${date})`);
   for (const x of r.catalog.rungs) {
     const k = keys.get(x.id);
     log([x.id, x.harness, x.class ?? '-', x.model ?? '(null)', k === undefined || k === Infinity ? '-' : String(k), x.retired ? 'retired' : ''].join('\t').trimEnd());

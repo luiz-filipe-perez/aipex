@@ -1,12 +1,13 @@
-// `aipex config show --effective [--json] [--workspace <dir>] [--lang en|pt]` (Spec 012 §1.4, §2; Spec 016 §3.1).
+// `aipex config show --effective [--json] [--workspace <dir>] [--lang en|es|pt]` (Spec 012 §1.4, §2; Spec 016 §3.1).
 import path from 'node:path';
+import { LANGS } from './lib/common-i18n.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
 import { cli as manageCli } from './config-cmd.mjs';
 
-const USAGE = 'usage: aipex config set <key> <value> | aipex config show --effective [--source] [--json] [--workspace <dir>] [--lang en|pt]';
+const USAGE = 'usage: aipex config set <key> <value> | aipex config show --effective [--source] [--json] [--workspace <dir>] [--lang en|es|pt]';
 
 function flat(v, prefix, out) {
   if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length) {
@@ -27,7 +28,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     else if ((a === '--workspace' || a === '--lang') && rest[i + 1] !== undefined) o[a.slice(2)] = rest[++i];
     else { err(USAGE); return 2; }
   }
-  if (sub !== 'show' || !o.effective || (o.lang && !['en', 'pt'].includes(o.lang))) { err(USAGE); return 2; }
+  if (sub !== 'show' || !o.effective || (o.lang && !LANGS.includes(o.lang))) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
   const workspace = o.workspace ? path.resolve(o.workspace) : findWorkspace(env);
   const r = loadEffectiveConfig({ workspace, env });

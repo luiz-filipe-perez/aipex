@@ -1,5 +1,6 @@
 // aipex migrate: layout step 0 -> 1 (Spec 015 §4). Legacy state is copied, never moved; AIPe's files are never written.
 import fs from 'node:fs';
+import { LANGS, lang as envLang } from './lib/common-i18n.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { findWorkspace } from './lib/common-workspace.mjs';
@@ -34,7 +35,7 @@ const T = {
     refuse: 'Legacy folder {dir} kept: {why}.',
     removed: 'removed {dir}',
     noWorkspace: 'no AIPe workspace found (no .aipe/ here; use --workspace)',
-    usage: 'usage: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|pt]',
+    usage: 'usage: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|es|pt]',
   },
   pt: {
     nothing: 'Nada a fazer: layout {layout} ja aplicado.',
@@ -56,7 +57,29 @@ const T = {
     refuse: 'Pasta legada {dir} mantida: {why}.',
     removed: 'removido {dir}',
     noWorkspace: 'workspace do AIPe nao encontrado (sem .aipe/ aqui; use --workspace)',
-    usage: 'uso: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|pt]',
+    usage: 'uso: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|es|pt]',
+  },
+  es: {
+    nothing: 'Nada que hacer: el diseño {layout} ya está aplicado.',
+    newer: 'SCHEMA_NEWER {file}: lo escribió un AIPEx más nuevo (diseño {layout}). Actualiza antes de migrar; no se escribió nada.',
+    invalid: 'LAYOUT_INVALID {file}: layout.json ilegible; no se escribió nada.',
+    locked: 'Otra migración tiene {file}; inténtalo de nuevo cuando termine.',
+    summary: 'Migración de diseño {id} ({layer}): {written} escritos, {skipped} sin cambios, {conflicts} conflictos, {unmapped} sin mapear.',
+    conflict: 'MIGRATE_CONFLICT {rel}{key}: se conservó el destino (origen {sourceHash}, destino {targetHash}).',
+    rejected: '{code} {rel}: no se copió.',
+    unmapped: 'UNMAPPED {rel}: se dejó en su lugar.',
+    moved: 'Claves solo de usuario movidas a la config de usuario: {keys}.',
+    dry: '[simulacro] {kind} {tree}:{rel}',
+    noRun: 'No se encontró la migración {id}.',
+    rolledBack: 'La migración {id} ({layer}) ya se deshizo; nada que hacer.',
+    rollback: 'Migración {id} ({layer}) deshecha.',
+    kept: 'conservado {rel}: editado después de la migración.',
+    needYes: 'Eliminar carpetas heredadas exige --yes en el mismo comando; no se eliminó nada.',
+    notMigrated: 'No hay una migración terminada para {layer}; ejecuta aipex migrate antes.',
+    refuse: 'Carpeta heredada {dir} conservada: {why}.',
+    removed: 'eliminado {dir}',
+    noWorkspace: 'no se encontró el workspace de AIPe (sin .aipe/ aquí; usa --workspace)',
+    usage: 'uso: aipex migrate [--workspace <dir>] [--dry-run] [--layer workspace|user] [--rollback <id>] [--remove-legacy --yes] [--lang en|es|pt]',
   },
 };
 const tr = (lang, key, vars = {}) => (T[lang] || T.en)[key].replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? ''));
@@ -458,9 +481,9 @@ export function removeLegacy({ ws, env = process.env, yes = false, lang = 'en', 
 /** CLI: `aipex migrate ...` (dispatched by install.mjs). Returns the exit code. */
 export function cli(argv, { env = process.env, cwd = process.cwd(), log = console.log, err = console.error } = {}) {
   const o = { layers: ['workspace', 'user'], dry: false, yes: false, removeLegacy: false };
-  let lang = /^pt/i.test(env.AIPEX_LANG || env.LANG || '') ? 'pt' : 'en';
+  let lang = envLang(env);
   const li = argv.indexOf('--lang');
-  if (li >= 0 && (argv[li + 1] === 'en' || argv[li + 1] === 'pt')) lang = argv[li + 1];
+  if (li >= 0 && LANGS.includes(argv[li + 1])) lang = argv[li + 1];
   const usage = () => { err(tr(lang, 'usage')); return 2; };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -471,7 +494,7 @@ export function cli(argv, { env = process.env, cwd = process.cwd(), log = consol
       else if (a === '--remove-legacy') o.removeLegacy = true;
       else if (a === '--workspace') o.ws = path.resolve(cwd, val());
       else if (a === '--rollback') o.rollback = val();
-      else if (a === '--lang') { if (!['en', 'pt'].includes(val())) return usage(); }
+      else if (a === '--lang') { if (!LANGS.includes(val())) return usage(); }
       else if (a === '--layer') { const v = val(); if (v !== 'workspace' && v !== 'user') return usage(); o.layers = [v]; }
       else return usage();
     } catch { return usage(); }

@@ -1,6 +1,7 @@
 // `aipex value <on|off|record|list|compare|delete|purge|status>` (Spec 028, D9).
 // Voluntary local before/after ledger in `~/.aipex/state/value.jsonl`.
 import fs from 'node:fs';
+import { LANGS, L } from './lib/common-i18n.mjs';
 import crypto from 'node:crypto';
 import { findWorkspace } from './lib/common-workspace.mjs';
 import { lang as envLang } from './lib/common-i18n.mjs';
@@ -18,7 +19,7 @@ import {
 import { valueMessage, valueText } from './lib/value-i18n.mjs';
 
 const USAGE = [
-  'usage: aipex value on|off [--dry-run] [--json] [--lang en|pt]',
+  'usage: aipex value on|off [--dry-run] [--json] [--lang en|es|pt]',
   '       aipex value record --group before|after --kind <kind> [--minutes N] [--reruns N] [--rejects N] [--handoffs N] [--decision <id>...] [--dry-run] [--json]',
   '       aipex value list [--kind K] [--group G] [--limit N] [--json]',
   '       aipex value compare [--kind K] [--derived-only] [--json]',
@@ -76,7 +77,7 @@ function parseRecordFlags(argv) {
   }
   if (!VALUE_GROUPS.includes(o.group)) throw new Exit(3, 'VL_FIELD_REQUIRED', 'invalid group', { field: 'group' });
   if (!VALUE_KINDS.includes(o.kind)) throw new Exit(3, 'VL_FIELD_REQUIRED', 'invalid kind', { field: 'kind' });
-  if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'VL_USAGE', USAGE);
+  if (o.lang && !LANGS.includes(o.lang)) throw new Exit(2, 'VL_USAGE', USAGE);
   return {
     ...o,
     minutes: parseIntOpt(o.minutes, 0, 10080, 'activeMinutes'),
@@ -108,7 +109,7 @@ function cmdToggle(on, argv, { env, lang, log, say, input, terminal }) {
   const to = on;
   const now = nowMs(undefined, env);
   const data = { enabled: from, changed: false, changeId: null };
-  if (from === to) return { data, lines: [lang === 'pt' ? `value.enabled já está ${to}.` : `value.enabled is already ${to}.`] };
+  if (from === to) return { data, lines: [L(lang, `value.enabled is already ${to}.`, `value.enabled já está ${to}.`, `value.enabled ya está ${to}.`)] };
 
   const changeId = `value-toggle-${to ? 'on' : 'off'}`;
   let token = null;
@@ -119,7 +120,7 @@ function cmdToggle(on, argv, { env, lang, log, say, input, terminal }) {
       return {
         data: { ...data, tokenIssued: true },
         needsApproval: { id: changeId, summary: 'enable value.enabled in user config', raisesSpend: false, raisesPermissiveness: false },
-        lines: [lang === 'pt' ? 'Registro de valor: grava apenas contagens locais por tarefa. Token enviado ao terminal.' : 'Value ledger: stores local per-task counts only. Token sent to terminal.'],
+        lines: [L(lang, 'Value ledger: stores local per-task counts only. Token sent to terminal.', 'Registro de valor: grava apenas contagens locais por tarefa. Token enviado ao terminal.', 'Registro de valor: guarda solo conteos locales por tarea. Token enviado a la terminal.')],
       };
     }
     token = env.AIPEX_HUMAN_APPROVAL;
@@ -131,10 +132,10 @@ function cmdToggle(on, argv, { env, lang, log, say, input, terminal }) {
       const reader = makeReader(input);
       if (!reader) throw new Exit(5, 'VL_APPROVAL_MISSING', valueText('VL_APPROVAL_MISSING', lang));
       const q = makeAsk({ reader, log: say, lang });
-      say(lang === 'pt'
-        ? `O registro de valor guarda apenas data UTC, grupo, tipo e 4 contagens locais em ${userDisplay('value')}.`
-        : `The value ledger stores only UTC day, group, kind and 4 local counts in ${userDisplay('value')}.`);
-      const y = q.yesNo(lang === 'pt' ? 'Ligar o registro de valor?' : 'Enable the value ledger?');
+      say(L(lang, `The value ledger stores only UTC day, group, kind and 4 local counts in ${userDisplay('value')}.`,
+        `O registro de valor guarda apenas data UTC, grupo, tipo e 4 contagens locais em ${userDisplay('value')}.`,
+        `El registro de valor guarda solo la fecha UTC, el grupo, el tipo y 4 conteos locales en ${userDisplay('value')}.`));
+      const y = q.yesNo(L(lang, 'Enable the value ledger?', 'Ligar o registro de valor?', '¿Activar el registro de valor?'));
       if (!y) throw new Exit(5, 'VL_APPROVAL_MISSING', valueText('VL_APPROVAL_MISSING', lang));
     }
   }
@@ -155,7 +156,7 @@ function cmdToggle(on, argv, { env, lang, log, say, input, terminal }) {
   if (token) consumeApproval(changeId, token, { env, now, bind: `config:${files.config.hash}` });
   return {
     data: { enabled: to, changed: true, changeId: w.id },
-    lines: [lang === 'pt' ? `value.enabled: ${to} (${w.id})` : `value.enabled: ${to} (${w.id})`],
+    lines: [`value.enabled: ${to} (${w.id})`],
   };
 }
 
@@ -241,7 +242,7 @@ function cmdRecord(argv, { env, lang, say, input, terminal }) {
       readerBox.q = makeAsk({ reader: r, log: say, lang });
     }
     say(line);
-    const y = readerBox.q.yesNo(lang === 'pt' ? 'Gravar esta entrada?' : 'Record this entry?');
+    const y = readerBox.q.yesNo(L(lang, 'Record this entry?', 'Gravar esta entrada?', '¿Registrar esta entrada?'));
     if (!y) throw new Exit(5, 'VL_APPROVAL_MISSING', valueText('VL_APPROVAL_MISSING', lang));
   }
 
@@ -321,7 +322,7 @@ function cmdCompare(argv, { env, lang }) {
     const dTxt = r.delta === null ? '-' : String(r.delta);
     lines.push(`${r.kind} ${r.metric}: before=${bTxt} after=${aTxt} delta=${dTxt}`);
   }
-  if (!cmp.rows.length) lines.push(lang === 'pt' ? 'Nenhuma entrada.' : 'No entries.');
+  if (!cmp.rows.length) lines.push(L(lang, 'No entries.', 'Nenhuma entrada.', 'Ninguna entrada.'));
   for (const c of caveats) lines.push(`* ${c[`message_${lang}`]}`);
 
   return { data: { ...cmp, caveats }, lines };
@@ -368,7 +369,7 @@ function cmdPurge(argv, { env, lang, say, input }) {
   const reader = makeReader(input);
   if (!reader) throw new Exit(2, 'VL_PURGE_CONFIRM', valueText('VL_PURGE_CONFIRM', lang));
   const q = makeAsk({ reader, log: say, lang });
-  const ans = q.ask(lang === 'pt' ? 'Digite `purge` para apagar o registro de valor: ' : 'Type `purge` to delete the value ledger: ');
+  const ans = q.ask(L(lang, 'Type `purge` to delete the value ledger: ', 'Digite `purge` para apagar o registro de valor: ', 'Escribe `purge` para eliminar el registro de valor: '));
   if (ans === null || ans.trim() !== 'purge') throw new Exit(2, 'VL_PURGE_CONFIRM', valueText('VL_PURGE_CONFIRM', lang));
 
   const roots = [userDir(env)];
@@ -422,7 +423,7 @@ export function valueDoctorFindings({ effective, env, now }) {
 export function cli(argv, { log = console.log, err = console.error, env = process.env, input, terminal } = {}) {
   const json = argv.includes('--json');
   const langIdx = argv.indexOf('--lang');
-  const lang = langIdx >= 0 && ['en', 'pt'].includes(argv[langIdx + 1]) ? argv[langIdx + 1] : envLang(env);
+  const lang = langIdx >= 0 && LANGS.includes(argv[langIdx + 1]) ? argv[langIdx + 1] : envLang(env);
   const emit = (ok, data, errors, needsApproval = null) => log(JSON.stringify(
     { ok, command: 'value', schemaVersion: 1, data, warnings: [], errors, needsApproval }, null, 2,
   ));

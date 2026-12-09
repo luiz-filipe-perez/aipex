@@ -1,4 +1,4 @@
-import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT } from './common-i18n.mjs';
+import { LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, LAYOUT_OLD_ES, LAYOUT_NEWER_ES, withEs, msgObj } from './common-i18n.mjs';
 // Messages for `aipex learn` (Spec 030), en and pt. Ids, enums and counts only; no free text from the ledger is ever echoed.
 const M = {
   LEARN_USAGE: ['Invalid arguments for `aipex learn`.', 'Argumentos inválidos para `aipex learn`.'],
@@ -20,9 +20,27 @@ const M = {
   ACTIVATED: ['learned floor active: {kind} {from} -> {to} ({id})', 'piso aprendido ativo: {kind} {from} -> {to} ({id})'],
   WAITING: ['Learned floors: {waiting} waiting / {active} active', 'Pisos aprendidos: {waiting} esperando / {active} ativos'],
 };
+
+const ES = {
+  LAYOUT_OLD: LAYOUT_OLD_ES,
+  LAYOUT_NEWER: LAYOUT_NEWER_ES,
+  LEARN_USAGE: 'Argumentos no válidos para `aipex learn`.',
+  NO_WORKSPACE: 'No hay un workspace de AIPe aquí: el registro vive en un workspace.',
+  EFFECTIVE_INVALID: 'La configuración no valida; mira los errores.',
+  LEARN_GATE: 'Aplicar pisos aprendidos espera datos reales (Spec 030 §8): ningún piso puede activarse hasta que se registre esa puerta.',
+  LEARN_OFF: 'El aprendizaje está desactivado (policy.learning.enabled es false): esto es solo un reporte, no se escribió nada.',
+  LEARN_UNKNOWN_FLOOR: 'No hay ningún piso propuesto con ese id.',
+  QUOTE_REQUIRED: '--quote lleva las palabras de la propia persona.',
+  LEARNED_UNREADABLE: 'learned.json está ilegible: el enrutamiento actúa como si no hubiera piso aprendido.',
+  LEDGER_BLIND_SPOT: 'El registro ve solo el trabajo enrutado de este workspace; el trabajo sin `aipex route outcome` es invisible.',
+  INSUFFICIENT: 'muestra insuficiente ({n} unidades)',
+  ACTIVATED: 'piso aprendido activo: {kind} {from} -> {to} ({id})',
+  WAITING: 'Pisos aprendidos: {waiting} en espera / {active} activos',
+};
+const T = withEs(M, ES);
 export const LEARN_MESSAGE_IDS = Object.freeze(Object.keys(M));
 export function learnMessage(id, vars = {}) {
-  const [en, pt] = M[id] || [id, id];
+  const tuple = T[id] || [id, id, id];
   const fill = (s) => s.replace(/\{(n|kind|from|to|id|waiting|active)\}/g, (_, k) => vars[k] ?? '');
-  return { message_en: fill(en), message_pt: fill(pt) };
+  return msgObj(tuple, fill);
 }

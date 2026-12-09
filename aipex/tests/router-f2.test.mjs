@@ -67,6 +67,7 @@ test('A27: at the band formerly stop the route proceeds at the minimum shape: on
     maxFronts: 1, class: 'fast', until: '2026-11-24T18:00:00Z',
     message_en: 'decelerating: 1 front, class fast, until 2026-11-24T18:00:00Z',
     message_pt: 'desacelerando: 1 frente, classe fast, até 2026-11-24T18:00:00Z',
+    message_es: 'desacelerando: 1 frente, clase fast, hasta 2026-11-24T18:00:00Z',
   });
   const busy = run({ kind: 'docs', parallelLive: 1 }, e, recs);
   assert.equal(busy.exit, 11); // a wait for the live front, never a refusal

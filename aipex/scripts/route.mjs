@@ -2,9 +2,10 @@
 // pure `route`: gathers the inputs with one `now`, assigns the decision id, appends the ledger line unless
 // `--dry-run`, prints the Spec 012 envelope. No flag takes a path to configuration, accounts, catalog or limits (A9).
 import fs from 'node:fs';
+import { LANGS } from './lib/common-i18n.mjs';
 import crypto from 'node:crypto';
 import { findWorkspace, readUserConfig } from './lib/common-workspace.mjs';
-import { lang as envLang, LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
+import { lang as envLang, L, pick, LAYOUT_OLD_ES, LAYOUT_NEWER_ES, NO_TERMINAL_ES, APPROVAL_STORE_ES, LAYOUT_OLD_EN, LAYOUT_OLD_PT, LAYOUT_NEWER_EN, LAYOUT_NEWER_PT, NO_TERMINAL_EN, NO_TERMINAL_PT, APPROVAL_STORE_EN, APPROVAL_STORE_PT } from './lib/common-i18n.mjs';
 import { userPath, wsPath, stateDir } from './lib/paths.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
@@ -22,9 +23,9 @@ const USAGE = [
   'usage: aipex route [--kind <k>] [--signals <s>[,<s>]] [--size small|medium|large] [--harness <h>] [--rung <id>]',
   '                   [--author-model <m>] [--author-harness <h>] [--reason "<text>"] [--unit <id>] [--journey <id>] [--task <id>]',
   '                   [--consult --trigger T<n> [--coordinator <h>] [--coordinator-rung <id>] [--coordinator-effort <e>] [--away] [--heavier-approved]]',
-  '                   [--parallel-live <n>] [--browser] [--coordinator <h>] [--why] [--dry-run] [--json] [--lang en|pt]',
+  '                   [--parallel-live <n>] [--browser] [--coordinator <h>] [--why] [--dry-run] [--json] [--lang en|es|pt]',
   '                   [--prev <decision>] [--attempt <n>] [--last-failure qa-reject|self-report-stuck|tests-red-after-fix|wrong-scope|rate-limited]',
-  '       aipex route approve --id <decision> --quote "<the person\'s words>" [--json] [--lang en|pt]',
+  '       aipex route approve --id <decision> --quote "<the person\'s words>" [--json] [--lang en|es|pt]',
   '       aipex route outcome --id <decision> --result ok|retry|failed [--qa pass|reject] [--tokens <n>] [--input-tokens <n>] [--output-tokens <n>] [--minutes <n>] [--cost <x>] [--currency <code>] [--estimated] [--cause blocked|rate-limited|other] [--json]',
 ].join('\n');
 const VALUE = {
@@ -59,7 +60,24 @@ const TEXT = {
   PREV_NOT_DISPATCHED: ['The previous decision dispatched nothing (a brake, a cap or the top of the ladder), so there is no step to climb from.',
     'A decisão anterior não despachou nada (um freio, um teto ou o topo da escada), então não há degrau de onde subir.'],
 };
-const text = (id) => ({ message_en: (TEXT[id] || [id])[0], message_pt: (TEXT[id] || [id, id])[1] });
+const TEXT_ES = {
+  NO_WORKSPACE: 'No hay un workspace de AIPe aquí: el registro no tiene dónde quedar. Usa --dry-run para ver solo la decisión.',
+  EFFECTIVE_INVALID: 'La configuración no valida; mira los errores.',
+  CAT_JSON: 'El archivo de catálogo del usuario no es un JSON válido.',
+  LAYOUT_OLD: LAYOUT_OLD_ES, LAYOUT_NEWER: LAYOUT_NEWER_ES,
+  ROUTE_UNKNOWN_ID: 'No hay ninguna decisión con ese id en el registro de este workspace.',
+  NOTHING_TO_APPROVE: 'Esta decisión no necesita aprobación (la falta de motivo se resuelve enrutando de nuevo con --reason).',
+  QUOTE_REQUIRED: '--quote lleva las palabras de la propia persona.',
+  APPROVAL_TOKEN_SENT: 'Esta decisión necesita a quien aprueba. Se escribió un token de un solo uso en la terminal; ejecuta de nuevo con AIPEX_HUMAN_APPROVAL=<token>.',
+  NO_TERMINAL: NO_TERMINAL_ES, APPROVAL_STORE: APPROVAL_STORE_ES,
+  OUTCOME_NOT_DISPATCHED: 'Esta decisión no despachó nada (esperó, o una orden del dueño la detuvo), así que no tiene resultado.',
+  BRAKE: 'Espera: ahora no se abre nada, y el trabajo no fue rechazado. Mantén la unidad en la cola y enruta de nuevo cuando se libere un frente o en el reinicio.',
+  OWNER_STOP: 'Detenido por orden tuya (un tope de gasto): no se abre nada hasta que lo liberes.',
+  APPROVAL_INVALID: 'El token de aprobación no vale para esta decisión.',
+  PREV_NOT_DISPATCHED: 'La decisión anterior no despachó nada (un freno, un tope o la cima de la escalera), así que no hay peldaño desde el cual subir.',
+};
+for (const k of Object.keys(TEXT)) TEXT[k] = [TEXT[k][0], TEXT[k][1], TEXT_ES[k] ?? TEXT[k][0]];
+const text = (id) => ({ message_en: (TEXT[id] || [id])[0], message_pt: (TEXT[id] || [id, id])[1], message_es: (TEXT[id] || [id, id, id])[2] });
 
 export class Exit { constructor(code, id, extra = {}) { this.code = code; this.id = id; this.extra = extra; } }
 
@@ -72,7 +90,7 @@ function parse(argv) {
     else throw new Exit(2, 'USAGE', { detail: a });
   }
   if (typeof o.signals === 'string') o.signals = o.signals.split(',').map((s) => s.trim()).filter(Boolean);
-  if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'USAGE');
+  if (o.lang && !LANGS.includes(o.lang)) throw new Exit(2, 'USAGE');
   if (o.parallelLive !== undefined) {
     if (!/^\d+$/.test(o.parallelLive)) throw new Exit(2, 'USAGE');
     o.parallelLive = Number(o.parallelLive);
@@ -251,12 +269,12 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const lang = o.lang || envLang(env);
     if (outcome) {
       const data = outcomeCmd(o, env, now);
-      if (o.json) out(true, data, [], [], null); else log(data.already ? (lang === 'pt' ? `já registrado ${data.id}` : `already recorded ${data.id}`) : (lang === 'pt' ? `registrado ${data.id}` : `recorded ${data.id}`));
+      if (o.json) out(true, data, [], [], null); else log(data.already ? L(lang, `already recorded ${data.id}`, `já registrado ${data.id}`, `ya registrado ${data.id}`) : L(lang, `recorded ${data.id}`, `registrado ${data.id}`, `registrado ${data.id}`));
       return 0;
     }
     if (approve) {
       const { data } = approveCmd(o, env, now, terminal);
-      if (o.json) out(true, data, [], [], null); else log(lang === 'pt' ? `aprovada ${data.id}` : `approved ${data.id}`);
+      if (o.json) out(true, data, [], [], null); else log(L(lang, `approved ${data.id}`, `aprovada ${data.id}`, `aprobada ${data.id}`));
       return 0;
     }
     const { r, warnings } = routeCmd(o, env, now);
@@ -267,19 +285,19 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       out(r.exit === 0, payload, warn, r.error ? [r.error] : [], needs);
     } else if ((r.exit === 11 || r.exit === 14) && r.decision) {
       const b = r.decision.brake;
-      const until = b.until ? (lang === 'pt' ? ` até ${b.until}` : ` until ${b.until}`) : '';
-      err(`${r.decision.id}: ${b.code}${b.detail ? ` (${b.detail})` : ''}${until}: ${TEXT[r.exit === 14 ? 'OWNER_STOP' : 'BRAKE'][lang === 'pt' ? 1 : 0]}`);
+      const until = b.until ? L(lang, ` until ${b.until}`, ` até ${b.until}`, ` hasta ${b.until}`) : '';
+      err(`${r.decision.id}: ${b.code}${b.detail ? ` (${b.detail})` : ''}${until}: ${pick(TEXT[r.exit === 14 ? 'OWNER_STOP' : 'BRAKE'], lang)}`);
       for (const s of r.decision.skipped.filter((x) => /^(BRAKE_|BLOCKED|CAP_|LEADER_RESERVE|DECELERATE_)/.test(x.code))) err(`  ${s.harness || s.rung}${s.account ? ` ${s.account.slice(0, 15)}` : ''}: ${s.code}`);
     } else if (r.decision) {
       const d = r.decision;
       const esc = d.escalation;
-      if (esc && esc.exhausted) log(`${d.id}: ESCALATION_EXHAUSTED (${lang === 'pt' ? 'degrau' : 'step'} ${esc.step} / ${esc.maxStepsUp}): ${esc[`rule_${lang === 'pt' ? 'pt' : 'en'}`]}`);
+      if (esc && esc.exhausted) log(`${d.id}: ESCALATION_EXHAUSTED (${L(lang, 'step', 'degrau', 'peldaño')} ${esc.step} / ${esc.maxStepsUp}): ${esc[`rule_${lang}`]}`);
       if (!d.rung) return r.exit; // top of the ladder: nothing left to propose
       log(`${d.id}: ${d.kind} -> ${d.harness} ${d.model} ${d.effort ?? '-'} (${d.rung}, ${d.class}), approval ${d.approval}${d.reasonRequired ? ', reason required' : ''}`);
       log(d.launch.agent ? `agent ${d.launch.agent} --model ${d.model}` : d.launch.argv.join(' '));
-      if (d.decelerate) log(d.decelerate[`message_${lang === 'pt' ? 'pt' : 'en'}`]);
-      if (r.exit === 10) log(lang === 'pt' ? `Precisa de aprovação: aipex route approve --id ${d.id} --quote "<palavras>"` : `Needs approval: aipex route approve --id ${d.id} --quote "<words>"`);
-    } else if (r.question) log(r.question[`question_${lang}`]);
+      if (d.decelerate) log(d.decelerate[`message_${lang}`]);
+      if (r.exit === 10) log(L(lang, `Needs approval: aipex route approve --id ${d.id} --quote "<words>"`, `Precisa de aprovação: aipex route approve --id ${d.id} --quote "<palavras>"`, `Necesita aprobación: aipex route approve --id ${d.id} --quote "<palabras>"`));
+    } else if (r.question) log(r.question[`question_${lang}`] || r.question.question_en);
     else {
       err(`${r.error.id}: ${r.error[`message_${lang}`]}`);
       for (const s of r.error.skipped || []) err(`  ${s.rung || s.harness}${s.account ? ` ${s.account.slice(0, 15)}` : ''}: ${s.code}`);
@@ -289,7 +307,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   } catch (e) {
     if (!(e instanceof Exit)) throw e;
     const lang = o.lang || envLang(env);
-    const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE } : text(e.id)), ...e.extra };
+    const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE, message_es: USAGE } : text(e.id)), ...e.extra };
     if (o.json) out(false, null, [], [error], null);
     else err(e.id === 'USAGE' ? USAGE : `${e.id}: ${error[`message_${lang}`]}`);
     return e.code;

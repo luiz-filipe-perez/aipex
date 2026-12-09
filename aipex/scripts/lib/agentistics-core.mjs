@@ -1,4 +1,5 @@
 // Agentistics adapter core (Spec 019). Pure functions plus the one read-only probe; no MCP, no network, no writes.
+import { pick } from './common-i18n.mjs';
 // The model (through skills/agentistics) calls the MCP tools and feeds their results to these functions.
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -141,8 +142,14 @@ const HINTS = {
   HINT_AGENTISTICS_3: ['Tip: Agentistics adds quota meters to AIPEx. Turn this tip off: aipex hints off',
     'Dica: o Agentistics acrescenta ao AIPEx os medidores de cota. Para desligar esta dica: aipex hints off'],
 };
+const HINTS_ES = {
+  HINT_AGENTISTICS_1: 'Consejo: Agentistics añade a AIPEx la comprobación de sesiones vivas. Para apagar este consejo: aipex hints off',
+  HINT_AGENTISTICS_2: 'Consejo: Agentistics añade a AIPEx el resumen de tareas. Para apagar este consejo: aipex hints off',
+  HINT_AGENTISTICS_3: 'Consejo: Agentistics añade a AIPEx los medidores de cuota. Para apagar este consejo: aipex hints off',
+};
+for (const k of Object.keys(HINTS)) HINTS[k] = [HINTS[k][0], HINTS[k][1], HINTS_ES[k] ?? HINTS[k][0]];
 export const HINT_IDS = Object.freeze(Object.keys(HINTS));
-export const hintText = (id, lang = 'en') => HINTS[id][lang === 'pt' ? 1 : 0];
+export const hintText = (id, lang = 'en') => pick(HINTS[id], lang);
 
 /**
  * Hint gate (019 §3.6). Pure; printing in `aipex status|limits|doctor` is slice 10.

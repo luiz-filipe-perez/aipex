@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // `aipex runtime gc` (Spec 025): dry-run by default garbage collection of old ~/.aipex/runtime/<version>/ folders.
 import fs from 'node:fs';
+import { LANGS, L, pick } from './lib/common-i18n.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { userDir, userPath, runtimeDir, legacyUserDir } from './lib/paths.mjs';
@@ -15,8 +16,8 @@ const PKG_VERSION = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.js
 
 const T = {
   USAGE: [
-    'usage: aipex runtime gc [--keep N] [--yes] [--forget <path>] [--forget-guard <version>] [--json] [--lang en|pt]',
-    'uso: aipex runtime gc [--keep N] [--yes] [--forget <path>] [--forget-guard <version>] [--json] [--lang en|pt]',
+    'usage: aipex runtime gc [--keep N] [--yes] [--forget <path>] [--forget-guard <version>] [--json] [--lang en|es|pt]',
+    'uso: aipex runtime gc [--keep N] [--yes] [--forget <path>] [--forget-guard <version>] [--json] [--lang en|es|pt]',
   ],
   DRY_HEADER: [
     'Dry run: nothing will be removed (pass --yes to apply).',
@@ -48,9 +49,21 @@ const T = {
   ],
 };
 
+const T_ES = {
+  USAGE: 'uso: aipex runtime gc [--keep N] [--yes] [--forget <path>] [--forget-guard <version>] [--json] [--lang en|es|pt]',
+  DRY_HEADER: 'Simulacro: no se eliminará nada (pasa --yes para aplicar).',
+  APPLY_HEADER: 'Recolección de basura del runtime aplicada:',
+  LAYOUT_OLD: 'Se necesita migrar el diseño del usuario. Ejecuta `aipex migrate --layer user` antes.',
+  PIN_FILE_CHANGED: 'El archivo de pins cambió durante la recolección; interrumpido.',
+  PIN_UNREADABLE: 'No se pudo leer runtime-pins.json.',
+  PIN_MALFORMED: 'runtime-pins.json está mal formado.',
+  SCHEMA_NEWER: 'runtime-pins.json tiene un schema más nuevo de lo que esta versión admite.',
+};
+for (const k of Object.keys(T)) T[k] = [T[k][0], T[k][1], T_ES[k] ?? T[k][0]];
+
 function msgOf(id, fallback) {
   const pair = T[id];
-  return pair ? { message_en: pair[0], message_pt: pair[1] } : { message_en: fallback, message_pt: fallback };
+  return pair ? { message_en: pair[0], message_pt: pair[1], message_es: pair[2] } : { message_en: fallback, message_pt: fallback, message_es: fallback };
 }
 
 function isRealDir(p) {
@@ -282,7 +295,7 @@ function parseArgs(argv) {
     } else if (a === '--forget-guard') {
       if (argv[i + 1] === undefined) return null;
       o.forgetGuard.push(argv[++i]);
-    } else if (a === '--lang' && ['en', 'pt'].includes(argv[i + 1])) {
+    } else if (a === '--lang' && LANGS.includes(argv[i + 1])) {
       o.lang = argv[++i];
     } else return null;
   }
@@ -290,18 +303,18 @@ function parseArgs(argv) {
 }
 
 function formatHuman(data, lang) {
-  const pt = lang === 'pt';
-  const lines = [data.dryRun ? T.DRY_HEADER[pt ? 1 : 0] : T.APPLY_HEADER[pt ? 1 : 0]];
+  const W = (en, pt, es) => L(lang, en, pt, es);
+  const lines = [pick(data.dryRun ? T.DRY_HEADER : T.APPLY_HEADER, lang)];
   const list = (label, items, fmt = (x) => `${x.version} (${x.reason})`) => {
-    lines.push(`${label}: ${items.length ? items.map(fmt).join(', ') : (pt ? 'nenhum' : 'none')}`);
+    lines.push(`${label}: ${items.length ? items.map(fmt).join(', ') : W('none', 'nenhum', 'ninguno')}`);
   };
-  if (data.dryRun) list(pt ? 'Candidatos' : 'Candidates', data.candidates);
-  else list(pt ? 'Removidos' : 'Removed', data.removed);
-  list(pt ? 'Mantidos' : 'Kept', data.kept);
-  if (data.unknown.length) list(pt ? 'Desconhecidos' : 'Unknown', data.unknown);
-  if (data.stale.length) list(pt ? 'Pins obsoletos' : 'Stale pins', data.stale, (x) => `${x.version} -> ${x.path}`);
-  if (data.skipped.length) list(pt ? 'Ignorados' : 'Skipped', data.skipped);
-  if (data.forgotten.length) list(pt ? 'Esquecidos' : 'Forgotten', data.forgotten, (x) => (x.path ? `${x.version} (${x.path})` : x.version));
+  if (data.dryRun) list(W('Candidates', 'Candidatos', 'Candidatos'), data.candidates);
+  else list(W('Removed', 'Removidos', 'Eliminados'), data.removed);
+  list(W('Kept', 'Mantidos', 'Conservados'), data.kept);
+  if (data.unknown.length) list(W('Unknown', 'Desconhecidos', 'Desconocidos'), data.unknown);
+  if (data.stale.length) list(W('Stale pins', 'Pins obsoletos', 'Pins obsoletos'), data.stale, (x) => `${x.version} -> ${x.path}`);
+  if (data.skipped.length) list(W('Skipped', 'Ignorados', 'Omitidos'), data.skipped);
+  if (data.forgotten.length) list(W('Forgotten', 'Esquecidos', 'Olvidados'), data.forgotten, (x) => (x.path ? `${x.version} (${x.path})` : x.version));
   return lines;
 }
 

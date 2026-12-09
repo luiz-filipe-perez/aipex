@@ -2,6 +2,7 @@
 // the role registry, the ledger, the effective object and the limits, routes in-process with the same inputs as
 // `aipex route`, and writes only through safe-fs: `.aipex/cortex/<id>/`, the ledger, and for `hire` the persona files.
 import fs from 'node:fs';
+import { LANGS, L } from './lib/common-i18n.mjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +27,7 @@ import { Exit, compact, ledgerWritable, append, decisionLine, approveCmd, routeI
 const USAGE = [
   'usage: aipex cortex open --question "<q>" --trigger T1..T6 [--kind <k>] [--context <ptr>]... [--drafts none|spec|plan]',
   '                         [--budget-tokens <n>] [--repo <r>] [--coordinator-rung <rung>] [--coordinator-effort <e>] [--away]',
-  '                         [--parallel-live <n>] [--session <id>] [--json] [--lang en|pt]',
+  '                         [--parallel-live <n>] [--session <id>] [--json] [--lang en|es|pt]',
   '       aipex cortex open --id <id> [--away] [--session <id>] [--json]',
   '       aipex cortex approve --id <id> (--quote "<the person\'s words>" | --by-manager <session>) [--json]',
   '       aipex cortex close --id <id> [--result adopted|partial|discarded|aborted] [--tokens <n> --cost <x> --minutes <m>] [--report -] [--json]',
@@ -49,7 +50,7 @@ const EFFORTS = ['low', 'medium', 'high', 'max'];
 
 // Messages (Spec 012 §7.2): every label comes from `term.cortex`, never spelled here (023 A13).
 const TEXT = {
-  USAGE: [USAGE, USAGE],
+  USAGE: [USAGE, USAGE, USAGE],
   NO_WORKSPACE: ['No AIPe workspace here.', 'Nenhum workspace AIPe aqui.'],
   NO_SESSION: ['No session id: pass --session or set AIPEX_SESSION_ID.', 'Sem id de sessão: passe --session ou defina AIPEX_SESSION_ID.'],
   CORTEX_COORDINATOR_ONLY: ['Only a leader or a manager can call a {term}. Ask your leader: CORTEX? <question> | why: <trigger>.',
@@ -111,10 +112,68 @@ const W = {
   CORTEX_UNDERUSED: ['Heavy work passed with no {term}: {n} events. Consider one on the next.', 'Houve trabalho pesado sem {term}: {n} eventos. Considere um no próximo.'],
   CORTEX_OVERUSED: ['{term} above the expected band: {rate}. Keep it for the triggers.', '{term} acima da faixa esperada: {rate}. Guarde para os gatilhos.'],
 };
+const TEXT_ES = {
+  NO_WORKSPACE: "No hay un workspace de AIPe aquí.",
+  NO_SESSION: "Sin id de sesión: pasa --session o define AIPEX_SESSION_ID.",
+  CORTEX_COORDINATOR_ONLY: "Solo un leader o un manager llama al {term}. Pídeselo a tu leader: CORTEX? <pregunta> | why: <disparador>.",
+  CORTEX_QUESTION: "Una pregunta de como máximo 300 caracteres.",
+  CORTEX_TRIGGER: "--trigger va de T1 a T6; --kind solo con T5, y T5 lo necesita.",
+  CORTEX_CONTEXT: "Como máximo 10 punteros de contexto, una línea cada uno, sin texto pegado.",
+  CORTEX_BUDGET_RANGE: "El presupuesto sube una sola vez, hasta el doble del configurado y como máximo 1.200.000 tokens.",
+  CORTEX_UNKNOWN_ID: "No hay ninguna consulta pendiente del {term} con ese id.",
+  CORTEX_USED_ID: "Esta consulta ya se abrió o se cerró.",
+  CORTEX_NOT_CALLER: "Solo la sesión que preguntó, o su sucesora, retoma esta consulta.",
+  CORTEX_OVER_CAP: "Un {term} más del permitido: el manager o la persona debe decir que sí.",
+  CORTEX_OVER_CAP_AWAY: "La persona está ausente, así que ahora no se abre ningún {term} extra. Espera: ábrelo de nuevo cuando se cierre uno.",
+  CORTEX_HEAVIER_ASK: "Este {term} corre en un modelo más pesado que el del leader. Pregúntaselo a la persona en una línea.",
+  CORTEX_HEAVIER_SKIPPED: "La persona está ausente y no aprobó un modelo más pesado, y no queda otro.",
+  CORTEX_BUDGET_ASK: "Un presupuesto mayor para esta consulta necesita el sí de la persona.",
+  ROUTE_APPROVAL: "El modelo necesita aprobación (Spec 010). Pregúntaselo a la persona en una línea.",
+  CORTEX_DAY_CAP_ASK: "Se acabó el límite de tokens del {term} de hoy. Pregunta a la persona si abre una consulta más.",
+  BRAKE_LIMIT: "Un freno de uso está activo: un {term} activo por coordinador. Espera: ábrelo de nuevo cuando se cierre.",
+  DECELERATE_FRONTS: "Desacelerando cerca del límite: un {term} activo a la vez. Espera: ábrelo de nuevo cuando se cierre el activo.",
+  BLOCKED: "El proveedor no tiene nada más en estas cuentas. Espera: ábrelo de nuevo después del reinicio.",
+  CAP_PARALLEL: "Todos los frentes están ocupados. Espera: ábrelo de nuevo cuando termine uno.",
+  CAP_SPEND: "Se alcanzó tu tope de gasto: no se abre nada hasta que lo liberes.",
+  OWNER_PAUSE: "Pausaste AIPEx (policy.pause): no se abre nada nuevo hasta que lo liberes.",
+  CORTEX_LINK: "La carpeta del cortex está detrás de un symlink: prune se niega a leer o eliminar a través de él.",
+  ROUTER: "El enrutador rechazó esta consulta; mira los errores.",
+  CORTEX_LOCKED: "Otro comando tiene el bloqueo del registro {file}; inténtalo de nuevo.",
+  QUOTE_REQUIRED: "Pasa las palabras de la propia persona con --quote, o --by-manager.",
+  CORTEX_MANAGER_ONLY_CAP: "Un manager libera solo el límite de cantidad, nunca el límite del día ni la aprobación de modelo.",
+  CORTEX_SELF_APPROVE: "La sesión que preguntó no aprueba su propia consulta: decide el manager o la persona.",
+  CORTEX_DRAFTS_LIMIT: "Como máximo 3 borradores: quita los que sobran de la carpeta de borradores y cierra de nuevo.",
+  CORTEX_ADOPT_REFUSED: "No se adoptó nada: la consulta debe estar cerrada como adopted o partial, el borrador ser un archivo simple de la carpeta de borradores, y el destino una ruta nueva dentro del workspace (nunca las carpetas de estado de AIPe o de AIPEx).",
+  CORTEX_NOT_MANAGER: "Esa sesión no es el manager activo de quien pidió, el árbol está lleno o la franja no está libre.",
+  CORTEX_MANAGER_DECIDES: "Un manager activo decide este límite: usa --by-manager.",
+  NOTHING_TO_APPROVE: "Todas las puertas de esta consulta ya tienen su aprobación.",
+  CORTEX_NOT_LIVE: "No hay ninguna consulta activa del {term} con ese id.",
+  CORTEX_REPORT_SHAPE: "El reporte falta o no tiene los seis títulos en orden; mira los detalles.",
+  CORTEX_NAME: "Pregunta a la persona el nombre de esta persona del {term} y ejecuta de nuevo con --name.",
+  CORTEX_REPO_UNKNOWN: "Este repositorio no está en el cerebro del workspace.",
+  CORTEX_PERSONA_EXISTS: "Este alcance ya tiene una persona del {term}.",
+  CORTEX_PERSONA_NAME: "El nombre debe tener letras, números, espacios o guiones, como máximo 40 caracteres.",
+};
+for (const k of Object.keys(TEXT)) TEXT[k] = [...TEXT[k].slice(0, 2), TEXT_ES[k] ?? TEXT[k][0]];
+const W_ES = {
+  MANAGER_OFFLINE: "El manager no está activo, así que decide la persona.",
+  CORTEX_DAY_CAP_AWAY: "Se acabó el límite de tokens del {term} de hoy y la persona está ausente: esta consulta se abre desacelerada (una clase menos, la mitad del presupuesto, una activa).",
+  DECELERATE_BUDGET: "La cuenta está cerca del límite: este {term} recibe la mitad del presupuesto habitual.",
+  CORTEX_WROTE_CODE: "Cambiaron archivos fuera de la carpeta del {term}. Revisa cada uno; conserva solo lo que es de un worker activo.",
+  CORTEX_DRAFTS_LIMIT: "Más de 3 borradores; la consulta se cerró de todos modos.",
+  CORTEX_NO_REPORT: "La consulta se cerró sin un reporte válido.",
+  CORTEX_OVER_BUDGET: "El {term} gastó más que su presupuesto.",
+  CORTEX_GENERAL_FALLBACK: "Este repositorio no tiene un {term} propio; vale el general.",
+  CORTEX_PERSONA_MISSING: "Ninguna persona del {term} para este repositorio; el pedido va sin ella.",
+  AGENTISTICS_UNAVAILABLE: "agentistics.mode está en on, pero no hay señal de Agentistics; vale el camino nativo.",
+  CORTEX_UNDERUSED: "Hubo trabajo pesado sin {term}: {n} eventos. Considera uno en el próximo.",
+  CORTEX_OVERUSED: "{term} por encima de la franja esperada: {rate}. Guárdalo para los disparadores.",
+};
+for (const k of Object.keys(W)) W[k] = [...W[k].slice(0, 2), W_ES[k] ?? W[k][0]];
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? String(vars[k]) : `{${k}}`));
 const msg = (table, id, vars = {}) => {
-  const [en, pt] = table[id] || [id, id];
-  return { message_en: fill(en, { term: term('term.cortex', 'en'), ...vars }), message_pt: fill(pt, { term: term('term.cortex', 'pt'), ...vars }) };
+  const [en, pt, es] = table[id] || [id, id, id];
+  return { message_en: fill(en, { term: term('term.cortex', 'en'), ...vars }), message_pt: fill(pt, { term: term('term.cortex', 'pt'), ...vars }), message_es: fill(es, { term: term('term.cortex', 'es'), ...vars }) };
 };
 const warn = (id, extra = {}, vars = {}) => ({ id, ...msg(W, id, vars), ...extra });
 
@@ -127,7 +186,7 @@ function parse(argv) {
     else if (VALUE[a] && argv[i + 1] !== undefined) o[VALUE[a]] = argv[++i];
     else throw new Exit(2, 'USAGE', { detail: a });
   }
-  if (o.lang && !['en', 'pt'].includes(o.lang)) throw new Exit(2, 'USAGE');
+  if (o.lang && !LANGS.includes(o.lang)) throw new Exit(2, 'USAGE');
   for (const k of ['budgetTokens', 'parallelLive', 'tokens', 'minutes', 'olderThan']) {
     if (o[k] === undefined) continue;
     if (!/^\d+$/.test(o[k])) throw new Exit(2, 'USAGE', { detail: k });
@@ -583,18 +642,20 @@ export function statusCmd(o, env, now, lang, { lines: preLines } = {}) {
     const ids = new Set(R.consults.filter((c) => m && superiors(roles, c.coordinator).includes(m.id)).map((c) => c.coordinator));
     rows = m ? [{ ...m, kind: 'manager', cap: e.cortex.caps.perManager, band: lastBand(ids) }] : [];
   }
-  const nudgeText = N.code ? msg(W, N.code, { n: N.events, rate: N.rate === null ? '-' : `${Math.round(N.rate * 100)}%` })[`message_${lang}`] : (lang === 'pt' ? 'aviso nenhum' : 'nudge none');
+  const nudgeText = N.code ? msg(W, N.code, { n: N.events, rate: N.rate === null ? '-' : `${Math.round(N.rate * 100)}%` })[`message_${lang}`] : L(lang, 'nudge none', 'aviso nenhum', 'sin aviso');
   const label = term('term.cortex', lang);
   const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-  const text = rows.map((r) => (lang === 'pt'
-    ? `${label} ${r.id}: ${r.live} ativo(s) de ${r.cap} · ${r.consults} consultas em 14 dias · ${k(r.tokens)} tokens${r.cost ? ` (${r.estimated ? 'est ' : ''}${r.cost.toFixed(2)} usd)` : ''} · faixa ${r.band} · ${nudgeText}`
-    : `${label} ${r.id}: ${r.live} live of ${r.cap} · ${r.consults} consults in 14 days · ${k(r.tokens)} tokens${r.cost ? ` (${r.estimated ? 'est ' : ''}${r.cost.toFixed(2)} usd)` : ''} · band ${r.band} · ${nudgeText}`));
-  if (!rows.length) text.push(lang === 'pt' ? `${label}: nenhuma consulta · ${nudgeText}` : `${label}: no consults · ${nudgeText}`);
+  const cost = (r) => (r.cost ? ` (${r.estimated ? 'est ' : ''}${r.cost.toFixed(2)} usd)` : '');
+  const text = rows.map((r) => L(lang,
+    `${label} ${r.id}: ${r.live} live of ${r.cap} · ${r.consults} consults in 14 days · ${k(r.tokens)} tokens${cost(r)} · band ${r.band} · ${nudgeText}`,
+    `${label} ${r.id}: ${r.live} ativo(s) de ${r.cap} · ${r.consults} consultas em 14 dias · ${k(r.tokens)} tokens${cost(r)} · faixa ${r.band} · ${nudgeText}`,
+    `${label} ${r.id}: ${r.live} activo(s) de ${r.cap} · ${r.consults} consultas en 14 días · ${k(r.tokens)} tokens${cost(r)} · franja ${r.band} · ${nudgeText}`));
+  if (!rows.length) text.push(L(lang, `${label}: no consults · ${nudgeText}`, `${label}: nenhuma consulta · ${nudgeText}`, `${label}: ninguna consulta · ${nudgeText}`));
   // Temporary approvals view (023 §3.3): the last 10 cortex.approval lines of the 14-day window, for the coordinator or tree asked.
   const only = o.leader ? new Set([canon(o.leader)]) : o.manager ? new Set(R.consults.filter((c) => superiors(roles, c.coordinator).includes(canon(o.manager))).map((c) => c.coordinator)) : null;
   const approvals = lines.filter((l) => l.t === 'cortex.approval' && Date.parse(l.at) >= nowN - 14 * 86400000 && (!only || only.has(canon(l.caller))))
     .slice(-10).map((l) => ({ at: l.at, id: l.id, caller: l.caller, kind: l.kind, by: l.by, quote: l.quote ?? null }));
-  for (const a of approvals) text.push(`${lang === 'pt' ? 'aprovação' : 'approval'} ${a.at} ${a.id} ${a.kind} ${a.by}${a.quote ? ` "${String(a.quote).slice(0, 80)}"` : ''}`);
+  for (const a of approvals) text.push(`${L(lang, 'approval', 'aprovação', 'aprobación')} ${a.at} ${a.id} ${a.kind} ${a.by}${a.quote ? ` "${String(a.quote).slice(0, 80)}"` : ''}`);
   return { data: { rows, consults: R.consults.filter((c) => c.live), nudge: N, approvals }, text };
 }
 
@@ -686,13 +747,14 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (!(e instanceof Exit)) throw e;
     const lang = o.lang || envLang(env);
     const { warnings = [], needsApproval = null, ...extra } = e.extra || {};
-    const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE } : msg(TEXT, e.id, e.id === 'CORTEX_LOCKED' ? { file: extra.file } : {})), ...extra };
+    const error = { id: e.id, ...(e.id === 'USAGE' ? { message_en: USAGE, message_pt: USAGE, message_es: USAGE } : msg(TEXT, e.id, e.id === 'CORTEX_LOCKED' ? { file: extra.file } : {})), ...extra };
     if (o.json || argv.includes('--json')) out(false, null, warnings, [error], needsApproval);
     else {
       for (const w of warnings) err(`${w.id}: ${w[`message_${lang}`]}`);
       err(e.id === 'USAGE' ? USAGE : `${e.id}: ${error[`message_${lang}`]}${extra.consult ? ` (${extra.consult})` : ''}`);
-      if (needsApproval) err(lang === 'pt' ? `Com o sim: aipex cortex approve --id ${needsApproval.id} --quote "<palavras>"; depois aipex cortex open --id ${needsApproval.id}`
-        : `With the yes: aipex cortex approve --id ${needsApproval.id} --quote "<words>"; then aipex cortex open --id ${needsApproval.id}`);
+      if (needsApproval) err(L(lang, `With the yes: aipex cortex approve --id ${needsApproval.id} --quote "<words>"; then aipex cortex open --id ${needsApproval.id}`,
+        `Com o sim: aipex cortex approve --id ${needsApproval.id} --quote "<palavras>"; depois aipex cortex open --id ${needsApproval.id}`,
+        `Con el sí: aipex cortex approve --id ${needsApproval.id} --quote "<palabras>"; luego aipex cortex open --id ${needsApproval.id}`));
     }
     return e.code;
   }
