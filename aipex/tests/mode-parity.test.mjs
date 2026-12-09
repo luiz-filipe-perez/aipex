@@ -119,7 +119,7 @@ test('P3 (amendment 2026-12-09): pt translates the mode word, English keeps the 
   const off = w.run(['status', '--lang', 'pt'], w.standaloneEnv);
   const on = w.run(['status', '--lang', 'pt'], w.agentisticsEnv);
   for (const r of [off, on]) assert.doesNotMatch(r.stdout, /Mode:/);
-  assert.match(off.stdout, /\(modo: independente\)/);
+  assert.match(off.stdout, /\(modo: standalone\)/);
   assert.match(on.stdout, /\(modo: agentistics,/);
   const en = w.run(['status', '--lang', 'en'], w.standaloneEnv);
   assert.match(en.stdout, /\(Mode: standalone\)/);

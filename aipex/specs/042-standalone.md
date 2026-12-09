@@ -49,5 +49,5 @@ Write commands are outside the read-only matrix; notably, `report new` emits an 
 **Criteria:**
 - **P1** Every matrix command returns the same exit code in standalone and agentistics modes.
 - **P2** Every matrix command returns the same `--json` envelope in both modes modulo the mode-defined fields above.
-- **P3** Human `status` output contains `Mode: standalone` when inactive and `Mode: agentistics` when active on the `Agentistics:` line. *Amendment 2026-12-09:* this literal is the English output; in pt the line translates it (`modo: independente` / `modo: agentistics`, lowercase, inside the same parentheses).
+- **P3** Human `status` output contains `Mode: standalone` when inactive and `Mode: agentistics` when active on the `Agentistics:` line. *Amendment 2026-12-09:* this literal is the English output; in pt only the word `Mode` is translated (`modo: standalone` / `modo: agentistics`, lowercase, inside the same parentheses); `standalone` is the one name of the mode in every language (owner, 2026-12-09).
 - **P4** Automated in `aipex/tests/mode-parity.test.mjs` using `fakeAgentop` + `AGENTOP_MANAGED_ID` vs isolated env.
