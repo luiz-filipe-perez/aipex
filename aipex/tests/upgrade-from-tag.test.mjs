@@ -139,6 +139,23 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     r = aipex(NEW, '--harness', 'codex', '--workspace', ws);
     assert.equal(r.code, 0, r.out);
     assert.deepEqual({ home: snap(home), ws: snap(ws, (rel) => rel.startsWith('.git/')) }, once, 'a second install changed something');
+
+    // (d) Spec 044 F2: the update left a backup of the old state (hashes as they were), kept the old runtime, and can be undone.
+    const bdir = path.join(home, '.aipex', 'backups');
+    const made = fs.existsSync(bdir) ? fs.readdirSync(bdir) : [];
+    assert.equal(made.length, 1, `no backup after updating from ${prev.tag}`);
+    const bm = JSON.parse(fs.readFileSync(path.join(bdir, made[0], 'manifest.json'), 'utf8'));
+    for (const f of bm.files) assert.equal(sha(path.join(bdir, made[0], f.root, f.path)), f.sha256, `backup copy of ${f.path} differs from its manifest`);
+    for (const [rel, h] of Object.entries(before.home)) {
+      if (rel.startsWith('.aipex/')) assert.equal(bm.files.find((f) => f.root === 'user' && `.aipex/${f.path}` === rel)?.sha256, h, `${rel} is not in the backup with its old hash`);
+    }
+    const rts = fs.readdirSync(path.join(home, '.aipex', 'runtime'));
+    if (rts.some((n) => n.includes('-prev.'))) {
+      r = aipex(NEW, '--rollback', '--with-state', '--workspace', ws);
+      assert.equal(r.code, 0, r.out);
+      for (const [rel, h] of Object.entries(before.home)) if (rel !== '.aipex/state/runtime-pins.json') assert.equal(sha(path.join(home, rel)), h, `${rel} after rollback --with-state`);
+      for (const args of [['status'], ['config', 'validate']]) { const c = aipex(NEW, ...args); assert.equal(c.code, 0, `${args.join(' ')} after rollback: ${c.out}`); }
+    }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 

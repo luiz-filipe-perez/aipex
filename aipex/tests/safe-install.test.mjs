@@ -320,7 +320,7 @@ test('R13 --ref <tag> fetches that release once, runs its installer, and records
     const m = JSON.parse(fs.readFileSync(path.join(w.user, 'runtime', VERSION, 'manifest.json'), 'utf8'));
     assert.equal(m.origin.source, 'tag');
     assert.equal(m.origin.ref, 'aipex-v9.9.9');
-    assert.equal(fs.realpathSync(m.origin.installer), fs.realpathSync(src));
+    assert.equal(m.origin.installer, 'src/aipex-v9.9.9/aipex/install.mjs');
     const v = w.run(src, ['--version']);
     assert.match(v.out, /release aipex-v9\.9\.9/);
     assert.match(v.out, /runtime in use:/);

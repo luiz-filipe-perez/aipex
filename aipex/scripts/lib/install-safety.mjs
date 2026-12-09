@@ -116,9 +116,7 @@ export function restoreBackup(b, { env = process.env, ws = null } = {}) {
     if (f.root === 'workspace' && !ws) continue;
     const to = path.join(baseOf(f.root, env, ws), f.path);
     assertWritable(to, { roots: [f.root === 'user' ? userDir(env) : stateDir(ws)] });
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    const tmp = `${to}.${process.pid}.${Date.now()}.tmp`;
-    try { fs.copyFileSync(path.join(b.dir, f.root, f.path), tmp); fs.renameSync(tmp, to); } catch (e) { try { fs.rmSync(tmp, { force: true }); } catch {} throw e; }
+    writeGuarded(to, fs.readFileSync(path.join(b.dir, f.root, f.path)), [f.root === 'user' ? userDir(env) : stateDir(ws)]);
     n++;
   }
   return n;
@@ -184,3 +182,8 @@ export function writePointer(env, current, previous) {
 }
 
 export { posix, sha };
+
+/** Removes a folder inside the user dir when it exists (staging and temp folders); never throws on a missing one. */
+export function dropTree(dir, env) {
+  if (fs.existsSync(dir)) removeTreeGuarded(dir, [userDir(env)]);
+}

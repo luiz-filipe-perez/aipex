@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
-import { writeGuarded, removeGuarded, removeEmptyDir, removeListed } from "./scripts/lib/safe-fs.mjs";
+import { writeGuarded, removeGuarded, removeEmptyDir, removeListed, renameGuarded, makeDirGuarded } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { cli as configCli } from "./scripts/config.mjs";
@@ -40,7 +40,7 @@ const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test thes
 import crypto from "node:crypto";
 import { isLang, lang as envLang } from "./scripts/lib/common-i18n.mjs";
 import { describeInstall, fromText, gitOrigin } from "./scripts/lib/install-version.mjs";
-import { makeBackup, newestBackup, restoreBackup, runtimeStatus, preserveRuntime, newestRuntimeDir, readPointer, writePointer, runtimeManifestOf, runtimeBase, stateFiles } from "./scripts/lib/install-safety.mjs";
+import { dropTree, makeBackup, newestBackup, restoreBackup, runtimeStatus, preserveRuntime, newestRuntimeDir, readPointer, writePointer, runtimeManifestOf, runtimeBase, stateFiles } from "./scripts/lib/install-safety.mjs";
 
 export { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock, removeListed };
 
@@ -198,7 +198,10 @@ function runtimeSource(mod = MOD_DIR) {
 /** Where this installer came from, recorded in the runtime manifest (spec 044 R8). `installer` lets --rollback point the shim back here. */
 function originOf(opts) {
   const o = opts.origin || gitOrigin(MOD_DIR);
-  return { source: o.source, ref: o.ref, commit: o.commit, installer: realOr(fileURLToPath(import.meta.url)) };
+  // `installer` is kept only for a fetched release (relative to the user folder): a path into a checkout would put the clone's location in a generated file.
+  const self = realOr(fileURLToPath(import.meta.url));
+  const rel = path.relative(realOr(userDir()), self);
+  return { source: o.source, ref: o.ref, commit: o.commit, ...(rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? { installer: posix(rel) } : {}) };
 }
 
 /** True when installing would change the runtime folder of this version (spec 044 R10 asks for a backup first then). */
@@ -227,13 +230,13 @@ export function installRuntime(opts, msg, env = process.env) {
   else {
     const stage = path.join(runtimeBase(env), `.staging-${process.pid}`);
     try {
-      fs.rmSync(stage, { recursive: true, force: true });
+      dropTree(stage, env);
       for (const [rel, buf] of Object.entries(src)) writeGuarded(path.join(stage, rel), buf, [userDir(env)]);
       writeManifest(path.join(stage, "manifest.json"), body, [userDir(env)]);
       if (st === "different") kept = preserveRuntime(dest, ver, env);
-      fs.renameSync(stage, dest);
+      renameGuarded(stage, dest, [userDir(env)]);
     } catch (e) {
-      try { fs.rmSync(stage, { recursive: true, force: true }); } catch {}
+      try { dropTree(stage, env); } catch {}
       if (e && e.code !== "SCHEMA_NEWER") throw Object.assign(new Error(`${msg.rtFail}: ${e.message}`), { code: 1, cause: e });
       throw e;
     }
@@ -429,11 +432,17 @@ export function applyConfig(ws, opts, msg) {
   touch(opts, file, "created", c);
 }
 
+/** Spec 044 R13: a tagged install pins the plugin marketplace to the same tag (`owner/repo#tag`, which the Claude CLI accepts); a checkout follows the default branch. */
+export function pluginSource(opts) {
+  const o = opts.origin || gitOrigin(MOD_DIR);
+  return o.source === "tag" && o.ref ? `${MARKET}#${o.ref}` : MARKET;
+}
+
 export function applyClaude(opts, msg) {
   const scope = opts.scope || "user";
   const cmds = opts.uninstall
     ? [["plugin", "uninstall", PLUGIN, "--scope", scope]]
-    : [["plugin", "marketplace", "add", MARKET], ["plugin", "install", PLUGIN, "--scope", scope]];
+    : [["plugin", "marketplace", "add", pluginSource(opts)], ["plugin", "install", PLUGIN, "--scope", scope]];
   const shell = process.platform === "win32";
   const have = !opts.dry && spawnSync("claude", ["--version"], { encoding: "utf8", shell }).status === 0;
   if (opts.uninstall || !have) {
@@ -592,14 +601,14 @@ function installFromRef(argv, o, msg, log, env = process.env) {
   if (!fs.existsSync(inner)) {
     assertWritable(dir);
     const tmp = `${dir}.tmp-${process.pid}`;
-    fs.rmSync(tmp, { recursive: true, force: true });
-    fs.mkdirSync(path.dirname(tmp), { recursive: true });
+    dropTree(tmp, env);
+    makeDirGuarded(path.dirname(tmp), [userDir(env)]);
     const c = spawnSync("git", ["clone", "--quiet", "--depth", "1", "--branch", tag, url, tmp], { encoding: "utf8", timeout: 300000 });
     if (c.status !== 0 || !fs.existsSync(path.join(tmp, "aipex", "install.mjs"))) {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      dropTree(tmp, env);
       throw new InstallError(`${msg.refFail.replace("{tag}", tag)}${c.stderr ? `: ${c.stderr.trim().split("\n").pop()}` : ""}`);
     }
-    fs.renameSync(tmp, dir);
+    renameGuarded(tmp, dir, [userDir(env)]);
   }
   if (runtimeWillChange(env, path.join(dir, "aipex"))) backupFirst({ log }, msg, o.workspace, env);
   const rest = [];
@@ -652,11 +661,12 @@ export function rollback(ws, opts, msg, env = process.env) {
   applyGitHook(ws, { ...opts, runtimeKey: to }, msg);
   recordInstallPin(ws, to);
   retargetMarkdown(ws, from, to, opts);
-  const installer = (runtimeManifestOf(toDir) || {}).origin && runtimeManifestOf(toDir).origin.installer;
+  const rel = (runtimeManifestOf(toDir) || {}).origin && runtimeManifestOf(toDir).origin.installer;
+  const installer = typeof rel === "string" && !path.isAbsolute(rel) && !rel.split("/").includes("..") ? path.join(userDir(env), ...rel.split("/")) : null;
   const bin = process.platform === "win32" ? null : shimBin(env);
   if (bin && fs.existsSync(path.join(bin, "aipex"))) {
     if (typeof installer === "string" && fs.existsSync(installer)) { applyShim(opts, msg, env, installer); opts.log(msg.rbShim); }
-    else opts.log(msg.rbShimGone.replace("{path}", String(installer)));
+    else opts.log(msg.rbShimGone.replace("{path}", installer || "-"));
   }
   writePointer(env, to, from);
   return 0;

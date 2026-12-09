@@ -55,6 +55,20 @@ Re-running is safe. `AIPe workspace not found` is normal: AIPe is optional.
 
 > Without `--workspace` the installer uses the **current folder**. Run it from your project or pass `--workspace`.
 
+### Stable channel: install a release, update, go back
+
+Use a tagged release for daily work (`main` is development). Needs `git`. Newest release, or an exact one with `--ref aipex-v0.3.0`:
+
+```
+node aipex/install.mjs --ref latest --workspace ~/my-project --harness codex
+```
+
+**Update:** run the same command again; when a newer release exists it is installed. Before writing anything over an existing install, AIPEx copies your state (config, limits, ledger, journal, approvals, hints, learned floors, manifest) to `~/.aipex/backups/<date-time>-from-<version>/` and keeps the three newest. The old runtime is never overwritten: it stays next to the new one. `aipex --version` says which version and release you run.
+
+**Go back:** `node aipex/install.mjs --rollback --workspace ~/my-project --harness codex` (add `--dry-run` to preview). It points the pre-commit guard, the runtime pin and the `aipex` shim at the previous runtime. Your state is left as it is; add `--with-state` to also restore the newest backup (the current state is saved first). With nothing earlier it says so and writes nothing.
+
+**Claude plugin:** the `claude plugin marketplace add owner/repo#<tag>` form fixes the plugin to a tag, and the installer prints it that way when it runs from a release. Run from a checkout, it follows the default branch. Details: [spec 044](../specs/044-safe-updates.md) R13.
+
 ## 4. Put `aipex` on your PATH
 
 ```bash

@@ -16,6 +16,7 @@
       "home/runtime/0.2.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-current.json": "e85ad1fc2370455b590434a609f8eb799ecce48c5c9ca698b10829f54a30718d",
       "home/state/runtime-pins.json": "fd25978a66ba8e5179432e649b4a387fefeb528985b219c9ef66b42a4f5836e0"
     },
     "log": [
@@ -49,6 +50,7 @@
       "home/runtime/0.2.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-current.json": "e85ad1fc2370455b590434a609f8eb799ecce48c5c9ca698b10829f54a30718d",
       "home/state/runtime-pins.json": "fd25978a66ba8e5179432e649b4a387fefeb528985b219c9ef66b42a4f5836e0"
     },
     "log": [
@@ -79,6 +81,7 @@
       "home/runtime/0.2.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-current.json": "e85ad1fc2370455b590434a609f8eb799ecce48c5c9ca698b10829f54a30718d",
       "home/state/runtime-pins.json": "fd25978a66ba8e5179432e649b4a387fefeb528985b219c9ef66b42a4f5836e0"
     },
     "log": [
@@ -109,6 +112,7 @@
       "home/runtime/0.2.0/manifest.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/journal.jsonl": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
       "home/state/migrations/m-<id>/report.json": "e591a5c1a4c497fd66fb182e2d1b9f66bddd9dd84fc9dd8b040223a0cbf8c88d",
+      "home/state/runtime-current.json": "e85ad1fc2370455b590434a609f8eb799ecce48c5c9ca698b10829f54a30718d",
       "home/state/runtime-pins.json": "fd25978a66ba8e5179432e649b4a387fefeb528985b219c9ef66b42a4f5836e0"
     },
     "log": [
@@ -180,6 +184,8 @@
     "scripts/lib/handoff-packet-core.mjs",
     "scripts/lib/harness-adapters.mjs",
     "scripts/lib/hints-io.mjs",
+    "scripts/lib/install-safety.mjs",
+    "scripts/lib/install-version.mjs",
     "scripts/lib/json-schema.mjs",
     "scripts/lib/learn-core.mjs",
     "scripts/lib/learn-i18n.mjs",

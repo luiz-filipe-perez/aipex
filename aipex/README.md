@@ -59,6 +59,14 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 ```
 
 
+**Stable channel (recommended for daily use): a tagged release.** `main` is development; a release is what was tested, including the update from the one before it. Install or update to the newest release with one command (needs `git`):
+
+```
+node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harness claude,codex,gemini
+```
+
+`--ref aipex-v0.3.0` installs that exact release. Before it writes anything over an existing install it copies your state to `~/.aipex/backups/<date-time>-from-<version>/` (three kept). To go back: `aipex install --rollback` is `node aipex/install.mjs --rollback` (add `--dry-run` to preview, `--with-state` to also restore the saved state). `aipex --version` says which version and release you run. Spec [044](specs/044-safe-updates.md).
+
 Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it.
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
 `--uninstall --purge` (see below), `--lang en|es|pt`, `--scope user|project`,

@@ -67,6 +67,20 @@ Ejecutarlo de nuevo es seguro: nada se duplica. El mensaje `No se encontró el w
 
 > Sin `--workspace`, el instalador usa la **carpeta actual**. Ejecútalo siempre desde dentro de tu proyecto o pasa `--workspace`; si no, escribe el `AGENTS.md` donde estés.
 
+### Canal estable: instalar una release, actualizar, volver
+
+Para el trabajo diario usa una release etiquetada (`main` es desarrollo). Necesita `git`. La release más nueva, o una exacta con `--ref aipex-v0.3.0`:
+
+```
+node aipex/install.mjs --ref latest --workspace ~/mi-proyecto --harness codex
+```
+
+**Actualizar:** ejecuta el mismo comando otra vez; si hay una release más nueva, se instala. Antes de escribir nada sobre una instalación existente, AIPEx copia tu estado (config, límites, registro, diario, aprobaciones, pistas, pisos aprendidos, manifiesto) a `~/.aipex/backups/<fecha-hora>-from-<versión>/` y conserva las tres más nuevas. El runtime antiguo nunca se sobrescribe: queda junto al nuevo. `aipex --version` dice qué versión y release usas.
+
+**Volver:** `node aipex/install.mjs --rollback --workspace ~/mi-proyecto --harness codex` (con `--dry-run` para verlo antes). Apunta la guarda de pre-commit, el pin del runtime y el atajo `aipex` al runtime anterior. Tu estado se deja como está; añade `--with-state` para restaurar también la copia más nueva (el estado actual se guarda antes). Sin nada anterior, lo dice y no escribe nada.
+
+**Plugin de Claude:** la forma `claude plugin marketplace add dueño/repo#<tag>` fija el plugin a una etiqueta, y el instalador la imprime así cuando corre desde una release. Desde un checkout sigue la rama por defecto. Detalles: [spec 044](../specs/044-safe-updates.md) R13.
+
 ## 4. Poner el comando `aipex` en el PATH
 
 Hasta aquí usas `node aipex/install.mjs <comando>`. Para escribir solo `aipex`:
