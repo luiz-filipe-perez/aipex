@@ -16,13 +16,19 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(ROOT, '..');
 const git = (...args) => spawnSync('git', ['-C', REPO, ...args], { encoding: 'utf8' });
 
-/** The newest `aipex-vX.Y.Z` tag whose commit is not HEAD, or `{ skip }` with the reason. Never a fixed version. */
+/** The newest `aipex-vX.Y.Z` tag whose commit is not HEAD and whose version is not this tree's version, or `{ skip }` with the
+ * reason. Never a fixed version. Between two releases the tree still carries the last released version: installing it over that
+ * tag is a same-version reinstall (no backup, nothing to migrate), not an update, so the previous release is the one before. */
+const treeVersion = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+
 export function previousTag() {
   const head = git('rev-parse', 'HEAD');
   if (head.error || head.status !== 0) return { skip: 'not a git checkout' };
   const tags = git('tag', '--list', 'aipex-v*', '--sort=-v:refname');
   const list = tags.status === 0 ? tags.stdout.split('\n').map((s) => s.trim()).filter((t) => /^aipex-v\d+\.\d+\.\d+$/.test(t)) : [];
+  const own = treeVersion();
   for (const t of list) {
+    if (t === `aipex-v${own}`) continue;
     const c = git('rev-parse', `${t}^{commit}`);
     if (c.status === 0 && c.stdout.trim() !== head.stdout.trim()) return { tag: t };
   }
@@ -201,5 +207,10 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
 test('previousTag never returns the tag at HEAD', () => {
   const head = git('rev-parse', 'HEAD').stdout.trim();
   if (prev.tag) assert.notEqual(git('rev-parse', `${prev.tag}^{commit}`).stdout.trim(), head);
+  else assert.match(prev.skip, /tag|git/);
+});
+
+test('previousTag never returns the tag of this tree\'s own version (between releases that is a reinstall, not an update)', () => {
+  if (prev.tag) assert.notEqual(prev.tag, `aipex-v${treeVersion()}`);
   else assert.match(prev.skip, /tag|git/);
 });
