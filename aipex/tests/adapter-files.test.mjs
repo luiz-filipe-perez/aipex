@@ -30,7 +30,7 @@ function tree(w, rel = "") {
 }
 
 const REL = ".codex/hooks.json";
-const HOOK = { at: ["hooks", "PreToolUse"], item: { matcher: "Bash", hooks: [{ type: "command", command: "node aipex-guard.mjs" }] } };
+const HOOK = { id: "claude.PreToolUse.guard", at: ["hooks", "PreToolUse"], item: { matcher: "Bash", hooks: [{ type: "command", command: "node aipex-guard.mjs" }] } };
 const MANIFEST = (w) => path.relative(w, path.join(stateDir(w), "native-ownership.json"));
 
 // ---- JSON: the bytes the user wrote come back exactly ----------------------------------------------------------------
@@ -66,7 +66,7 @@ for (const [label, orig] of KEPT) {
 
 test("F2 JSON item: the installed bytes are exactly the user's layout plus the one item", () => {
   const w = ws(); put(w, REL, '{\n    "a": 1\n}\n');
-  installJsonItem(w, REL, { at: ["hooks", "Stop"], item: { command: "aipex stop" } });
+  installJsonItem(w, REL, { id: "stop", at: ["hooks", "Stop"], item: { command: "aipex stop" } });
   assert.equal(read(w, REL).toString(), '{\n    "a": 1,\n    "hooks": {\n        "Stop": [\n            {\n                "command": "aipex stop"\n            }\n        ]\n    }\n}\n');
 });
 
@@ -111,7 +111,7 @@ test("F2 JSON item: a user's own hooks.aipex key, other items and other events a
 });
 
 test("F2 JSON item: the same event twice and two AIPEx items share the array and leave nothing behind", () => {
-  const w = ws(); const second = { at: HOOK.at, item: { matcher: "Edit", hooks: [{ type: "command", command: "aipex edit" }] } };
+  const w = ws(); const second = { id: "claude.PreToolUse.edit", at: HOOK.at, item: { matcher: "Edit", hooks: [{ type: "command", command: "aipex edit" }] } };
   installJsonItem(w, REL, HOOK); installJsonItem(w, REL, second);
   assert.equal(JSON.parse(read(w, REL)).hooks.PreToolUse.length, 2);
   removeJsonItem(w, REL, HOOK);
@@ -147,8 +147,8 @@ test("F2 JSON item: wrong shapes refuse without touching the file", () => {
     refuses(() => installJsonItem(w, REL, HOOK));
     assert.deepEqual(tree(w), before);
   }
-  refuses(() => installJsonItem(w, REL, { at: [], item: HOOK.item }), "unsafe");
-  refuses(() => installJsonItem(w, REL, { at: ["hooks", "x"], item: { command: "someone else" } }), "unsafe");
+  refuses(() => installJsonItem(w, REL, { id: "x", at: [], item: HOOK.item }), "unsafe");
+  refuses(() => installJsonItem(w, REL, { id: "x", at: ["hooks", "x"], item: { command: "someone else" } }), "unsafe");
 });
 
 test("F2 JSON item: file mode is kept (0644 stays 0644)", () => {
@@ -250,7 +250,7 @@ test("F2 legacy Markdown ownership keeps installer bytes and refuses malformed m
 });
 
 test("F2 messages exist in English, Portuguese and Spanish for every refusal kind", () => {
-  for (const kind of ["unsafe", "malformed", "conflict", "edited", "format"]) {
+  for (const kind of ["unsafe", "malformed", "conflict", "edited", "removed", "format", "busy", "io"]) {
     const e = new AdapterFileError(kind, "x.json");
     assert.equal(new Set(["en", "pt", "es"].map((l) => e.messages[l])).size, 3, kind);
     for (const l of ["en", "pt", "es"]) assert.ok(e.messages[l].includes("x.json"));

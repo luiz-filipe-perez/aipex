@@ -91,7 +91,7 @@ Every Tier 1 harness adapter MUST pass a shared contract suite (`aipex/tests/har
 
 - A native field is shipped by an adapter only when [Spec 046](046-harness-parity.md) R3 holds for it (version, date, probe, fixture); otherwise the adapter keeps the Markdown fallback of §3.2. This extends the rule below for unverified fields to Codex and Gemini.
 
-- Native adapter writes are project-local and marker-owned. They MUST NOT follow a symlink, consume an absolute source path, alter a global hook or trust store, or overwrite malformed/ambiguous user configuration. A dry run is byte-clean.
+- Native adapter writes are project-local and use whole-file or array-item ownership. They MUST NOT follow a symlink, consume an absolute source path, alter a global hook or trust store, or overwrite malformed/ambiguous user configuration. A dry run is byte-clean.
 
 - Managed instruction blocks MUST remain ≤40 lines (`specs/014-token-budget.md:95`).
 - Skill and agent `description` fields MUST remain ≤300 characters (`specs/014-token-budget.md:93`).

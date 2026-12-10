@@ -83,7 +83,7 @@ function snapshot(ws) {
 const NAMES = Object.keys(ADAPTERS);
 const argsFor = (d, h, extra = []) => ["--workspace", d, "--harness", h, ...extra];
 
-test("046 F2: native adapter records are proof-gated, marker-owned, and retain Markdown fallback", () => {
+test("046 F2: native adapter records are proof-gated, whole-file or array-item owned, and retain Markdown fallback", () => {
   const verification = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "data", "harness-verification.json"), "utf8")).parity;
   assert.deepEqual(nativeAdapterProblems(ADAPTERS, verification), []);
   for (const harness of ["codex", "gemini"]) {
@@ -134,7 +134,7 @@ test("046 F2: real install, install again and uninstall in a temporary HOME leav
     const a = ADAPTERS[harness]; const hooks = a.native.hooks; const own = { agents: a.native.agents, skills: a.native.skills };
     if (hooks) {
       const user = '{\n    "theme": "dark"\n}\n'; fs.mkdirSync(path.dirname(path.join(ws, hooks.path)), { recursive: true }); fs.writeFileSync(path.join(ws, hooks.path), user);
-      const item = { at: ["hooks", "PreToolUse"], item: { matcher: "Bash", hooks: [{ type: "command", command: "aipex guard" }] } };
+      const item = { id: "t.guard", at: ["hooks", "PreToolUse"], item: { matcher: "Bash", hooks: [{ type: "command", command: "aipex guard" }] } };
       installJsonItem(ws, hooks.path, item); const withHook = snapshot(ws); installJsonItem(ws, hooks.path, item);
       assert.deepEqual(snapshot(ws), withHook, `${harness}: native hook, second install`);
       assert.notEqual(fs.readFileSync(path.join(ws, hooks.path), "utf8"), user);
