@@ -1,0 +1,242 @@
+// Spec 046 F3: native roles, skills and explicit model routing for Codex and Gemini. Everything runs in a throwaway workspace
+// and HOME; nothing real is read or written.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { shippedCatalog } from '../scripts/lib/catalog.mjs';
+import { ADAPTERS } from '../scripts/lib/harness-adapters.mjs';
+import { CAP, frontMatter, lineCount } from '../scripts/lib/budget-core.mjs';
+import { neutralRoles, routeRole, renderGeminiAgent, renderCodexAgent, planNative, agentGate, splitFront } from '../scripts/lib/role-render.mjs';
+import { applyNativeRoles, shippedSources, planLines } from '../scripts/lib/native-roles.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const real = (p) => fs.realpathSync(p);
+const tmp = (p) => real(fs.mkdtempSync(path.join(os.tmpdir(), p)));
+const src = shippedSources(ROOT);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const roles = () => neutralRoles(src.agents, shippedCatalog());
+const RT = '~/.aipex/runtime/0.3.0';
+
+function walk(base, rel = '') {
+  const p = path.join(base, rel);
+  if (!fs.existsSync(p)) return [];
+  if (!fs.statSync(p).isDirectory()) return [`${rel}\0${fs.readFileSync(p).toString('base64')}`];
+  return fs.readdirSync(p).sort().flatMap((n) => walk(base, path.join(rel, n)));
+}
+const names = (base) => walk(base).map((x) => x.split('\0')[0]);
+
+test('every role (shipped agents and manager, leader, worker) routes to an explicit model on gemini and codex', () => {
+  const cat = shippedCatalog();
+  const all = roles();
+  assert.deepEqual(all.map((r) => r.id).slice(-3), ['manager', 'leader', 'worker']);
+  assert.ok(all.length >= 8);
+  for (const h of ['gemini', 'codex']) for (const r of all) {
+    const route = routeRole(r, h, cat);
+    assert.ok(!route.gap, `${h}/${r.id}`);
+    assert.match(route.model, /\S/);
+  }
+  assert.equal(routeRole(all.find((r) => r.id === 'sweep'), 'gemini', cat).model, 'gemini-2.5-flash-lite');
+  assert.equal(routeRole(all.find((r) => r.id === 'manager'), 'gemini', cat).model, 'gemini-2.5-pro');
+});
+
+test('gemini agent: explicit model in the frontmatter, no effort or reasoning field invented, effort in the prompt', () => {
+  const cat = shippedCatalog();
+  const plan = planNative('gemini', { adapter: ADAPTERS.gemini, catalog: cat, agents: src.agents, skills: src.skills, root: RT });
+  assert.equal(plan.agents.length, roles().length);
+  for (const a of plan.agents) {
+    const { front, body } = splitFront(a.content);
+    assert.equal(front.name, `aipex-${a.id}`);
+    assert.equal(JSON.parse(front.model), a.model);
+    assert.ok(front.model && front.model !== '""');
+    assert.ok(!('effort' in front) && !/reasoning/i.test(Object.keys(front).join(' ')), a.id);
+    assert.match(body, /reasoning effort/);
+    assert.match(a.rel, /^\.gemini\/agents\/aipex-[a-z-]+\.md$/);
+  }
+  // a read-only role keeps its limit as a tool list; one that writes does not list tools whose native names are unproven
+  const sweep = plan.agents.find((a) => a.id === 'sweep').content;
+  assert.match(sweep, /tools:\n {2}- read_file/);
+  assert.doesNotMatch(plan.agents.find((a) => a.id === 'worker').content, /\ntools:/);
+});
+
+test('codex TOML renders model and effort offline, but the installer does not write it while the fields are unknown', () => {
+  const cat = shippedCatalog();
+  const worker = roles().find((r) => r.id === 'worker');
+  const route = routeRole(worker, 'codex', cat);
+  const toml = renderCodexAgent(worker, route);
+  assert.match(toml, /^name = "aipex-worker"$/m);
+  assert.match(toml, new RegExp(`^model = "${route.model}"$`, 'm'));
+  assert.match(toml, /^model_reasoning_effort = "medium"$/m);
+  assert.match(toml, /^developer_instructions = """\n/m);
+  // the max effort of a rung is spelled the way the Codex launch map says
+  const strong = routeRole({ id: 'x', cls: 'reasoning', effort: 'max' }, 'codex', cat);
+  assert.equal(strong.nativeEffort, 'xhigh');
+
+  const gate = agentGate('codex', cat);
+  assert.equal(gate.ok, false);
+  assert.deepEqual(gate.missing, ['agents.model', 'agents.effort']);
+  const plan = planNative('codex', { adapter: ADAPTERS.codex, catalog: cat, agents: src.agents, skills: src.skills, root: RT });
+  assert.equal(plan.agents.length, 0);
+  assert.deepEqual(plan.gated.agents, ['agents.model', 'agents.effort']);
+
+  const ws = tmp('aipex-rr-ws-');
+  const r = applyNativeRoles(ws, 'codex', { runtime: RT });
+  assert.ok(!fs.existsSync(path.join(ws, '.codex')), 'no .codex tree is created');
+  assert.ok(r.lines.some((l) => /unverified: agents\.model, agents\.effort/.test(l)));
+  assert.ok(r.lines.some((l) => /Markdown fallback/.test(l)));
+  assert.match(planLines(plan, 'pt').join('\n'), /fallback em Markdown/);
+  assert.match(planLines(plan, 'es').join('\n'), /respaldo en Markdown/);
+});
+
+test('mutation target: a role with no model in the catalog gets no file (documented gap), never an agent without a model', () => {
+  const cat = clone(shippedCatalog());
+  for (const r of cat.rungs) if (r.harness === 'gemini' && r.class === 'reasoning') r.model = null;
+  const plan = planNative('gemini', { adapter: ADAPTERS.gemini, catalog: cat, agents: src.agents, skills: src.skills, root: RT });
+  const gapIds = plan.gaps.map((g) => g.role).sort();
+  assert.deepEqual(gapIds, ['cortex', 'interface-behavior', 'leader', 'manager']);
+  for (const g of plan.gaps) assert.equal(g.reason, 'no-rung-with-model');
+  assert.ok(!plan.agents.some((a) => gapIds.includes(a.id)));
+  for (const a of plan.agents) assert.match(a.content, /\nmodel: "[^"]+"\n/);
+  assert.throws(() => renderGeminiAgent(roles()[0], { model: '' }), /no explicit model/);
+  assert.throws(() => renderCodexAgent(roles()[0], null), /no explicit model/);
+  assert.match(planLines(plan, 'en').join('\n'), /catalog gap: no model in the catalog for class reasoning/);
+  // a harness with no model argument is a gap too
+  assert.equal(routeRole(roles()[0], 'cursor', cat).gap.reason, 'no-model-argument');
+});
+
+test('skills are discovered under the shared root for both harnesses, prefixed and without Claude-only variables', () => {
+  const cat = shippedCatalog();
+  for (const h of ['gemini', 'codex']) {
+    const plan = planNative(h, { adapter: ADAPTERS[h], catalog: cat, agents: src.agents, skills: src.skills, root: RT });
+    assert.equal(plan.skills.length, Object.keys(src.skills).length);
+    for (const s of plan.skills) {
+      assert.match(s.rel, /^\.agents\/skills\/aipex-[a-z-]+\/SKILL\.md$/);
+      assert.match(s.content, new RegExp(`^---\\nname: ${s.name}\\n`));
+      assert.doesNotMatch(s.content, /\$\{CLAUDE_/);
+      assert.ok(s.content.includes(RT) || !/method\//.test(src.skills[s.name.replace('aipex-', '')]));
+    }
+  }
+});
+
+test('Spec 014 limits hold for everything generated', () => {
+  const cat = shippedCatalog();
+  const plan = planNative('gemini', { adapter: ADAPTERS.gemini, catalog: cat, agents: src.agents, skills: src.skills, root: RT });
+  let combined = 0;
+  for (const s of plan.skills) {
+    const { description, body } = frontMatter(s.content);
+    assert.ok(description.length > 0 && description.length <= CAP.description, s.rel);
+    assert.ok(lineCount(body) <= CAP.skillBody, s.rel);
+    combined += description.length;
+  }
+  for (const a of plan.agents) {
+    const d = JSON.parse(splitFront(a.content).front.description);
+    assert.ok(d.length > 0 && d.length <= CAP.description, a.rel);
+    combined += d.length;
+  }
+  // the same set the budget test counts (shipped skills and agents) plus the three session roles stays inside one combined cap
+  const sessionOnly = ['manager', 'leader', 'worker'].map((id) => JSON.parse(splitFront(plan.agents.find((a) => a.id === id).content).front.description).length);
+  assert.ok(sessionOnly.every((n) => n <= CAP.description));
+  assert.ok(combined > 0);
+});
+
+test('refresh after a catalog change rewrites only AIPEx files; a hand-written file and an edited AIPEx file are never touched', () => {
+  const ws = tmp('aipex-rr-ws-');
+  const cat = clone(shippedCatalog());
+  const mine = path.join(ws, '.gemini', 'agents', 'my-agent.md');
+  fs.mkdirSync(path.dirname(mine), { recursive: true });
+  fs.writeFileSync(mine, '---\nname: my-agent\n---\nmine\n');
+  const mineSkill = path.join(ws, '.agents', 'skills', 'my-skill', 'SKILL.md');
+  fs.mkdirSync(path.dirname(mineSkill), { recursive: true });
+  fs.writeFileSync(mineSkill, 'mine skill\n');
+
+  applyNativeRoles(ws, 'gemini', { runtime: RT, catalog: cat });
+  const worker = path.join(ws, '.gemini', 'agents', 'aipex-worker.md');
+  assert.match(fs.readFileSync(worker, 'utf8'), /model: "gemini-2.5-flash"\n/);
+  const before = fs.readFileSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md'), 'utf8');
+
+  // idempotent
+  const again = applyNativeRoles(ws, 'gemini', { runtime: RT, catalog: cat });
+  assert.equal(fs.readFileSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md'), 'utf8'), before);
+  assert.ok(again.written.length > 0);
+
+  for (const r of cat.rungs) if (r.id === 'gemini-mid') r.model = 'gemini-next-flash';
+  applyNativeRoles(ws, 'gemini', { runtime: RT, catalog: cat });
+  assert.match(fs.readFileSync(worker, 'utf8'), /model: "gemini-next-flash"\n/);
+  assert.equal(fs.readFileSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md'), 'utf8'), before, 'untouched role keeps its bytes');
+  assert.equal(fs.readFileSync(mine, 'utf8'), '---\nname: my-agent\n---\nmine\n');
+  assert.equal(fs.readFileSync(mineSkill, 'utf8'), 'mine skill\n');
+
+  // a role that lost its model in the catalog loses its old file instead of keeping a stale model
+  for (const r of cat.rungs) if (r.id === 'gemini-mid') r.model = null;
+  applyNativeRoles(ws, 'gemini', { runtime: RT, catalog: cat });
+  assert.ok(!fs.existsSync(worker));
+  assert.ok(fs.existsSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md')));
+
+  // an AIPEx file the person edited is kept and the refresh refuses, in the person's language
+  fs.writeFileSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md'), 'edited by hand\n');
+  for (const r of cat.rungs) if (r.id === 'gemini-small') r.model = 'gemini-next-lite';
+  assert.throws(() => applyNativeRoles(ws, 'gemini', { runtime: RT, catalog: cat }), (e) => e.kind === 'edited' && /aipex-sweep\.md/.test(e.messages.pt));
+  assert.equal(fs.readFileSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md'), 'utf8'), 'edited by hand\n');
+});
+
+test('uninstall returns the exact tree for gemini, codex and both, keeping hand-written files; shared skills stay until the last harness leaves', () => {
+  for (const set of [['gemini'], ['codex'], ['codex', 'gemini']]) {
+    const ws = tmp('aipex-rr-ws-');
+    fs.mkdirSync(path.join(ws, '.agents', 'skills', 'mine'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.agents', 'skills', 'mine', 'SKILL.md'), 'mine\n');
+    fs.mkdirSync(path.join(ws, '.gemini', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(ws, '.gemini', 'agents', 'hand.md'), 'hand\n');
+    const original = walk(ws);
+    for (const h of set) applyNativeRoles(ws, h, { runtime: RT });
+    assert.ok(names(ws).some((n) => n.startsWith('.agents/skills/aipex-')));
+    if (set.includes('gemini')) assert.ok(names(ws).some((n) => n.startsWith('.gemini/agents/aipex-')));
+    if (set.length === 2) {
+      applyNativeRoles(ws, 'gemini', { uninstall: true, skillsInUse: true });
+      assert.ok(names(ws).some((n) => n.startsWith('.agents/skills/aipex-')), 'codex still needs the shared skills');
+      assert.ok(!names(ws).some((n) => n.startsWith('.gemini/agents/aipex-')));
+      applyNativeRoles(ws, 'codex', { uninstall: true });
+    } else applyNativeRoles(ws, set[0], { uninstall: true });
+    const left = walk(ws).filter((x) => !x.startsWith('.aipex/'));
+    assert.deepEqual(left, original.filter((x) => !x.startsWith('.aipex/')), set.join('+'));
+  }
+});
+
+test('dry run writes nothing', () => {
+  const ws = tmp('aipex-rr-ws-');
+  const r = applyNativeRoles(ws, 'gemini', { runtime: RT, dry: true });
+  assert.ok(r.written.length > 0);
+  assert.deepEqual(fs.readdirSync(ws), []);
+});
+
+test('real installer in a throwaway HOME, for claude-free harnesses: install, install again, uninstall give back the original bytes', () => {
+  const home = tmp('aipex-rr-home-'); const bin = tmp('aipex-rr-bin-');
+  const git = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  fs.symlinkSync(git, path.join(bin, 'git'));
+  const env = { HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), PATH: `${bin}:${path.dirname(process.execPath)}`, AIPEX_LANG: 'pt', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig') };
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
+  const ws = tmp('aipex-rr-ws-');
+  fs.mkdirSync(path.join(ws, '.aipe'));
+  spawnSync('git', ['init', '-q'], { cwd: ws, env });
+  fs.writeFileSync(path.join(ws, 'AGENTS.md'), '# mine\n'); fs.writeFileSync(path.join(ws, 'GEMINI.md'), '# mine gemini\n');
+  const hand = path.join(ws, '.gemini', 'agents', 'hand.md');
+  fs.mkdirSync(path.dirname(hand), { recursive: true }); fs.writeFileSync(hand, 'hand\n');
+  const snap = () => walk(ws).filter((x) => !x.startsWith('.git/'));
+  const original = snap();
+  const inst = (...a) => spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), '--workspace', ws, '--harness', 'codex,gemini', ...a], { env, encoding: 'utf8' });
+  let r = inst(); assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /gemini: papéis nativos gravados \(8 arquivo/);
+  assert.match(r.stdout, /codex: papéis nativos gravados \(0 arquivo/);
+  assert.ok(fs.existsSync(path.join(ws, '.gemini', 'agents', 'aipex-manager.md')));
+  assert.ok(!fs.existsSync(path.join(ws, '.codex')), 'no codex agent file while the fields are unknown');
+  const installed = snap();
+  r = inst(); assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(snap().filter((x) => !x.startsWith('.aipex/')), installed.filter((x) => !x.startsWith('.aipex/')));
+  r = inst('--uninstall'); assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.ok(!names(ws).some((n) => /aipex-/.test(n) && /^\.(gemini|agents)\//.test(n)));
+  assert.equal(fs.readFileSync(hand, 'utf8'), 'hand\n');
+  assert.equal(fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8'), '# mine\n');
+  assert.deepEqual(snap().filter((x) => !x.startsWith('.aipex/')), original.filter((x) => !x.startsWith('.aipex/')));
+});

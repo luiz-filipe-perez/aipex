@@ -38,6 +38,7 @@ import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
+import { applyNativeRoles, NATIVE_HARNESSES } from "./scripts/lib/native-roles.mjs";
 
 const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test these yet (2026-12-02)
 import crypto from "node:crypto";
@@ -469,6 +470,20 @@ const INSTALLERS = {
   markdown: (install, ws, opts, msg) => applyMarkdown(path.join(ws, install.file), opts, msg),
 };
 
+/** Spec 046 F3: native roles and skills of a chosen harness, through the F2 ownership layer. A refusal is one line in the person's language. */
+function applyNative(harness, ws, opts, msg) {
+  const lang = pickLang(opts.lang);
+  // The `.agents/skills` root is shared by Codex and Gemini: removing it for one harness keeps it while the other is still installed.
+  const left = (readJson(wsPath(ws, "manifest"))?.harnesses || []).filter((x) => !opts.harness.includes(x) && NATIVE_HARNESSES.includes(x));
+  try {
+    const r = applyNativeRoles(ws, harness, { uninstall: opts.uninstall, dry: opts.dry, lang, runtime: runtimeDisplay(version()), skillsInUse: left.length > 0 });
+    for (const l of r.lines) opts.log(l);
+  } catch (e) {
+    if (!(e instanceof AdapterFileError)) throw e;
+    throw new InstallError(e.messages[lang]);
+  }
+}
+
 /** Spec 008 §2: harnesses with a local marker (CLI file on PATH, folder in home or workspace). Reads only the filesystem. */
 export function detectHarnesses(ws, env = process.env) {
   const home = env.HOME || env.USERPROFILE || "";
@@ -867,6 +882,7 @@ export function run(argv, log = console.log) {
   for (const h of o.harness) {
     const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
     if (a) INSTALLERS[a.install.kind](a.install, ws, opts, msg);
+    if (a && NATIVE_HARNESSES.includes(h)) applyNative(h, ws, opts, msg);
     else log(`${msg.unknownHarness}: ${h}`);
     if (ALPHA_HARNESSES.includes(h)) log(`${h}: ${msg.alpha}`);
   }
