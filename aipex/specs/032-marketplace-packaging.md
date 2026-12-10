@@ -118,7 +118,7 @@ A package channel (Gemini extension, Cursor plugin, Copilot package) never carri
 
 ### 3.9 Codex channel and Gemini smoke (Spec 046, slice F8)
 
-- **Gemini.** `aipex package gemini --check --smoke` checks the package and, when the `gemini` CLI is on the PATH, validates and installs it in a temporary HOME and confirms it is listed; without the CLI the smoke is `skipped` with a reason, never `passed`.
+- **Gemini.** `aipex package gemini --check --smoke` checks the package and, when the `gemini` CLI is on the PATH, validates and installs it in a temporary HOME, with a closed proxy and usage statistics off (022 §3.5), and confirms it is listed; without the CLI the smoke is `skipped` with a reason, never `passed`.
 - **Codex, behind a feature flag.** `aipex package codex` is off by default: without `--feature-codex` (or `AIPEX_FEATURE_CODEX_PACKAGE=1`) it exits 2 and says how to turn it on; `all` leaves it out. When on, it builds `dist/codex/` (`.codex-plugin/plugin.json`, `AGENTS.md` context, filtered agents, skills, method, schemas, scripts, bin), runs the same checks as the other channels (manifest, front matter, size, context budget, privacy) and is reproducible. Hooks never ship in a Codex plugin (`plugin.hooks` is unsupported on the version seen). Its smoke is `skipped` until an offline `codex plugin` install is verified live; the manifest layout is therefore a candidate, not a promise, and the flag stays off until the owner validates it.
 - **Evidence.** Install, reinstall (same bytes) and uninstall (original bytes back) of claude, codex and gemini are covered in `tests/package.test.mjs`; the release gate that refuses unproven native capabilities is [022](022-verification-release.md) §3.5.
 
