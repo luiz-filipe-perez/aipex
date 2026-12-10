@@ -44,3 +44,23 @@ The plan's mismatch was a test that depended on the checkout: with `aipex-v0.3.0
 Rebase: at the end `git fetch origin` found nothing new and local `main` has no commit beyond the base (F5 and F7 were not on main yet), so there was nothing to rebase onto. The leader rebases or merges after F5 and F7 land; a conflict in the golden is resolved by regenerating it (`AIPEX_UPDATE_GOLDEN=1`).
 
 Verdict: ready for review.
+
+## Round 2 (after independent QA: 2 must-fix, 7 optional)
+
+The sections above are round 1; where they differ, this one holds.
+
+**Must-fix 1, G5h reached only harnesses with a parity row.** It now walks every adapter (`claude` exempt by name) and also reads the native entries declared in `parity.adapters`, so deleting the `gemini` row from the data file is refused by G5h itself, not only by the golden gate. Tests: `cursor` with `preToolHook: true`, deleted `gemini` row, empty parity block.
+
+**Must-fix 2, the Gemini smoke reached the network.** The rebuilt environment keeps the closed proxy, the throwaway HOME gets `privacy.usageStatisticsEnabled: false`, and the CLI does not relaunch itself (so the timeout reaches it). Finding: Gemini 0.65.0 `extensions install` does not read that setting and still tries its usage telemetry; the closed proxy is what stops it. A listener on the proxy port that accepts and drops makes the CLI retry without end, so the port must have no listener. Probe with a logging DNS in a namespace with no network, `gemini` on the PATH: `npm test` 0 queries, `npm run test:live` 0 queries (the logger's self-test query was seen). npm's own update check was turned off in that probe. `package gemini --smoke` and `tests/package.test.mjs` alone: 0 queries.
+
+**Optional, done:** a flag that is not the boolean `false` counts as on; a `null` entry is a refusal, not a TypeError; the proof file must be of that harness, inside the fixtures folder, not blank, valid JSON when `.json`, with a recorded version; "version observed" documented as the recorded version; the claude install assertion now compares every file outside `.aipex/`; the CHANGELOG no longer lists F5, which is not on main.
+
+**Left as is:** without the variable the live file still counts as 1 empty pass in `node --test` (0 skipped holds). An unknown new flag or a nested `native.x.y` has no defined format and is not checked. Deleting the whole parity block still ends `release-check` with a load error from the adapter table (exit 1, fails closed), not with a G5h line.
+
+**QA probe re-run:** 29 cases, 27 as expected; the 2 others are the undefined formats above.
+
+**Rebase:** onto `origin/main` f17fb15 (F7), no conflict; golden regenerated with `AIPEX_UPDATE_GOLDEN=1`, no change.
+
+**Suite after the rebase:** Node 24: tests 1538, pass 1538, fail 0, cancelled 0, skipped 0. Node 18.20.8: tests 1538, pass 1538, fail 0, cancelled 0, skipped 0.
+
+Verdict: ready for review.
