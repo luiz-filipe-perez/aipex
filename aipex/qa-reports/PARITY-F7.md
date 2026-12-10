@@ -1,6 +1,6 @@
 # PARITY-F7: pre-push policy and metadata trailers
 
-Verdict: implemented, awaiting QA by a different model. Spec: [047](../specs/047-git-integration.md) §5. Branch `w/parity-f7` from main `cce16a6` (F6 round 4), no push.
+Verdict: round 2 done (6 MUST and 5 of the 8 SHOULD of the QA fixed, 3 recorded as limits), awaiting QA by a different model. Spec: [047](../specs/047-git-integration.md) §5. Branch `w/parity-f7` on main `d339b9a` (F4 part 2 already in), no push.
 
 ## What shipped
 - Pre-push scan of the outgoing commits (added lines only): secret rules (the `redact` table, reused, now with ids) plus deny terms. Opt-in by `pushPolicy.enabled` in `.aipex/git-policy.json`.
@@ -22,4 +22,16 @@ Verdict: implemented, awaiting QA by a different model. Spec: [047](../specs/047
 - Mutation: making the finding carry the matched value instead of the fingerprint failed 4 tests (the "never prints the value" ones); reverted.
 - Suite results below.
 - Golden `tests/fixtures/harness-golden.json`: two runtime files added (`git-push.mjs`, `git-trailer.mjs`).
-- Full `npm test` via `agentop run --rm` (nice, taskset 0-2): Node 24.16.0 1483 tests, 1483 pass, 0 fail, 0 cancelled, 0 skipped; Node 18.20.8 1483 pass, 0 fail, 0 cancelled, 0 skipped.
+- Round 1 `npm test` (base `cce16a6`): 1483 tests, all pass on Node 24 and 18.
+
+## Round 2 (QA found 6 MUST, 8 SHOULD)
+Fixed, each with a test in `tests/git-policy-r2.test.mjs` (D1, D3, D4 end to end):
+- D1 a file name never carries the value: same rules and terms, matched part replaced by `<rule>` (`leak-<github-token>.txt`, `<deny-term>/notes.md`).
+- D2 no fingerprint for a deny-term hit; `allow.fingerprints` is never matched against one; the hint offers only the path glob, removing the term or fixing the commit.
+- D3 more than 5000 outgoing commits block with their own line (en/pt/es) and the existing bypass. The cap can be lowered for tests with `AIPEX_PUSH_MAX_COMMITS`.
+- D4 pre-push on a remote that is not private blocks `AIPEx-*` trailers in outgoing messages (with `pushPolicy` or `trailers` on, unless `allowPublic`), same bypass, no value printed.
+- D5 `hooks status` reports a CHECKED hook missing from the record (and `unrecorded` in `--json`); with `trailers.enabled` and no `commit-msg`, the pre-commit warns in one line.
+- D6 R18 is true: `-M` instead of `--no-renames` (a pure rename adds nothing), merges count only lines new against every parent; evil merge still blocks.
+- P2 NFC for terms and text. P3 a scan error keeps what was proven and blocks (only a scan that proved nothing is skipped; an unreadable ref no longer hides the others). P4 `terms status` on an unreadable list says so. P8 a bad `pushPolicy`/`trailers` section is named.
+Documented limits (spec 047, no code): P1 binary-file content and annotated tag messages are not scanned; P7 the remote class follows the name or `url`, not `pushurl`; P5 the session hash is unsalted, a short session id is guessable; P6 `terms add` takes the term on the command line (shell history, process list).
+QA probes `p1-leaks`, `p2-flow` rerun on this branch: no finding for D1 to D6 (what still reads "FAIL" in `p1` are the documented limits: file name, commit message, binary and tag-message scanning, plus a probe regex that matches the word "failed" in git's own push error and a hex-sha that contains "b1").

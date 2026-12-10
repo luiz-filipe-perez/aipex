@@ -95,14 +95,17 @@ export function outgoingCommits(cwd, refs, remoteName, max = MAX_COMMITS) {
   const seen = new Set();
   const order = [];
   const add = (out) => { for (const c of out.split('\n').filter(Boolean)) if (!seen.has(c)) { seen.add(c); order.push(c); } };
+  let failed = false;
   for (const r of refs) {
     if (ZERO.test(r.localSha)) continue; // a delete sends no commits
-    const fresh = () => add(git(cwd, ['rev-list', '--reverse', r.localSha, ...(/^[A-Za-z0-9._-]+$/.test(remoteName || '') ? ['--not', `--remotes=${remoteName}`] : [])]));
-    if (ZERO.test(r.remoteSha)) { fresh(); continue; }
-    try { add(git(cwd, ['rev-list', '--reverse', `${r.remoteSha}..${r.localSha}`])); } catch { fresh(); } // a force-push whose old tip is gone here
+    try {
+      const fresh = () => add(git(cwd, ['rev-list', '--reverse', r.localSha, ...(/^[A-Za-z0-9._-]+$/.test(remoteName || '') ? ['--not', `--remotes=${remoteName}`] : [])]));
+      if (ZERO.test(r.remoteSha)) { fresh(); continue; }
+      try { add(git(cwd, ['rev-list', '--reverse', `${r.remoteSha}..${r.localSha}`])); } catch { fresh(); } // a force-push whose old tip is gone here
+    } catch { failed = true; } // one ref cannot be read: the others are still scanned, and the scan reports it was incomplete
     if (order.length > max) break;
   }
-  return { commits: order.slice(0, max), over: order.length > max };
+  return { commits: order.slice(0, max), over: order.length > max, failed };
 }
 
 const DIFF_FLAGS = ['-c', 'core.quotepath=false'];
@@ -130,12 +133,14 @@ export function scanPush({ cwd, refs, remoteName, allow = {}, terms = [], conten
   const findings = [];
   const trailerCommits = [];
   let over = false;
+  let failedRef = false;
   const pathRes = (allow.paths || []).map(globToRe);
   const fps = new Set(allow.fingerprints || []);
   const key = new Set();
   try {
     const out = outgoingCommits(cwd, refs, remoteName, max);
     over = out.over;
+    if (out.failed) failedRef = true;
     for (const sha of out.commits) {
       const meta = git(cwd, ['show', '-s', '--no-color', '--format=%P%x00%B', sha]);
       const nul = meta.indexOf('\0');
@@ -155,7 +160,7 @@ export function scanPush({ cwd, refs, remoteName, allow = {}, terms = [], conten
       }
     }
   } catch { return { findings, trailerCommits, over, error: true }; }
-  return { findings, trailerCommits, over, error: false };
+  return { findings, trailerCommits, over, error: failedRef };
 }
 
 /** Local record that a push was released by the override: when, which remote refs, which rule ids. Never a value, never a url. */
