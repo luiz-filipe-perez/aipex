@@ -1,6 +1,6 @@
 # PARITY-F7: pre-push policy and metadata trailers
 
-Verdict: round 2 done (6 MUST and 5 of the 8 SHOULD of the QA fixed, 3 recorded as limits), awaiting QA by a different model. Spec: [047](../specs/047-git-integration.md) §5. Branch `w/parity-f7` on main `d339b9a` (F4 part 2 already in), no push.
+Verdict: round 3 done (the 3 MUST of QA r2 and PODE a, b, c, d, e fixed or documented; the other PODE recorded), awaiting QA by a different model. Spec: [047](../specs/047-git-integration.md) §5. Branch `w/parity-f7` on main `6489348` (F4 part 2 already in), no push.
 
 ## What shipped
 - Pre-push scan of the outgoing commits (added lines only): secret rules (the `redact` table, reused, now with ids) plus deny terms. Opt-in by `pushPolicy.enabled` in `.aipex/git-policy.json`.
@@ -34,5 +34,5 @@ Fixed, each with a test in `tests/git-policy-r2.test.mjs` (D1, D3, D4 end to end
 - D6 R18 is true: `-M` instead of `--no-renames` (a pure rename adds nothing), merges count only lines new against every parent; evil merge still blocks.
 - P2 NFC for terms and text. P3 a scan error keeps what was proven and blocks (only a scan that proved nothing is skipped; an unreadable ref no longer hides the others). P4 `terms status` on an unreadable list says so. P8 a bad `pushPolicy`/`trailers` section is named.
 Documented limits (spec 047, no code): P1 binary-file content and annotated tag messages are not scanned; P7 the remote class follows the name or `url`, not `pushurl`; P5 the session hash is unsalted, a short session id is guessable; P6 `terms add` takes the term on the command line (shell history, process list).
-QA probes `p1-leaks`, `p2-flow` rerun on this branch: no finding for D1 to D6 (what still reads "FAIL" in `p1` are the documented limits: file name, commit message, binary and tag-message scanning, plus a probe regex that matches the word "failed" in git's own push error and a hex-sha that contains "b1").
+QA probes `p1-leaks`, `p2-flow` rerun on this branch (round 2): what still read "FAIL" in `p1` were limits (file name, commit message, binary and tag-message scanning) and probe artifacts (a regex matching the word "failed" in git's own push error, a hex-sha containing "b1"). QA r2 found that this missed D6 (a ref already on the remote) and D4 with `trailers.enabled` off: fixed in round 3.
 Suite after round 2, `npm test` via `agentop run --rm`: Node 24.16.0 1516 tests, 1516 pass, 0 fail, 0 cancelled, 0 skipped; Node 18.20.8 1516 tests, 1516 pass, 0 fail, 0 cancelled, 0 skipped. Base main `6489348`; rebased onto origin/main `6489348` (4 hook fixes), no conflicts; suites rerun after the rebase.

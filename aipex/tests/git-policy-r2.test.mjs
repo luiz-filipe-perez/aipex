@@ -202,10 +202,10 @@ test('P3: an error half-way keeps what was already proven and blocks; with nothi
   w.commit('first.txt', `t="${FAKE.gh()}"\n`);
   assert.equal(w.commit('second.txt', 'plain\n').status, 0);
   const second = w.sha();
-  // a `git` first on PATH that fails to read the second commit, as a vanished object would
+  // a `git` first on PATH that fails to read the second commit, as a vanished object would (the read of what the second commit adds)
   const shim = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'aipex-gp-shim-'));
   const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
-  fs.writeFileSync(path.join(shim, 'git'), `#!/bin/sh\ncase " $* " in *" ${second} "*) case " $* " in *" show "*) exit 128;; esac;; esac\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(shim, 'git'), `#!/bin/sh\ncase " $* " in *" ${second} "*) case " $* " in *" diff-tree "*) exit 128;; esac;; esac\nexec "${real}" "$@"\n`, { mode: 0o755 });
   const refs = [{ localRef: 'refs/heads/main', localSha: second, remoteRef: 'refs/heads/main', remoteSha: '0'.repeat(40) }];
   const oldPath = process.env.PATH;
   process.env.PATH = `${shim}${path.delimiter}${oldPath}`;
