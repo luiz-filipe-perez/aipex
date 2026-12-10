@@ -165,6 +165,7 @@
     "scripts/hints.mjs",
     "scripts/init.mjs",
     "scripts/learn.mjs",
+    "scripts/lib/adapter-files.mjs",
     "scripts/lib/adjust-core.mjs",
     "scripts/lib/adjust-io.mjs",
     "scripts/lib/adopt-core.mjs",

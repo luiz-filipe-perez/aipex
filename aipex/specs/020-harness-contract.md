@@ -63,6 +63,12 @@ When a harness lacks a native capability, the adapter MUST apply the correspondi
 | **No explicit `model` or `effort` field** | Role files omit `model` and never set `inherit` as a routing choice. Without a model argument the harness is not routable by Spec 010: its catalog rungs carry `model: null`, so a route to it exits 13 (Spec 010 §2 principle 2). Effort alone missing: the role or handoff prompt text states the effort tier. |
 | **No pre-tool hook for the Spec 010 guard** | One line in the managed instruction block, within the 40-line cap: every dispatch names its model, taken from `aipex route` (Spec 010 §3.10). |
 
+#### 3.2.3 Native adapter ownership (F2)
+
+`scripts/lib/harness-adapters.mjs` derives Codex and Gemini native-path descriptors from the dated `parity.adapters` records in `scripts/data/harness-verification.json`. Each descriptor names a project-relative native path, its format, the AIPEx-owned JSON group/TOML table/Markdown marker, and manual trust text in `en`, `pt`, and `es`. A descriptor whose proof is not `native` is omitted; the Markdown fallback remains authoritative.
+
+`scripts/lib/adapter-files.mjs` changes only an explicit AIPEx JSON key/group, TOML table surrounded by AIPEx ownership markers, or Markdown block between AIPEx markers. It refuses a malformed or ambiguous user file, a symlink target/source, or an absolute source path before writing. Repeated application is byte-stable; removal deletes only the owned fragment. `--dry-run` computes the result but writes no byte. F2 keeps all native hook, role, and skill descriptors inert: enabling any of them is F3/F4 work.
+
 ### 3.2.1 Usage reader (for Spec 017)
 
 Each adapter declares `usage: reported | counted | none` and, when not `none`, the reader: a status command whose output gives percent or remaining (`reported`), or the local session files it counts tokens from (`counted`). Every harness starts at `none`; a value changes only after live verification (section 4). The `cli` origin of Spec 017 §3.2 runs only a declared reader or the user's own `limits.cli.<harness>.command`. The reader's declaration shape, run rules and contract test are in [Spec 027](027-usage-readers.md). Decided by consolidator; owner may override.
@@ -84,6 +90,8 @@ Every Tier 1 harness adapter MUST pass a shared contract suite (`aipex/tests/har
 ## 4. Limits
 
 - A native field is shipped by an adapter only when [Spec 046](046-harness-parity.md) R3 holds for it (version, date, probe, fixture); otherwise the adapter keeps the Markdown fallback of §3.2. This extends the rule below for unverified fields to Codex and Gemini.
+
+- Native adapter writes are project-local and marker-owned. They MUST NOT follow a symlink, consume an absolute source path, alter a global hook or trust store, or overwrite malformed/ambiguous user configuration. A dry run is byte-clean.
 
 - Managed instruction blocks MUST remain ≤40 lines (`specs/014-token-budget.md:95`).
 - Skill and agent `description` fields MUST remain ≤300 characters (`specs/014-token-budget.md:93`).

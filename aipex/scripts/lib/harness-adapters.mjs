@@ -1,3 +1,13 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const PARITY = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'data', 'harness-verification.json'), 'utf8')).parity;
+const nativeFromProofs = (h) => Object.fromEntries(Object.entries(PARITY.adapters?.[h]?.native || {})
+  .filter(([, item]) => PARITY.harnesses?.[h]?.fields?.[item.proof]?.status === 'native'));
+const fallbackFromProofs = (h, file) => PARITY.adapters?.[h]?.fallback || { kind: 'markdown', file };
+
 // Spec 020 §3.2.2: what each installed harness declares for the Spec 010 router and guard. The shipped catalog
 // (`scripts/data/catalog.json`) copies `launch` and `preToolHook`; `tests/catalog.test.mjs` keeps them equal.
 // `launch.command` starts a non-interactive run, `launch.model` passes the model, `effort.how` is `arg`, `suffix`,
@@ -12,7 +22,7 @@ export const ADAPTERS = Object.freeze({
   claude: {
     launch: { command: ['claude', '-p'], model: ['--model', '{model}'], effort: { how: 'frontmatter' } },
     preToolHook: true,
-    install: { kind: 'plugin' }, detect: { bin: 'claude', dir: '.claude' }, sessionStart: true, usage: 'none', reader: null,
+    install: { kind: 'plugin' }, fallback: { kind: 'markdown', file: 'AGENTS.md' }, native: {}, detect: { bin: 'claude', dir: '.claude' }, sessionStart: true, usage: 'none', reader: null,
   },
   codex: {
     launch: {
@@ -21,43 +31,57 @@ export const ADAPTERS = Object.freeze({
       readOnly: ['-s', 'read-only'],
     },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'codex', dir: '.codex' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, fallback: fallbackFromProofs('codex', 'AGENTS.md'), native: nativeFromProofs('codex'), detect: { bin: 'codex', dir: '.codex' }, sessionStart: false, usage: 'none', reader: null,
   },
   gemini: {
     launch: { command: ['gemini'], model: ['-m', '{model}'], effort: { how: 'none' } },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'GEMINI.md' }, detect: { bin: 'gemini', dir: '.gemini' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'GEMINI.md' }, fallback: fallbackFromProofs('gemini', 'GEMINI.md'), native: nativeFromProofs('gemini'), detect: { bin: 'gemini', dir: '.gemini' }, sessionStart: false, usage: 'none', reader: null,
   },
   // Spec 031 state `adapter`: usage none, no reader, no model argument until a live check (020 section 4, 031 section 3.1). Names and
   // instruction files come from the 020 section 3.1 table; the owner confirms them on a real install (P1). `launch.model: []` = none verified.
   cursor: {
     launch: { command: ['cursor-agent'], model: [], effort: { how: 'none' } },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'cursor-agent', dir: '.cursor' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, fallback: { kind: 'markdown', file: 'AGENTS.md' }, native: {}, detect: { bin: 'cursor-agent', dir: '.cursor' }, sessionStart: false, usage: 'none', reader: null,
   },
   copilot: {
     launch: { command: ['copilot'], model: [], effort: { how: 'none' } },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'copilot', dir: '.copilot' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, fallback: { kind: 'markdown', file: 'AGENTS.md' }, native: {}, detect: { bin: 'copilot', dir: '.copilot' }, sessionStart: false, usage: 'none', reader: null,
   },
   kimi: {
     launch: { command: ['kimi'], model: [], effort: { how: 'none' } },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'AGENTS.md' }, detect: { bin: 'kimi', dir: '.kimi' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, fallback: { kind: 'markdown', file: 'AGENTS.md' }, native: {}, detect: { bin: 'kimi', dir: '.kimi' }, sessionStart: false, usage: 'none', reader: null,
   },
 });
 
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CREDENTIAL_RE = /(auth|token|credential|secret|cookie|keychain|password)/i;
 
 export const USAGE_VALUES = Object.freeze(['reported', 'counted', 'none']);
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const strings = (v) => Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x.length > 0);
 const nonEmptyStr = (v) => typeof v === 'string' && v.trim().length > 0;
+
+/** F2: descriptive native entries require a matching native proof and never replace fallback. */
+export function nativeAdapterProblems(adapters, parity = PARITY) {
+  const bad = [];
+  for (const [h, adapter] of Object.entries(adapters)) {
+    if (!isObj(adapter.fallback) || adapter.fallback.kind !== 'markdown' || !nonEmptyStr(adapter.fallback.file)) bad.push(`${h}: fallback must be a Markdown file`);
+    if (!isObj(adapter.native)) { bad.push(`${h}: native must be a record`); continue; }
+    for (const [name, item] of Object.entries(adapter.native)) {
+      const at = `${h}.${name}`;
+      if (!isObj(item)) { bad.push(`${at}: native entry must be a record`); continue; }
+      if (!nonEmptyStr(item.proof) || parity?.harnesses?.[h]?.fields?.[item.proof]?.status !== 'native') bad.push(`${at}: proof ${item.proof || 'missing'} is not native`);
+      if (!nonEmptyStr(item.path) || !item.path.startsWith('.') || path.isAbsolute(item.path) || item.path.includes('..')) bad.push(`${at}: path must stay project-relative`);
+      if (!['json', 'toml', 'markdown'].includes(item.format)) bad.push(`${at}: format must be json, toml or markdown`);
+      if (!Array.isArray(item.ownership) || !item.ownership.length || item.ownership.some((x) => !nonEmptyStr(x) || !x.includes('aipex'))) bad.push(`${at}: ownership must name AIPEx markers or groups`);
+      for (const lang of ['en', 'pt', 'es']) if (!nonEmptyStr(item.manualTrust?.[lang])) bad.push(`${at}: manualTrust.${lang} missing`);
+    }
+  }
+  return bad;
+}
 
 /** Problems of one adapter record (`[]` when sound). Checks Spec 027 §3.1 fields, X7 and X15. */
 export function validateAdapter(name, a, { rootDir = ROOT } = {}) {
@@ -95,6 +119,8 @@ export function validateAdapter(name, a, { rootDir = ROOT } = {}) {
   }
   if (!isObj(a.install) || !['plugin', 'markdown'].includes(a.install.kind)) e('install.kind must be plugin or markdown');
   else if (a.install.kind === 'markdown' && typeof a.install.file !== 'string') e('install.file missing');
+  if (!isObj(a.fallback) || a.fallback.kind !== 'markdown' || !nonEmptyStr(a.fallback.file)) e('fallback must be a Markdown file');
+  if (!isObj(a.native)) e('native must be a record');
   if (typeof a.sessionStart !== 'boolean') e('sessionStart must be a boolean');
   return bad;
 }

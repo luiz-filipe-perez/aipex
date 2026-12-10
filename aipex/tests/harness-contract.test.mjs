@@ -12,7 +12,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run, MD_BEGIN, SH_BEGIN } from "../install.mjs";
-import { ADAPTERS, USAGE_VALUES, validateAdapter } from "../scripts/lib/harness-adapters.mjs";
+import { ADAPTERS, USAGE_VALUES, nativeAdapterProblems, validateAdapter } from "../scripts/lib/harness-adapters.mjs";
 import { cli as routeCli } from "../scripts/route.mjs";
 import { run as resolveRun } from "../scripts/lib/resolve-core.mjs";
 import { setup } from "./config-fixture.mjs";
@@ -81,6 +81,43 @@ function snapshot(ws) {
 
 const NAMES = Object.keys(ADAPTERS);
 const argsFor = (d, h, extra = []) => ["--workspace", d, "--harness", h, ...extra];
+
+test("046 F2: native adapter records are proof-gated, marker-owned, and retain Markdown fallback", () => {
+  const verification = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "data", "harness-verification.json"), "utf8")).parity;
+  assert.deepEqual(nativeAdapterProblems(ADAPTERS, verification), []);
+  for (const harness of ["codex", "gemini"]) {
+    const adapter = ADAPTERS[harness];
+    assert.deepEqual(adapter.fallback, { kind: "markdown", file: adapter.install.file });
+    assert.equal(adapter.preToolHook, false, `${harness} hook stays F4`);
+    assert.equal(adapter.sessionStart, false, `${harness} session start stays F4`);
+    for (const native of Object.values(adapter.native)) {
+      assert.equal(verification.harnesses[harness].fields[native.proof].status, "native", `${harness} ${native.proof}`);
+      assert.ok(native.path.startsWith("."));
+      assert.ok(native.ownership.length > 0);
+      assert.ok(native.manualTrust.en && native.manualTrust.pt && native.manualTrust.es);
+    }
+  }
+  assert.equal(ADAPTERS.codex.native.hooks.path, ".codex/hooks.json");
+  assert.equal(ADAPTERS.gemini.native.hooks.path, ".gemini/settings.json");
+  assert.ok(!Object.values(ADAPTERS.codex.native).some((x) => x.proof === "agents.model"), "unknown proof keeps fallback only");
+});
+
+test("046 F2: a native record without a matching proof fails closed", () => {
+  const verification = JSON.parse(fs.readFileSync(path.join(ROOT, "scripts", "data", "harness-verification.json"), "utf8")).parity;
+  const adapters = structuredClone(ADAPTERS);
+  adapters.codex.native.hooks.proof = "agents.model";
+  assert.ok(nativeAdapterProblems(adapters, verification).some((x) => /codex.*agents\.model/.test(x)));
+});
+
+test("046 F2: dry-run is byte-clean in a temporary HOME for Claude, Codex, and Gemini", () => {
+  for (const harness of ["claude", "codex", "gemini"]) {
+    wipeHome(); const ws = fresh(); const before = snapshot(ws); const { l, log } = q();
+    assert.equal(run(argsFor(ws, harness, ["--dry-run"]), log), 0, harness);
+    assert.deepEqual(snapshot(ws), before, harness);
+    assert.ok(l.some((line) => line.startsWith("[dry-run]")), harness);
+    for (const nativeDir of [".codex", ".gemini", ".agents"]) assert.ok(!fs.existsSync(path.join(ws, nativeDir)), `${harness}: ${nativeDir}`);
+  }
+});
 
 // ---- the table ----------------------------------------------------------------------------------------------------
 

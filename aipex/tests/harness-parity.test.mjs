@@ -143,7 +143,7 @@ test("046 R4: fixtures carry no absolute home path, email or token (public repo)
   assert.deepEqual(bad, []);
 });
 
-test("046 R5: this slice changes no adapter behaviour: Codex and Gemini keep the Markdown fallback", () => {
+test("046 F1/F2: Codex and Gemini keep the Markdown fallback while native descriptors stay inert", () => {
   for (const h of ["codex", "gemini"]) {
     assert.equal(ADAPTERS[h].preToolHook, false, `${h} preToolHook`);
     assert.equal(ADAPTERS[h].sessionStart, false, `${h} sessionStart`);
@@ -155,8 +155,8 @@ test("046 R5: this slice changes no adapter behaviour: Codex and Gemini keep the
   assert.deepEqual(ADAPTERS.codex.launch.command, ["codex", "exec"]);
   assert.deepEqual(ADAPTERS.gemini.launch.command, ["gemini"]);
   assert.deepEqual(ADAPTERS.gemini.launch.effort, { how: "none" });
-  assert.deepEqual(Object.keys(ADAPTERS.codex).sort(), ["detect", "install", "launch", "preToolHook", "reader", "sessionStart", "usage"]);
-  assert.deepEqual(Object.keys(ADAPTERS.gemini).sort(), ["detect", "install", "launch", "preToolHook", "reader", "sessionStart", "usage"]);
+  assert.deepEqual(Object.keys(ADAPTERS.codex).sort(), ["detect", "fallback", "install", "launch", "native", "preToolHook", "reader", "sessionStart", "usage"]);
+  assert.deepEqual(Object.keys(ADAPTERS.gemini).sort(), ["detect", "fallback", "install", "launch", "native", "preToolHook", "reader", "sessionStart", "usage"]);
   assert.deepEqual(adapterGateProblems(ADAPTERS, load()), []);
 });
 

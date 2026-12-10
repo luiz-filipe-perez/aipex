@@ -34,4 +34,10 @@ Tests: `aipex/tests/harness-parity.test.mjs`. Probes: `aipex/tests/fixtures/harn
 
 ## 5. Left for later slices
 
-Native hook, agent and skill generation (F2 to F4), `doctor --integration` (F5), Git (Spec 047, F6, F7), release gate on stale proofs (F8). Open facts to prove before F3 and F4: Codex role-file `model` and `model_reasoning_effort`, Codex hook exit code 2, Gemini hook run under a trusted folder with a real model.
+Native hook, agent and skill generation (F3/F4), `doctor --integration` (F5), Git (Spec 047, F6, F7), release gate on stale proofs (F8). Open facts to prove before F3 and F4: Codex role-file `model` and `model_reasoning_effort`, Codex hook exit code 2, Gemini hook run under a trusted folder with a real model.
+
+### Native adapters (F2 implemented)
+
+F2 adds `scripts/lib/adapter-files.mjs`, a fail-closed ownership layer for native fragments: JSON writes are limited to declared AIPEx groups, TOML writes to AIPEx-marked tables, and Markdown writes to AIPEx marker blocks. It preserves surrounding user bytes, is idempotent, removes only owned fragments, rejects symlinks, absolute sources, malformed/ambiguous files, and makes `--dry-run` byte-clean. Its messages have `en`, `pt`, and `es` forms.
+
+`harness-adapters.mjs` reads the `parity.adapters` records in `harness-verification.json`. The records state native project paths, ownership, manual trust steps, and Markdown fallback. Only records backed by a `native` F1 proof appear in the registry; `unknown` fields remain fallback-only. F2 intentionally does not enable a native hook, role, or skill, and never touches trust stores or global Git hooks. `install.mjs` routes its existing Markdown ownership through this layer with the same rendered output; the sole golden update is the new runtime helper file.

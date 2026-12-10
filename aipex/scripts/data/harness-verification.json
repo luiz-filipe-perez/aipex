@@ -341,6 +341,24 @@
      }
     }
    }
+  },
+  "adapters": {
+   "codex": {
+    "fallback": { "kind": "markdown", "file": "AGENTS.md" },
+    "native": {
+     "hooks": { "proof": "hooks.file", "path": ".codex/hooks.json", "format": "json", "ownership": ["hooks.aipex"], "manualTrust": { "en": "Review and trust project hooks in Codex yourself.", "pt": "Revise e confie nos hooks do projeto no Codex por conta própria.", "es": "Revisa y confía tú mismo en los hooks del proyecto en Codex." } },
+     "agents": { "proof": "agents.file", "path": ".codex/agents/<name>.toml", "format": "toml", "ownership": ["agents.aipex"], "manualTrust": { "en": "Review generated project agents before enabling them.", "pt": "Revise os agentes de projeto gerados antes de habilitá-los.", "es": "Revisa los agentes de proyecto generados antes de habilitarlos." } },
+     "skills": { "proof": "skills.roots", "path": ".agents/skills/<name>/SKILL.md", "format": "markdown", "ownership": ["aipex-skill"], "manualTrust": { "en": "Review project skills before using them.", "pt": "Revise as skills do projeto antes de usá-las.", "es": "Revisa las skills del proyecto antes de usarlas." } }
+    }
+   },
+   "gemini": {
+    "fallback": { "kind": "markdown", "file": "GEMINI.md" },
+    "native": {
+     "hooks": { "proof": "hooks.file", "path": ".gemini/settings.json", "format": "json", "ownership": ["hooks.aipex"], "manualTrust": { "en": "Trust the workspace in Gemini yourself; AIPEx never changes its trust store.", "pt": "Confie no workspace no Gemini por conta própria; o AIPEx nunca altera o armazenamento de confiança.", "es": "Confía tú mismo en el espacio de trabajo en Gemini; AIPEx nunca cambia el almacén de confianza." } },
+     "agents": { "proof": "agents.file", "path": ".gemini/agents/<name>.md", "format": "markdown", "ownership": ["aipex-agent"], "manualTrust": { "en": "Review generated project agents before enabling them.", "pt": "Revise os agentes de projeto gerados antes de habilitá-los.", "es": "Revisa los agentes de proyecto generados antes de habilitarlos." } },
+     "skills": { "proof": "skills.roots", "path": ".agents/skills/<name>/SKILL.md", "format": "markdown", "ownership": ["aipex-skill"], "manualTrust": { "en": "Review project skills before using them.", "pt": "Revise as skills do projeto antes de usá-las.", "es": "Revisa las skills del proyecto antes de usarlas." } }
+    }
+   }
   }
  }
 }

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
 import { writeGuarded, removeGuarded, removeEmptyDir, removeListed, renameGuarded, makeDirGuarded } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
+import { removeOwnedMarkdown, upsertOwnedMarkdown } from "./scripts/lib/adapter-files.mjs";
 import { cli as adoptCli } from "./scripts/adopt.mjs";
 import { adoptText } from "./scripts/lib/adopt-i18n.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
@@ -333,13 +334,13 @@ export function applyMarkdown(file, opts, msg) {
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
     if (!exists || !cur.includes(MD_BEGIN)) return;
-    const next = stripBlock(cur, MD_BEGIN, MD_END);
+    const next = removeOwnedMarkdown(cur, MD_BEGIN, MD_END);
     if (opts.dry) return opts.log(`${msg.dry} ${msg.removed} ${file}`);
     if (next.trim() === "") { removeGuarded(file, [opts.workspace]); return opts.log(`${msg.deleted} ${file}`); }
     writeGuarded(file, next, [opts.workspace]);
     return opts.log(`${msg.removed} ${file}`);
   }
-  const next = upsertBlock(cur, MD_BEGIN, MD_END, renderFragment());
+  const next = upsertOwnedMarkdown(cur, MD_BEGIN, MD_END, renderFragment());
   touch(opts, file, "block", renderFragment());
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   writeFile(file, next, opts, msg);
