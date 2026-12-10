@@ -29,7 +29,7 @@ function branchCheck(ws, op, { env, log, err, stdinRefs = [], refsKnown = false 
 
 const commonDirOf = (top) => path.resolve(top, gitRun(top, ['rev-parse', '--git-common-dir']) || '.git');
 
-/** Test hook only: lowers the 5000-commit cap of the push scan. */
+/** `AIPEX_PUSH_MAX_COMMITS` changes the 5000-commit cap of the content scan: raising it scans more, lowering it blocks sooner; neither releases a push (spec 047 R18). */
 const capOf = (env) => { const n = Number(env.AIPEX_PUSH_MAX_COMMITS); return Number.isInteger(n) && n > 0 ? n : MAX_COMMITS; };
 
 /** Spec 047 §5, third step of pre-push: scan what leaves. `refs` are the stdin tuples, `remote` is {name,url} from the hook arguments. */
@@ -46,11 +46,11 @@ function pushPolicyCheck(ws, refs, remote, env, err) {
   const common = commonDirOf(facts.top);
   const terms = push.enabled ? loadTerms(common) : { state: 'absent', terms: [] };
   const max = capOf(env);
-  const scan = scanPush({ cwd: facts.top, refs, remoteName: remote.name, allow: push.allow, terms: terms.terms, content: push.enabled, trailers: trailers.enabled && !trailers.allowPublic, max });
+  const scan = scanPush({ cwd: facts.top, refs, remoteName: remote.name, allow: push.allow, terms: terms.terms, content: push.enabled, trailers: (push.enabled || trailers.enabled) && !trailers.allowPublic, max });
   if (scan.error) err(gitText(scan.findings.length || scan.trailerCommits.length ? 'PUSH_SCAN_PARTIAL' : 'PUSH_SCAN_FAILED', {}, l));
   const d = decidePush({ loaded, findings: scan.findings, termsBad: terms.state === 'bad', trailerCommits: scan.trailerCommits, over: scan.over, max, env });
   if (!d.reasons.length) return 0;
-  if (d.released) { try { recordBypass(common, refs, d.findings); } catch { /* the record is best effort; the release stands */ } }
+  if (d.released) { try { recordBypass(common, refs, d.findings, d.reasons.map((r) => r.id)); } catch { /* the record is best effort; the release stands */ } }
   err(renderPush(d, env).replace(/\n$/, ''));
   return d.code;
 }

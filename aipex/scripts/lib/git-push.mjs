@@ -11,7 +11,7 @@ export const TERMS_FILE = 'aipex-push-policy.json';
 export const BYPASS_FILE = 'aipex-push-bypass.log';
 const ZERO = /^0+$/;
 export const MAX_COMMITS = 5000;
-export const TRAILER_LINE = /^AIPEx-(?:Task|Harness|Model|Session):/m;
+export const TRAILER_LINE = /^AIPEx-(?:Task|Harness|Model|Session):/im; // matched against the commit's trailer block only (git's own parse), key case ignored
 const SKIP_RULES = new Set(['email', 'path']); // privacy redaction rules, not secret detection
 const VALUE_RULES = new Set(['secret-json', 'secret-assign']); // key=value shapes need a value that looks real
 
@@ -59,12 +59,28 @@ export function maskPath(file, denyLower = []) {
   return scanLine(p, denyLower).length ? '<path>' : p;
 }
 
+/** Undoes git's C-quoting of a path (`"a\\"b"`): `\\"`, `\\\\`, `\\t`, `\\n` and octal bytes. An unquoted path is returned as is. */
+export function unquotePath(p) {
+  if (!(p.length >= 2 && p.startsWith('"') && p.endsWith('"'))) return p;
+  const bytes = [];
+  const body = p.slice(1, -1);
+  const esc = { t: 9, n: 10, r: 13, a: 7, b: 8, f: 12, v: 11, '"': 34, '\\': 92 };
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] !== '\\') { bytes.push(...Buffer.from(body[i])); continue; }
+    const o = /^[0-7]{1,3}/.exec(body.slice(i + 1));
+    if (o) { bytes.push(parseInt(o[0], 8) & 255); i += o[0].length; continue; }
+    i++;
+    if (body[i] in esc) bytes.push(esc[body[i]]); else bytes.push(...Buffer.from(`\\${body[i] ?? ''}`));
+  }
+  return Buffer.from(bytes).toString('utf8');
+}
+
 /** Added lines of a unified diff (-U0): [{file, line, text}]. */
 export function* addedLines(diff) {
   let file = null, line = 0, inHunk = false;
   for (const raw of diff.split('\n')) {
     if (raw.startsWith('diff --git ')) { inHunk = false; file = null; continue; }
-    if (!inHunk && raw.startsWith('+++ ')) { const p = raw.slice(4).replace(/\t.*$/, ''); file = p === '/dev/null' ? null : p.replace(/^b\//, ''); continue; }
+    if (!inHunk && raw.startsWith('+++ ')) { const p = raw.slice(4).replace(/\t.*$/, ''); file = p === '/dev/null' ? null : unquotePath(p).replace(/^b\//, ''); continue; }
     const h = /^@@ -\S+ \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (h) { inHunk = true; line = Number(h[1]); continue; }
     if (!inHunk || file === null) continue;
@@ -90,18 +106,28 @@ export function saveTerms(commonDir, terms) {
   writeGuarded(path.join(commonDir, TERMS_FILE), `${JSON.stringify({ schema: 'aipex/git-push-terms/1', denyTerms: terms }, null, 2)}\n`, [commonDir], { mode: 0o600 });
 }
 
-/** The commits a push sends: per ref `remoteSha..localSha`, or the whole new history (minus what this remote already has) when the remote ref is new or its sha is unknown here. {commits, over}: `over` when more than `max` go out. */
+const LOG_FMT = '--format=%H%x00%P%x00%(trailers:only,unfold)%x01';
+const LOG_BASE = ['log', '--reverse', '--no-color', '--no-show-signature', LOG_FMT];
+const parseLog = (out) => out.split('\x01').map((rec) => rec.replace(/^\n/, '')).filter((rec) => rec.length).map((rec) => { const [sha, parents, trailers] = rec.split('\0'); return { sha, parents: parents.split(' ').filter(Boolean), trailers: trailers || '' }; });
+
+/**
+ * The commits a push sends, with their parents and trailer block (one `git log` per ref, never one process per commit). Per ref:
+ * `local --not <remoteSha> --remotes=<name>` when the ref exists on the remote (so a commit the remote already has by ANY ref is not blamed),
+ * or only `remoteSha..local` when the remote is a bare url (no name to list its refs by); a new remote ref is judged over the whole new history minus what this remote has.
+ * {commits:[{sha,parents,trailers}], over, failed}: `over` when more than `max` go out (`max` Infinity = no cap).
+ */
 export function outgoingCommits(cwd, refs, remoteName, max = MAX_COMMITS) {
   const seen = new Set();
   const order = [];
-  const add = (out) => { for (const c of out.split('\n').filter(Boolean)) if (!seen.has(c)) { seen.add(c); order.push(c); } };
+  const add = (out) => { for (const c of parseLog(out)) if (!seen.has(c.sha)) { seen.add(c.sha); order.push(c); } };
+  const known = /^[A-Za-z0-9._-]+$/.test(remoteName || '') ? [`--remotes=${remoteName}`] : [];
   let failed = false;
   for (const r of refs) {
     if (ZERO.test(r.localSha)) continue; // a delete sends no commits
     try {
-      const fresh = () => add(git(cwd, ['rev-list', '--reverse', r.localSha, ...(/^[A-Za-z0-9._-]+$/.test(remoteName || '') ? ['--not', `--remotes=${remoteName}`] : [])]));
+      const fresh = () => add(git(cwd, [...LOG_BASE, r.localSha, ...(known.length ? ['--not', ...known] : []), '--']));
       if (ZERO.test(r.remoteSha)) { fresh(); continue; }
-      try { add(git(cwd, ['rev-list', '--reverse', `${r.remoteSha}..${r.localSha}`])); } catch { fresh(); } // a force-push whose old tip is gone here
+      try { add(git(cwd, [...LOG_BASE, r.localSha, '--not', r.remoteSha, ...known, '--'])); } catch { fresh(); } // a force-push whose old tip is gone here
     } catch { failed = true; } // one ref cannot be read: the others are still scanned, and the scan reports it was incomplete
     if (order.length > max) break;
   }
@@ -138,14 +164,11 @@ export function scanPush({ cwd, refs, remoteName, allow = {}, terms = [], conten
   const fps = new Set(allow.fingerprints || []);
   const key = new Set();
   try {
-    const out = outgoingCommits(cwd, refs, remoteName, max);
+    const out = outgoingCommits(cwd, refs, remoteName, content ? max : Infinity); // the cap guards the content scan only
     over = out.over;
     if (out.failed) failedRef = true;
-    for (const sha of out.commits) {
-      const meta = git(cwd, ['show', '-s', '--no-color', '--format=%P%x00%B', sha]);
-      const nul = meta.indexOf('\0');
-      const parents = meta.slice(0, nul).split(' ').filter(Boolean);
-      if (trailers && TRAILER_LINE.test(meta.slice(nul + 1))) trailerCommits.push(sha.slice(0, 8));
+    for (const { sha, parents, trailers: block } of out.commits) {
+      if (trailers && TRAILER_LINE.test(block)) trailerCommits.push(sha.slice(0, 8));
       if (!content) continue;
       for (const l of newLines(cwd, sha, parents)) {
         if (pathRes.some((re) => re.test(l.file))) continue;
@@ -163,9 +186,9 @@ export function scanPush({ cwd, refs, remoteName, allow = {}, terms = [], conten
   return { findings, trailerCommits, over, error: failedRef };
 }
 
-/** Local record that a push was released by the override: when, which remote refs, which rule ids. Never a value, never a url. */
-export function recordBypass(commonDir, refs, findings, now = new Date()) {
-  const rec = { at: now.toISOString(), refs: refs.map((r) => r.remoteRef).filter(Boolean), rules: [...new Set(findings.map((f) => f.rule))], count: findings.length };
+/** Local record that a push was released by the override: when, which remote refs, which rule ids and which block reasons (ids only). Never a value, never a url. */
+export function recordBypass(commonDir, refs, findings, reasons = [], now = new Date()) {
+  const rec = { at: now.toISOString(), refs: refs.map((r) => r.remoteRef).filter(Boolean), rules: [...new Set(findings.map((f) => f.rule))], reasons: [...new Set(reasons)], count: findings.length };
   writeGuarded(path.join(commonDir, BYPASS_FILE), `${JSON.stringify(rec)}\n`, [commonDir], { append: true });
   return rec;
 }
