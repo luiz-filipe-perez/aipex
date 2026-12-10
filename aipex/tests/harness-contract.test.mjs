@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run, MD_BEGIN, SH_BEGIN } from "../install.mjs";
 import { ADAPTERS, USAGE_VALUES, nativeAdapterProblems, validateAdapter } from "../scripts/lib/harness-adapters.mjs";
+import { installJsonItem, installOwnedFile, removeJsonItem, removeOwnedFile } from "../scripts/lib/adapter-files.mjs";
 import { cli as routeCli } from "../scripts/route.mjs";
 import { run as resolveRun } from "../scripts/lib/resolve-core.mjs";
 import { setup } from "./config-fixture.mjs";
@@ -93,7 +94,7 @@ test("046 F2: native adapter records are proof-gated, marker-owned, and retain M
     for (const native of Object.values(adapter.native)) {
       assert.equal(verification.harnesses[harness].fields[native.proof].status, "native", `${harness} ${native.proof}`);
       assert.ok(native.path.startsWith("."));
-      assert.ok(native.ownership.length > 0);
+      assert.ok(["file", "item"].includes(native.ownership.mode));
       assert.ok(native.manualTrust.en && native.manualTrust.pt && native.manualTrust.es);
     }
   }
@@ -116,6 +117,58 @@ test("046 F2: dry-run is byte-clean in a temporary HOME for Claude, Codex, and G
     assert.deepEqual(snapshot(ws), before, harness);
     assert.ok(l.some((line) => line.startsWith("[dry-run]")), harness);
     for (const nativeDir of [".codex", ".gemini", ".agents"]) assert.ok(!fs.existsSync(path.join(ws, nativeDir)), `${harness}: ${nativeDir}`);
+  }
+});
+
+test("046 F2: real install, install again and uninstall in a temporary HOME leave the exact bytes for Claude, Codex and Gemini", () => {
+  for (const harness of ["claude", "codex", "gemini"]) {
+    wipeHome(); const ws = fresh();
+    const mine = { "AGENTS.md": "# mine agents\n", "GEMINI.md": "# mine gemini\n", ".git/hooks/pre-commit": "#!/bin/sh\necho mine-hook\n" };
+    const bytes = () => Object.fromEntries(Object.keys(mine).map((f) => [f, fs.readFileSync(path.join(ws, f), "utf8")]));
+    assert.deepEqual(bytes(), mine);
+    assert.equal(run(argsFor(ws, harness), q().log), 0, harness);
+    const once = snapshot(ws);
+    assert.equal(run(argsFor(ws, harness), q().log), 0, harness);
+    assert.deepEqual(snapshot(ws), once, `${harness}: second install changes no byte`);
+    // The native layer, with the paths the registry proved, on top of the user's own files.
+    const a = ADAPTERS[harness]; const hooks = a.native.hooks; const own = { agents: a.native.agents, skills: a.native.skills };
+    if (hooks) {
+      const user = '{\n    "theme": "dark"\n}\n'; fs.mkdirSync(path.dirname(path.join(ws, hooks.path)), { recursive: true }); fs.writeFileSync(path.join(ws, hooks.path), user);
+      const item = { at: ["hooks", "PreToolUse"], item: { matcher: "Bash", hooks: [{ type: "command", command: "aipex guard" }] } };
+      installJsonItem(ws, hooks.path, item); const withHook = snapshot(ws); installJsonItem(ws, hooks.path, item);
+      assert.deepEqual(snapshot(ws), withHook, `${harness}: native hook, second install`);
+      assert.notEqual(fs.readFileSync(path.join(ws, hooks.path), "utf8"), user);
+      removeJsonItem(ws, hooks.path, item);
+      assert.equal(fs.readFileSync(path.join(ws, hooks.path), "utf8"), user, `${harness}: native hook, uninstall restores the bytes`);
+      fs.rmSync(path.join(ws, hooks.path));
+    }
+    for (const [name, d] of Object.entries(own)) {
+      if (!d) continue;
+      const rel = d.path.replace("<name>", "demo"); installOwnedFile(ws, rel, `owned ${name}\n`); installOwnedFile(ws, rel, `owned ${name}\n`);
+      assert.equal(fs.readFileSync(path.join(ws, rel), "utf8"), `owned ${name}\n`);
+      removeOwnedFile(ws, rel); assert.ok(!fs.existsSync(path.join(ws, rel)), `${harness}: ${name} removed`);
+    }
+    for (const nativeDir of [".codex", ".gemini", ".agents"]) assert.ok(!fs.existsSync(path.join(ws, nativeDir)) || walk(path.join(ws, nativeDir)).length === 0, `${harness}: ${nativeDir} left clean`);
+    assert.equal(run(argsFor(ws, harness, ["--uninstall"]), q().log), 0, harness);
+    assert.deepEqual(bytes(), mine, `${harness}: uninstall returns the user's bytes`);
+  }
+});
+
+test("046 F2: a malformed AGENTS.md or GEMINI.md stops install and uninstall with a one-line message in the chosen language and writes nothing", () => {
+  for (const [harness, file] of [["codex", "AGENTS.md"], ["gemini", "GEMINI.md"]]) {
+    for (const [lang, word] of [["en", "refuses"], ["pt", "recusa"], ["es", "rechaza"]]) {
+      wipeHome(); const ws = fresh({ seed: false });
+      fs.writeFileSync(path.join(ws, file), `mine\n${MD_BEGIN}\nhalf, no end\n`);
+      const before = snapshot(ws);
+      for (const extra of [[], ["--uninstall"]]) {
+        assert.throws(() => run(argsFor(ws, harness, ["--lang", lang, ...extra]), q().log), (e) => {
+          assert.equal(e.name, "Error"); assert.equal(e.code, 1);
+          assert.ok(e.message.includes(file) && e.message.includes(word), e.message); assert.ok(!e.message.includes("\n"));
+          return true;
+        });
+      }
+      assert.deepEqual(snapshot(ws), before, `${harness} ${lang}`);
+    }
   }
 });
 

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
 import { writeGuarded, removeGuarded, removeEmptyDir, removeListed, renameGuarded, makeDirGuarded } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
-import { removeOwnedMarkdown, upsertOwnedMarkdown } from "./scripts/lib/adapter-files.mjs";
+import { AdapterFileError, removeOwnedMarkdown, upsertOwnedMarkdown } from "./scripts/lib/adapter-files.mjs";
 import { cli as adoptCli } from "./scripts/adopt.mjs";
 import { adoptText } from "./scripts/lib/adopt-i18n.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
@@ -329,6 +329,14 @@ function writeFile(file, content, opts, msg) {
 }
 
 export function applyMarkdown(file, opts, msg) {
+  try { return applyMarkdownBlock(file, opts, msg); } catch (e) {
+    // D-D: a refusal from the ownership layer reaches the person as one line in their language, with the file name and no stack.
+    if (!(e instanceof AdapterFileError)) throw e;
+    throw new InstallError(new AdapterFileError(e.kind, path.relative(opts.workspace, file) || file).messages[pickLang(opts.lang)]);
+  }
+}
+
+function applyMarkdownBlock(file, opts, msg) {
   assertWritable(file, { roots: [opts.workspace] });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";

@@ -76,7 +76,10 @@ export function nativeAdapterProblems(adapters, parity = PARITY) {
       if (!nonEmptyStr(item.proof) || parity?.harnesses?.[h]?.fields?.[item.proof]?.status !== 'native') bad.push(`${at}: proof ${item.proof || 'missing'} is not native`);
       if (!nonEmptyStr(item.path) || !item.path.startsWith('.') || path.isAbsolute(item.path) || item.path.includes('..')) bad.push(`${at}: path must stay project-relative`);
       if (!['json', 'toml', 'markdown'].includes(item.format)) bad.push(`${at}: format must be json, toml or markdown`);
-      if (!Array.isArray(item.ownership) || !item.ownership.length || item.ownership.some((x) => !nonEmptyStr(x) || !x.includes('aipex'))) bad.push(`${at}: ownership must name AIPEx markers or groups`);
+      const own = item.ownership;
+      const okFile = isObj(own) && own.mode === 'file' && own.prefix === 'aipex-' && item.path.split('/').slice(-2).some((x) => x.startsWith('aipex-'));
+      const okItem = isObj(own) && own.mode === 'item' && own.marker === 'aipex' && Array.isArray(own.at) && own.at.length > 0 && own.at.every(nonEmptyStr) && item.format === 'json';
+      if (!okFile && !okItem) bad.push(`${at}: ownership must be a whole aipex-* file or one marked item of a JSON array`);
       for (const lang of ['en', 'pt', 'es']) if (!nonEmptyStr(item.manualTrust?.[lang])) bad.push(`${at}: manualTrust.${lang} missing`);
     }
   }

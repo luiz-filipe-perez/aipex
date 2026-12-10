@@ -188,7 +188,7 @@
       "evidence": "live",
       "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-appserver.mjs <codex-binary> trusted",
       "fixture": "codex/appserver-trusted.json",
-      "value": "<project>/.agents/skills/<name>/SKILL.md is listed with scope \"repo\""
+      "value": "<project>/.agents/skills/aipex-<name>/SKILL.md is listed with scope \"repo\""
      },
      "plugin.cli": {
       "status": "native",
@@ -292,7 +292,7 @@
       "evidence": "shipped-docs",
       "probe": "read of the docs shipped in the gemini-cli bundle",
       "fixture": "gemini/subagents-excerpt.md",
-      "value": "<project>/.gemini/agents/<name>.md with YAML frontmatter name, description, kind, tools, model, temperature, max_turns; body is the system prompt; skipped in an untrusted folder (live)"
+      "value": "<project>/.gemini/agents/aipex-<name>.md with YAML frontmatter name, description, kind, tools, model, temperature, max_turns; body is the system prompt; skipped in an untrusted folder (live)"
      },
      "agents.model": {
       "status": "native",
@@ -319,7 +319,7 @@
       "evidence": "live",
       "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-cli.sh <gemini.js>",
       "fixture": "gemini/cli-probe.txt",
-      "value": "<project>/.gemini/skills/<name>/SKILL.md and <project>/.agents/skills/<name>/SKILL.md are both discovered in a trusted folder"
+      "value": "<project>/.gemini/skills/aipex-<name>/SKILL.md and <project>/.agents/skills/aipex-<name>/SKILL.md are both discovered in a trusted folder"
      },
      "extension.validate": {
       "status": "native",
@@ -346,17 +346,17 @@
    "codex": {
     "fallback": { "kind": "markdown", "file": "AGENTS.md" },
     "native": {
-     "hooks": { "proof": "hooks.file", "path": ".codex/hooks.json", "format": "json", "ownership": ["hooks.aipex"], "manualTrust": { "en": "Review and trust project hooks in Codex yourself.", "pt": "Revise e confie nos hooks do projeto no Codex por conta própria.", "es": "Revisa y confía tú mismo en los hooks del proyecto en Codex." } },
-     "agents": { "proof": "agents.file", "path": ".codex/agents/<name>.toml", "format": "toml", "ownership": ["agents.aipex"], "manualTrust": { "en": "Review generated project agents before enabling them.", "pt": "Revise os agentes de projeto gerados antes de habilitá-los.", "es": "Revisa los agentes de proyecto generados antes de habilitarlos." } },
-     "skills": { "proof": "skills.roots", "path": ".agents/skills/<name>/SKILL.md", "format": "markdown", "ownership": ["aipex-skill"], "manualTrust": { "en": "Review project skills before using them.", "pt": "Revise as skills do projeto antes de usá-las.", "es": "Revisa las skills del proyecto antes de usarlas." } }
+     "hooks": { "proof": "hooks.file", "path": ".codex/hooks.json", "format": "json", "ownership": { "mode": "item", "at": ["hooks", "<Event>"], "marker": "aipex" }, "manualTrust": { "en": "Review and trust project hooks in Codex yourself.", "pt": "Revise e confie nos hooks do projeto no Codex por conta própria.", "es": "Revisa y confía tú mismo en los hooks del proyecto en Codex." } },
+     "agents": { "proof": "agents.file", "path": ".codex/agents/aipex-<name>.toml", "format": "toml", "ownership": { "mode": "file", "prefix": "aipex-" }, "manualTrust": { "en": "Review generated project agents before enabling them.", "pt": "Revise os agentes de projeto gerados antes de habilitá-los.", "es": "Revisa los agentes de proyecto generados antes de habilitarlos." } },
+     "skills": { "proof": "skills.roots", "path": ".agents/skills/aipex-<name>/SKILL.md", "format": "markdown", "ownership": { "mode": "file", "prefix": "aipex-" }, "manualTrust": { "en": "Review project skills before using them.", "pt": "Revise as skills do projeto antes de usá-las.", "es": "Revisa las skills del proyecto antes de usarlas." } }
     }
    },
    "gemini": {
     "fallback": { "kind": "markdown", "file": "GEMINI.md" },
     "native": {
-     "hooks": { "proof": "hooks.file", "path": ".gemini/settings.json", "format": "json", "ownership": ["hooks.aipex"], "manualTrust": { "en": "Trust the workspace in Gemini yourself; AIPEx never changes its trust store.", "pt": "Confie no workspace no Gemini por conta própria; o AIPEx nunca altera o armazenamento de confiança.", "es": "Confía tú mismo en el espacio de trabajo en Gemini; AIPEx nunca cambia el almacén de confianza." } },
-     "agents": { "proof": "agents.file", "path": ".gemini/agents/<name>.md", "format": "markdown", "ownership": ["aipex-agent"], "manualTrust": { "en": "Review generated project agents before enabling them.", "pt": "Revise os agentes de projeto gerados antes de habilitá-los.", "es": "Revisa los agentes de proyecto generados antes de habilitarlos." } },
-     "skills": { "proof": "skills.roots", "path": ".agents/skills/<name>/SKILL.md", "format": "markdown", "ownership": ["aipex-skill"], "manualTrust": { "en": "Review project skills before using them.", "pt": "Revise as skills do projeto antes de usá-las.", "es": "Revisa las skills del proyecto antes de usarlas." } }
+     "hooks": { "proof": "hooks.file", "path": ".gemini/settings.json", "format": "json", "ownership": { "mode": "item", "at": ["hooks", "<Event>"], "marker": "aipex" }, "manualTrust": { "en": "Trust the workspace in Gemini yourself; AIPEx never changes its trust store.", "pt": "Confie no workspace no Gemini por conta própria; o AIPEx nunca altera o armazenamento de confiança.", "es": "Confía tú mismo en el espacio de trabajo en Gemini; AIPEx nunca cambia el almacén de confianza." } },
+     "agents": { "proof": "agents.file", "path": ".gemini/agents/aipex-<name>.md", "format": "markdown", "ownership": { "mode": "file", "prefix": "aipex-" }, "manualTrust": { "en": "Review generated project agents before enabling them.", "pt": "Revise os agentes de projeto gerados antes de habilitá-los.", "es": "Revisa los agentes de proyecto generados antes de habilitarlos." } },
+     "skills": { "proof": "skills.roots", "path": ".agents/skills/aipex-<name>/SKILL.md", "format": "markdown", "ownership": { "mode": "file", "prefix": "aipex-" }, "manualTrust": { "en": "Review project skills before using them.", "pt": "Revise as skills do projeto antes de usá-las.", "es": "Revisa las skills del proyecto antes de usarlas." } }
     }
    }
   }
