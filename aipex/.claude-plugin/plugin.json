@@ -1,6 +1,6 @@
 {
   "name": "aipex",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "An add-on for AIPe: roles, leadership, dispatch and proportional-check methods that survive aipe upgrade.",
   "author": { "name": "Luiz Filipe Perez" },
   "license": "MIT",

@@ -6,7 +6,17 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-- Updating over an older release now leaves the Claude Code plugin on the new version: the installer moves the `ref` of its own `aipex` marketplace entry in the Claude settings (printing the change), then runs `marketplace add`, `install` and `plugin update`. It checks the exit status of each `claude` command; on a failure it prints the command to run by hand (en/pt/es), skips "Done" and exits 1 (spec [044](specs/044-safe-updates.md) R13).
+Nothing yet.
+
+### Breaking / Migration
+
+None.
+
+## [0.4.1] - 2026-12-10
+
+Pre-release. Fix for updating over an older release.
+
+- Updating over an older release now leaves the Claude Code plugin on the new version: the installer moves the `ref` of its own `aipex` marketplace entry in the Claude settings (printing the change; when the settings file is a symlink, the real file is rewritten and the link kept; a file it cannot change is reported with the edit to make by hand), then runs `marketplace add`, `install` and `plugin update`. It checks the exit status of each `claude` command; on a failure it prints the command to run by hand (en/pt/es), skips "Done" and exits 1 (spec [044](specs/044-safe-updates.md) R13).
 
 ### Breaking / Migration
 

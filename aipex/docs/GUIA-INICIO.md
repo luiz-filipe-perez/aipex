@@ -69,7 +69,7 @@ Rodar de novo é seguro: nada é duplicado. A mensagem `AIPe workspace not found
 
 ### Canal estável: instalar uma release, atualizar, voltar
 
-Para o trabalho do dia a dia use uma release marcada (a `main` é desenvolvimento). Precisa de `git`. A release mais nova, ou uma exata com `--ref aipex-v0.4.0`:
+Para o trabalho do dia a dia use uma release marcada (a `main` é desenvolvimento). Precisa de `git`. A release mais nova, ou uma exata com `--ref aipex-v0.4.1`:
 
 ```
 node aipex/install.mjs --ref latest --workspace ~/meu-projeto --harness codex
