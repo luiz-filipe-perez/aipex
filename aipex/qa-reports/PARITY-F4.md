@@ -20,4 +20,6 @@ Mutation control: making `toolGuard` return `{}` before it reads the guard decis
 
 Not done: a smoke on the real CLIs (no login-free way to fire a hook there; the F1 probes already prove file, trust and format).
 
+Full suite (`nice -n 15 taskset -c 0-2 agentop run --rm -- npm test`): Node 24.16: tests 1413, pass 1413, fail 0, cancelled 0, skipped 0 (exit 0). Node 18.20.8: tests 1413, pass 1413, fail 0, cancelled 0, skipped 0 (exit 0). The golden list of runtime files (`tests/fixtures/harness-golden.json`) gained the three new scripts.
+
 Verdict: part 1 ready for review.
