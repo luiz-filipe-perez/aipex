@@ -14,11 +14,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 function opt(argv, name) { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; }
 
-function branchCheck(ws, op, { env, log, err, stdinRefs = [] }) {
+function branchCheck(ws, op, { env, log, err, stdinRefs = [], refsKnown = false }) {
   const l = lang(env);
   const facts = gitFacts(ws);
   if (!facts) { log(gitText('NOT_GIT', {}, l)); return 3; }
-  const d = decide({ op, facts, loaded: loadGitPolicy(facts.top), env, pushRefs: stdinRefs });
+  const d = decide({ op, facts, loaded: loadGitPolicy(facts.top), env, pushRefs: stdinRefs, refsKnown });
   if (!d.applies) return 0;
   if (!d.reasons.length) return 0;
   err(renderDecision(d, op, env).replace(/\n$/, ''));
@@ -36,7 +36,7 @@ function hookRun(name, ws, env, err) {
     if (r.status !== 0 && r.status !== null) code = r.status;
   }
   if (code === 0 && (name === 'pre-commit' || name === 'pre-push')) {
-    try { code = branchCheck(ws, name === 'pre-push' ? 'push' : 'commit', { env, log: err, err, stdinRefs: refs }); } catch { err(gitText('RUNNER_ERR', {}, lang(env))); code = 0; }
+    try { code = branchCheck(ws, name === 'pre-push' ? 'push' : 'commit', { env, log: err, err, stdinRefs: refs, refsKnown: name === 'pre-push' }); } catch { err(gitText('RUNNER_ERR', {}, lang(env))); code = 0; }
   }
   return code;
 }

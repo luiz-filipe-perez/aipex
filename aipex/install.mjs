@@ -403,7 +403,7 @@ export function applyGitHook(ws, opts, msg) {
     }
     return;
   }
-  if (!opts.uninstall && muxCoversInstaller(ws, opts.log)) return; // spec 047 R11
+  if (!opts.uninstall && muxCoversInstaller(ws, opts.log, process.env, opts.dry)) return; // spec 047 R11
   const file = assertWritable(path.join(h.dir, "pre-commit"), { roots: h.roots });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";

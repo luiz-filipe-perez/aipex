@@ -63,20 +63,20 @@ export const protectedBranches = (policy, facts) =>
   Array.isArray(policy.protected) ? policy.protected : [...new Set([policy.defaultBranch || facts.defaultBranch, 'main', 'master'].filter(Boolean))];
 
 /**
- * Pure decision. `loaded` is loadGitPolicy's result; `pushRefs` the remote refs a push updates.
+ * Pure decision. `loaded` is loadGitPolicy's result; `pushRefs` the remote refs a push updates (`refsKnown`: they were read from the hook's stdin, so an empty list means nothing to push).
  * Returns {code, reasons:[id,...], facts, applies, released}. Opt-in: no policy or `enabled` false means code 0 and applies false.
  */
-export function decide({ op, facts, loaded, env = process.env, pushRefs = [] }) {
+export function decide({ op, facts, loaded, env = process.env, pushRefs = [], refsKnown = false }) {
   if (loaded.state === 'absent' || (loaded.state === 'ok' && !loaded.policy.enabled)) return { code: 0, applies: false, reasons: [], facts };
   const reasons = [];
   let prot = [];
   if (loaded.state === 'bad') reasons.push({ id: 'POLICY_BAD' });
   else {
     prot = protectedBranches(loaded.policy, facts);
-    if (!facts.branch) { if (!facts.rebasing) reasons.push({ id: 'REF_DETACHED' }); }
+    const byRefs = op === 'push' && (refsKnown || pushRefs.length > 0); // on a push the pushed refs decide, not where HEAD happens to be (a detached HEAD, or no refs to push, judge nothing)
+    if (!facts.branch) { if (!facts.rebasing && !byRefs) reasons.push({ id: 'REF_DETACHED' }); }
     else {
-      // on a push the pushed refs decide (below), not where HEAD happens to be; a push without refs still checks HEAD
-      if (prot.includes(facts.branch) && !(op === 'push' && pushRefs.length)) reasons.push({ id: 'REF_PROTECTED', branch: facts.branch });
+      if (prot.includes(facts.branch) && !byRefs) reasons.push({ id: 'REF_PROTECTED', branch: facts.branch });
       if (facts.registered && facts.registered.branch !== facts.branch) reasons.push({ id: 'REF_MISMATCH', reg: facts.registered.branch, task: facts.registered.task ? ` (${facts.registered.task})` : '', branch: facts.branch });
     }
     if (op === 'push') for (const ref of pushRefs) {
