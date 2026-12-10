@@ -50,10 +50,12 @@ export function capContext(text, l = 'en') {
 }
 
 /** SessionStart: the role context of `role.mjs context` for the session, capped at 1,200 characters (Spec 014 §4.2). */
-export function sessionContext(harness, input, env = process.env) {
+export function sessionContext(harness, input, env = process.env, meta = {}) {
   const l = envLang(env);
   const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) && fs.existsSync(input.cwd) ? input.cwd : undefined;
   const r = spawnSync(process.execPath, [ROLE, 'context', '--stdin'], { input: JSON.stringify(input), cwd, env, encoding: 'utf8', timeout: 5000, maxBuffer: 1 << 20 });
+  // The role subprocess ran out of time (or was killed): the session starts without the context, and the hook says so on stderr.
+  if (r.error?.code === 'ETIMEDOUT' || r.signal) { meta.note = 'timeout'; return {}; }
   let text = '';
   try { text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext || ''; } catch { return {}; }
   if (!text) return {};
@@ -78,7 +80,9 @@ export function run(harness, event, text, env = process.env) {
   if (!input) return { out: {}, note: 'input' };
   try {
     if (event === 'pre-tool' && input.tool_name === SHELL_TOOL[harness] && !(isObj(input.tool_input) && typeof input.tool_input.command === 'string')) return { out: {}, note: 'nocommand' };
-    return { out: event === 'session-start' ? sessionContext(harness, input, env) : toolGuard(harness, input, env) };
+    const meta = {};
+    const out = event === 'session-start' ? sessionContext(harness, input, env, meta) : toolGuard(harness, input, env);
+    return { out, note: meta.note };
   } catch { return { out: {}, note: 'error' }; }
 }
 
@@ -87,7 +91,7 @@ export function cli(harness, argv, { stdin = 0, env = process.env, write = (s) =
   let text = '';
   try { text = fs.readFileSync(stdin, 'utf8'); } catch { /* no stdin: treated as unreadable input */ }
   const { out, note } = run(harness, argv[0], text, env);
-  if (note) err(`aipex ${harness} hook: ${note === 'input' ? 'unreadable event input, allowed' : note === 'usage' ? 'usage: <session-start|pre-tool>' : note === 'nocommand' ? 'shell tool without a command string, not checked' : 'internal error, allowed'}\n`);
+  if (note) err(`aipex ${harness} hook: ${note === 'input' ? 'unreadable event input, allowed' : note === 'usage' ? 'usage: <session-start|pre-tool>' : note === 'nocommand' ? 'shell tool without a command string, not checked' : note === 'timeout' ? 'role context timed out, session started without it' : 'internal error, allowed'}\n`);
   write(`${JSON.stringify(out)}\n`);
   return 0;
 }

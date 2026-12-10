@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { ADAPTERS } from './lib/harness-adapters.mjs';
+import { hookStatus, hookStatusLines } from './lib/native-hooks.mjs';
 
 const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--fix-safe] [--lang en|es|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -124,6 +125,14 @@ export function pathFindings({ ws, env }) {
     }
   } catch {}
   return out;
+}
+
+/** Spec 046 F4 part 2 (the minimum before F5): one info finding per harness whose native hooks AIPEx installed here: installed, trusted folder or not, proven live or not. Read-only, no network, no account. */
+export function hookFindings({ ws, env }) {
+  const entries = hookStatus(ws, env);
+  const by = Object.fromEntries(['en', 'pt', 'es'].map((l) => [l, hookStatusLines(entries, l)]));
+  return entries.map((e, i) => ({ id: 'NATIVE_HOOKS', severity: 'info', account: null, harness: e.harness, folder: e.trust, sessionStart: e.sessionStart, preTool: e.preTool,
+    message_en: by.en[i], message_pt: by.pt[i], message_es: by.es[i] }));
 }
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -397,7 +406,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog, env, ws,
   }), ...configFindings({
     effective: r.effective, warnings: r.warnings || [], catalog, userPlansRaw, env, ws, now,
-  }), ...pathFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
+  }), ...pathFindings({ ws, env }), ...hookFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);

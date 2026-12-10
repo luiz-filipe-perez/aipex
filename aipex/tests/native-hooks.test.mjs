@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installJsonItem, removeJsonItem } from '../scripts/lib/adapter-files.mjs';
 import { trustNotice, run, capContext } from '../scripts/lib/native-hook-core.mjs';
 import { MAX_CTX } from '../scripts/lib/context-budget.mjs';
@@ -181,7 +181,7 @@ test('Claude hooks are unchanged: hooks.json still points at role.mjs and guard.
 
 test('Gemini SessionStart is a lifecycle event: its item has no matcher with "|" (Gemini compares the trigger string exactly); Codex lists every source incl. fork', () => {
   const g = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'gemini-settings.fragment.json'), 'utf8')).items.find((i) => i.at[1] === 'SessionStart');
-  assert.ok(!('matcher' in g.item) || (typeof g.item.matcher === 'string' && !g.item.matcher.includes('|')), 'no alternation matcher on Gemini SessionStart');
+  assert.ok(!('matcher' in g.item) || g.item.matcher === '*', 'Gemini SessionStart matcher is absent or "*" (the real hook fired at source "startup"; "startup" alone would also miss resume)');
   const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'codex-hooks.json'), 'utf8')).items.find((i) => i.at[1] === 'SessionStart');
   assert.deepEqual(c.item.matcher.split('|'), ['startup', 'resume', 'clear', 'compact', 'fork']);
 });
@@ -192,4 +192,22 @@ test('shell tool without a command string is allowed with {} and a stderr warnin
     const r = hook(h, 'pre-tool', { tool_name: tool, tool_input: {}, cwd: e.proj }, e);
     assert.equal(r.status, 0); assert.deepEqual(r.out, {}); assert.match(r.err, /without a command string, not checked/);
   }
+});
+
+test('F4 part 2: the REAL Gemini SessionStart input (recorded from the CLI) is handled by gemini-hook and fits the matcherless item', () => {
+  const rec = JSON.parse(fs.readFileSync(path.join(FX, 'gemini', 'session-start.recorded.json'), 'utf8'));
+  assert.equal(rec.cliVersion, '0.65.0'); assert.match(rec.recordedAt, /^\d{4}-\d{2}-\d{2}$/); assert.equal(rec.input.hook_event_name, 'SessionStart'); assert.equal(rec.input.source, 'startup');
+  const e = env({ ws: true });
+  const input = JSON.parse(JSON.stringify(rec.input).replaceAll('<tmp>', e.base).replace(path.join(e.base, 'proj'), e.proj));
+  input.cwd = e.proj;
+  const r = hook('gemini', 'session-start', input, e);
+  assert.equal(r.status, 0); assert.equal(r.err, '');
+  assert.ok(r.out.hookSpecificOutput === undefined || r.out.hookSpecificOutput.hookEventName === 'SessionStart');
+});
+
+test('F4 part 2: a role subprocess that runs out of time starts the session without context and says so on stderr', () => {
+  const e = env();
+  const stall = path.join(e.base, 'stall.mjs'); fs.writeFileSync(stall, 'setInterval(() => {}, 1000);\n'); // a timer that never ends: the role subprocess loads this first and never exits
+  const c = run('gemini', 'session-start', JSON.stringify({ cwd: e.proj, hook_event_name: 'SessionStart', session_id: 's' }), { ...e.env, NODE_OPTIONS: `--import ${pathToFileURL(stall).href}` });
+  assert.deepEqual(c.out, {}); assert.equal(c.note, 'timeout');
 });
