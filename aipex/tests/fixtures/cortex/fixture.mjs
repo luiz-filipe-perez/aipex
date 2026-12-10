@@ -9,6 +9,10 @@ import { wsPath, userPath } from '../../../scripts/lib/paths.mjs';
 import { cli } from '../../../scripts/cortex.mjs';
 import { isolatedEnv } from '../agentistics/env.mjs';
 
+// The live-sessions stub runs once per `open`: `cat` starts in milliseconds, a Node child does not on a loaded machine and the
+// 5 s limit on that command then turned a slow start into "live sessions unknown" (the flaky A2 on Node 18). Node stays for Windows.
+const liveCommand = (stub, file) => (process.platform === 'win32' ? [process.execPath, stub] : ['cat', file]);
+
 export const NOW = '2026-11-24T14:05:00Z';
 export { acct };
 
@@ -33,7 +37,7 @@ export function world({ roles = [], live = [], accounts = [acct('h-a', 'subscrip
   fs.writeFileSync(stub, `import fs from 'node:fs';\nprocess.stdout.write(fs.readFileSync(${JSON.stringify(path.join(s.root, liveFile))}, 'utf8'));\n`);
   fs.writeFileSync(path.join(s.root, liveFile), live.join('\n'));
   fs.mkdirSync(path.dirname(userPath(s.env, 'config')), { recursive: true });
-  fs.writeFileSync(userPath(s.env, 'config'), JSON.stringify({ agentistics: { mode: 'off' }, ...config, liveSessionsCommand: [process.execPath, stub] }));
+  fs.writeFileSync(userPath(s.env, 'config'), JSON.stringify({ agentistics: { mode: 'off' }, ...config, liveSessionsCommand: liveCommand(stub, path.join(s.root, liveFile)) }));
   s.env = { ...isolatedEnv(), ...s.env, AIPEX_NOW: NOW, AIPEX_WORKSPACE: s.ws, AIPEX_LANG: 'en' };
   delete s.env.AIPEX_SESSION_ID;
   s.setLive = (ids) => fs.writeFileSync(path.join(s.root, liveFile), ids.join('\n'));
