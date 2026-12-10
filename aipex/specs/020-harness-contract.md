@@ -65,9 +65,9 @@ When a harness lacks a native capability, the adapter MUST apply the correspondi
 
 #### 3.2.3 Native adapter ownership (F2)
 
-`scripts/lib/harness-adapters.mjs` derives Codex and Gemini native-path descriptors from the dated `parity.adapters` records in `scripts/data/harness-verification.json`. Each descriptor names a project-relative native path, its format, the AIPEx-owned JSON group/TOML table/Markdown marker, and manual trust text in `en`, `pt`, and `es`. A descriptor whose proof is not `native` is omitted; the Markdown fallback remains authoritative.
+`scripts/lib/harness-adapters.mjs` derives Codex and Gemini native-path descriptors from the dated `parity.adapters` records in `scripts/data/harness-verification.json`. Each descriptor names a project-relative native path, its format, the AIPEx ownership mode (whole `aipex-*` file or one marked JSON array item), and manual trust text in `en`, `pt`, and `es`. A descriptor whose proof is not `native` is omitted; the Markdown fallback remains authoritative.
 
-`scripts/lib/adapter-files.mjs` changes only an explicit AIPEx JSON key/group, TOML table surrounded by AIPEx ownership markers, or Markdown block between AIPEx markers. It refuses a malformed or ambiguous user file, a symlink target/source, or an absolute source path before writing. Repeated application is byte-stable; removal deletes only the owned fragment. `--dry-run` computes the result but writes no byte. F2 keeps all native hook, role, and skill descriptors inert: enabling any of them is F3/F4 work.
+`scripts/lib/adapter-files.mjs` owns a whole `aipex-*` file or one item of a JSON array inside a shared file, never a fragment inside a user file. It confines every path to the workspace through `safe-fs` and refuses `..`, absolute paths, `.git` and any symlink component, a JSON file it cannot rewrite byte for byte, and any file or item it did not install or that was edited since. An ownership manifest in the workspace state folder records what was created; uninstall removes only that and returns the exact prior bytes. `--dry-run` computes the result but writes no byte. F2 keeps all native hook, role, and skill descriptors inert: enabling any of them is F3/F4 work.
 
 ### 3.2.1 Usage reader (for Spec 017)
 
