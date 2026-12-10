@@ -109,6 +109,10 @@ Exit codes: 0 done or nothing to do, 2 usage, 3 conflict (the target is kept, bo
 hashes reported) or a layout newer than this version, 5 `--remove-legacy` without
 `--yes`, 8 not migrated yet, 9 another migration holds the lock.
 
+### Rename an `aipe-*` folder to `aipex-*`
+
+If your work folder is called `aipe-<name>` and you want `aipex-<name>` (spec [045](specs/045-adopt-folder.md)), run `aipex adopt <folder> --dry-run` first: it lists, writing nothing, the move, the git worktrees outside the folder, the assistant history folders and settings keys, mentions of the old path and any process still inside. Then `aipex adopt <folder>` renames it, leaves a link at the old path (so scripts keep working), repairs the worktrees, renames the history and writes a record; `aipex adopt --undo <record>` puts everything back. Close your sessions in that folder first. The installer only suggests this; it never does it. The folder's `.aipe/` is not touched.
+
 ### Effective configuration
 
 Change it after setup (`specs/012-config-management.md`): `aipex config set <key> <value>` (`--dry-run`,

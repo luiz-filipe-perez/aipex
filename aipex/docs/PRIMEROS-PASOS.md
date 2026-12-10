@@ -104,6 +104,8 @@ aipex migrate
 
 El instalador del paso 3 ya migra tu carpeta personal, así que en un clon nuevo esto responde `Nada que hacer: la estructura 1 ya está aplicada.` (sin error). Ejecútalo igual: si aparece `Estructura: migración pendiente` en `aipex status` o `LAYOUT_OLD: La estructura del estado es antigua. Ejecuta aipex migrate ...` en `aipex route`, esto es lo que lo resuelve.
 
+**Cambiar `aipe-*` por `aipex-*` (opcional).** Si la carpeta de tu proyecto se llama `aipe-<nombre>`, `aipex adopt <carpeta> --dry-run` lista lo que tocaría renombrarla a `aipex-<nombre>` (worktrees, historial del asistente, menciones de la ruta antigua, procesos en ejecución) y no escribe nada. `aipex adopt <carpeta>` hace el cambio, mantiene la ruta antigua como enlace y guarda un registro; `aipex adopt --undo <registro>` vuelve atrás. Cierra antes tus sesiones en esa carpeta.
+
 ## 6. Responder el `init`
 
 El `init` pregunta, por cada asistente encontrado, **cómo se paga esa cuenta**. Nada viene marcado y no adivina. Escribe el número de la opción:

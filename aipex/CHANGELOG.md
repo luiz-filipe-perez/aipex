@@ -6,11 +6,11 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Nothing yet.
+- `aipex adopt <folder> [--to <dest>] [--dry-run] [--json]` and `aipex adopt --undo <record>` (spec [045](specs/045-adopt-folder.md)): rename an `aipe-*` work folder to `aipex-*` without breaking absolute paths, git worktrees or the assistant's per-folder history. The dry run lists every item it would touch and writes nothing; applying moves the folder, leaves a link at the old path, runs `git worktree repair`, renames the history folders, copies the project keys of the assistant settings files (backed up first) and records each step in `~/.aipex/adopt/` so `--undo` can reverse it. It refuses with a live process inside, an existing destination, a different file system or a link as source. The installer prints one line suggesting it for an `aipe-*` workspace; it never converts. The folder's `.aipe/` is never touched.
 
 ### Breaking / Migration
 
-None.
+None. New: `~/.aipex/adopt/` (records and settings-file backups, created only by `aipex adopt`); nothing changes unless you run the command.
 
 ## [0.3.0] - 2026-12-09
 

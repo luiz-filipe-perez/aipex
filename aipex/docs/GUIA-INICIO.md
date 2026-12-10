@@ -104,6 +104,8 @@ aipex migrate
 
 O instalador do passo 3 já migra a sua pasta pessoal, então num clone novo isto responde `Nothing to do: layout 1 already.` (sem erro). Rode mesmo assim: se aparecer `Layout: migration pending` no `aipex status` ou `LAYOUT_OLD: Run aipex migrate first` no `aipex route`, é isto que resolve.
 
+**Trocar `aipe-*` por `aipex-*` (opcional).** Se a pasta do seu projeto se chama `aipe-<nome>`, `aipex adopt <pasta> --dry-run` lista o que renomeá-la para `aipex-<nome>` mexeria (worktrees, histórico do assistente, menções ao caminho antigo, processos em execução) e não grava nada. `aipex adopt <pasta>` faz a troca, mantém o caminho antigo como link e grava um registro; `aipex adopt --undo <registro>` volta. Feche antes as suas sessões nessa pasta.
+
 ## 6. Responder o `init`
 
 O `init` pergunta, para cada assistente encontrado, **como aquela conta é paga**. Nada vem marcado e ele não adivinha. Digite o número da opção:

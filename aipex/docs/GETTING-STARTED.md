@@ -88,6 +88,8 @@ aipex migrate
 
 Without it `aipex status` says `migration pending` and `aipex route` stops with `LAYOUT_OLD`.
 
+**Rename `aipe-*` to `aipex-*` (optional).** If your project folder is called `aipe-<name>`, `aipex adopt <folder> --dry-run` lists what renaming it to `aipex-<name>` would touch (worktrees, assistant history, mentions of the old path, running processes) and writes nothing. `aipex adopt <folder>` does it, keeps the old path as a link and writes a record; `aipex adopt --undo <record>` goes back. Close your sessions in that folder first.
+
 ## 6. Answer `init`
 
 ```bash

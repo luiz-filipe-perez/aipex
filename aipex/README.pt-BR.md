@@ -107,6 +107,10 @@ Códigos de saída: 0 feito ou nada a fazer, 2 uso, 3 conflito (o destino é man
 hashes aparecem) ou layout mais novo que esta versão, 5 `--remove-legacy` sem `--yes`,
 8 ainda não migrado, 9 outra migração está com a trava.
 
+### Trocar uma pasta `aipe-*` por `aipex-*`
+
+Se a sua pasta de trabalho se chama `aipe-<nome>` e você quer `aipex-<nome>` (spec [045](specs/045-adopt-folder.md)), rode antes `aipex adopt <pasta> --dry-run`: ele lista, sem gravar nada, o move, os worktrees do git fora da pasta, as pastas de histórico e as chaves de configuração do assistente, as menções ao caminho antigo e qualquer processo ainda dentro. Depois `aipex adopt <pasta>` renomeia, deixa um link no caminho antigo (os scripts continuam funcionando), repara os worktrees, renomeia o histórico e grava um registro; `aipex adopt --undo <registro>` desfaz tudo. Feche antes as suas sessões nessa pasta. O instalador só sugere isto; nunca faz. A `.aipe/` da pasta não é tocada.
+
 ### Configuração efetiva
 
 Para mudar depois do setup (`specs/012-config-management.md`): `aipex config set <chave> <valor>` (`--dry-run`,
