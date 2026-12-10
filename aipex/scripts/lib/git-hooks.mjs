@@ -337,7 +337,8 @@ export function status(ws, { env = process.env, log = console.log, json = false 
   }) : [];
   // STOPPED: git is told to read hooks from a place that is not where AIPEx keeps them now (the repository was moved), or from a folder that is gone
   const stopped = Boolean(rec) && (!fs.existsSync(path.join(path.resolve(info.top, cur ?? value), 'pre-commit')) || (rec.layout === 2 && cur === rec.value && rec.value !== muxDir(info)));
-  if (json) { log(JSON.stringify({ enabled: Boolean(rec), hooksPath: cur, previous: rec ? rec.previous.hooksPath : null, drift: Boolean(rec) && cur !== value, stopped, hooks }, null, 2)); return 0; }
+  const unrecorded = rec ? CHECKED.filter((n) => !Object.prototype.hasOwnProperty.call(rec.files, n)) : [];
+  if (json) { log(JSON.stringify({ enabled: Boolean(rec), hooksPath: cur, previous: rec ? rec.previous.hooksPath : null, drift: Boolean(rec) && cur !== value, stopped, hooks, ...(unrecorded.length ? { unrecorded } : {}) }, null, 2)); return 0; }
   if (!rec) {
     const eff = aipexHooksActive(info.top);
     if (eff) { log(v('ST_SHARED', { dir: eff }, l)); return 0; }
@@ -347,6 +348,7 @@ export function status(ws, { env = process.env, log = console.log, json = false 
   }
   log(v('ST_ON', { path: cur ?? '-', prev: prevText(rec.previous, l) }, l));
   for (const h of hooks) log(v('ST_HOOK', { name: h.name, state: v(`ST_${h.state.toUpperCase()}`, {}, l), chain: h.chain ? v('ST_CHAIN', { to: h.chain }, l) : '' }, l));
+  for (const name of unrecorded) log(v('ST_HOOK_UNRECORDED', { name }, l));
   if (cur !== value) log(v('ST_DRIFT', {}, l));
   if (stopped) log(v('ST_NOHOOKS', { dir: cur ?? value }, l));
   else if (rec.layout !== 2) log(v('ST_LEGACY', {}, l));

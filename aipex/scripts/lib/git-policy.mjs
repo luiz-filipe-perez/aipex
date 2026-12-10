@@ -49,7 +49,8 @@ export function loadGitPolicy(top) {
     const p = JSON.parse(raw);
     const push = parsePush(p && p.pushPolicy);
     const trailers = parseTrailers(p && p.trailers);
-    if (!push || !trailers) return bad;
+    if (!push) return { ...bad, badKey: 'pushPolicy' }; // the message names the section that is wrong, not the branch guard
+    if (!trailers) return { ...bad, badKey: 'trailers' };
     const g = p && p.branchGuard;
     if (g === undefined) return { state: 'ok', file, policy: { enabled: false, push, trailers } };
     if (!g || typeof g !== 'object' || Array.isArray(g) || (g.enabled !== undefined && typeof g.enabled !== 'boolean')) return bad;
@@ -107,7 +108,7 @@ export function decide({ op, facts, loaded, env = process.env, pushRefs = [], re
   if (loaded.state === 'absent' || (loaded.state === 'ok' && !loaded.policy.enabled)) return { code: 0, applies: false, reasons: [], facts };
   const reasons = [];
   let prot = [];
-  if (loaded.state === 'bad') reasons.push({ id: 'POLICY_BAD' });
+  if (loaded.state === 'bad') reasons.push(loaded.badKey ? { id: 'POLICY_BAD_KEY', key: loaded.badKey } : { id: 'POLICY_BAD' });
   else {
     prot = protectedBranches(loaded.policy, facts);
     const byRefs = op === 'push' && (refsKnown || pushRefs.length > 0); // on a push the pushed refs decide, not where HEAD happens to be (a detached HEAD, or no refs to push, judge nothing)
@@ -144,15 +145,19 @@ export function renderDecision(d, op, env = process.env) {
  * Spec 047 §5. Pure decision for the push scan. `loaded` is loadGitPolicy's result; `findings` the (already allowlisted) hits; `termsBad` the deny-term list exists but cannot be read.
  * Opt-in: no `pushPolicy.enabled` means code 0 and applies false. Only a proven finding, or a policy that cannot be trusted, blocks.
  */
-export function decidePush({ loaded, findings = [], termsBad = false, env = process.env }) {
-  if (loaded.state !== 'ok' || !loaded.policy.push.enabled) return { code: 0, applies: false, reasons: [], findings: [] };
+export function decidePush({ loaded, findings = [], termsBad = false, trailerCommits = [], over = false, max = 0, env = process.env }) {
+  if (loaded.state !== 'ok' || !(loaded.policy.push.enabled || loaded.policy.trailers.enabled)) return { code: 0, applies: false, reasons: [], findings: [] };
   const reasons = [];
-  if (loaded.policy.push.termsInTracked) reasons.push({ id: 'PUSH_TERMS_TRACKED' });
-  if (termsBad) reasons.push({ id: 'PUSH_TERMS_BAD' });
+  if (loaded.policy.push.enabled) {
+    if (loaded.policy.push.termsInTracked) reasons.push({ id: 'PUSH_TERMS_TRACKED' });
+    if (termsBad) reasons.push({ id: 'PUSH_TERMS_BAD' });
+  }
   if (findings.length) reasons.push({ id: 'PUSH_FOUND', n: findings.length });
-  if (!reasons.length) return { code: 0, applies: true, reasons, findings };
+  if (trailerCommits.length) reasons.push({ id: 'PUSH_TRAILERS', n: trailerCommits.length });
+  if (over) reasons.push({ id: 'PUSH_TOO_MANY', max, env: PUSH_ESCAPE });
+  if (!reasons.length) return { code: 0, applies: true, reasons, findings, trailerCommits };
   const released = /^(1|true)$/i.test(env[PUSH_ESCAPE] || '');
-  return { code: released ? 0 : 1, applies: true, released, reasons, findings, policyFile: loaded.file };
+  return { code: released ? 0 : 1, applies: true, released, reasons, findings, trailerCommits, policyFile: loaded.file };
 }
 
 const SHOWN = 20;
@@ -160,10 +165,14 @@ export function renderPush(d, env = process.env) {
   const l = lang(env);
   const lines = [''];
   for (const r of d.reasons) lines.push(`  ${gitText(r.id, { ...r, policy: path.basename(d.policyFile || '') }, l)}`);
-  for (const f of d.findings.slice(0, SHOWN)) lines.push(`    ${gitText('PUSH_FINDING', f, l)}`);
+  for (const f of d.findings.slice(0, SHOWN)) lines.push(`    ${gitText(f.fp ? 'PUSH_FINDING' : 'PUSH_FINDING_TERM', f, l)}`);
+  for (const c of (d.trailerCommits || []).slice(0, SHOWN)) lines.push(`    ${gitText('PUSH_TRAILER_COMMIT', { commit: c }, l)}`);
   if (d.findings.length > SHOWN) lines.push(`    ${gitText('PUSH_MORE', { n: d.findings.length - SHOWN }, l)}`);
   lines.push('', `  ${gitText('PUSH_SAFE', {}, l)}`);
-  if (d.findings.length) lines.push(`  ${gitText('PUSH_ALLOW', { policy: path.basename(d.policyFile || '') }, l)}`);
+  const pol = path.basename(d.policyFile || '');
+  if (d.findings.some((f) => f.fp)) lines.push(`  ${gitText('PUSH_ALLOW', { policy: pol }, l)}`);
+  if (d.findings.some((f) => !f.fp)) lines.push(`  ${gitText('PUSH_ALLOW_TERM', { policy: pol }, l)}`);
+  if ((d.trailerCommits || []).length) lines.push(`  ${gitText('PUSH_TRAILERS_HOW', {}, l)}`);
   lines.push(`  ${gitText(d.released ? 'PUSH_RELEASED' : 'PUSH_OVERRIDE', { env: PUSH_ESCAPE }, l)}`, '');
   return `${lines.join('\n')}\n`;
 }

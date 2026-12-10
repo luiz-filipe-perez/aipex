@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { enable, restore, status } from './lib/git-hooks.mjs';
 import { gitFacts, gitRun, loadGitPolicy, decide, renderDecision, registerBranch, decidePush, renderPush, classifyRemote } from './lib/git-policy.mjs';
-import { scanPush, loadTerms, saveTerms, recordBypass } from './lib/git-push.mjs';
+import { scanPush, loadTerms, saveTerms, recordBypass, MAX_COMMITS } from './lib/git-push.mjs';
 import { upstreamRemote, trailerMode, trailerPairs, applyTrailers } from './lib/git-trailer.mjs';
 import { gitText } from './lib/git-i18n.mjs';
 import { lang, isLang } from './lib/common-i18n.mjs';
@@ -29,24 +29,41 @@ function branchCheck(ws, op, { env, log, err, stdinRefs = [], refsKnown = false 
 
 const commonDirOf = (top) => path.resolve(top, gitRun(top, ['rev-parse', '--git-common-dir']) || '.git');
 
+/** Test hook only: lowers the 5000-commit cap of the push scan. */
+const capOf = (env) => { const n = Number(env.AIPEX_PUSH_MAX_COMMITS); return Number.isInteger(n) && n > 0 ? n : MAX_COMMITS; };
+
 /** Spec 047 §5, third step of pre-push: scan what leaves. `refs` are the stdin tuples, `remote` is {name,url} from the hook arguments. */
 function pushPolicyCheck(ws, refs, remote, env, err) {
   const facts = gitFacts(ws);
   if (!facts) return 0;
   const loaded = loadGitPolicy(facts.top);
-  if (loaded.state !== 'ok' || !loaded.policy.push.enabled) return 0;
-  const l = lang(env);
+  if (loaded.state !== 'ok') return 0;
   const push = loaded.policy.push;
+  const trailers = loaded.policy.trailers;
+  if (!push.enabled && !trailers.enabled) return 0;
+  const l = lang(env);
   if (classifyRemote(push.remotes, remote.name, remote.url) === 'private') return 0; // declared private: nothing to protect
   const common = commonDirOf(facts.top);
-  const terms = loadTerms(common);
-  const scan = scanPush({ cwd: facts.top, refs, remoteName: remote.name, allow: push.allow, terms: terms.terms });
-  if (scan.error) err(gitText('PUSH_SCAN_FAILED', {}, l));
-  const d = decidePush({ loaded, findings: scan.findings, termsBad: terms.state === 'bad', env });
+  const terms = push.enabled ? loadTerms(common) : { state: 'absent', terms: [] };
+  const max = capOf(env);
+  const scan = scanPush({ cwd: facts.top, refs, remoteName: remote.name, allow: push.allow, terms: terms.terms, content: push.enabled, trailers: trailers.enabled && !trailers.allowPublic, max });
+  if (scan.error) err(gitText(scan.findings.length || scan.trailerCommits.length ? 'PUSH_SCAN_PARTIAL' : 'PUSH_SCAN_FAILED', {}, l));
+  const d = decidePush({ loaded, findings: scan.findings, termsBad: terms.state === 'bad', trailerCommits: scan.trailerCommits, over: scan.over, max, env });
   if (!d.reasons.length) return 0;
   if (d.released) { try { recordBypass(common, refs, d.findings); } catch { /* the record is best effort; the release stands */ } }
   err(renderPush(d, env).replace(/\n$/, ''));
   return d.code;
+}
+
+/** pre-commit: trailers are on but the commit-msg hook is not installed (a repository enabled before it existed). One line, never blocks. */
+function trailerHookWarn(ws, env, err) {
+  const facts = gitFacts(ws);
+  if (!facts) return;
+  const loaded = loadGitPolicy(facts.top);
+  if (loaded.state !== 'ok' || !loaded.policy.trailers.enabled) return;
+  const hook = gitRun(facts.top, ['rev-parse', '--git-path', 'hooks/commit-msg']);
+  if (hook && fs.existsSync(path.resolve(facts.top, hook))) return;
+  err(gitText('TRAILER_NO_HOOK', {}, lang(env)));
 }
 
 /** Spec 047 §5: the commit-msg step. Never blocks a commit. */
@@ -82,6 +99,7 @@ function hookRun(name, ws, env, err, rest = []) {
   if (code === 0 && (name === 'pre-commit' || name === 'pre-push')) {
     try { code = branchCheck(ws, name === 'pre-push' ? 'push' : 'commit', { env, log: err, err, stdinRefs: refs, refsKnown: name === 'pre-push' }); } catch { err(gitText('RUNNER_ERR', {}, lang(env))); code = 0; }
   }
+  if (code === 0 && name === 'pre-commit') { try { trailerHookWarn(ws, env, err); } catch { /* a warning only */ } }
   if (code === 0 && name === 'pre-push') {
     try { code = pushPolicyCheck(ws, tuples, { name: rest[0], url: rest[1] }, env, err); } catch { err(gitText('RUNNER_ERR', {}, lang(env))); code = 0; }
   }
@@ -95,12 +113,16 @@ function termsCmd(sub, term, ws, env, log, err) {
   if (top === null) { err(gitText('NOT_GIT', {}, l)); return 3; }
   const common = commonDirOf(top);
   const cur = loadTerms(common);
-  if (sub === 'status') { log(gitText('TERMS_STATUS', { n: cur.terms.length }, l)); return cur.state === 'bad' ? 3 : 0; }
+  if (sub === 'status') {
+    if (cur.state === 'bad') { err(gitText('TERMS_UNREADABLE', {}, l)); return 3; }
+    log(gitText('TERMS_STATUS', { n: cur.terms.length }, l));
+    return 0;
+  }
   if (sub === 'clear') { saveTerms(common, []); log(gitText('TERMS_CLEARED', {}, l)); return 0; }
   if (sub === 'add') {
     if (cur.state === 'bad') { err(gitText('PUSH_TERMS_BAD', {}, l)); return 3; }
     if (typeof term !== 'string' || term.length < 2 || term.length > 100 || /[\u0000-\u001f\u007f]/.test(term)) { err(gitText('TERMS_BAD_ARG', {}, l)); return 2; }
-    const terms = [...new Set([...cur.terms, term.toLowerCase()])];
+    const terms = [...new Set([...cur.terms, term.normalize('NFC').toLowerCase()])];
     saveTerms(common, terms);
     log(gitText('TERMS_ADDED', { n: terms.length }, l));
     return 0;

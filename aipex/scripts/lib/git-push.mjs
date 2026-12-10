@@ -1,5 +1,5 @@
 // Spec 047 §5: scan of the commits a push sends. Only ADDED lines are looked at; a match is reported as rule id + short commit + file + line + a
-// truncated fingerprint (a hash), never as the value. Reads go through `git` in the repository only: no network, no remote lookup.
+// truncated fingerprint (a hash; none for a deny term, a hash of a word can be reversed), never as the value. Reads go through `git` in the repository only: no network, no remote lookup.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -10,7 +10,8 @@ import { writeGuarded } from './safe-fs.mjs';
 export const TERMS_FILE = 'aipex-push-policy.json';
 export const BYPASS_FILE = 'aipex-push-bypass.log';
 const ZERO = /^0+$/;
-const MAX_COMMITS = 5000;
+export const MAX_COMMITS = 5000;
+export const TRAILER_LINE = /^AIPEx-(?:Task|Harness|Model|Session):/m;
 const SKIP_RULES = new Set(['email', 'path']); // privacy redaction rules, not secret detection
 const VALUE_RULES = new Set(['secret-json', 'secret-assign']); // key=value shapes need a value that looks real
 
@@ -42,10 +43,20 @@ export function scanLine(text, denyLower = []) {
     }
   }
   if (denyLower.length) {
-    const low = text.toLowerCase();
+    const low = text.normalize('NFC').toLowerCase();
     for (const t of denyLower) if (low.includes(t)) hits.push({ rule: 'deny-term', value: t });
   }
   return hits;
+}
+
+/** A file path with every secret-rule or deny-term match replaced by `<rule>`, so a path can be printed without carrying the value. If anything still matches, the whole path is hidden. */
+export function maskPath(file, denyLower = []) {
+  let p = file.normalize('NFC');
+  for (const h of scanLine(p, denyLower)) {
+    if (h.rule === 'deny-term') p = p.replace(new RegExp(h.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '<deny-term>');
+    else p = p.split(h.value).join(`<${h.rule}>`);
+  }
+  return scanLine(p, denyLower).length ? '<path>' : p;
 }
 
 /** Added lines of a unified diff (-U0): [{file, line, text}]. */
@@ -71,7 +82,7 @@ export function loadTerms(commonDir) {
   try {
     const j = JSON.parse(raw);
     if (!j || !Array.isArray(j.denyTerms) || !j.denyTerms.every((t) => typeof t === 'string')) return { state: 'bad', terms: [], file };
-    return { state: 'ok', terms: j.denyTerms.map((t) => t.toLowerCase()).filter(Boolean), file };
+    return { state: 'ok', terms: j.denyTerms.map((t) => t.normalize('NFC').toLowerCase()).filter(Boolean), file };
   } catch { return { state: 'bad', terms: [], file }; }
 }
 
@@ -79,8 +90,8 @@ export function saveTerms(commonDir, terms) {
   writeGuarded(path.join(commonDir, TERMS_FILE), `${JSON.stringify({ schema: 'aipex/git-push-terms/1', denyTerms: terms }, null, 2)}\n`, [commonDir], { mode: 0o600 });
 }
 
-/** The commits a push sends: per ref `remoteSha..localSha`, or the whole new history (minus what this remote already has) when the remote ref is new or its sha is unknown here. */
-export function outgoingCommits(cwd, refs, remoteName) {
+/** The commits a push sends: per ref `remoteSha..localSha`, or the whole new history (minus what this remote already has) when the remote ref is new or its sha is unknown here. {commits, over}: `over` when more than `max` go out. */
+export function outgoingCommits(cwd, refs, remoteName, max = MAX_COMMITS) {
   const seen = new Set();
   const order = [];
   const add = (out) => { for (const c of out.split('\n').filter(Boolean)) if (!seen.has(c)) { seen.add(c); order.push(c); } };
@@ -89,34 +100,62 @@ export function outgoingCommits(cwd, refs, remoteName) {
     const fresh = () => add(git(cwd, ['rev-list', '--reverse', r.localSha, ...(/^[A-Za-z0-9._-]+$/.test(remoteName || '') ? ['--not', `--remotes=${remoteName}`] : [])]));
     if (ZERO.test(r.remoteSha)) { fresh(); continue; }
     try { add(git(cwd, ['rev-list', '--reverse', `${r.remoteSha}..${r.localSha}`])); } catch { fresh(); } // a force-push whose old tip is gone here
-    if (order.length > MAX_COMMITS) break;
+    if (order.length > max) break;
   }
-  return order.slice(0, MAX_COMMITS);
+  return { commits: order.slice(0, max), over: order.length > max };
 }
 
-/** Scan result: {findings:[{commit,file,line,rule,fp}], error:boolean}. `allow` is the policy allowlist; allowed hits are dropped here. */
-export function scanPush({ cwd, refs, remoteName, allow, terms }) {
+const DIFF_FLAGS = ['-c', 'core.quotepath=false'];
+const DIFF_OPTS = ['-r', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '-M'];
+const keyOf = (l) => `${l.file}\0${l.line}\0${l.text}`;
+
+/** Lines a commit adds. A merge counts only lines that are new against EVERY parent (so what a merge brings from a branch the remote already has is not blamed, and an evil merge still is). A pure rename adds nothing. */
+function newLines(cwd, sha, parents) {
+  if (parents.length <= 1) return [...addedLines(git(cwd, [...DIFF_FLAGS, 'diff-tree', ...DIFF_OPTS, '--root', '--no-commit-id', sha]))];
+  let common = null;
+  for (const p of parents) {
+    const lines = [...addedLines(git(cwd, [...DIFF_FLAGS, 'diff', ...DIFF_OPTS, p, sha]))];
+    const keys = new Set(lines.map(keyOf));
+    common = common === null ? lines : common.filter((l) => keys.has(keyOf(l)));
+  }
+  return common;
+}
+
+/**
+ * Scan result: {findings:[{commit,file,line,rule,fp}], trailerCommits:[short], over, error}. `allow` is the policy allowlist; allowed hits are dropped here.
+ * `file` is always masked (never carries a value); `fp` is null for a deny term and a deny-term hit is never matched against `allow.fingerprints`.
+ * An error mid-scan keeps what was already proven (`error` true); only a scan that proved nothing is "skipped".
+ */
+export function scanPush({ cwd, refs, remoteName, allow = {}, terms = [], content = true, trailers = false, max = MAX_COMMITS }) {
   const findings = [];
+  const trailerCommits = [];
+  let over = false;
   const pathRes = (allow.paths || []).map(globToRe);
   const fps = new Set(allow.fingerprints || []);
   const key = new Set();
   try {
-    for (const sha of outgoingCommits(cwd, refs, remoteName)) {
-      const diff = git(cwd, ['-c', 'core.quotepath=false', 'diff-tree', '-r', '-p', '-U0', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-m', '--root', '--no-commit-id', sha]);
-      for (const l of addedLines(diff)) {
+    const out = outgoingCommits(cwd, refs, remoteName, max);
+    over = out.over;
+    for (const sha of out.commits) {
+      const meta = git(cwd, ['show', '-s', '--no-color', '--format=%P%x00%B', sha]);
+      const nul = meta.indexOf('\0');
+      const parents = meta.slice(0, nul).split(' ').filter(Boolean);
+      if (trailers && TRAILER_LINE.test(meta.slice(nul + 1))) trailerCommits.push(sha.slice(0, 8));
+      if (!content) continue;
+      for (const l of newLines(cwd, sha, parents)) {
         if (pathRes.some((re) => re.test(l.file))) continue;
         for (const h of scanLine(l.text, terms)) {
           const fp = fingerprint(h.rule, h.value);
-          if (fps.has(fp)) continue;
+          if (h.rule !== 'deny-term' && fps.has(fp)) continue;
           const k = `${sha}\0${l.file}\0${l.line}\0${h.rule}\0${fp}`;
           if (key.has(k)) continue;
           key.add(k);
-          findings.push({ commit: sha.slice(0, 8), file: l.file, line: l.line, rule: h.rule, fp });
+          findings.push({ commit: sha.slice(0, 8), file: maskPath(l.file, terms), line: l.line, rule: h.rule, fp: h.rule === 'deny-term' ? null : fp });
         }
       }
     }
-  } catch { return { findings: [], error: true }; }
-  return { findings, error: false };
+  } catch { return { findings, trailerCommits, over, error: true }; }
+  return { findings, trailerCommits, over, error: false };
 }
 
 /** Local record that a push was released by the override: when, which remote refs, which rule ids. Never a value, never a url. */
