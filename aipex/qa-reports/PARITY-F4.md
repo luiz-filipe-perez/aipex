@@ -33,3 +33,20 @@ Verdict: part 1 ready for review.
 - The role subprocess timeout went from 8 s to 5 s (the template gives the hook 10 s).
 - Part 2 note (not done here): the QA observation about the `aipex` mark on the Codex item belongs to part 2 (ownership and naming at install).
 - Full suite (`nice -n 15 taskset -c 0-2 agentop run --rm -- npm test`): Node 24: tests 1415, pass 1415, fail 0, cancelled 0, skipped 0. Node 18.20.8: tests 1415, pass 1415, fail 0, cancelled 0, skipped 0. No time-dependent test failed.
+
+# PARITY-F4 part 2 (install, trust, diagnostics)
+
+Scope: `--harness codex` and `--harness gemini` write the template hook items through the F2 layer (`scripts/lib/native-hooks.mjs`, called from `install.mjs` in the same dry-then-write pass as the F3 role files); doctor and status report them.
+
+Decisions:
+
+- Ownership is the stable id in the manifest. `adapter-files.mjs` no longer requires the word `aipex` inside an item (the Codex item has none with a runtime path that has none). Its one F2 test that expected that refusal now expects only an empty item to be refused. An edited item is still recognised by the script word, so uninstall says "nothing was removed".
+- The command uses the shell runtime path (`${AIPEX_HOME:-$HOME/.aipex}/runtime/<version>`), not `~`, which does not expand inside double quotes (a test runs the path through `sh`).
+- Trust is never turned on: the install prints `trustNotice` (en/pt/es). Doctor/status read the harness's own trust file (read-only) for the folder; Codex still wants a per-hook review.
+- Real firing. Gemini 0.65.0: a SessionStart hook fired in a throwaway HOME and trusted folder, no login and no network (closed proxy, placeholder key that is not a credential); input recorded in `tests/fixtures/harness/gemini/session-start.recorded.json`, probe `probe-fire.sh`, proof `hooks.fire.sessionStart` (`evidence: live`). So Gemini `sessionStart` is **true** (the flag now follows the proof; the gate test refuses a true flag without the record). **Not recorded:** Gemini BeforeTool and Codex PreToolUse/SessionStart: they fire only inside a model turn of a logged-in session, and Codex also needs the hook hash trusted; no way without a credential. `preToolHook` stays false for both. The guard hook is installed anyway (fails open); doctor says "installed, not proven live".
+- Small items from part 1: Gemini matcher test accepts only absent or `*`; the role-subprocess timeout prints `{}` plus a stderr line.
+- First attempt at the Gemini firing used a placeholder key without the closed proxy, so one request to the Gemini API with an invalid key was made; the committed probe cannot reach the network.
+
+Tests (`tests/native-hooks-install.test.mjs`, through `run` of the real `install.mjs`): install, reinstall (same bytes), uninstall (bytes back, created file and folder gone), user item and other keys beside ours, collision on either item (nothing written, sentence true), symlinked `.codex`/`.gemini` (refused with no write through it; no record: untouched; record then link: refused), both harnesses together and separately, plain folder, dry run, runtime without "aipex" in the path, edited item refused on uninstall, status and doctor lines.
+
+Mutation: requiring `aipex` in the item text again (the old rule) failed the stable-id test; reverted.

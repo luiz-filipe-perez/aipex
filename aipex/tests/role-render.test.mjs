@@ -230,7 +230,7 @@ test('real installer in a throwaway HOME, for claude-free harnesses: install, in
   assert.match(r.stdout, /gemini: papéis nativos gravados \(8 arquivo/);
   assert.match(r.stdout, /codex: papéis nativos gravados \(0 arquivo/);
   assert.ok(fs.existsSync(path.join(ws, '.gemini', 'agents', 'aipex-manager.md')));
-  assert.ok(!fs.existsSync(path.join(ws, '.codex')), 'no codex agent file while the fields are unknown');
+  assert.ok(!fs.existsSync(path.join(ws, '.codex', 'agents')), 'no codex agent file while the fields are unknown');
   const installed = snap();
   r = inst(); assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(snap().filter((x) => !x.startsWith('.aipex/')), installed.filter((x) => !x.startsWith('.aipex/')));
