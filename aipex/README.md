@@ -38,7 +38,7 @@ Documentation entry points: [AGENTS.md](AGENTS.md) and [specs/README.md](specs/R
 
 No `aipex` on your PATH? The installer does not add one. Run `node <folder>/install.mjs --help` for the command list and the exact line to run or alias (`aipex --help` once aliased). Checks before a release: `aipex release-check`.
 
-Requires Node 18 or newer. Works on Linux, macOS and Windows. **Note for v0.4.1:** tested only on Linux; Windows (`win32`) execution has not been tested yet and is scheduled for a subsequent release (a later release).
+Requires Node 18 or newer. Works on Linux, macOS and Windows. **Note for v0.4.2:** tested only on Linux; Windows (`win32`) execution has not been tested yet and is scheduled for a subsequent release (a later release).
 
 **Claude Code** (plugin, user-wide):
 
@@ -65,7 +65,7 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
-`--ref aipex-v0.4.1` installs that exact release. Before it writes anything over an existing install it copies your state to `~/.aipex/backups/<date-time>-from-<version>/` (three kept). To go back: `aipex install --rollback` is `node aipex/install.mjs --rollback` (add `--dry-run` to preview, `--with-state` to also restore the saved state). A second `--rollback --with-state` restores that backup again; the state as it was before the rollback stays in the `-rollback-from-` folder next to it in `backups/` (copy files back by hand if you need them). `aipex --version` says which version and release you run. Spec [044](specs/044-safe-updates.md).
+`--ref aipex-v0.4.2` installs that exact release. Before it writes anything over an existing install it copies your state to `~/.aipex/backups/<date-time>-from-<version>/` (three kept). To go back: `aipex install --rollback` is `node aipex/install.mjs --rollback` (add `--dry-run` to preview, `--with-state` to also restore the saved state). A second `--rollback --with-state` restores that backup again; the state as it was before the rollback stays in the `-rollback-from-` folder next to it in `backups/` (copy files back by hand if you need them). `aipex --version` says which version and release you run. Spec [044](specs/044-safe-updates.md).
 
 Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it (see below for when other assistants still use it).
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),

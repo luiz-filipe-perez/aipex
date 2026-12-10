@@ -57,7 +57,7 @@ Re-running is safe. `AIPe workspace not found` is normal: AIPe is optional.
 
 ### Stable channel: install a release, update, go back
 
-Use a tagged release for daily work (`main` is development). Needs `git`. Newest release, or an exact one with `--ref aipex-v0.4.1`:
+Use a tagged release for daily work (`main` is development). Needs `git`. Newest release, or an exact one with `--ref aipex-v0.4.2`:
 
 ```
 node aipex/install.mjs --ref latest --workspace ~/my-project --harness codex

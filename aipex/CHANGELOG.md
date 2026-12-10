@@ -6,7 +6,18 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-- Fixed: the installer puts the commit guard at the start of an existing `pre-commit` hook (and moves an old block there), so an indented `exit 0` in the user's hook can no longer skip it.
+Nothing yet.
+
+### Breaking / Migration
+
+None.
+
+## [0.4.2] - 2026-12-10
+
+Pre-release. Fix found by using AIPEx on a real workspace.
+
+- Fixed: the installer puts the commit guard at the start of an existing `pre-commit` hook (and moves an old block there), so an indented `exit 0` in the user's hook can no longer skip it; a hook with the block twice ends with one, and uninstalling removes every copy ([008](specs/008-installer.md)).
+- Tests: the update test starts from the newest release whose version differs from the tree's own (between two releases, installing over the last tag is a same-version reinstall, not an update).
 
 ### Breaking / Migration
 
