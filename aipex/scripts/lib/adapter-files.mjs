@@ -222,6 +222,8 @@ function reconcile(ws, m) {
 function locked(ws, opts, fn) {
   if (opts.dryRun) { const m = loadManifest(ws); reconcile(ws, m); return fn(m, { dry: true, pre: [] }); }
   const lockAbs = path.join(ws, lockRel(ws)); target(ws, lockRel(ws));
+  let st = null; try { st = fs.lstatSync(lockAbs); } catch (e) { if (e.code !== "ENOENT") throw e; }
+  if (st && !st.isFile()) throw new AdapterFileError("io", lockRel(ws), "not a regular file"); // a folder or device in its place never frees up
   const pre = missingDirs(ws, lockRel(ws)); const ctx = { dry: false, pre };
   let release = null;
   for (let n = 0; n < 3 && !release; n++) {
@@ -321,11 +323,22 @@ const checkItem = (rel, at, item) => {
   if (!Array.isArray(at) || !at.length || at.some((s) => typeof s !== "string" || !s || s === "__proto__") || !isObject(item) || !marker(item)) throw new AdapterFileError("unsafe", rel);
 };
 
-/** True when `node` holds an item that looks like the AIPEx entry `mine` (same marker) and that no other AIPEx entry accounts for: the user edited it. */
+/** Every whitespace-separated word, in any string of `item`, that names AIPEx (e.g. the script path inside a hook command). */
+function aipexTokens(item, out = new Set()) {
+  if (typeof item === "string") item.split(/\s+/).forEach((w) => { if (w.includes("aipex")) out.add(w); });
+  else if (item && typeof item === "object") Object.values(item).forEach((v) => aipexTokens(v, out));
+  return out;
+}
+
+/**
+ * True when `node` holds an item that is recognisably the AIPEx entry `mine` (it shares the AIPEx program/script word, or the
+ * same `id`) and that no other AIPEx entry accounts for: the user edited it, so it must not be replaced, duplicated or forgotten.
+ */
 function looksEdited(m, rel, node, mine) {
-  const tag = marker(mine.item);
+  const tokens = aipexTokens(mine.item);
   const others = Object.values(m.entries).filter((e) => e !== mine && e.kind === "json-item" && e.rel === rel).map((e) => e.item);
-  return node.some((x) => marker(x) === tag && !others.some((o) => same(o, x)));
+  const theirs = (x) => (isObject(x) && x.id === mine.id) || [...aipexTokens(x)].some((w) => tokens.has(w));
+  return node.some((x) => theirs(x) && !others.some((o) => same(o, x)));
 }
 
 /**

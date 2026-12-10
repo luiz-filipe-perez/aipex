@@ -37,3 +37,14 @@ Left for F3 (not done here): the layer is still not called by the installer for 
 Result: see the runner summaries in the final handback (Node 24 and Node 18, 0 fail, 0 skip).
 
 Verdict: ready for leader review; the Markdown fallback is unchanged and nothing native is switched on before F3/F4.
+
+## Round 4
+
+Round 3 (commit eb3df73) was approved except one "must". What changed:
+
+- When `edited` applies (hook items). The manifest holds the exact item and its hash. If that exact item is in the array, it is AIPEx's and unchanged. If it is not, AIPEx looks in the same array for an item that is recognisably its own: one that shares a word containing `aipex` with the installed item in any string (the script path inside the hook command, for example `.aipex/hooks/aipex-guard.mjs`) or carries the same `id`, and that no other AIPEx entry accounts for. Found: install (also a newer version), uninstall and reinstall all refuse with `edited` (en/pt/es, naming the file and saying to remove the AIPEx entry by hand), and nothing is written, so no second hook appears and the edited one is never deleted or forgotten. Not found: the entry was removed by hand (`removed`; uninstall just forgets it). Whole files (`aipex-*`) are `edited` when their bytes differ from the manifest hash.
+- Not detected: an edit that also removes every AIPEx word from the item (for example the hook now points to a script with no `aipex` in its path) looks like a removal by hand, because nothing ties the new item to AIPEx; it is treated as `removed` and the item is left alone. A user item that merely mentions the same AIPEx script is taken as the edited hook (fail closed).
+- A manifest lock path that holds a folder or any non-file is an `io` refusal naming its relative path (en/pt/es) at once, instead of `busy` after the retries.
+- Accepted by the leader and left as is: P-r3-1 (an empty state folder can remain in two rare cases) and P-r3-3.
+
+Tests (`tests/adapter-files-r3.test.mjs`): the edited command (install v2, uninstall, reinstall all `edited`, tree unchanged), the removed-by-hand case that must stay `removed`, and the lock folder in all three operations. Mutation control: see the handback.

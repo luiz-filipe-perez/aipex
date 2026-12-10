@@ -219,3 +219,30 @@ test("R3 refuses a file with more than one hardlink before writing or removing (
   refuses(() => removeOwnedFile(w, owned), "unsafe"); refuses(() => installOwnedFile(w, owned, "y\n"), "unsafe");
   assert.equal(read(w, owned).toString(), "x\n"); assert.equal(fs.readFileSync(path.join(base, "o2"), "utf8"), "x\n");
 });
+
+test("R4 the user edits the COMMAND of the AIPEx hook: install v2, uninstall and reinstall all refuse (edited) and write nothing", () => {
+  const w = ws(); const H = (c) => ({ id: "codex.PreToolUse.guard", at, item: { matcher: "Bash", hooks: [{ type: "command", command: c }] } });
+  installJsonItem(w, REL, H("node .aipex/hooks/aipex-guard.mjs"));
+  const j = JSON.parse(read(w, REL)); j.hooks.PreToolUse[0].hooks[0].command = "node .aipex/hooks/aipex-guard.mjs --strict"; put(w, REL, `${JSON.stringify(j, null, 2)}\n`);
+  const before = tree(w);
+  refuses(() => installJsonItem(w, REL, H("node .aipex/hooks/aipex-guard.mjs --v2")), "edited");
+  refuses(() => removeJsonItem(w, REL, { id: "codex.PreToolUse.guard" }), "edited");
+  refuses(() => installJsonItem(w, REL, H("node .aipex/hooks/aipex-guard.mjs --v2")), "edited");
+  assert.deepEqual(tree(w), before);
+  try { removeJsonItem(w, REL, { id: "codex.PreToolUse.guard" }); } catch (e) { for (const l of ["en", "pt", "es"]) assert.ok(e.messages[l].includes(REL)); }
+});
+
+test("R4 an item AIPEx did not write and that shares no AIPEx word is not taken for the edited hook: gone by hand stays `removed`", () => {
+  const w = ws(); installJsonItem(w, REL, hook("aipex guard v1"));
+  const j = JSON.parse(read(w, REL)); j.hooks.PreToolUse = [{ matcher: "Mine", hooks: [{ type: "command", command: "other-tool" }] }]; put(w, REL, `${JSON.stringify(j, null, 2)}\n`);
+  refuses(() => installJsonItem(w, REL, hook("aipex guard v2")), "removed");
+});
+
+test("R4 a folder where the lock file belongs is an `io` refusal naming the path (en/pt/es), at once, not `busy`", () => {
+  const w = ws(); fs.mkdirSync(path.join(stateDir(w), "native-ownership.lock"), { recursive: true });
+  const t = Date.now();
+  for (const fn of [() => installOwnedFile(w, ".codex/agents/aipex-a.toml", "x\n"), () => removeOwnedFile(w, ".codex/agents/aipex-a.toml"), () => installJsonItem(w, REL, hook("aipex g"))]) {
+    assert.throws(fn, (e) => e instanceof AdapterFileError && e.kind === "io" && ["en", "pt", "es"].every((l) => e.messages[l].includes("native-ownership.lock")));
+  }
+  assert.ok(Date.now() - t < 1500);
+});
