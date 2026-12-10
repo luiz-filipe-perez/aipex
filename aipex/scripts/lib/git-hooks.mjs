@@ -161,6 +161,13 @@ export function muxCoversInstaller(ws, log = console.log, env = process.env, dry
   return true;
 }
 
+/** For `aipex --uninstall`: the user took AIPEx out on purpose, so the "installer skipped its block" marker goes away and `restore` has nothing to warn about. */
+export function clearInstallerSkip(ws) {
+  const dir = aipexHooksActive(ws);
+  if (!dir) return;
+  try { removeGuarded(path.join(dir, SKIP_MARK), inspect(ws).roots); } catch { /* none */ }
+}
+
 const readRecord = (info) => { try { const r = JSON.parse(fs.readFileSync(path.join(info.gitDir, RECORD), 'utf8')); return r && r.schema === 'aipex/git-hooks/1' ? r : null; } catch { return null; } };
 const isOurs = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n')[1]?.startsWith(MARK); } catch { return false; } };
 
@@ -310,7 +317,7 @@ function restoreIn(ws, info, { env, log }) {
   if (skipped) {
     const back = rec.previous.hooksPath === null ? path.join(info.common, 'hooks') : path.resolve(info.top, rec.previous.hooksPath);
     let text = ''; try { text = fs.readFileSync(path.join(back, 'pre-commit'), 'utf8'); } catch { /* none */ }
-    if (!text.includes(SH_BEGIN)) { log(v('GUARD_LOST', {}, l)); return 4; }
+    if (!text.includes(SH_BEGIN)) { log(v('GUARD_LOST', { dir: info.top }, l)); return 4; }
   }
   return 0;
 }

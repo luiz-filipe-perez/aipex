@@ -39,5 +39,14 @@ Verdict: round 2 fixes applied after the QA (see the last section); round 1 verd
 - Full `npm test` via `agentop run --rm` (nice, taskset 0-2) after the rebase on main `5ba03e3` (no conflict; golden unchanged by the rebase): Node 24.16.0 1463 tests, 1463 pass, 0 fail, 0 cancelled, 0 skipped; Node 18.20.8 1463 pass, 0 fail, 0 skipped.
 - Left as recorded only: the remaining PODE items of the QA r2.
 
+## Round 4 (two small MUSTs from the QA of round 3)
+- D1: the exit-4 warning (`GUARD_LOST`, en/pt/es) and spec 047 R11 no longer send the user to `aipex install` (not a command, exit 2). They name the real installer call, `aipex --workspace "<dir>" --harness <harness>`, with the repository directory already filled in. Test: all three languages carry that command with the directory and never "aipex install".
+- D2: `aipex --uninstall` now clears the multiplexer's `installer-skipped` marker (`clearInstallerSkip`, called from the uninstall branch of `applyGitHook`, not on `--dry-run`). Sequence enable, install, install --uninstall, restore: the marker is gone, restore exits 0 and prints no warning. Test added.
+- Mutation: disabling the `clearInstallerSkip` call made the new sequence test fail; reverted.
+- PODE: the "kept <file>: it was edited" notice now adds that the edit no longer runs and should move into the previous hook (en/pt/es); `HOOKS_BUSY` names the lock file `.git/aipex-hooks.lock` (en/pt/es).
+- QA probes: x.sh (X1 to X9) re-run, no FAIL (X4 now exits 0; X1, X6, X7, X9 still exit 4 with the new text); a to h, e2x, f2, i, k, m, n3 to n7 re-run, no FAIL.
+- origin/main unchanged (`5ba03e3`), so no rebase.
+- Full `npm test` via `agentop run --rm` (nice, taskset 0-2): Node 24.16.0 1465 tests, 1465 pass, 0 fail, 0 cancelled, 0 skipped; Node 18.20.8 1465 pass, 0 fail, 0 cancelled, 0 skipped.
+
 ## Left for F7
 Pre-push public-repo scan and trailers; `doctor --integration` hook-path report.

@@ -34,7 +34,7 @@ import { cli as packageCli } from "./scripts/package.mjs";
 import { cli as valueCli } from "./scripts/value.mjs";
 import { cli as learnCli } from "./scripts/learn.mjs";
 import { cli as gitCli } from "./scripts/git.mjs";
-import { muxCoversInstaller } from "./scripts/lib/git-hooks.mjs";
+import { muxCoversInstaller, clearInstallerSkip } from "./scripts/lib/git-hooks.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
@@ -408,6 +408,7 @@ export function applyGitHook(ws, opts, msg) {
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";
   if (opts.uninstall) {
+    if (!opts.dry) clearInstallerSkip(ws); // the user took AIPEx out on purpose: restore must not warn about a block that was never meant to come back
     if (!exists || !cur.includes(SH_BEGIN)) return;
     const next = stripBlock(cur, SH_BEGIN, SH_END);
     const onlyShebang = next.replace(/^#!.*\n?/, "").trim() === "";

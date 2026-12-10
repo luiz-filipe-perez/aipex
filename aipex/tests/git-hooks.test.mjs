@@ -432,6 +432,28 @@ test('installer after enable: no block in the AIPEx hook, status stays ok, resto
   assert.equal(after['.git/hooks/pre-commit'], before['.git/hooks/pre-commit']);
 });
 
+test('enable, install, install --uninstall, restore: no marker left, restore exits 0 without the warning', () => {
+  const x = world(); x.put('CLAUDE.md', 'c\n'); x.put('AGENTS.md', 'a\n'); x.git('add', '.'); x.git('commit', '-q', '-m', 'pair');
+  assert.equal(enable(x).status, 0);
+  x.aipex(['--workspace', x.dir, '--harness', 'codex']);
+  assert.ok(fs.existsSync(path.join(x.dir, '.git', 'aipex-hooks', 'installer-skipped')), 'the installer left its marker');
+  x.aipex(['--workspace', x.dir, '--harness', 'codex', '--uninstall']);
+  assert.ok(!fs.existsSync(path.join(x.dir, '.git', 'aipex-hooks', 'installer-skipped')), 'uninstall cleared the marker');
+  const rr = x.aipex(['git', 'hooks', 'restore']);
+  assert.equal(rr.status, 0, rr.stdout + rr.stderr); assert.doesNotMatch(rr.stdout + rr.stderr, /WARNING|AVISO/);
+});
+
+test('the guard-lost warning names the real command with the directory filled in, never aipex install', () => {
+  for (const l of ['en', 'pt', 'es']) {
+    const x = world(); x.put('CLAUDE.md', 'c\n'); x.put('AGENTS.md', 'a\n'); x.git('add', '.'); x.git('commit', '-q', '-m', 'pair');
+    assert.equal(enable(x).status, 0); x.aipex(['--workspace', x.dir, '--harness', 'codex']);
+    const rr = x.aipex(['git', 'hooks', 'restore'], { env: { AIPEX_LANG: l } });
+    assert.equal(rr.status, 4);
+    assert.ok(rr.stdout.includes('aipex --workspace "' + fs.realpathSync(x.dir) + '" --harness <harness>') || rr.stdout.includes('aipex --workspace "' + x.dir + '" --harness <harness>'), `${l}: ${rr.stdout}`);
+    assert.doesNotMatch(rr.stdout, /aipex install/);
+  }
+});
+
 test('a push is judged by the refs it updates, not by where HEAD is', () => {
   const on = { state: 'ok', file: 'x', policy: { enabled: true } };
   const facts = { branch: 'main', sha: 'abc', top: '/w', rebasing: false, registered: null, defaultBranch: null };
