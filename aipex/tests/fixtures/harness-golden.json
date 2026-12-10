@@ -255,6 +255,8 @@
     "scripts/lib/git-hooks.mjs",
     "scripts/lib/git-i18n.mjs",
     "scripts/lib/git-policy.mjs",
+    "scripts/lib/git-push.mjs",
+    "scripts/lib/git-trailer.mjs",
     "scripts/lib/handoff-core.mjs",
     "scripts/lib/handoff-packet-core.mjs",
     "scripts/lib/harness-adapters.mjs",
