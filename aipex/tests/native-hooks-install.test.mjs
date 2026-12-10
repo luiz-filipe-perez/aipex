@@ -63,7 +63,9 @@ test('install writes both hook items per harness, rendered with a shell runtime 
     assert.ok(l.some((x) => x.includes('2 native hook(s) written')), h);
     assert.ok(l.some((x) => /never|until|Until/.test(x) && x.includes(h === 'codex' ? 'Codex' : 'Gemini')), 'the manual trust notice is printed');
     const once = snap(d);
-    assert.equal(run(args(d, h), q().log), 0);
+    const again = q();
+    assert.equal(run(args(d, h), again.log), 0);
+    assert.ok(!again.l.some((x) => /native hook\(s\) written/.test(x)) && again.l.some((x) => /native hooks already in place/.test(x)), `${h}: a no-change reinstall does not claim a write`);
     assert.deepEqual(snap(d), once, `${h}: reinstall keeps every byte`);
     assert.equal(run(args(d, h, ['--uninstall']), q().log), 0);
     assert.ok(!fs.existsSync(path.join(d, FILE[h])), `${h}: the file AIPEx created is gone`);
@@ -243,5 +245,41 @@ test('status prints one hooks line per installed harness and carries nativeHooks
   assert.ok(out.some((x) => /^Hooks: codex: native hooks installed, not proven live; folder not trusted; Codex still asks/.test(x)), out.join('\n'));
   const js = []; await statusCli(['--no-probe', '--json'], { log: (s) => js.push(s), env: { ...process.env, AIPEX_WORKSPACE: d } });
   assert.deepEqual(JSON.parse(js.join('\n')).data.nativeHooks.map((x) => x.harness), ['codex']);
+  assert.deepEqual(snap(d), before);
+});
+
+test('trust file that is unreadable or a folder is "unknown", only a missing file is "not-trusted" (P3: a FIFO never hangs)', () => {
+  const d = ws();
+  for (const [h, rel] of [['gemini', '.gemini/trustedFolders.json'], ['codex', '.codex/config.toml']]) {
+    const home = real(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-nhi-th-'))); made.push(home);
+    const f = path.join(home, rel); fs.mkdirSync(path.dirname(f), { recursive: true });
+    assert.equal(folderTrust(h, d, home), 'not-trusted', `${h}: ENOENT`);
+    fs.mkdirSync(f); assert.equal(folderTrust(h, d, home), 'unknown', `${h}: a folder`); fs.rmdirSync(f);
+    const mk = spawnSync('mkfifo', [f]);
+    if (mk.status === 0) { assert.equal(folderTrust(h, d, home), 'unknown', `${h}: a FIFO`); fs.unlinkSync(f); }
+    if (process.getuid && process.getuid() !== 0) { fs.writeFileSync(f, '{}', { mode: 0o000 }); assert.equal(folderTrust(h, d, home), 'unknown', `${h}: EACCES`); fs.rmSync(f); }
+  }
+});
+
+test('Gemini with security.folderTrust.enabled=false trusts every folder (0.65.0); malformed settings fall back to the default (on)', () => {
+  const d = ws(); const home = real(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-nhi-th-'))); made.push(home);
+  fs.mkdirSync(path.join(home, '.gemini'));
+  const set = path.join(home, '.gemini', 'settings.json');
+  fs.writeFileSync(set, JSON.stringify({ security: { folderTrust: { enabled: false } } }));
+  assert.equal(folderTrust('gemini', d, home), 'trusted');
+  fs.writeFileSync(set, JSON.stringify({ security: { folderTrust: { enabled: true } } }));
+  assert.equal(folderTrust('gemini', d, home), 'not-trusted');
+  fs.writeFileSync(set, '{ nope');
+  assert.equal(folderTrust('gemini', d, home), 'not-trusted');
+});
+
+test('P2: with codex,gemini and a collision only on gemini, NOTHING is written for either harness (the check pass covers the hooks)', () => {
+  const d = ws(); fs.mkdirSync(path.join(d, '.gemini'));
+  const item = hookItems('gemini', '${AIPEX_HOME:-$HOME/.aipex}/runtime/0.3.0')[0];
+  fs.writeFileSync(path.join(d, FILE.gemini), JSON.stringify({ hooks: { [item.at[1]]: [item.item] } }, null, 2) + '\n');
+  const before = snap(d);
+  const e = fail(() => run(['--workspace', d, '--harness', 'codex,gemini'], q().log));
+  assert.ok(e instanceof InstallError); assert.match(e.message, /Nothing was written/);
+  assert.ok(!fs.existsSync(path.join(d, FILE.codex)), 'codex hooks.json was not written');
   assert.deepEqual(snap(d), before);
 });

@@ -16,17 +16,17 @@ export const HOOK_HARNESSES = Object.freeze(Object.keys(TEMPLATE));
 
 const LINES = {
   en: {
-    wrote: (h, n) => `${h}: ${n} native hook(s) written.`, removed: (h, n) => `${h}: ${n} native hook(s) removed.`,
+    wrote: (h, n) => `${h}: ${n} native hook(s) written.`, removed: (h, n) => `${h}: ${n} native hook(s) removed.`, inPlace: (h) => `${h}: native hooks already in place.`,
     off: (h, why) => `${h}: native hooks are off (${why}); the instruction block carries the same rules.`,
     hooks: 'native hooks', live: 'installed, proven live', partLive: 'installed, session start proven live, shell guard not proven live', notLive: 'installed, not proven live',
   },
   pt: {
-    wrote: (h, n) => `${h}: ${n} hook(s) nativo(s) gravado(s).`, removed: (h, n) => `${h}: ${n} hook(s) nativo(s) removido(s).`,
+    wrote: (h, n) => `${h}: ${n} hook(s) nativo(s) gravado(s).`, removed: (h, n) => `${h}: ${n} hook(s) nativo(s) removido(s).`, inPlace: (h) => `${h}: os hooks nativos já estão no lugar.`,
     off: (h, why) => `${h}: os hooks nativos estão desligados (${why}); o bloco de instruções traz as mesmas regras.`,
     hooks: 'hooks nativos', live: 'instalados, provados ao vivo', partLive: 'instalados, início de sessão provado ao vivo, guarda do shell não provada ao vivo', notLive: 'instalados, não provados ao vivo',
   },
   es: {
-    wrote: (h, n) => `${h}: ${n} hook(s) nativo(s) escrito(s).`, removed: (h, n) => `${h}: ${n} hook(s) nativo(s) eliminado(s).`,
+    wrote: (h, n) => `${h}: ${n} hook(s) nativo(s) escrito(s).`, removed: (h, n) => `${h}: ${n} hook(s) nativo(s) eliminado(s).`, inPlace: (h) => `${h}: los hooks nativos ya están en su lugar.`,
     off: (h, why) => `${h}: los hooks nativos están apagados (${why}); el bloque de instrucciones lleva las mismas reglas.`,
     hooks: 'hooks nativos', live: 'instalados, probados en vivo', partLive: 'instalados, inicio de sesión probado en vivo, guarda del shell no probada en vivo', notLive: 'instalados, no probados en vivo',
   },
@@ -58,7 +58,7 @@ export function applyNativeHooks(ws, harness, { uninstall = false, dry = false, 
   const changed = run({});
   const lines = [];
   if (uninstall) { if (changed) lines.push(t.removed(harness, changed)); } else {
-    lines.push(t.wrote(harness, items.length));
+    lines.push(changed ? t.wrote(harness, changed) : t.inPlace(harness));
     lines.push(trustNotice(harness, lang));
   }
   return { harness, changed, lines };
@@ -66,15 +66,26 @@ export function applyNativeHooks(ws, harness, { uninstall = false, dry = false, 
 
 // ---- read-only status ---------------------------------------------------------------------------------------------------
 
-const readText = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch { return null; } };
+const ABSENT = Symbol('absent'), UNREADABLE = Symbol('unreadable');
+/** Text of a regular file; ABSENT only when it does not exist (ENOENT); UNREADABLE for anything else (folder, FIFO, EACCES): never opened blind, so a FIFO cannot hang the doctor. */
+const readText = (f) => {
+  try {
+    if (!fs.lstatSync(f).isFile()) return UNREADABLE;
+    return fs.readFileSync(f, 'utf8');
+  } catch (e) { return e && e.code === 'ENOENT' ? ABSENT : UNREADABLE; }
+};
 const ancestors = (dir) => { const out = []; for (let d = path.resolve(dir); ; d = path.dirname(d)) { out.push(d); if (path.dirname(d) === d) return out; } };
 
 /** Whether the harness trusts the workspace folder, from its own trust file under `home`: 'trusted', 'not-trusted' or 'unknown'. Reads one file; changes nothing. */
 export function folderTrust(harness, ws, home) {
   if (!home) return 'unknown';
   if (harness === 'gemini') {
+    // Gemini 0.65.0: with `security.folderTrust.enabled: false` in the user settings every folder counts as trusted (the default is on).
+    const us = readText(path.join(home, '.gemini', 'settings.json'));
+    if (typeof us === 'string') { try { if (JSON.parse(us)?.security?.folderTrust?.enabled === false) return 'trusted'; } catch { /* malformed: Gemini falls back to the default (on) */ } }
     const raw = readText(path.join(home, '.gemini', 'trustedFolders.json'));
-    if (raw === null) return 'not-trusted';
+    if (raw === UNREADABLE) return 'unknown';
+    if (raw === ABSENT) return 'not-trusted';
     let map; try { map = JSON.parse(raw); } catch { return 'unknown'; }
     if (!map || typeof map !== 'object' || Array.isArray(map)) return 'unknown';
     // The closest matching rule decides: TRUST_FOLDER covers the folder, TRUST_PARENT its parent; anything else (DO_NOT_TRUST) does not.
@@ -82,7 +93,8 @@ export function folderTrust(harness, ws, home) {
     return hit && (map[hit] === 'TRUST_FOLDER' || map[hit] === 'TRUST_PARENT') ? 'trusted' : 'not-trusted';
   }
   const raw = readText(path.join(home, '.codex', 'config.toml'));
-  if (raw === null) return 'not-trusted';
+  if (raw === UNREADABLE) return 'unknown';
+  if (raw === ABSENT) return 'not-trusted';
   const trusted = new Set();
   for (const m of raw.matchAll(/^\s*\[projects\.(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\]\s*\n((?:(?!\s*\[).*\n?)*)/gm)) {
     if (/^\s*trust_level\s*=\s*["']trusted["']/m.test(m[3])) trusted.add((m[1] ?? m[2]).replace(/\\(.)/g, '$1'));

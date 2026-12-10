@@ -52,3 +52,12 @@ Tests (`tests/native-hooks-install.test.mjs`, through `run` of the real `install
 Mutation: requiring `aipex` in the item text again (the old rule) failed the stable-id test; reverted.
 
 Full suite (`nice -n 15 taskset -c 0-2 agentop run --rm -- npm test`): Node 24: tests 1453, pass 1453, fail 0, cancelled 0, skipped 0. Node 18.20.8: tests 1453, pass 1453, fail 0, cancelled 0, skipped 0. A first Node 24 run had one failure (`role-render` expected no `.codex` folder at all; now it expects no `.codex/agents`), fixed and rerun green. No time-dependent test failed.
+
+## Part 2, round 2 (QA: 1 MUST, PODE 1 to 4)
+
+- DEVE 1: the trust readers return `unknown` for everything that is not ENOENT (EACCES, a folder, a FIFO); only a missing file is "not trusted". Tests: folder, FIFO and EACCES (skipped as a case only when running as root), for Gemini and Codex.
+- P1: the "written" line prints only when something was written (`changed`); a no-change reinstall says "native hooks already in place" (en/pt/es). Test asserts both.
+- P2: test `codex,gemini` with a collision only on gemini: nothing written for either. Mutation: `dry: opts.dry || check` -> `dry: opts.dry` (install.mjs, applyNative) makes that test and the install test fail; reverted.
+- P3: the trust file is checked with `lstat` before it is read, so a FIFO gives `unknown` instead of hanging the doctor.
+- P4: Gemini 0.65.0 trusts every folder when `security.folderTrust.enabled` is `false`, so the status says `trusted` (not `unknown`); a malformed settings file falls back to the default (on). Test covers true, false and malformed.
+- Known limits (no code): (5) "session start proven live" proves that Gemini fires the entry and sends that stdin, not that it consumes AIPEx's `additionalContext`; (6) if the user deletes our Gemini item but keeps a copy named `aipex-role`, uninstall refuses as "edited" (safe side, rare); (7) a hook removed by hand blocks reinstall and upgrade until uninstall then install, so there is no way to keep the guard off (an opt-out belongs to F5); (8) the `${AIPEX_HOME:-...}` form does not expand in PowerShell, and Gemini can strip `AIPEX_HOME` from the hook env; both fail open.
