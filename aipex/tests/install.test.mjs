@@ -188,6 +188,20 @@ test("M6b: an old block at the end moves to the start; uninstall removes only th
   assert.equal(h.text(), orig);
 });
 
+test("M6b: two old blocks (a duplicated hook) end as one block at the start; uninstall leaves none", () => {
+  const orig = "#!/bin/sh\necho mine\nexit 0\n";
+  const old = SH_BEGIN + "\ng=old\n# aipex:end\n";
+  const h = hookWith("#!/bin/sh\n" + old + "echo mine\n" + old + "exit 0\n");
+  h.go();
+  const t = h.text();
+  assert.equal(t.split(SH_BEGIN).length, 2, "one block");
+  assert.ok(t.startsWith("#!/bin/sh\n\n" + SH_BEGIN));
+  assert.ok(!t.includes("g=old"));
+  run(["--workspace", h.d, "--harness", "codex", "--uninstall"], q().log);
+  assert.ok(!h.text().includes(SH_BEGIN), "no block left");
+  assert.equal(h.text(), orig);
+});
+
 test("M6: husky v9 (hooksPath .husky/_) gets the block in .husky/pre-commit", () => {
   const d = ws();
   fs.mkdirSync(path.join(d, ".husky", "_"), { recursive: true });

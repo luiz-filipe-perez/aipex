@@ -429,7 +429,8 @@ const GUARD_BODY = (rt = version()) =>
 /** Puts the guard block right after the shebang and the `set -...` lines that follow it; moves an existing block there. */
 export function placeGuardFirst(text, body) {
   const block = `${SH_BEGIN}\n${body.replace(/\n+$/, "")}\n${SH_END}\n`;
-  const rest = text.includes(SH_BEGIN) ? stripBlock(text, SH_BEGIN, SH_END) : text;
+  let rest = text;
+  for (let n = 0; rest.includes(SH_BEGIN) && n < 64; n++) rest = stripBlock(rest, SH_BEGIN, SH_END); // every copy, not only the first
   const head = /^(#![^\n]*\n?)?((?:set[ \t]+-[^\n]*\n)*)/.exec(rest)[0];
   const gap = head === "" ? "" : head.endsWith("\n") ? "\n" : "\n\n";
   return head + gap + block + rest.slice(head.length);
@@ -453,7 +454,8 @@ export function applyGitHook(ws, opts, msg) {
   if (opts.uninstall) {
     if (!opts.dry) clearInstallerSkip(ws); // the user took AIPEx out on purpose: restore must not warn about a block that was never meant to come back
     if (!exists || !cur.includes(SH_BEGIN)) return;
-    const next = stripBlock(cur, SH_BEGIN, SH_END);
+    let next = cur;
+    for (let n = 0; next.includes(SH_BEGIN) && n < 64; n++) next = stripBlock(next, SH_BEGIN, SH_END); // every copy
     const onlyShebang = next.replace(/^#!.*\n?/, "").trim() === "";
     if (opts.dry) return opts.log(`${msg.dry} ${msg.removed} ${file}`);
     if (onlyShebang) removeGuarded(file, h.roots); else writeGuarded(file, next, h.roots);
