@@ -45,3 +45,8 @@ Mutations (each shown failing, then reverted): deleting the `linked` loop in `re
 
 Order change worth knowing: the steps are now `move, worktrees, link, history, claudejson` (R5 in the spec).
 
+
+## Round 3 (QA reconfirmation)
+
+1. Regression fixed: a worktree already broken before the adoption (folder deleted by hand) used to pass the dry run and end in FAILED_PARTIAL. Now `buildPlan` runs `git worktree prune -n -v` per repository and refuses with `WORKTREE_ALREADY_BROKEN` (en/pt/es, names the repository and the fix `git -C <repo> worktree prune`) in the dry run and in apply. The check after the repair only fails for entries that were not already known. New test: "a worktree already broken before the adoption is refused ...".
+2. Documented (spec 045, R11 and Notes): the old path has no link while the repair runs, so close all sessions and programs using the folder first; `.claude.json` keeps a minimal race window with an assistant session open outside the folder, so close assistant sessions before applying.

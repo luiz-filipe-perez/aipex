@@ -220,6 +220,12 @@ export function buildPlan({ folder, to, env = process.env, cwd = process.cwd(), 
   const pr = procRefusal(proc, from); if (pr) refusals.push(pr);
   const { repos, linked } = repoItems(from, env);
   const hist = historyItems(from, target, env);
+  // a worktree already broken before the adoption (its folder deleted by hand) would make the check after the repair fail: say it now
+  for (const r of repos) {
+    const dir = path.join(from, r.repo); const pr = git(dir, ['worktree', 'prune', '-n', '-v'], env);
+    const lines = (pr.stdout + pr.stderr).trim();
+    if (lines) refusals.push({ id: 'WORKTREE_ALREADY_BROKEN', vars: { repo: dir, list: lines.split('\n').join('; ') } });
+  }
   return {
     from, to: target, sameFs, refusals, repos, linked,
     history: hist.items, historySkipped: hist.skipped,

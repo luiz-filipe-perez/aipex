@@ -37,6 +37,11 @@ const M = {
     'Recusado: origem e destino estão em sistemas de arquivos diferentes, então o move copiaria a pasta inteira em vez de renomear.',
     'Rechazado: origen y destino están en sistemas de archivos distintos, así que el movimiento copiaría toda la carpeta en vez de renombrarla.',
   ],
+  WORKTREE_ALREADY_BROKEN: [
+    'Refused: a worktree of {repo} is already broken before the adoption (its folder is gone): {list}. Check it, then run `git -C {repo} worktree prune` and try again.',
+    'Recusado: um worktree de {repo} já está quebrado antes da adoção (a pasta dele sumiu): {list}. Confira, rode `git -C {repo} worktree prune` e tente de novo.',
+    'Rechazado: un worktree de {repo} ya está roto antes de la adopción (su carpeta no existe): {list}. Revísalo, ejecuta `git -C {repo} worktree prune` y vuelve a intentar.',
+  ],
   LIVE_PROCESS: [
     'Refused: {n} running process(es) have their working folder inside {path} ({list}). Close those sessions and run it again.',
     'Recusado: {n} processo(s) em execução têm a pasta de trabalho dentro de {path} ({list}). Feche essas sessões e rode de novo.',

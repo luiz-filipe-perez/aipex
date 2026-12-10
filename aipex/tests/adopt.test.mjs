@@ -447,3 +447,17 @@ test('R4 run from inside the folder, the refusal says so and asks to run it from
     assert.ok(/shell/.test(r.stdout));
   } finally { f.done(); }
 });
+
+test('R4 a worktree already broken before the adoption is refused in the dry run and by apply, nothing moves', () => {
+  const f = fixture();
+  try {
+    const repo = f.from; const gone = path.join(f.home, 'gone');
+    git(repo, 'worktree', 'add', '-q', gone, '-b', 'bgone'); fs.rmSync(gone, { recursive: true });
+    const plan = buildPlan({ folder: f.from, env: f.env, cwd: f.home });
+    assert.deepEqual(plan.refusals.map((r) => r.id), ['WORKTREE_ALREADY_BROKEN']);
+    assert.ok(plan.refusals[0].vars.list.includes('gone'));
+    assert.equal(f.run([f.from, '--dry-run', '--json']).code, 12);
+    const r = f.run([f.from]); assert.equal(r.code, 12); assert.ok(r.err.includes('worktree prune'));
+    assert.ok(!fs.lstatSync(f.from).isSymbolicLink());
+  } finally { f.done(); }
+});
