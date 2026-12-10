@@ -9,7 +9,6 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { integrationCheck } from '../scripts/lib/integration-check.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
-import { nextText } from '../scripts/lib/integration-i18n.mjs';
 
 const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'install.mjs');
 const made = [];
@@ -87,10 +86,20 @@ test('(c) the two printed steps, run through the real shim exactly as printed, r
   }
 });
 
-test('the printed text names the shared pieces only for the last harness, in three languages', () => {
+test('(c2) one harness only, through the real shim: the printed steps (with --keep-shared) still reach complete, and --keep-shared needs --uninstall', () => {
+  for (const h of ['codex', 'gemini']) {
+    const w = world();
+    first(w, h);
+    const rel = h === 'codex' ? '.codex/hooks.json' : '.gemini/settings.json';
+    fs.rmSync(jf(w, rel));
+    const n = rep(w, h).next[0];
+    assert.equal(n.cmds[0], `aipex --uninstall --harness ${h} --keep-shared`);
+    for (const c of n.cmds) { const r = w.sh(c); assert.equal(r.status, 0, `${h}: ${c}\n${r.stdout}${r.stderr}`); }
+    assert.equal(rep(w, h).state, 'complete');
+    assert.ok(fs.existsSync(w.shim) && guard(w) && fs.readdirSync(w.rt).length > 0);
+  }
   const w = world();
-  first(w, 'codex');
-  fs.rmSync(jf(w, '.codex/hooks.json'));
-  const n = rep(w, 'codex').next[0];
-  for (const lang of ['en', 'pt', 'es']) assert.match(nextText(n, lang), /--install/);
+  const r = w.sh('node ' + JSON.stringify(INSTALL) + ' --keep-shared --workspace ' + JSON.stringify(w.ws));
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /--keep-shared/);
 });

@@ -71,7 +71,7 @@ The in-process doctor allowlist is fixed for this spec: `CONFLICT_LAYERS`, `WORK
 
 `data.nativeHooks` (F4) lists the harnesses whose native hooks AIPEx installed. `data.integration` (F5, `aipex/integration/1`) is the full per-harness report of [046](046-harness-parity.md) "Integration report": CLI version, instruction block, hooks and trust, roles/skills, MCP and plugin COUNTS, Git hook path and next step. It is the same object `aipex doctor --integration --json` prints (one source). In human output each harness AIPEx touched gets one `Integration:` line (and a `Next:` line per remedy). It never changes the verdict or the exit code, never prints an env value, URL, server name or absolute path, and `--version` of a CLI is the only process it starts (killed after 3 s). The `Doctor:` line lists each finding id once.
 
-Status and `doctor --integration` use the same `--version` time limit. `Integration:` and `Next:` lines come from the same object: a next step is a command that exists, or a manual step naming a workspace-relative file and the commands to run after it (Spec 046 "Integration report"). The `Hooks:` line lists a harness only while an AIPEx hook item is really in its hooks file.
+Status and `doctor --integration` use the same `--version` time limit. `Integration:` and `Next:` lines come from the same object: a next step is a command that exists, or a manual step naming a workspace-relative file and the commands to run after it (Spec 046 "Integration report"). The `Hooks:` line lists a harness only while EVERY AIPEx hook item is really in its hooks file (one removed or edited item drops the line, and the integration state is `partial`).
 
 ### 3.3 Human output
 

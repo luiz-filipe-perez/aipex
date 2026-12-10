@@ -82,7 +82,7 @@ const T = {
     noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
     noHarness: "--harness auto found no harness (no CLI on PATH, no ~/.claude, ~/.codex or ~/.gemini, no such folder in the workspace). Pass --harness claude,codex,gemini explicitly.",
     autoPick: "auto:",
-    needUninstall: "--purge needs --uninstall",
+    needUninstall: "--purge and --keep-shared need --uninstall",
     shim: "shim:", shimNoBin: "--install needs an absolute AIPEX_BIN_DIR, or HOME set", shimForeign: "exists and is not an AIPEx shim; left untouched", shimWin: "not supported on Windows yet",
     pathOk: "PATH: ok", pathMissing: "PATH: missing; add this line to your shell profile yourself (AIPEx never edits it):", needInstallNotUninstall: "--install cannot be combined with --uninstall",
     guardNote: "The model guard turns on by itself after onboarding: once one account has a known billing, a subagent or harness launch without an explicit model is refused.",
@@ -111,7 +111,7 @@ const T = {
     kept: "mantido", keptShared: "mantidos o comando aipex, o runtime e o guard do pre-commit compartilhados: outro harness aqui ainda os usa", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
     noHarness: "--harness auto nao achou nenhum harness (sem CLI no PATH, sem ~/.claude, ~/.codex ou ~/.gemini, sem essa pasta no workspace). Passe --harness claude,codex,gemini explicitamente.",
-    autoPick: "auto:", needUninstall: "--purge exige --uninstall",
+    autoPick: "auto:", needUninstall: "--purge e --keep-shared exigem --uninstall",
     shim: "atalho:", shimNoBin: "--install precisa de AIPEX_BIN_DIR absoluto ou de HOME definido", shimForeign: "existe e nao e um atalho do AIPEx; nao foi tocado", shimWin: "ainda nao suportado no Windows",
     pathOk: "PATH: ok", pathMissing: "PATH: faltando; ponha voce mesmo esta linha no seu perfil do shell (o AIPEx nunca o edita):", needInstallNotUninstall: "--install nao combina com --uninstall",
     guardNote: "A guarda de modelo liga sozinha depois do onboarding: quando uma conta tiver a cobranca conhecida, subagente ou abertura de assistente sem modelo explicito e recusado.",
@@ -140,7 +140,7 @@ const T = {
     kept: "conservado", keptShared: "se conservan el comando aipex, el runtime y la guarda del pre-commit compartidos: otro harness aquí aún los usa", keptWhy: "(datos del usuario; --uninstall --purge lo elimina mientras no se edite)", edited: "editado después de la instalación",
     noRuntimeManifest: "el runtime no tiene manifiesto; se dejó en su lugar:", noManifest: "no hay manifiesto de instalación en este workspace; nada que purgar.",
     noHarness: "--harness auto no encontró ningún harness (sin CLI en el PATH, sin ~/.claude, ~/.codex ni ~/.gemini, sin esa carpeta en el workspace). Pasa --harness claude,codex,gemini de forma explícita.",
-    autoPick: "auto:", needUninstall: "--purge exige --uninstall",
+    autoPick: "auto:", needUninstall: "--purge e --keep-shared exigem --uninstall",
     shim: "atajo:", shimNoBin: "--install necesita un AIPEX_BIN_DIR absoluto o HOME definido", shimForeign: "existe y no es un atajo de AIPEx; no se tocó", shimWin: "aún no es compatible con Windows",
     pathOk: "PATH: ok", pathMissing: "PATH: falta; añade tú mismo esta línea a tu perfil de shell (AIPEx nunca lo edita):", needInstallNotUninstall: "--install no se puede combinar con --uninstall",
     guardNote: "La guarda de modelo se activa sola después del onboarding: cuando una cuenta tenga la facturación conocida, se rechaza lanzar un subagente o un harness sin modelo explícito.",
@@ -589,6 +589,7 @@ export function parseArgs(argv, msg = T.en) {
     if (a === "--dry-run") o.dry = true;
     else if (a === "--uninstall") o.uninstall = true;
     else if (a === "--purge") o.purge = true;
+    else if (a === "--keep-shared") o.keepSharedFlag = true;
     else if (a === "--install") o.install = true;
     else if (a === "--rollback") o.rollback = true;
     else if (a === "--with-state") o.withState = true;
@@ -602,7 +603,7 @@ export function parseArgs(argv, msg = T.en) {
     else if (a === "--scope") o.scope = val(i, a), i++;
     else throw new UsageError(`${msg.badFlag}: ${a}`);
   }
-  if (o.purge && !o.uninstall) throw new UsageError(msg.needUninstall);
+  if ((o.purge || o.keepSharedFlag) && !o.uninstall) throw new UsageError(msg.needUninstall);
   if (o.install && o.uninstall) throw new UsageError(msg.needInstallNotUninstall);
   if (o.withState && !o.rollback) throw new UsageError(msg.rbNeedsFlag);
   if (o.ref && (o.uninstall || o.rollback)) throw new UsageError(msg.refNeedsInstall);
@@ -741,7 +742,7 @@ export function versionReport(lang, env = process.env) {
 
 export const COMMANDS = {
   git: "opt-in local git hooks: hooks enable --local|status|restore; branch register|status|check",
-  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (also puts an aipex shim on PATH) --ref <tag>|latest (install a release) --rollback [--with-state] (go back to the previous install)",
+  install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] [--keep-shared] --install (also puts an aipex shim on PATH) --ref <tag>|latest (install a release) --rollback [--with-state] (go back to the previous install)",
   version: "which AIPEx this is and where it came from (also: --version); --json",
   init: "first-run setup: accounts, limits, router (needs a person at a terminal)",
   status: "where am I: role, config, limits, router, cortex; ends with the next step",
@@ -766,7 +767,7 @@ const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) =>
 // 043: the command list is English (core); a person reads it in their language through these one-line texts.
 const COMMANDS_PT = {
   git: "hooks git locais opcionais: hooks enable --local|status|restore; branch register|status|check",
-  install: "(sem comando) instala ou atualiza o AIPEx aqui: --workspace <pasta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (também põe um atalho aipex no PATH) --ref <tag>|latest (instala uma release) --rollback [--with-state] (volta para a instalação anterior)",
+  install: "(sem comando) instala ou atualiza o AIPEx aqui: --workspace <pasta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] [--keep-shared] --install (também põe um atalho aipex no PATH) --ref <tag>|latest (instala uma release) --rollback [--with-state] (volta para a instalação anterior)",
   version: "mostra qual AIPEx é este e de onde veio (também: --version); --json",
   init: "primeira configuração: contas, limites, roteador (precisa de uma pessoa num terminal)",
   status: "onde estou: papel, config, limites, roteador, cortex; termina com o próximo passo",
@@ -788,7 +789,7 @@ const COMMANDS_PT = {
 };
 const COMMANDS_ES = {
   git: "hooks git locales opcionales: hooks enable --local|status|restore; branch register|status|check",
-  install: "(sin comando) instala o actualiza AIPEx aquí: --workspace <carpeta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (también pone un atajo aipex en el PATH) --ref <tag>|latest (instala una release) --rollback [--with-state] (vuelve a la instalación anterior)",
+  install: "(sin comando) instala o actualiza AIPEx aquí: --workspace <carpeta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] [--keep-shared] --install (también pone un atajo aipex en el PATH) --ref <tag>|latest (instala una release) --rollback [--with-state] (vuelve a la instalación anterior)",
   version: "muestra qué AIPEx es este y de dónde viene (también: --version); --json",
   init: "primera configuración: cuentas, límites, enrutador (necesita una persona en una terminal)",
   status: "dónde estoy: rol, config, límites, enrutador, cortex; termina con el siguiente paso",
@@ -927,13 +928,13 @@ export function run(argv, log = console.log) {
       installRuntime(opts, msg);
       if (!o.dry) recordInstallPin(ws, version());
     }
-    if (o.uninstall) opts.keepShared = othersInstalled(ws, o.harness);
+    if (o.uninstall) opts.keepShared = o.keepSharedFlag || othersInstalled(ws, o.harness);
     if (!opts.keepShared) applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
     if (o.uninstall) uninstallState(ws, opts, msg);
     else applyLayout(ws, opts, msg);
   }
-  if (o.install || (o.uninstall && !opts.keepShared)) applyShim(opts, msg);
+  if (o.install || (o.uninstall && !(opts.keepShared || o.keepSharedFlag))) applyShim(opts, msg);
   backupSettle(bk, opts, msg, ws);
   if (!o.dry && !o.uninstall && /^aipe-/.test(path.basename(ws)) && !fs.lstatSync(ws).isSymbolicLink()) log(adoptText("HINT", pickLang(o.lang), { dir: ws }));
   log(opts.pending ? msg.donePending : msg.done);

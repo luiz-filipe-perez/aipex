@@ -22,7 +22,7 @@ const T = {
       REINSTALL: (f, c) => `the AIPEx entries are gone from ${f} and the installer will not add them back silently: run ${c}`,
       EDITED: (f, c) => `the AIPEx entry in ${f} was edited by hand: delete that entry (or restore it), then run ${c}`,
     },
-    then: ', then ', shim: ' (if this is the last harness installed here, uninstalling also removes the `aipex` command you installed with --install: then run the second command with the installer you used the first time)',
+    then: ', then ',
   },
   pt: {
     title: 'Integração', state: { absent: 'não instalado', partial: 'incompleto', malformed: 'precisa de reparo', complete: 'completo' },
@@ -43,7 +43,7 @@ const T = {
       REINSTALL: (f, c) => `as entradas do AIPEx sumiram de ${f} e o instalador não as recoloca em silêncio: rode ${c}`,
       EDITED: (f, c) => `a entrada do AIPEx em ${f} foi editada à mão: apague essa entrada (ou restaure) e rode ${c}`,
     },
-    then: ' e depois ', shim: ' (se este for o último harness instalado aqui, desinstalar também remove o comando `aipex` instalado com --install: rode então o segundo comando pelo instalador que você usou da primeira vez)',
+    then: ' e depois ',
   },
   es: {
     title: 'Integración', state: { absent: 'no instalado', partial: 'incompleto', malformed: 'necesita reparación', complete: 'completo' },
@@ -64,7 +64,7 @@ const T = {
       REINSTALL: (f, c) => `las entradas de AIPEx ya no están en ${f} y el instalador no las vuelve a poner en silencio: ejecuta ${c}`,
       EDITED: (f, c) => `la entrada de AIPEx en ${f} se editó a mano: elimina esa entrada (o restáurala) y ejecuta ${c}`,
     },
-    then: ' y después ', shim: ' (si este es el último harness instalado aquí, desinstalar también quita el comando `aipex` instalado con --install: ejecuta entonces el segundo comando con el instalador que usaste la primera vez)',
+    then: ' y después ',
   },
 };
 
@@ -73,7 +73,7 @@ export function nextText(n, lang = 'en') {
   const t = T[lang] || T.en;
   if (n.id === 'TRUST') return trustNotice(n.harness, lang);
   if (n.cmd) return n.cmd;
-  return `${t.step[n.id](n.files.join(', '), n.cmds.map((c) => `\`${c}\``).join(t.then))}${n.cmds.length > 1 ? t.shim : ''}.`;
+  return `${t.step[n.id](n.files.join(', '), n.cmds.map((c) => `\`${c}\``).join(t.then))}.`;
 }
 
 /** The summary line then one line per harness, then the git line and one `Next:` line per remedy, in `lang`. */

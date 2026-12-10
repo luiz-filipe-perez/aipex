@@ -47,3 +47,23 @@ Rebased on the main branch with no conflict (golden unchanged by this round).
 - Node 18.20.8: tests 1515, pass 1515, fail 0, skipped 0.
 
 Result: ready for review.
+
+## Round 3 (after QA round 2)
+
+Rebased on the main branch with no conflict (golden unchanged).
+
+- DEVE 1 (uninstall then reinstall erased the `aipex` command): the fix is in the uninstaller, which also cures an old defect (the neighbour harness kept hooks that pointed at a deleted runtime). `aipex --uninstall --harness X` removes only X's. The shim, the runtime (and its pin) and the pre-commit guard stay while another harness here still has an instruction block or recorded entries (`othersInstalled`, read from the files, not from the manifest's harness list, which an uninstall never trims). The last harness out removes everything, as before. A one-line message in en, pt and es says the shared pieces were kept.
+- Decision: a lone harness also loses the shim on a plain uninstall, so the printed repair step is `aipex --uninstall --harness <h> --keep-shared`, then `aipex --harness <h>`. `--keep-shared` is new, valid only with `--uninstall` (exit 2 otherwise), and the shim-text caveat in the report is gone. Tests run the two steps through the real shim with `~/.local/bin` on PATH and `sh -c`, for one and for two harnesses, deleted and edited hooks: all reach `complete`.
+- DEVE 2: an unreadable `.aipex/native-ownership.json` counts as AIPEx's (`recorded()` no longer swallows the error) and the report is `malformed`, exit 5, step `MANIFEST` naming the file relative to the workspace, for Codex as for Gemini.
+- PODE done: the `Hooks:` line needs every item (`every`); a broken shared `AGENTS.md` with nothing of Codex recorded gets a file-only step (no install command, en/pt/es); the version line also redacts `password`, `passwd`, `pwd`, `secret` in `key: value` or `key=value` form (limit: free text such as "the password is x" stays).
+- Recorded only: a role file edited by hand together with deleted hooks still makes the printed uninstall refuse (exit 1, nothing lost); `--keep-shared` does not change that.
+
+### QA probes after the fix (`r2-steps`, `r2-extra`, `r2-shim`, `r2-misc`, same sandbox)
+- `r2-steps`: 44 checks, 43 pass. The one left is "end before begin, never installed": the step is now file-only on purpose, so after fixing the file the state is `absent`, not `complete`.
+- `r2-extra`: 105 checks, 104 pass. The one left is the edited role file plus deleted hooks (above).
+- `r2-misc`: 2 of 2. `r2-shim`: shim, runtime and pre-commit guard kept after the first step in both modes; the check still reads red only because the probe expects `claude` complete and no Claude plugin exists in the sandbox (it did in the QA run too).
+
+### Suites after the rebase (0 fail, 0 skip, runner summary)
+- Node 24: tests 1559, pass 1559, fail 0, skipped 0.
+- Node 18.20.8: tests 1559, pass 1559, fail 0, skipped 0.
+(Re-run after the last code commit, see the hand-back.)

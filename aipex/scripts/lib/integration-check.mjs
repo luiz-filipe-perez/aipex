@@ -182,7 +182,8 @@ function hooksOnDisk(h, ws) {
 /** The next step(s) for a harness that is not complete. Every command here exists and, run in the workspace, repairs the case it is given for. */
 function remedies({ h, state, cli, bad, missing, hooks, instrFile, own }) {
   const install = `aipex --harness ${h}`;
-  const reinstall = [`aipex --uninstall --harness ${h}`, install];
+  // --keep-shared: the first step must not take the `aipex` command, the runtime or the pre-commit guard with it, or the second step could not run.
+  const reinstall = [`aipex --uninstall --harness ${h} --keep-shared`, install];
   if (state === 'absent') return cli.state === 'absent' ? [] : [{ id: 'INSTALL', cmd: install }];
   if (bad.length) {
     if (hooks?.cause === 'manifest') return [{ id: 'MANIFEST', manual: true, files: [hooks.file], cmds: [install] }];

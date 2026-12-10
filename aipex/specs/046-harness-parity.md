@@ -77,13 +77,13 @@ Privacy rules, tested with a fake MCP that has a token in its env and a URL with
 | Case | Next step |
 |---|---|
 | A required piece was never written | `aipex --harness <h>` |
-| Hook items deleted or removed after the install (the installer refuses to add them back silently) | `aipex --uninstall --harness <h>`, then `aipex --harness <h>` |
+| Hook items deleted or removed after the install (the installer refuses to add them back silently) | `aipex --uninstall --harness <h> --keep-shared`, then `aipex --harness <h>` |
 | Hook item edited by hand | delete or restore that entry, then the two commands above |
-| Broken instruction block or hooks file | fix or delete the named file, then `aipex --harness <h>` (the two commands when hook items are recorded) |
-| Unreadable ownership record | fix the named file by hand, then `aipex --harness <h>` |
+| Broken instruction block or hooks file | fix or delete the named file, then `aipex --harness <h>` (the two commands when hook items are recorded). A broken shared `AGENTS.md` block with nothing of Codex recorded (cursor, copilot or kimi only) gets the file step alone: nothing there installs Codex |
+| Unreadable ownership record (`.aipex/native-ownership.json`, broken or unreadable) | fix the named file by hand, then `aipex --harness <h>`. It makes every native harness `malformed`, exit 5, never `absent`: a record that cannot be read is AIPEx's own file and counts as AIPEx's |
 | Folder not trusted | the manual trust step (text, never a command) |
 
-Known limits: uninstalling also removes the `aipex` command shim if there is one (the printed step says so). A hooks file with formatting AIPEx cannot rewrite byte for byte is still refused by the installer, with its own message. For Claude the report does not read `.claude/settings.local.json` (a plugin enabled or disabled only there is not seen) nor `~/.claude.json` (user and local MCP servers are not counted).
+`aipex --uninstall --harness <h>` removes only what is `<h>`'s. The shared pieces (the `aipex` command, the runtime `~/.aipex/runtime/<version>` and its pin, the pre-commit guard) stay while another harness still has something of AIPEx in the workspace (its instruction block, or entries in the ownership record); the installer says so in one line (en, pt, es). Without another harness the uninstall removes everything, as before. `--keep-shared` (only with `--uninstall`) keeps them regardless: it is what the repair steps print, so the second step can still run through the `aipex` command. The `Hooks:` line of status and `doctor` name a harness only while EVERY AIPEx hook item is on disk. Known limits: the version line is redacted for `token`, `password`, `secret` and the like only in the `key: value` or `key=value` form. A role file edited by hand together with deleted hooks makes the printed uninstall refuse (the installer keeps the edited file and says so, exit 1); nothing is lost and the report does not name the role file. A hooks file with formatting AIPEx cannot rewrite byte for byte is still refused by the installer, with its own message. For Claude the report does not read `.claude/settings.local.json` (a plugin enabled or disabled only there is not seen) nor `~/.claude.json` (user and local MCP servers are not counted).
 
 ### Roles, skills and model (F3 implemented)
 
