@@ -6,7 +6,7 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Nothing yet.
+- Fixed: the installer puts the commit guard at the start of an existing `pre-commit` hook (and moves an old block there), so an indented `exit 0` in the user's hook can no longer skip it.
 
 ### Breaking / Migration
 

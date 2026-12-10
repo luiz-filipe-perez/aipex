@@ -152,6 +152,42 @@ test("M6: the block goes before a top-level exit and uninstall restores the hook
   assert.equal(fs.readFileSync(hook, "utf8"), orig);
 });
 
+function hookWith(orig) {
+  const d = ws();
+  const hook = path.join(d, ".git", "hooks", "pre-commit");
+  fs.mkdirSync(path.dirname(hook), { recursive: true });
+  fs.writeFileSync(hook, orig);
+  const go = () => run(["--workspace", d, "--harness", "codex"], q().log);
+  return { d, hook, go, text: () => fs.readFileSync(hook, "utf8") };
+}
+
+test("M6b: indented exit 0 inside an if and a final exit 1: the block comes before every exit", () => {
+  const orig = "#!/bin/sh\nif [ -n \"$X\" ]; then\n    exit 0\nfi\necho check\nexit 1\n";
+  const h = hookWith(orig); h.go();
+  const t = h.text();
+  assert.ok(t.startsWith("#!/bin/sh\n\n" + SH_BEGIN));
+  assert.ok(t.indexOf(SH_BEGIN) < t.indexOf("exit 0"));
+  h.go(); assert.equal(h.text(), t, "second install changes nothing");
+});
+
+test("M6b: set -eu right after the shebang stays above the block", () => {
+  const h = hookWith("#!/bin/sh\nset -eu\necho x\nexit 0\n"); h.go();
+  assert.ok(h.text().startsWith("#!/bin/sh\nset -eu\n\n" + SH_BEGIN));
+});
+
+test("M6b: an old block at the end moves to the start; uninstall removes only the block", () => {
+  const body = "g=old\nold";
+  const orig = "#!/bin/sh\nif x; then\n    exit 0\nfi\nexit 1\n";
+  const h = hookWith(orig + SH_BEGIN + "\n" + body + "\n# aipex:end\n");
+  h.go();
+  const t = h.text();
+  assert.equal(t.split(SH_BEGIN).length, 2, "one block");
+  assert.ok(t.startsWith("#!/bin/sh\n\n" + SH_BEGIN));
+  assert.ok(!t.includes("g=old"));
+  run(["--workspace", h.d, "--harness", "codex", "--uninstall"], q().log);
+  assert.equal(h.text(), orig);
+});
+
 test("M6: husky v9 (hooksPath .husky/_) gets the block in .husky/pre-commit", () => {
   const d = ws();
   fs.mkdirSync(path.join(d, ".husky", "_"), { recursive: true });

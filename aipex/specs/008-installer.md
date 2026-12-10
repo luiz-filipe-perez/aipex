@@ -34,7 +34,7 @@ copied to `AIPEX_HOME/runtime/<version>` (`aipex/install.mjs:76-92`). The Markdo
 block points at the stable `~/.aipex/runtime/<version>` path.
 
 In Git, the installer finds an in-repository hooks folder, handles Husky v9
-`.husky/_`, and upserts a shell block before top-level `exit`/`exec`. It refuses
+`.husky/_`, and upserts a shell block at the start of the hook (after the shebang and any `set -` lines directly under it; an existing block elsewhere is moved there), so no `exit` or `exec` in the user's code can skip it. It refuses
 global or outside `core.hooksPath`, printing the guard line instead
 (`aipex/install.mjs:117-183`). The guard block uses `# aipex:begin/end`.
 

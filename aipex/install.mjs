@@ -426,6 +426,15 @@ const GUARD_BODY = (rt = version()) =>
   `g="${runtimeShell(rt)}/scripts/pair-guard.mjs"\n` +
   `if [ -f "$g" ]; then node "$g" || exit $?; else echo "aipex: guard not found, skipped" >&2; fi`;
 
+/** Puts the guard block right after the shebang and the `set -...` lines that follow it; moves an existing block there. */
+export function placeGuardFirst(text, body) {
+  const block = `${SH_BEGIN}\n${body.replace(/\n+$/, "")}\n${SH_END}\n`;
+  const rest = text.includes(SH_BEGIN) ? stripBlock(text, SH_BEGIN, SH_END) : text;
+  const head = /^(#![^\n]*\n?)?((?:set[ \t]+-[^\n]*\n)*)/.exec(rest)[0];
+  const gap = head === "" ? "" : head.endsWith("\n") ? "\n" : "\n\n";
+  return head + gap + block + rest.slice(head.length);
+}
+
 export function applyGitHook(ws, opts, msg) {
   const rt = opts.runtimeKey || version();
   const h = hooksDir(ws);
@@ -453,8 +462,8 @@ export function applyGitHook(ws, opts, msg) {
   const shebang = /^#!(.*)\n/.exec(cur);
   if (shebang && !/\b(sh|bash|zsh|dash)\b/.test(shebang[1])) return opts.log(`${msg.hookForeign} ${file}`);
   const base = exists ? cur : "#!/bin/sh\n";
-  // a top-level exit/exec would make anything appended after it dead code: insert before it
-  const next = upsertBlock(base, SH_BEGIN, SH_END, GUARD_BODY(rt), /^(exit|exec)\b/m);
+  // the guard goes first (after the shebang and its `set -` lines): an exit in the user's code, indented or not, must not skip it
+  const next = placeGuardFirst(base, GUARD_BODY(rt));
   touch(opts, file, "block", GUARD_BODY(rt));
   if (next === cur) return opts.log(`${msg.unchanged} ${file}`);
   if (opts.dry) return opts.log(`${msg.dry} ${msg.wrote} ${file}`);
