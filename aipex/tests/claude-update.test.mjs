@@ -46,7 +46,7 @@ function reset(s) {
 }
 const plugin = () => fs.readFileSync(path.join(STATE, "plugin"), "utf8").trim();
 const opts = (log) => ({ log, origin: { source: "tag", ref: "aipex-v0.4.0" }, scope: "project", workspace: os.tmpdir(), dry: false, uninstall: false, code: 0 });
-const MSG = { run: "run", dry: "d", claudeMissing: "m", guardNote: "g", unplugin: "u", marketFix: "fix {from} -> {to}", claudeFailed: "FAILED {cmd} {code}" };
+const MSG = { run: "run", dry: "d", claudeMissing: "m", guardNote: "g", unplugin: "u", marketFix: "fix {file}: {from} -> {to}", claudeFailed: "FAILED {cmd} {code}" };
 
 test("a refused marketplace add over the old ref ends on the new plugin version, touching only the aipex entry", () => {
   reset(settings());
@@ -59,7 +59,7 @@ test("a refused marketplace add over the old ref ends on the new plugin version,
   assert.equal(s.extraKnownMarketplaces.aipex.source.ref, "aipex-v0.4.0");
   assert.deepEqual(s.extraKnownMarketplaces.other, { source: { source: "github", repo: "x/y" } });
   assert.equal(s.foo, 1);
-  assert.ok(l.some((x) => x === "fix aipex-v0.3.0 -> aipex-v0.4.0"));
+  assert.ok(l.some((x) => x === `fix ${SETTINGS}: aipex-v0.3.0 -> aipex-v0.4.0`));
 });
 
 test("an entry for another repository is never touched, and the refusal is reported, not hidden", () => {
@@ -86,6 +86,50 @@ for (const lang of ["en", "pt", "es"]) {
     const t = l.join("\n");
     assert.match(t, /claude plugin update aipex@aipex/);
     assert.match(t, { en: /plugin step failed/, pt: /passo do plugin do Claude Code falhou/, es: /falló el paso del plugin/ }[lang]);
+    assert.doesNotMatch(t, /^(Done\.|Pronto\.|Listo\.)$/m);
+  });
+}
+
+test("settings.json as a symlink to a file outside the config dir: the real file is rewritten, the link stays a link", () => {
+  const shared = tmp("aipex-cu-shared-");
+  const real = path.join(shared, "settings.json");
+  reset(settings());
+  fs.rmSync(SETTINGS);
+  fs.writeFileSync(real, JSON.stringify(settings(), null, 2));
+  fs.symlinkSync(real, SETTINGS);
+  const l = [];
+  const o = opts((s) => l.push(s));
+  try {
+    applyClaude(o, MSG);
+    assert.equal(plugin(), "aipex-v0.4.0");
+    assert.equal(o.code, 0);
+    assert.ok(fs.lstatSync(SETTINGS).isSymbolicLink());
+    assert.equal(fs.readlinkSync(SETTINGS), real);
+    const s = JSON.parse(fs.readFileSync(real, "utf8"));
+    assert.equal(s.extraKnownMarketplaces.aipex.source.ref, "aipex-v0.4.0");
+    assert.equal(s.foo, 1);
+    assert.deepEqual(s.extraKnownMarketplaces.other, { source: { source: "github", repo: "x/y" } });
+    assert.ok(l.some((x) => x === `fix ${fs.realpathSync(real)}: aipex-v0.3.0 -> aipex-v0.4.0`));
+  } finally { fs.rmSync(SETTINGS, { force: true }); }
+});
+
+for (const lang of ["en", "pt", "es"]) {
+  test(`a refused settings write never throws: one line says what to edit by hand, exit 1, no Done (${lang})`, () => {
+    reset(settings());
+    fs.rmSync(SETTINGS);
+    fs.mkdirSync(SETTINGS); // not a regular file
+    const ws = tmp("aipex-cu-ws-");
+    fs.mkdirSync(path.join(ws, ".aipe"));
+    const l = [];
+    try {
+      let code;
+      assert.doesNotThrow(() => { code = run(["--workspace", ws, "--harness", "claude", "--lang", lang], (s) => l.push(s)); });
+      assert.equal(code, 1);
+    } finally { fs.rmSync(SETTINGS, { recursive: true, force: true }); }
+    const t = l.join("\n");
+    assert.match(t, new RegExp(SETTINGS.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(t, /extraKnownMarketplaces > aipex > source > ref/);
+    assert.match(t, { en: /Edit it by hand/, pt: /Edite voce mesmo/, es: /Edítala tú mismo/ }[lang]);
     assert.doesNotMatch(t, /^(Done\.|Pronto\.|Listo\.)$/m);
   });
 }

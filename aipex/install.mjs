@@ -69,6 +69,7 @@ export class InstallError extends Error {
 const T = {
   en: {
     marketFix: "the Claude settings entry for the aipex marketplace ({file}) pointed at {from}; now {to}.",
+    marketManual: "could not update the Claude settings entry for the aipex marketplace ({file}): {why}. Edit it by hand: set extraKnownMarketplaces > aipex > source > ref to {to}.",
     claudeFailed: "the Claude Code plugin step failed ({cmd}, exit {code}); the plugin was not updated. Run it yourself and read its message.",
     doneFailed: "Not done: the plugin step failed (see above).",
     claudeMissing: "claude CLI not found. Run these commands yourself:",
@@ -102,6 +103,7 @@ const T = {
   },
   pt: {
     marketFix: "a entrada do aipex nos settings do Claude ({file}) apontava para {from}; agora {to}.",
+    marketManual: "nao consegui atualizar a entrada do aipex nos settings do Claude ({file}): {why}. Edite voce mesmo: coloque extraKnownMarketplaces > aipex > source > ref como {to}.",
     claudeFailed: "o passo do plugin do Claude Code falhou ({cmd}, saida {code}); o plugin nao foi atualizado. Rode voce mesmo e leia a mensagem.",
     doneFailed: "Nao concluido: o passo do plugin falhou (veja acima).",
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
@@ -134,6 +136,7 @@ const T = {
   },
   es: {
     marketFix: "la entrada de aipex en los settings de Claude ({file}) apuntaba a {from}; ahora {to}.",
+    marketManual: "no pude actualizar la entrada de aipex en los settings de Claude ({file}): {why}. Edítala tú mismo: pon extraKnownMarketplaces > aipex > source > ref en {to}.",
     claudeFailed: "falló el paso del plugin de Claude Code ({cmd}, salida {code}); el plugin no se actualizó. Ejecútalo tú mismo y lee su mensaje.",
     doneFailed: "No terminado: falló el paso del plugin (mira arriba).",
     claudeMissing: "No se encontró la CLI claude. Ejecuta tú mismo estos comandos:",
@@ -482,18 +485,26 @@ export function pluginSource(opts) {
 /** Spec 044 R13: the Claude CLI refuses `marketplace add` when its source differs from the `extraKnownMarketplaces.aipex` entry of the user settings (the ref of the previous release). Only that entry, only when it is this repository, is moved to the wanted ref; everything else in the file stays. */
 export function alignMarketplaceEntry(opts, msg) {
   const dir = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME || process.env.USERPROFILE || "", ".claude");
-  const file = path.join(dir, "settings.json");
-  let s;
-  try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { return; }
-  const known = (s && s.extraKnownMarketplaces) || {};
-  const src = known[PLUGIN.split("@")[1]] && known[PLUGIN.split("@")[1]].source;
-  if (!src || src.source !== "github" || src.repo !== MARKET) return;
+  let file = path.join(dir, "settings.json");
   const want = pluginSource(opts).split("#")[1];
-  if ((src.ref || undefined) === want) return;
-  const from = src.ref || "-";
-  if (want) src.ref = want; else delete src.ref;
-  writeGuarded(file, JSON.stringify(s, null, 2) + "\n", [dir]);
-  opts.log(msg.marketFix.replace("{file}", file).replace("{from}", from).replace("{to}", want || "-"));
+  let from = "-";
+  try {
+    // settings.json is often a symlink to a file shared between accounts: write the real file, keep the link.
+    try { file = fs.realpathSync(file); } catch (e) { if (e && e.code === "ENOENT") return; throw e; }
+    const s = JSON.parse(fs.readFileSync(file, "utf8"));
+    const known = (s && s.extraKnownMarketplaces) || {};
+    const src = known[PLUGIN.split("@")[1]] && known[PLUGIN.split("@")[1]].source;
+    if (!src || src.source !== "github" || src.repo !== MARKET) return;
+    if ((src.ref || undefined) === want) return;
+    from = src.ref || "-";
+    if (want) src.ref = want; else delete src.ref;
+    writeGuarded(file, JSON.stringify(s, null, 2) + "\n", [path.dirname(file)]);
+    opts.log(msg.marketFix.replace("{file}", file).replace("{from}", from).replace("{to}", want || "-"));
+  } catch (e) {
+    // never takes the installer down: say what to change by hand; the marketplace add that follows reports its own failure.
+    opts.log(msg.marketManual.replace("{file}", file).replace("{why}", String((e && (e.code || e.message)) || e).split("\n")[0]).replace("{to}", want || "-"));
+    opts.failed = true; opts.code = 1; // the entry still needs the manual edit: never "Done"
+  }
 }
 
 export function applyClaude(opts, msg) {
