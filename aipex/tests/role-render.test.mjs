@@ -240,3 +240,82 @@ test('real installer in a throwaway HOME, for claude-free harnesses: install, in
   assert.equal(fs.readFileSync(path.join(ws, 'AGENTS.md'), 'utf8'), '# mine\n');
   assert.deepEqual(snap().filter((x) => !x.startsWith('.aipex/')), original.filter((x) => !x.startsWith('.aipex/')));
 });
+
+// ---- round 2 (QA of F3): the real installer, in a throwaway HOME and workspace ----------------------------------------------------
+function rig(lang = 'en') {
+  const home = tmp('aipex-r2-home-'); const bin = tmp('aipex-r2-bin-');
+  fs.symlinkSync(spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), path.join(bin, 'git'));
+  const env = { HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), PATH: `${bin}:${path.dirname(process.execPath)}`, AIPEX_LANG: lang, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig') };
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
+  const ws = tmp('aipex-r2-ws-');
+  fs.mkdirSync(path.join(ws, '.aipe'));
+  spawnSync('git', ['init', '-q'], { cwd: ws, env });
+  const run = (harness, ...a) => spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), '--workspace', ws, '--harness', harness, ...a], { env, encoding: 'utf8' });
+  const snap = () => walk(ws).filter((x) => !x.startsWith('.git/'));
+  return { ws, run, snap };
+}
+const strip = (l) => l.filter((x) => !x.startsWith('.aipex/'));
+
+test('R2 DEVE 1: installing a valid harness that has no native files never prints "unknown harness"', () => {
+  for (const h of Object.keys(ADAPTERS).filter((x) => !['codex', 'gemini'].includes(x))) {
+    const { ws, run } = rig();
+    const r = run(h, '--dry-run');
+    assert.doesNotMatch(r.stdout + r.stderr, /unknown harness|harness desconhecido|harness desconocido/i, h);
+    assert.ok(ws);
+  }
+  const { run } = rig();
+  assert.match(run('nope').stdout, /nope/, 'a real unknown name is still reported');
+});
+
+test('R2 DEVE 2: uninstalling gemini and codex in separate commands leaves no shared skill behind, in both orders', () => {
+  for (const order of [['gemini', 'codex'], ['codex', 'gemini']]) {
+    const { ws, run, snap } = rig();
+    const original = snap();
+    for (const h of ['gemini', 'codex']) assert.equal(run(h).status, 0);
+    assert.ok(names(ws).some((n) => n.startsWith('.agents/skills/aipex-')));
+    let r = run(order[0], '--uninstall'); assert.equal(r.status, 0, r.stderr);
+    assert.ok(names(ws).some((n) => n.startsWith('.agents/skills/aipex-')), 'the other harness still needs the shared skills');
+    r = run(order[1], '--uninstall'); assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stdout, /kept because another harness/);
+    assert.deepEqual(strip(snap()), strip(original), order.join(' then '));
+    assert.ok(!names(ws).some((n) => n.startsWith('.agents/')), 'no orphan skill');
+  }
+});
+
+test('R2 DEVE 3: a hand-written aipex-* file refuses the install before anything is written, for Gemini and for Codex', () => {
+  const cases = [
+    ['gemini', '.gemini/agents/aipex-sweep.md', 'GEMINI.md'],
+    ['codex', '.agents/skills/aipex-dispatch/SKILL.md', 'AGENTS.md'],
+    ['codex,gemini', '.gemini/agents/aipex-sweep.md', 'AGENTS.md'],
+  ];
+  for (const [harness, rel, md] of cases) {
+    const { ws, run, snap } = rig();
+    fs.mkdirSync(path.dirname(path.join(ws, rel)), { recursive: true });
+    fs.writeFileSync(path.join(ws, rel), 'written by hand\n');
+    fs.writeFileSync(path.join(ws, md), '# mine\n');
+    const before = snap();
+    const r = run(harness);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /Nothing was written/);
+    assert.deepEqual(snap(), before, `${harness}: the tree is byte for byte what it was`);
+    assert.equal(fs.readFileSync(path.join(ws, rel), 'utf8'), 'written by hand\n');
+  }
+});
+
+test('R2 PODE 1: uninstall cleans the native files even when .aipe is gone', () => {
+  const { ws, run, snap } = rig();
+  const original = snap();
+  assert.equal(run('gemini').status, 0);
+  fs.rmSync(path.join(ws, '.aipe'), { recursive: true, force: true });
+  const r = run('gemini', '--uninstall'); assert.equal(r.status, 0, r.stderr);
+  assert.ok(!names(ws).some((n) => /^\.(gemini|agents)\/.*aipex-/.test(n)), names(ws).join('\n'));
+  assert.deepEqual(strip(snap()), strip(original).filter((x) => !x.startsWith('.aipe/')));
+});
+
+test('R2 PODE 2: the generated cortex agent does not claim "No fixed model" while carrying a model', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'agents', 'cortex.md'), 'utf8');
+  assert.match(text, /No fixed model/, 'the Claude source keeps its sentence');
+  const g = planNative('gemini', { adapter: ADAPTERS.gemini, catalog: shippedCatalog(), agents: src.agents, skills: src.skills, root: RT }).agents.find((a) => /cortex/.test(a.rel));
+  assert.ok(g && /^model: "/m.test(g.content));
+  assert.doesNotMatch(g.content, /No fixed model/);
+});

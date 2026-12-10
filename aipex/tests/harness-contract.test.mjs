@@ -323,6 +323,7 @@ for (const h of NAMES) {
     // Codex agent files stay off while their fields are unverified)
     assert.ok(!fs.existsSync(path.join(d, ".claude")), ".claude absent");
     assert.ok(!fs.existsSync(path.join(d, ".codex")), ".codex absent");
+    if (h === "claude") for (const dir of [".agents", ".gemini"]) assert.ok(!fs.existsSync(path.join(d, dir)), `${dir} absent`);
     let r;
     assert.doesNotThrow(() => { r = resolveRun(["--repo", "nowhere", "--role", "dev"], { cwd: d, env: { ...process.env, AIPEX_WORKSPACE: d } }); });
     assert.ok([3, 4].includes(r.code), String(r.code));

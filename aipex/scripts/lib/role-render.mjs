@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const PARITY = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'data', 'harness-verification.json'), 'utf8')).parity;
 
+// A native file always carries a model, so the source's "No fixed model" sentence (true for the Claude agent only) is not copied into it.
+const stripNoModel = (d) => d.replace(/\s*No fixed model:[^.]*\./, '').trim();
 const CLASSES = ['fast', 'standard', 'reasoning', 'frontier'];
 const EFFORTS = ['low', 'medium', 'high', 'max'];
 
@@ -74,7 +76,7 @@ export function roleFromAgent(text, fallbackId, catalog = {}) {
   const id = front.name || fallbackId;
   const cls = classOfAlias[front.model] || 'reasoning';
   const effort = EFFORTS.includes(front.effort) ? front.effort : 'high';
-  return { id, description: front.description || '', cls, effort, tools: parseList(front.tools), body: body.replace(/^\n+/, '').replace(/\s+$/, '') };
+  return { id, description: stripNoModel(front.description || ''), cls, effort, tools: parseList(front.tools), body: body.replace(/^\n+/, '').replace(/\s+$/, '') };
 }
 
 /** Every role, in a stable order: the shipped agents (read by the caller) and the three session roles. */
