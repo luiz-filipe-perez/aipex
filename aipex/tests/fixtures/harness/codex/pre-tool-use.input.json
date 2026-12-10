@@ -1,0 +1,1 @@
+{"session_id":"019e0000-0000-7000-8000-000000000001","cwd":"<tmp>/proj","hook_event_name":"PreToolUse","model":"model-x","permission_mode":"default","tool_name":"Bash","tool_input":{"command":"codex exec \"fix it\""},"tool_use_id":"call_1","transcript_path":null,"turn_id":"turn_1"}

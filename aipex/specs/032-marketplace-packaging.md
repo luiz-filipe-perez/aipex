@@ -112,6 +112,10 @@ The version is `aipex/.claude-plugin/plugin.json` `version`; `aipex/package.json
 
 The smoke result is recorded in a short file per release, like [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md), so "validated" always names what ran.
 
+### 3.8 Channel boundary for native hooks (Spec 046 F4)
+
+A package channel (Gemini extension, Cursor plugin, Copilot package) never carries the Codex or Gemini hook entries of Spec 046, and never writes to a trust store. Those entries are project-scoped, installed only by `aipex` into the workspace through the ownership layer (`.codex/hooks.json`, `.gemini/settings.json`), and stay inactive until the user trusts them. The extension manifest ships skills and commands only; hooks inside it would be a second owner of the same behaviour and would bypass the project's trust gate. Codex plugin hooks are `unsupported` in the proven build (`plugin_hooks` removed).
+
 ## 4. Limits
 
 - Cursor, Copilot and Gemini fields marked **verify** are not facts yet. Until step 1 of section 6 records them, no package is released.

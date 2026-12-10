@@ -122,18 +122,26 @@ export function routerReady(env) {
   } catch { return knownAccount(env); }
 }
 
-/** The hook: reads the event from stdin, prints the PreToolUse answer, always exits 0. */
-export function main({ stdin = 0, env = process.env, write = (s) => process.stdout.write(s) } = {}) {
-  let input;
-  try { input = JSON.parse(fs.readFileSync(stdin, 'utf8')); } catch { write('{}\n'); return 0; }
-  if (!input || typeof input !== 'object' || !routerReady(env)) { write('{}\n'); return 0; }
+/**
+ * Pure-ish decision shared by every native hook (Claude here, Codex and Gemini through `lib/native-hook-core.mjs`):
+ * `{ deny: false }` or `{ deny: true, reason }`. It allows while the router cannot answer and on input it cannot read.
+ */
+export function decide(input, env = process.env) {
+  if (!input || typeof input !== 'object' || !routerReady(env)) return { deny: false };
   const cat = (() => { try { return loadCatalog({ env }); } catch { return { ok: false }; } })();
   const dirs = agentDirs(input.cwd, env);
   const hasModelAgent = (name) => {
     const names = [name, name.includes(':') ? name.slice(name.lastIndexOf(':') + 1) : null].filter(Boolean);
     return dirs.some((d) => names.some((n) => !n.includes('/') && agentModel(path.join(d, `${n}.md`))));
   };
-  const d = guardDecision(input, { hasModelAgent, harnesses: cat.ok ? cat.catalog.harnesses : {}, lang: envLang(env) });
+  return guardDecision(input, { hasModelAgent, harnesses: cat.ok ? cat.catalog.harnesses : {}, lang: envLang(env) });
+}
+
+/** The hook: reads the event from stdin, prints the PreToolUse answer, always exits 0. */
+export function main({ stdin = 0, env = process.env, write = (s) => process.stdout.write(s) } = {}) {
+  let input;
+  try { input = JSON.parse(fs.readFileSync(stdin, 'utf8')); } catch { write('{}\n'); return 0; }
+  const d = decide(input, env);
   write(d.deny
     ? `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.reason } })}\n`
     : '{}\n');

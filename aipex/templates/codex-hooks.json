@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "codex.SessionStart.aipex-role",
+      "at": ["hooks", "SessionStart"],
+      "item": { "matcher": "startup|resume|clear|compact", "hooks": [{ "type": "command", "command": "node \"{{RUNTIME}}/scripts/codex-hook.mjs\" session-start", "timeout": 10 }] }
+    },
+    {
+      "id": "codex.PreToolUse.aipex-model-guard",
+      "at": ["hooks", "PreToolUse"],
+      "item": { "matcher": "Bash", "hooks": [{ "type": "command", "command": "node \"{{RUNTIME}}/scripts/codex-hook.mjs\" pre-tool", "timeout": 10 }] }
+    }
+  ]
+}

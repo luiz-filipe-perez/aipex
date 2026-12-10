@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "gemini.SessionStart.aipex-role",
+      "at": ["hooks", "SessionStart"],
+      "item": { "matcher": "startup|resume|clear", "hooks": [{ "type": "command", "name": "aipex-role", "command": "node \"{{RUNTIME}}/scripts/gemini-hook.mjs\" session-start", "timeout": 10000 }] }
+    },
+    {
+      "id": "gemini.BeforeTool.aipex-model-guard",
+      "at": ["hooks", "BeforeTool"],
+      "item": { "matcher": "run_shell_command", "hooks": [{ "type": "command", "name": "aipex-model-guard", "command": "node \"{{RUNTIME}}/scripts/gemini-hook.mjs\" pre-tool", "timeout": 10000 }] }
+    }
+  ]
+}

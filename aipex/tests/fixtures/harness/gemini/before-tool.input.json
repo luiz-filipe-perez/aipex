@@ -1,0 +1,1 @@
+{"session_id":"gem-session-1","transcript_path":"<tmp>/transcript.json","cwd":"<tmp>/proj","hook_event_name":"BeforeTool","timestamp":"2026-12-10T12:00:00.000Z","tool_name":"run_shell_command","tool_input":{"command":"gemini -p \"fix it\""}}
