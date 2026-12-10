@@ -68,6 +68,9 @@ export class InstallError extends Error {
 
 const T = {
   en: {
+    marketFix: "the Claude settings entry for the aipex marketplace ({file}) pointed at {from}; now {to}.",
+    claudeFailed: "the Claude Code plugin step failed ({cmd}, exit {code}); the plugin was not updated. Run it yourself and read its message.",
+    doneFailed: "Not done: the plugin step failed (see above).",
     claudeMissing: "claude CLI not found. Run these commands yourself:",
     wrote: "wrote", removed: "removed block from", unchanged: "unchanged", deleted: "deleted",
     noAipe: "AIPe workspace not found (no .aipe/ here); only the plugin and AGENTS.md/GEMINI.md blocks are handled.",
@@ -98,6 +101,9 @@ const T = {
     rbNoBackup: "--with-state: no backup to restore; nothing was written.", rbBadBackup: "the backup {dir} does not match its manifest ({file}); nothing was written.", rbNeedsFlag: "--with-state needs --rollback", rbSave: "state saved before restoring: {dir}",
   },
   pt: {
+    marketFix: "a entrada do aipex nos settings do Claude ({file}) apontava para {from}; agora {to}.",
+    claudeFailed: "o passo do plugin do Claude Code falhou ({cmd}, saida {code}); o plugin nao foi atualizado. Rode voce mesmo e leia a mensagem.",
+    doneFailed: "Nao concluido: o passo do plugin falhou (veja acima).",
     claudeMissing: "CLI claude nao encontrada. Rode estes comandos voce mesmo:",
     wrote: "gravado", removed: "bloco removido de", unchanged: "sem mudanca", deleted: "apagado",
     noAipe: "Workspace do AIPe nao encontrado (sem .aipe/ aqui); so o plugin e os blocos de AGENTS.md/GEMINI.md sao tratados.",
@@ -127,6 +133,9 @@ const T = {
     rbNoBackup: "--with-state: nao ha copia de seguranca para restaurar; nada foi gravado.", rbBadBackup: "a copia de seguranca {dir} nao confere com o manifesto ({file}); nada foi gravado.", rbNeedsFlag: "--with-state exige --rollback", rbSave: "estado guardado antes de restaurar: {dir}",
   },
   es: {
+    marketFix: "la entrada de aipex en los settings de Claude ({file}) apuntaba a {from}; ahora {to}.",
+    claudeFailed: "falló el paso del plugin de Claude Code ({cmd}, salida {code}); el plugin no se actualizó. Ejecútalo tú mismo y lee su mensaje.",
+    doneFailed: "No terminado: falló el paso del plugin (mira arriba).",
     claudeMissing: "No se encontró la CLI claude. Ejecuta tú mismo estos comandos:",
     wrote: "escrito", removed: "bloque eliminado de", unchanged: "sin cambios", deleted: "eliminado",
     noAipe: "No se encontró el workspace de AIPe (no hay .aipe/ aquí); solo se tratan el plugin y los bloques de AGENTS.md/GEMINI.md.",
@@ -470,11 +479,28 @@ export function pluginSource(opts) {
   return o.source === "tag" && o.ref ? `${MARKET}#${o.ref}` : MARKET;
 }
 
+/** Spec 044 R13: the Claude CLI refuses `marketplace add` when its source differs from the `extraKnownMarketplaces.aipex` entry of the user settings (the ref of the previous release). Only that entry, only when it is this repository, is moved to the wanted ref; everything else in the file stays. */
+export function alignMarketplaceEntry(opts, msg) {
+  const dir = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME || process.env.USERPROFILE || "", ".claude");
+  const file = path.join(dir, "settings.json");
+  let s;
+  try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { return; }
+  const known = (s && s.extraKnownMarketplaces) || {};
+  const src = known[PLUGIN.split("@")[1]] && known[PLUGIN.split("@")[1]].source;
+  if (!src || src.source !== "github" || src.repo !== MARKET) return;
+  const want = pluginSource(opts).split("#")[1];
+  if ((src.ref || undefined) === want) return;
+  const from = src.ref || "-";
+  if (want) src.ref = want; else delete src.ref;
+  writeGuarded(file, JSON.stringify(s, null, 2) + "\n", [dir]);
+  opts.log(msg.marketFix.replace("{file}", file).replace("{from}", from).replace("{to}", want || "-"));
+}
+
 export function applyClaude(opts, msg) {
   const scope = opts.scope || "user";
   const cmds = opts.uninstall
     ? [["plugin", "uninstall", PLUGIN, "--scope", scope]]
-    : [["plugin", "marketplace", "add", pluginSource(opts)], ["plugin", "install", PLUGIN, "--scope", scope]];
+    : [["plugin", "marketplace", "add", pluginSource(opts)], ["plugin", "install", PLUGIN, "--scope", scope], ["plugin", "update", PLUGIN, "--scope", scope]];
   const shell = process.platform === "win32";
   const have = !opts.dry && spawnSync("claude", ["--version"], { encoding: "utf8", shell }).status === 0;
   if (opts.uninstall || !have) {
@@ -483,9 +509,16 @@ export function applyClaude(opts, msg) {
     if (!opts.uninstall) { opts.log(msg.guardNote); if (!opts.dry) opts.pending = true; }
     return;
   }
+  alignMarketplaceEntry(opts, msg);
   for (const c of cmds) {
     opts.log(`${msg.run}: claude ${c.join(" ")}`);
-    spawnSync("claude", c, { stdio: "inherit", shell, cwd: opts.workspace });
+    const r = spawnSync("claude", c, { stdio: "inherit", shell, cwd: opts.workspace });
+    if (r.status !== 0) {
+      // install and update are one step for a person: the same command list is what to run by hand.
+      opts.log(msg.claudeFailed.replace("{cmd}", "claude " + c.join(" ")).replace("{code}", String(r.status ?? r.signal ?? r.error?.code ?? "?")));
+      opts.failed = true; opts.code = 1;
+      return;
+    }
   }
   opts.log(msg.guardNote);
 }
@@ -940,7 +973,7 @@ export function run(argv, log = console.log) {
   if (o.install || (o.uninstall && !(opts.keepShared || o.keepSharedFlag))) applyShim(opts, msg);
   backupSettle(bk, opts, msg, ws);
   if (!o.dry && !o.uninstall && /^aipe-/.test(path.basename(ws)) && !fs.lstatSync(ws).isSymbolicLink()) log(adoptText("HINT", pickLang(o.lang), { dir: ws }));
-  log(opts.pending ? msg.donePending : msg.done);
+  log(opts.failed ? msg.doneFailed : opts.pending ? msg.donePending : msg.done);
   return opts.code;
 }
 
