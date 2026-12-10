@@ -31,3 +31,11 @@ test('an aipex command spawned without an explicit HOME writes only to the temp 
   } finally { fs.rmSync(ws, { recursive: true, force: true }); }
   assert.equal(snap(path.join(real, '.aipex')), before, 'real ~/.aipex must not change');
 });
+
+test('the preload starts the test process inside the temp home, so workspace discovery cannot climb into a real folder that has its own .aipex', () => {
+  assert.equal(fs.realpathSync(process.cwd()), fs.realpathSync(process.env.AIPEX_TEST_HOME));
+  // a child that inherits the cwd sees no .aipex/.aipe above it (the temp home is not under the real home)
+  let d = fs.realpathSync(process.cwd()); const found = [];
+  for (;;) { for (const n of ['.aipex', '.aipe']) if (fs.existsSync(path.join(d, n))) found.push(path.join(d, n)); const up = path.dirname(d); if (up === d) break; d = up; }
+  assert.deepEqual(found, []);
+});

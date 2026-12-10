@@ -12,4 +12,7 @@ process.env.AIPEX_TEST_HOME = tmp;
 process.env.HOME = tmp;
 process.env.USERPROFILE = tmp;
 delete process.env.AIPEX_HOME;
+// Workspace discovery walks up from the working folder (Spec 015), so a checkout under a folder that has its own `.aipex/` (a real
+// workspace or the real home) would be read by every spawned command. Start every test process inside the throwaway home instead.
+process.chdir(tmp);
 process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ } });
