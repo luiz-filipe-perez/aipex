@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { ADAPTERS } from "../scripts/lib/harness-adapters.mjs";
-import { loadParity } from "../scripts/lib/parity-gate.mjs";
+import { loadParity, capabilityIssues } from "../scripts/lib/parity-gate.mjs";
 import { cli, parityIssues, changelogIssues, versionIssues, iconNotes, privacyIssues, placeholders, gates } from "../scripts/release-check.mjs";
 import { privacyFindings } from "../scripts/lib/package-core.mjs";
 
@@ -141,4 +141,43 @@ test("parity gate: a sessionStart flag needs the live fired record, a stale CLI 
 test("parity gate: a native entry whose proof is unknown is refused", () => {
   const p = clone(loadParity()); p.harnesses.codex.fields["agents.file"] = "unknown";
   assert.match(parityIssues(ADAPTERS, p, "en").join(), /native\.agents/);
+});
+
+test("parity gate: every adapter is checked, with or without a parity row (cursor flag, deleted gemini row, empty block)", () => {
+  const cursor = { ...ADAPTERS, cursor: { ...ADAPTERS.cursor, preToolHook: true } };
+  assert.match(parityIssues(cursor, loadParity(), "en").join(), /cursor: native capability "preToolHook"/);
+  assert.equal(cli([], { log() {}, err() {}, root: AIPEX, run: fakeRun(), adapters: cursor }), 4);
+  const p = clone(loadParity()); delete p.harnesses.gemini;
+  assert.match(parityIssues(ADAPTERS, p, "en").join(), /gemini: native capability "sessionStart"/);
+  assert.equal(cli([], { log() {}, err() {}, root: AIPEX, run: fakeRun(), parity: p }), 4);
+  for (const empty of [{ harnesses: {} }, {}]) assert.match(parityIssues(ADAPTERS, empty, "en").join(), /codex.*native\.agents/);
+});
+test("parity gate: a flag that is not the boolean false counts as on; a null native entry is refused, never a TypeError", () => {
+  for (const v of ["true", 1, "false", null]) {
+    const bad = { ...ADAPTERS, codex: { ...ADAPTERS.codex, preToolHook: v } };
+    assert.match(parityIssues(bad, loadParity(), "en").join(), /preToolHook/, String(v));
+  }
+  const nul = { ...ADAPTERS, codex: { ...ADAPTERS.codex, native: { weird: null } } };
+  for (const [lang, re] of [["en", /not a record/], ["pt", /não é um registro/], ["es", /no es un registro/]]) assert.match(parityIssues(nul, loadParity(), lang).join(), re);
+  assert.match(parityIssues({ ...ADAPTERS, codex: { ...ADAPTERS.codex, native: null } }, loadParity(), "en").join(), /"native" is not a record/);
+});
+test("parity gate: the proof is a non-blank file of that harness, JSON when .json, inside the fixtures folder, with a CLI version", () => {
+  const fx = fs.mkdtempSync(path.join(os.tmpdir(), "aipex-fx-"));
+  fs.cpSync(path.join(AIPEX, "tests/fixtures/harness"), fx, { recursive: true });
+  const codes = (parity) => capabilityIssues(ADAPTERS, parity, { fixtures: fx }).map((i) => i.code);
+  assert.deepEqual(codes(loadParity()), []);
+  const at = (file, harness = "gemini", field = "hooks.file") => { const p = clone(loadParity()); p.harnesses[harness].fields[field].fixture = file; return codes(p); };
+  assert.ok(at("codex/appserver-trusted.json").includes("BAD_FIXTURE"), "other harness");
+  assert.ok(at("../../../package.json").includes("BAD_FIXTURE"), "..");
+  assert.ok(at("gemini/../codex/features.txt").includes("BAD_FIXTURE"), "inner ..");
+  assert.ok(at(path.join(fx, "gemini/cli-probe.txt")).includes("BAD_FIXTURE"), "absolute");
+  fs.symlinkSync(path.join(fx, "codex/features.txt"), path.join(fx, "gemini/link.txt"));
+  assert.ok(at("gemini/link.txt").includes("BAD_FIXTURE"), "link out");
+  fs.writeFileSync(path.join(fx, "gemini/cli-probe.txt"), "\n  \n");
+  assert.ok(codes(loadParity()).includes("NO_FIXTURE"), "blank");
+  fs.writeFileSync(path.join(fx, "gemini/cli-probe.txt"), "x");
+  fs.writeFileSync(path.join(fx, "codex/appserver-trusted.json"), "{not json");
+  assert.ok(codes(loadParity()).includes("BAD_FIXTURE"), "broken JSON");
+  const v = clone(loadParity()); delete v.harnesses.gemini.cliVersion; for (const f of Object.values(v.harnesses.gemini.fields)) if (f && typeof f === "object") delete f.cliVersion;
+  assert.ok(capabilityIssues(ADAPTERS, v).some((i) => i.code === "NO_VERSION"), "no version");
 });
