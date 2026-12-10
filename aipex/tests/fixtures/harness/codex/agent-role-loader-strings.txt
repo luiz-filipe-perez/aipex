@@ -1,0 +1,15 @@
+# strings(1) of the codex-cli 0.155.0-alpha.16.3 binary, lines around the agent role loader errors (probe: strings -n 4 <binary>)
+#failed to parse agent role file at 
+agent role file at 
+ must define a non-empty `name`
+)failed to deserialize agent role file at 
+ cannot be blank
+ must contain at least one name
+ cannot contain blank names
+ cannot contain duplicates
+I may only contain ASCII letters, digits, spaces, hyphens, and underscores
+agent role file at 
+% must define `developer_instructions`
+agent role file at 
+'.developer_instructions cannot be blank
+user:

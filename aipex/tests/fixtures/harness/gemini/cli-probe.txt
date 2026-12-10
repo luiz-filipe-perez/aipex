@@ -1,0 +1,48 @@
+=== untrusted: skills list --all
+Skipping project agents due to untrusted folder. To enable, ensure that the project root is trusted.
+Project hooks disabled because the folder is not trusted.
+Discovered Agent Skills:
+
+antigravity-support [Enabled] [Built-in]
+  Description: Use when the user asks questions, seeks help, or requests instructions related to installing, setting up, or migrating to Antigravity CLI. This skill provides the latest up to date details, requirements, and commands sourced from the official Antigravity CLI documentation.
+  Location:    <bundle>/builtin/antigravity-support/SKILL.md
+
+skill-creator [Enabled] [Built-in]
+  Description: Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Gemini CLI's capabilities with specialized knowledge, workflows, or tool integrations.
+  Location:    <bundle>/builtin/skill-creator/SKILL.md
+
+=== untrusted: mcp list
+Warning: MCP servers are configured but disabled because this folder is untrusted.
+User-level servers are also suppressed in untrusted folders to prevent accidental side-effects.
+
+Configured MCP servers:
+
+○ demo: echo x (stdio) - Disabled
+=== trusted: skills list --all
+MCP issues detected. Run /mcp list for status.
+Discovered Agent Skills:
+
+gem-skill [Enabled]
+  Description: Gemini root skill.
+  Location:    <tmp>/proj/.gemini/skills/gem-skill/SKILL.md
+
+shared-skill [Enabled]
+  Description: Shared root skill.
+  Location:    <tmp>/proj/.agents/skills/shared-skill/SKILL.md
+
+antigravity-support [Enabled] [Built-in]
+  Description: Use when the user asks questions, seeks help, or requests instructions related to installing, setting up, or migrating to Antigravity CLI. This skill provides the latest up to date details, requirements, and commands sourced from the official Antigravity CLI documentation.
+  Location:    <bundle>/builtin/antigravity-support/SKILL.md
+
+skill-creator [Enabled] [Built-in]
+  Description: Guide for creating effective skills. This skill should be used when users want to create a new skill (or update an existing skill) that extends Gemini CLI's capabilities with specialized knowledge, workflows, or tool integrations.
+  Location:    <bundle>/builtin/skill-creator/SKILL.md
+
+=== trusted: mcp list
+Configured MCP servers:
+
+✗ demo: echo x (stdio) - Disconnected
+=== extensions validate
+Extension <tmp>/ext has been successfully validated.
+=== extensions list
+No extensions installed.

@@ -1,0 +1,35 @@
+{
+  "trusted": false,
+  "initialize": {
+    "userAgent": "aipex-probe/0.155.0-alpha.16.3 (Ubuntu 24.4.0; x86_64) unknown (aipex-probe; 0)",
+    "codexHome": "<tmp>/.codex",
+    "platformFamily": "unix",
+    "platformOs": "linux"
+  },
+  "hooks": {
+    "data": [
+      {
+        "cwd": "<tmp>/proj",
+        "hooks": [],
+        "warnings": [],
+        "errors": []
+      }
+    ]
+  },
+  "skills": {
+    "data": [
+      {
+        "cwd": "<tmp>/proj",
+        "skills": [
+          {
+            "name": "demo-skill",
+            "scope": "repo",
+            "enabled": true,
+            "path": "<tmp>/proj/.agents/skills/demo-skill/SKILL.md"
+          }
+        ],
+        "errors": []
+      }
+    ]
+  }
+}

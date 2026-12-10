@@ -1,0 +1,4 @@
+hooks                                    stable             true
+multi_agent                              stable             true
+plugin_hooks                             removed            false
+plugins                                  stable             true

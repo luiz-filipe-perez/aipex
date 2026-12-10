@@ -1,0 +1,72 @@
+{
+  "trusted": true,
+  "initialize": {
+    "userAgent": "aipex-probe/0.155.0-alpha.16.3 (Ubuntu 24.4.0; x86_64) unknown (aipex-probe; 0)",
+    "codexHome": "<tmp>/.codex",
+    "platformFamily": "unix",
+    "platformOs": "linux"
+  },
+  "hooks": {
+    "data": [
+      {
+        "cwd": "<tmp>/proj",
+        "hooks": [
+          {
+            "key": "<tmp>/proj/.codex/hooks.json:pre_tool_use:0:0",
+            "eventName": "preToolUse",
+            "handlerType": "command",
+            "command": "echo pre-tool",
+            "async": false,
+            "matcher": "Bash",
+            "timeoutSec": 5,
+            "statusMessage": null,
+            "additionalContextLimit": null,
+            "sourcePath": "<tmp>/proj/.codex/hooks.json",
+            "source": "project",
+            "pluginId": null,
+            "displayOrder": 0,
+            "enabled": true,
+            "isManaged": false,
+            "trustStatus": "untrusted"
+          },
+          {
+            "key": "<tmp>/proj/.codex/hooks.json:session_start:0:0",
+            "eventName": "sessionStart",
+            "handlerType": "command",
+            "command": "echo session-start",
+            "async": false,
+            "matcher": null,
+            "timeoutSec": 600,
+            "statusMessage": null,
+            "additionalContextLimit": null,
+            "sourcePath": "<tmp>/proj/.codex/hooks.json",
+            "source": "project",
+            "pluginId": null,
+            "displayOrder": 1,
+            "enabled": true,
+            "isManaged": false,
+            "trustStatus": "untrusted"
+          }
+        ],
+        "warnings": [],
+        "errors": []
+      }
+    ]
+  },
+  "skills": {
+    "data": [
+      {
+        "cwd": "<tmp>/proj",
+        "skills": [
+          {
+            "name": "demo-skill",
+            "scope": "repo",
+            "enabled": true,
+            "path": "<tmp>/proj/.agents/skills/demo-skill/SKILL.md"
+          }
+        ],
+        "errors": []
+      }
+    ]
+  }
+}
