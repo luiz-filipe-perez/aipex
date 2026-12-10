@@ -23,7 +23,7 @@ const TEXT = {
     unsafe: (f) => `AIPEx refuses an unsafe adapter path: ${f}. Nothing was written.`,
     malformed: (f) => `AIPEx refuses malformed adapter configuration in ${f}. Fix or remove that file by hand, then run the installer again. Nothing was written.`,
     conflict: (f) => `${f} already holds something with the same name that AIPEx did not install. Rename or remove it by hand, then run the installer again. Nothing was written.`,
-    edited: (f) => `${f} was edited after AIPEx installed it, so AIPEx keeps it. Remove the AIPEx entry by hand if you want it gone.`,
+    edited: (f, d) => `${f} was edited after AIPEx installed it, so AIPEx keeps it. Remove the AIPEx entry by hand if you want it gone.${d === "uninstall" ? " The uninstall stopped here: nothing was removed, and the Markdown block stays; run it again once that file is dealt with." : ""}`,
     removed: (f) => `The AIPEx entry in ${f} is no longer there (it was removed by hand). AIPEx will not add it back silently: run the uninstaller to forget it, then install again. Nothing was written.`,
     format: (f) => `${f} uses formatting AIPEx cannot rewrite byte for byte (indent, line endings, big numbers or escapes). Nothing was written; add or remove the AIPEx entry by hand.`,
     busy: (f) => `Another AIPEx install or uninstall is still working on ${f}. Wait for it and try again. Nothing was written.`,
@@ -33,7 +33,7 @@ const TEXT = {
     unsafe: (f) => `O AIPEx recusa um caminho de adaptador inseguro: ${f}. Nada foi gravado.`,
     malformed: (f) => `O AIPEx recusa a configuração de adaptador malformada em ${f}. Corrija ou remova esse arquivo à mão e rode o instalador de novo. Nada foi gravado.`,
     conflict: (f) => `${f} já tem algo com o mesmo nome que o AIPEx não instalou. Renomeie ou remova à mão e rode o instalador de novo. Nada foi gravado.`,
-    edited: (f) => `${f} foi editado depois que o AIPEx o instalou, então o AIPEx o mantém. Remova a entrada do AIPEx à mão se quiser tirá-la.`,
+    edited: (f, d) => `${f} foi editado depois que o AIPEx o instalou, então o AIPEx o mantém. Remova a entrada do AIPEx à mão se quiser tirá-la.${d === "uninstall" ? " A desinstalação parou aqui: nada foi removido e o bloco Markdown fica; rode-a de novo depois de resolver esse arquivo." : ""}`,
     removed: (f) => `A entrada do AIPEx em ${f} não está mais lá (foi removida à mão). O AIPEx não a recoloca em silêncio: rode o desinstalador para esquecê-la e instale de novo. Nada foi gravado.`,
     format: (f) => `${f} usa uma formatação que o AIPEx não consegue reescrever byte a byte (recuo, fim de linha, números grandes ou escapes). Nada foi gravado; adicione ou remova a entrada do AIPEx à mão.`,
     busy: (f) => `Outra instalação ou desinstalação do AIPEx ainda está trabalhando em ${f}. Espere terminar e tente de novo. Nada foi gravado.`,
@@ -43,7 +43,7 @@ const TEXT = {
     unsafe: (f) => `AIPEx rechaza una ruta de adaptador insegura: ${f}. No se escribió nada.`,
     malformed: (f) => `AIPEx rechaza la configuración de adaptador malformada en ${f}. Corrige o elimina ese archivo a mano y ejecuta el instalador otra vez. No se escribió nada.`,
     conflict: (f) => `${f} ya contiene algo con el mismo nombre que AIPEx no instaló. Renómbralo o elimínalo a mano y ejecuta el instalador otra vez. No se escribió nada.`,
-    edited: (f) => `${f} se editó después de que AIPEx lo instalara, así que AIPEx lo conserva. Elimina la entrada de AIPEx a mano si quieres quitarla.`,
+    edited: (f, d) => `${f} se editó después de que AIPEx lo instalara, así que AIPEx lo conserva. Elimina la entrada de AIPEx a mano si quieres quitarla.${d === "uninstall" ? " La desinstalación se detuvo aquí: no se eliminó nada y el bloque Markdown se queda; ejecútala de nuevo cuando resuelvas ese archivo." : ""}`,
     removed: (f) => `La entrada de AIPEx en ${f} ya no está (se eliminó a mano). AIPEx no la vuelve a poner en silencio: ejecuta el desinstalador para olvidarla e instala otra vez. No se escribió nada.`,
     format: (f) => `${f} usa un formato que AIPEx no puede reescribir byte a byte (sangría, fin de línea, números grandes o escapes). No se escribió nada; añade o elimina la entrada de AIPEx a mano.`,
     busy: (f) => `Otra instalación o desinstalación de AIPEx sigue trabajando en ${f}. Espera a que termine e inténtalo de nuevo. No se escribió nada.`,
@@ -146,7 +146,7 @@ function loadManifest(ws) {
 function saveManifest(ws, m, ctx) {
   if (ctx.dry) return;
   const rel = manifestRel(ws); const abs = path.join(ws, rel);
-  if (!Object.keys(m.entries).length) { removeGuarded(abs, [ws]); ctx.drop = [...new Set([...m.createdDirs, ...ctx.pre])]; return; }
+  if (!Object.keys(m.entries).length && !Object.keys(m.users || {}).length) { removeGuarded(abs, [ws]); ctx.drop = [...new Set([...m.createdDirs, ...ctx.pre])]; return; }
   m.createdDirs = [...new Set([...m.createdDirs, ...ctx.pre, ...missingDirs(ws, rel)])];
   writeGuarded(abs, `${JSON.stringify(m, null, 2)}\n`, [ws]);
 }
@@ -273,13 +273,13 @@ export function installOwnedFile(ws, rel, content, opts = {}) {
 /** Removes a file only when the manifest says AIPEx wrote it and its bytes are still the ones installed. */
 export function removeOwnedFile(ws, rel, opts = {}) {
   return guarded(rel, () => {
-    const abs = target(ws, rel);
     return locked(ws, opts, (m, ctx) => {
       const mine = m.entries[rel];
-      if (!mine || mine.kind !== "file") return { changed: false };
+      if (!mine || mine.kind !== "file") return { changed: false }; // not ours: no path check, nothing to touch
+      const abs = target(ws, rel); // ours: a symlink on the way is still refused
       if (mine.state !== "done") throw new AdapterFileError("malformed", manifestRel(ws));
       const cur = readBytes(ws, rel);
-      if (cur && sha(cur) !== mine.hash) throw new AdapterFileError("edited", rel);
+      if (cur && sha(cur) !== mine.hash) throw new AdapterFileError("edited", rel, "uninstall");
       if (opts.dryRun) return { changed: !!cur };
       mine.state = "removing"; saveManifest(ws, m, ctx); step(opts, "intent");
       writing(ws, m, ctx, () => { if (cur) removeGuarded(abs, [ws]); });
@@ -304,16 +304,16 @@ export function ownsUnder(ws, prefix) {
 
 /**
  * Sets the users of `group` to `next(current)` (current is null when there is no record yet). A group left with no user is
- * forgotten. Does nothing in a dry run; with no entry left in the manifest the whole manifest goes, record included.
+ * forgotten. Does nothing in a dry run; the manifest goes when it holds no entry and no record (a record may be written before the first file, so a crash leaves the safe side).
  */
 export function setFolderUsers(ws, group, next, opts = {}) {
   return guarded(group, () => {
-    target(ws, group);
     return locked(ws, opts, (m, ctx) => {
-      if (opts.dryRun) return { changed: false };
       const cur = Array.isArray(m.users?.[group]) ? m.users[group] : null;
       const to = [...new Set(next(cur ? [...cur] : null))].sort();
-      if (same(cur, to.length ? to : null)) return { changed: false };
+      if (same(cur, to.length ? to : null)) return { changed: false }; // nothing recorded, nothing to change: no path check
+      target(ws, group);
+      if (opts.dryRun) return { changed: false };
       m.users ||= {};
       if (to.length) m.users[group] = to; else delete m.users[group];
       if (!Object.keys(m.users).length) delete m.users;
@@ -425,10 +425,11 @@ export function installJsonItem(ws, rel, { at, id, item }, opts = {}) {
  */
 export function removeJsonItem(ws, rel, { id }, opts = {}) {
   return guarded(rel, () => {
-    const key = checkId(rel, id); const abs = target(ws, rel);
+    const key = checkId(rel, id);
     return locked(ws, opts, (m, ctx) => {
       const mine = m.entries[key];
       if (!mine || mine.kind !== "json-item") return { changed: false };
+      const abs = target(ws, rel);
       if (mine.state !== "done") throw new AdapterFileError("malformed", manifestRel(ws));
       const forget = () => { if (!opts.dryRun) { forgetEntry(ws, m, key); saveManifest(ws, m, ctx); } return { changed: false }; };
       const bytes = readBytes(ws, rel); if (!bytes) return forget();
@@ -437,7 +438,7 @@ export function removeJsonItem(ws, rel, { id }, opts = {}) {
       for (const part of mine.at) { if (!isObject(node) || !Object.hasOwn(node, part)) { node = null; break; } path0.push(node); node = node[part]; }
       if (!Array.isArray(node)) return forget();
       const i = node.findIndex((x) => same(x, mine.item));
-      if (i >= 0) node.splice(i, 1); else if (looksEdited(m, rel, node, mine)) throw new AdapterFileError("edited", rel);
+      if (i >= 0) node.splice(i, 1); else if (looksEdited(m, rel, node, mine)) throw new AdapterFileError("edited", rel, "uninstall");
       const peers = Object.values(m.entries).filter((e) => e.kind === "json-item" && e.rel === rel);
       const owned = (depth) => peers.some((e) => e.createdFrom <= depth && mine.at.slice(0, depth + 1).every((s, k) => e.at[k] === s));
       let tidied = false;

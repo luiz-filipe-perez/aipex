@@ -413,3 +413,53 @@ test('R3 PODE 2: uninstall refuses on an unsafe path before it removes anything,
   assert.deepEqual(snap(), before, 'GEMINI.md block and agents are still there');
   assert.equal(fs.readFileSync(path.join(outside, 'aipex-dispatch', 'SKILL.md'), 'utf8'), 'outside\n');
 });
+
+// ---- round 4 ------------------------------------------------------------------------------------------------------------
+
+test('R4 DEVE: a Markdown-only workspace (published 0.3.0) with .agents or .gemini as a symlink still uninstalls, and the shared folder is untouched', () => {
+  for (const harness of ['gemini', 'codex']) {
+    const { ws, run } = rig();
+    fs.rmSync(path.join(ws, '.aipe'), { recursive: true, force: true }); // 0.3.0 wrote the instruction block only
+    assert.equal(run(harness).status, 0);
+    const md = harness === 'gemini' ? 'GEMINI.md' : 'AGENTS.md';
+    assert.match(fs.readFileSync(path.join(ws, md), 'utf8'), /aipex/);
+    const shared = tmp('aipex-r4-shared-'); fs.writeFileSync(path.join(shared, 'keep.txt'), 'mine\n');
+    for (const dir of ['.agents', '.gemini', '.codex']) { if (!fs.existsSync(path.join(ws, dir))) fs.symlinkSync(shared, path.join(ws, dir)); }
+    const r = run(harness, '--uninstall');
+    assert.equal(r.status, 0, `${harness}: ${r.stdout}${r.stderr}`);
+    assert.doesNotMatch(fs.existsSync(path.join(ws, md)) ? fs.readFileSync(path.join(ws, md), 'utf8') : '', /aipex-begin|aipex:begin|<!-- aipex/i, `${harness}: block gone`);
+    assert.deepEqual(fs.readdirSync(shared), ['keep.txt']);
+    assert.equal(fs.readFileSync(path.join(shared, 'keep.txt'), 'utf8'), 'mine\n');
+  }
+});
+
+test('R4 PODE 1: a failure between the users record and the files never lets the other harness uninstall the skills still in use', () => {
+  const { ws, run } = rig();
+  assert.equal(run('codex').status, 0);
+  const skills = () => names(ws).filter((n) => n.startsWith('.agents/skills/'));
+  const before = skills(); assert.ok(before.length);
+  // Gemini install interrupted right after its record, before its first file: a hand-written file stops the very first agent write.
+  const plan = planNative('gemini', { adapter: ADAPTERS.gemini, catalog: shippedCatalog(), agents: src.agents, skills: src.skills, root: RT });
+  const first = plan.agents[0].rel;
+  fs.mkdirSync(path.dirname(path.join(ws, first)), { recursive: true }); fs.writeFileSync(path.join(ws, first), 'by hand\n');
+  assert.throws(() => applyNativeRoles(ws, 'gemini', { runtime: RT }), (e) => e.kind === 'conflict');
+  const rec = JSON.parse(fs.readFileSync(path.join(ws, '.aipex', 'native-ownership.json'), 'utf8'));
+  assert.deepEqual(rec.users['.agents/skills'], ['codex', 'gemini']);
+  assert.equal(run('codex', '--uninstall').status, 0);
+  assert.deepEqual(skills(), before, 'the skills gemini still uses stay');
+});
+
+test('R4 PODE 2: the refusal on an edited file during uninstall says nothing was removed, in en, pt and es', () => {
+  const want = { en: /nothing was removed/i, pt: /nada foi removido/i, es: /no se eliminó nada/i };
+  for (const lang of ['en', 'pt', 'es']) {
+    const { ws, run, snap } = rig(lang);
+    assert.equal(run('gemini').status, 0);
+    const file = names(ws).find((n) => /^\.gemini\/agents\/aipex-/.test(n));
+    fs.appendFileSync(path.join(ws, file), 'edited\n');
+    const before = snap();
+    const r = run('gemini', '--uninstall');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, want[lang], lang);
+    assert.deepEqual(snap(), before, `${lang}: nothing removed`);
+  }
+});

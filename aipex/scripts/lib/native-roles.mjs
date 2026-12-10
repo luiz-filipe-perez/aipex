@@ -103,10 +103,11 @@ export function applyNativeRoles(ws, harness, { uninstall = false, dry = false, 
     }
     setFolderUsers(ws, SKILLS_GROUP, (cur) => (cur || []).filter((h) => h !== harness), o);
   } else {
-    for (const a of plan.agents) { installOwnedFile(ws, a.rel, a.content, o); written.push(a.rel); }
-    for (const s of plan.skills) { installOwnedFile(ws, s.rel, s.content, o); written.push(s.rel); }
+    // The record goes BEFORE the files: a crash in between leaves a user with no files yet (extra skills kept at worst), never files with no user.
     // First record in a workspace an older AIPEx set up: seed it with the harnesses already proven to be there.
     if (plan.skills.length) setFolderUsers(ws, SKILLS_GROUP, (cur) => [...(cur || otherUsers(ws, [harness])), harness], o);
+    for (const a of plan.agents) { installOwnedFile(ws, a.rel, a.content, o); written.push(a.rel); }
+    for (const s of plan.skills) { installOwnedFile(ws, s.rel, s.content, o); written.push(s.rel); }
     // A role that lost its model in the catalog since the last install must not keep a file with the old one.
     const live = new Set(plan.agents.map((a) => a.rel));
     const adapter = ADAPTERS[harness];
