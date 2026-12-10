@@ -50,3 +50,5 @@ Decisions:
 Tests (`tests/native-hooks-install.test.mjs`, through `run` of the real `install.mjs`): install, reinstall (same bytes), uninstall (bytes back, created file and folder gone), user item and other keys beside ours, collision on either item (nothing written, sentence true), symlinked `.codex`/`.gemini` (refused with no write through it; no record: untouched; record then link: refused), both harnesses together and separately, plain folder, dry run, runtime without "aipex" in the path, edited item refused on uninstall, status and doctor lines.
 
 Mutation: requiring `aipex` in the item text again (the old rule) failed the stable-id test; reverted.
+
+Full suite (`nice -n 15 taskset -c 0-2 agentop run --rm -- npm test`): Node 24: tests 1453, pass 1453, fail 0, cancelled 0, skipped 0. Node 18.20.8: tests 1453, pass 1453, fail 0, cancelled 0, skipped 0. A first Node 24 run had one failure (`role-render` expected no `.codex` folder at all; now it expects no `.codex/agents`), fixed and rerun green. No time-dependent test failed.
