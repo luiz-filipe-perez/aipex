@@ -1,7 +1,8 @@
 import { msgObj } from './common-i18n.mjs';
 // Spec 032 en/pt/es messages for `aipex package`. {vars} that are not given become empty, never a literal placeholder.
 const M = {
-  PKG_USAGE: ['usage: aipex package gemini|cursor|copilot|all [--check] [--source <dir>] [--out <dir>] [--post-fork] [--upstream <file>] [--aipe-skills a,b] [--deny a,b] [--smoke] [--json] [--lang en|es|pt]', 'uso: aipex package gemini|cursor|copilot|all [--check] [--source <pasta>] [--out <pasta>] [--post-fork] [--upstream <arquivo>] [--aipe-skills a,b] [--deny a,b] [--smoke] [--json] [--lang en|es|pt]'],
+  PKG_USAGE: ['usage: aipex package gemini|cursor|copilot|codex|all [--feature-codex] [--check] [--source <dir>] [--out <dir>] [--post-fork] [--upstream <file>] [--aipe-skills a,b] [--deny a,b] [--smoke] [--json] [--lang en|es|pt]', 'uso: aipex package gemini|cursor|copilot|codex|all [--feature-codex] [--check] [--source <pasta>] [--out <pasta>] [--post-fork] [--upstream <arquivo>] [--aipe-skills a,b] [--deny a,b] [--smoke] [--json] [--lang en|es|pt]'],
+  PKG_FEATURE_OFF: ['Channel {channel} is a feature that is off by default. Turn it on with --feature-codex or AIPEX_FEATURE_CODEX_PACKAGE=1.', 'O canal {channel} é um recurso desligado por padrão. Ligue com --feature-codex ou AIPEX_FEATURE_CODEX_PACKAGE=1.'],
   PKG_SOURCE_MISSING: ['The source root {file} has no .claude-plugin/plugin.json or package.json.', 'A raiz das fontes {file} não tem .claude-plugin/plugin.json nem package.json.'],
   PKG_ADAPTER_MISSING: ['Channel {channel} is not packaged yet: it has no adapter record (Spec 031 must create it first).', 'O canal {channel} ainda não é empacotado: não tem registro de adaptador (a Spec 031 precisa criá-lo antes).'],
   PKG_VERSION: ['Version mismatch in {field}: {detail}.', 'Versão diferente em {field}: {detail}.'],
@@ -24,7 +25,8 @@ const M = {
 };
 
 const ES = {
-  PKG_USAGE: 'uso: aipex package gemini|cursor|copilot|all [--check] [--source <carpeta>] [--out <carpeta>] [--post-fork] [--upstream <archivo>] [--aipe-skills a,b] [--deny a,b] [--smoke] [--json] [--lang en|es|pt]',
+  PKG_USAGE: 'uso: aipex package gemini|cursor|copilot|codex|all [--feature-codex] [--check] [--source <carpeta>] [--out <carpeta>] [--post-fork] [--upstream <archivo>] [--aipe-skills a,b] [--deny a,b] [--smoke] [--json] [--lang en|es|pt]',
+  PKG_FEATURE_OFF: 'El canal {channel} es una función apagada por defecto. Actívala con --feature-codex o AIPEX_FEATURE_CODEX_PACKAGE=1.',
   PKG_SOURCE_MISSING: 'La raíz de las fuentes {file} no tiene .claude-plugin/plugin.json ni package.json.',
   PKG_ADAPTER_MISSING: 'El canal {channel} aún no se empaqueta: no tiene registro de adaptador (la Spec 031 debe crearlo antes).',
   PKG_VERSION: 'Versión distinta en {field}: {detail}.',

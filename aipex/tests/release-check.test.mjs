@@ -6,7 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { cli, changelogIssues, versionIssues, iconNotes, privacyIssues, placeholders, gates } from "../scripts/release-check.mjs";
+import { ADAPTERS } from "../scripts/lib/harness-adapters.mjs";
+import { loadParity } from "../scripts/lib/parity-gate.mjs";
+import { cli, parityIssues, changelogIssues, versionIssues, iconNotes, privacyIssues, placeholders, gates } from "../scripts/release-check.mjs";
 import { privacyFindings } from "../scripts/lib/package-core.mjs";
 
 const AIPEX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -46,11 +48,12 @@ test("report on the real tree, CLIs faked: exit 0, exact gate statuses, JSON mir
   const out = []; const code = cli(["--json"], { log: (x) => out.push(x), err() {}, root: AIPEX, run: fakeRun({ claude: { missing: true, code: 127 } }) });
   const rows = JSON.parse(out.join("")).data.gates, st = (id) => rows.find((r) => r.id === id).status;
   assert.equal(code, 0);
-  assert.deepEqual(rows.map((r) => r.id), ["G1", "G2", "G3", "G4", "G5a", "G5b", "G5c", "G5d", "G5e", "G5f", "G5g", "G6"]);
+  assert.deepEqual(rows.map((r) => r.id), ["G1", "G2", "G3", "G4", "G5a", "G5b", "G5c", "G5d", "G5e", "G5f", "G5g", "G5h", "G6"]);
   assert.deepEqual(["G1", "G3", "G4", "G6"].map(st), ["skipped", "owner", "skipped", "owner"]);
   for (const id of ["G2", "G5a", "G5b", "G5c", "G5d", "G5e"]) assert.equal(st(id), "pass", id);
   assert.ok(["pass", "warn"].includes(st("G5f")));
   assert.equal(st("G5g"), "pass");
+  assert.equal(st("G5h"), "pass");
 });
 test("the real tree has no privacy finding (G5e is pass, not just 'no crash')", () => assert.deepEqual(privacyIssues(AIPEX), []));
 test("usage: an unknown flag exits 2", () => assert.equal(cli(["--tag"], { log() {}, err() {} }), 2));
@@ -109,3 +112,33 @@ test("changelog: the version's section needs a non-empty Breaking / Migration su
   assert.equal(gates(tree(), { run: fakeRun() }).find((r) => r.id === "G5g").status, "pass");
 });
 test("changelog: this repository's own CHANGELOG passes the gate", () => assert.deepEqual(changelogIssues(AIPEX), []));
+
+// F8 / 022 §3.5: a native capability declared supported without a recorded proof on the version seen refuses the release.
+const clone = (o) => JSON.parse(JSON.stringify(o));
+test("parity gate: the real adapters and proofs pass", () => assert.deepEqual(parityIssues(ADAPTERS, loadParity(), "en"), []));
+test("parity gate MUTATION: a true flag with no proof record makes G5h fail, naming the capability, in en/pt/es, with no path", () => {
+  const bad = { ...ADAPTERS, codex: { ...ADAPTERS.codex, preToolHook: true } };
+  const g = gates(AIPEX, { run: fakeRun(), adapters: bad }).find((r) => r.id === "G5h");
+  assert.equal(g.status, "fail");
+  assert.match(g.note, /codex/); assert.match(g.note, /preToolHook/); assert.match(g.note, /hooks\.fire\.preTool/);
+  for (const lang of ["en", "pt", "es"]) {
+    const t = parityIssues(bad, loadParity(), lang).join("\n");
+    assert.match(t, /preToolHook/, lang); assert.doesNotMatch(t, /\/home\/|\/Users\/|[A-Za-z]:\\/, lang);
+  }
+  assert.match(parityIssues(bad, loadParity(), "pt").join(), /declarada como suportada/);
+  assert.match(parityIssues(bad, loadParity(), "es").join(), /declarada como soportada/);
+  const out = []; assert.equal(cli([], { log: (x) => out.push(x), err() {}, root: AIPEX, run: fakeRun(), adapters: bad }), 4);
+  assert.match(out.join("\n"), /FAIL\s+G5h/);
+});
+test("parity gate: a sessionStart flag needs the live fired record, a stale CLI version and a missing fixture are named", () => {
+  const p = clone(loadParity());
+  assert.match(parityIssues({ ...ADAPTERS, codex: { ...ADAPTERS.codex, sessionStart: true } }, p, "en").join(), /hooks\.fire\.sessionStart/);
+  p.harnesses.gemini.fields["hooks.sessionContext"].cliVersion = "0.0.1";
+  assert.match(parityIssues(ADAPTERS, p, "en").join(), /recorded on CLI 0\.0\.1/);
+  const q = clone(loadParity()); q.harnesses.gemini.fields["hooks.file"].fixture = "gemini/nope.txt";
+  assert.match(parityIssues(ADAPTERS, q, "en").join(), /fixture that is missing/);
+});
+test("parity gate: a native entry whose proof is unknown is refused", () => {
+  const p = clone(loadParity()); p.harnesses.codex.fields["agents.file"] = "unknown";
+  assert.match(parityIssues(ADAPTERS, p, "en").join(), /native\.agents/);
+});

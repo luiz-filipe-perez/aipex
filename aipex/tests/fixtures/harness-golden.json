@@ -281,6 +281,7 @@
     "scripts/lib/package-i18n.mjs",
     "scripts/lib/pair-core.mjs",
     "scripts/lib/pair-i18n.mjs",
+    "scripts/lib/parity-gate.mjs",
     "scripts/lib/paths.mjs",
     "scripts/lib/report-core.mjs",
     "scripts/lib/resolve-core.mjs",

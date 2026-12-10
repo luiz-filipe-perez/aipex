@@ -7,6 +7,7 @@ export const GEMINI_FM = Object.freeze(['name', 'description']);
 export const CURSOR_FM = Object.freeze(['name', 'description']);
 // `tools` is omitted for Copilot: the source holds Claude tool names and the Copilot mapping is **verify** (032 §6 step 1).
 export const COPILOT_FM = Object.freeze(['name', 'description']);
+export const CODEX_FM = Object.freeze(['name', 'description']);
 export const CHANNEL_RULES = Object.freeze({
   gemini: {
     manifestPath: 'gemini-extension.json', fields: GEMINI_FIELDS, required: ['name', 'version', 'contextFileName'],
@@ -15,6 +16,11 @@ export const CHANNEL_RULES = Object.freeze({
   cursor: {
     manifestPath: '.cursor-plugin/plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],
     fileFields: ['logo'], fm: CURSOR_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'rules/aipex.mdc'
+  },
+  // F8 (046): feature-gated (off by default, see package.mjs). Codex plugins are installed with `codex plugin`; hooks do not ship in a Codex plugin (plugin.hooks unsupported).
+  codex: {
+    manifestPath: '.codex-plugin/plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],
+    fileFields: ['logo'], fm: CODEX_FM, agentRe: /^agents\/[^/]+\.md$/, contextPath: 'AGENTS.md'
   },
   copilot: {
     manifestPath: 'plugin.json', fields: PLUGIN_FIELDS, required: ['name', 'version'],

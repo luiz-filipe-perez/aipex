@@ -7,6 +7,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { privacyFindings } from './lib/package-core.mjs';
+import { ADAPTERS } from './lib/harness-adapters.mjs';
+import { capabilityIssues, issueText, loadParity } from './lib/parity-gate.mjs';
+import { lang as envLang } from './lib/common-i18n.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(here, '..');
@@ -95,7 +98,12 @@ export function privacyIssues(root) {
   return privacyFindings(files, { deny }).map((x) => `${x.file}: ${x.detail}`);
 }
 
-export function gates(root, { suite = false, run = sh } = {}) {
+/** Gate 5 (parity, 022 §3.5): every native capability the adapters declare as supported needs a recorded proof on the CLI version seen. */
+export function parityIssues(adapters = ADAPTERS, parity = loadParity(), lang = envLang()) {
+  return capabilityIssues(adapters, parity).map((i) => issueText(i, lang));
+}
+
+export function gates(root, { suite = false, run = sh, adapters = ADAPTERS, parity } = {}) {
   const node = process.execPath;
   const proc = (cmd, args, cwd) => { const r = run(cmd, args, cwd); return r.code === 0 ? ['pass'] : ['fail', r.out.split('\n').slice(-3).join(' | ')]; };
   const list = [
@@ -110,15 +118,16 @@ export function gates(root, { suite = false, run = sh } = {}) {
     ['G5e', 'privacy of tracked files', () => { const p = privacyIssues(root); return p === null ? ['skipped', 'not a git checkout'] : p.length ? ['fail', p.slice(0, 5).join('; ')] : ['pass', 'current tree only; git history, credentials and company names are not scanned']; }],
     ['G5f', 'versions agree (package, plugin, marketplace, README)', () => { const v = versionIssues(root); if (v.length) return ['fail', v.join('; ')]; const n = [...readmeVersionNotes(root), ...iconNotes(root)]; return n.length ? ['warn', `pending the owner (version/tag/finishing): ${n.join('; ')}`] : ['pass']; }],
     ['G5g', 'CHANGELOG has Breaking / Migration for this version', () => { const c = changelogIssues(root); return c.length ? ['fail', c.join('; ')] : ['pass']; }],
+    ['G5h', 'native capabilities have a recorded proof (parity, 046)', () => { const p = parityIssues(adapters, parity || loadParity()); return p.length ? ['fail', p.slice(0, 4).join(' | ')] : ['pass']; }],
     ['G6', 'independent QA + owner approval + tag name', () => ['owner', 'pending the owner; this script never tags or publishes']],
   ];
   return list.map(([id, name, run]) => { const [status, note = ''] = run(); return { id, name, status, note }; });
 }
 
-export function cli(argv, { log = console.log, err = console.error, root = ROOT, run = sh } = {}) {
+export function cli(argv, { log = console.log, err = console.error, root = ROOT, run = sh, adapters = ADAPTERS, parity } = {}) {
   const bad = argv.filter((a) => a !== '--suite' && a !== '--json');
   if (bad.length) { err('usage: node scripts/release-check.mjs [--suite] [--json]'); return 2; }
-  const rows = gates(root, { suite: argv.includes('--suite'), run });
+  const rows = gates(root, { suite: argv.includes('--suite'), run, adapters, parity });
   const failed = rows.filter((r) => r.status === 'fail');
   if (argv.includes('--json')) log(JSON.stringify({ ok: !failed.length, command: 'release-check', schemaVersion: 1, data: { gates: rows }, warnings: [], errors: failed.map((r) => ({ id: r.id, message_en: r.note })), needsApproval: null }, null, 2));
   else {

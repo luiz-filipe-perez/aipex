@@ -557,3 +557,96 @@ test('a block scalar that merely contains quotes keeps them (QA r5 N1)', () => {
   const out = quoteFrontMatterValues('---\nname: a\ndescription: |\n  "Quoted" start and end "here"\n---\nB\n');
   assert.match(out, /description: "\\"Quoted\\" start and end \\"here\\""/);
 });
+
+// ---- F8 (046 / 032 §3.9): Codex channel behind a feature flag; install, reinstall and uninstall of the three harnesses ----
+import crypto from 'node:crypto';
+
+test('F8 codex: off by default (exit 2, named flag in en/pt/es), `all` leaves it out', () => {
+  const src = fixture(); const out = tmp();
+  for (const [lang, re] of [['en', /feature that is off by default/], ['pt', /desligado por padr/], ['es', /apagada por defecto|apagada/]]) {
+    const r = run(['package', 'codex', '--source', src, '--out', out, '--lang', lang]);
+    assert.equal(r.code, 2, lang); assert.match(r.err, re, lang); assert.match(r.err, /--feature-codex/);
+  }
+  assert.ok(!fs.existsSync(path.join(out, 'codex')), 'nothing was written');
+  const a = tmp(); assert.equal(run(['package', 'all', '--source', src, '--out', a]).code, 0);
+  assert.deepEqual(fs.readdirSync(a).sort(), ['copilot', 'cursor', 'gemini']);
+});
+
+test('F8 codex: with the flag (option or env) it builds, passes the check, is reproducible and carries no private path', () => {
+  const src = fixture(); const o1 = tmp(); const o2 = tmp();
+  const r = run(['package', 'codex', '--feature-codex', '--source', src, '--out', o1]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(run(['package', 'codex', '--source', src, '--out', o2], { AIPEX_FEATURE_CODEX_PACKAGE: '1' }).code, 0);
+  assert.deepEqual(tree(path.join(o1, 'codex')), tree(path.join(o2, 'codex')));
+  const t = tree(path.join(o1, 'codex'));
+  assert.deepEqual(Object.keys(t).filter((f) => f.endsWith('plugin.json') || f === 'AGENTS.md'), ['.codex-plugin/plugin.json', 'AGENTS.md']);
+  assert.equal(JSON.parse(t['.codex-plugin/plugin.json']).name, 'demo-addon');
+  assert.ok(!('agents/scout.md' in t && /(model|effort|tools):/.test(t['agents/scout.md'])), 'Claude-only front matter is gone');
+  assert.doesNotMatch(JSON.stringify(t), /\/home\/|\/Users\//);
+  assert.equal(checkPackage('codex', path.join(o1, 'codex'), { name: 'demo-addon', version: '1.2.3' }).length, 0);
+  const c = run(['package', 'codex', '--feature-codex', '--check', '--source', src, '--out', tmp()]);
+  assert.equal(c.code, 0, c.err); assert.match(c.out, /Checked codex/);
+  const all = tmp(); assert.equal(run(['package', 'all', '--feature-codex', '--source', src, '--out', all]).code, 0);
+  assert.deepEqual(fs.readdirSync(all).sort(), ['codex', 'copilot', 'cursor', 'gemini']);
+});
+
+test('F8 codex: the check refuses a broken package (manifest field not recorded, front matter)', () => {
+  const src = fixture(); const out = tmp(); run(['package', 'codex', '--feature-codex', '--source', src, '--out', out]);
+  const d = path.join(out, 'codex'); const meta = { name: 'demo-addon', version: '1.2.3' };
+  const man = path.join(d, '.codex-plugin/plugin.json');
+  const good = fs.readFileSync(man, 'utf8');
+  fs.writeFileSync(man, JSON.stringify({ ...JSON.parse(good), hooks: 'x' }));
+  assert.ok(checkPackage('codex', d, meta).some((p) => p.code === 'PKG_MANIFEST'));
+  fs.writeFileSync(man, good);
+  fs.writeFileSync(path.join(d, 'agents/scout.md'), '---\nname: "scout"\ndescription: "d"\nmodel: x\n---\n');
+  assert.ok(checkPackage('codex', d, meta).some((p) => p.code === 'PKG_FRONTMATTER'));
+});
+
+test('F8 codex smoke is skipped with a reason, never passed (the offline install CLI is not verified)', () => {
+  const r = run(['package', 'codex', '--feature-codex', '--source', fixture(), '--out', tmp(), '--smoke', '--json']);
+  assert.equal(r.code, 0, r.err);
+  const s = JSON.parse(r.out).data.smoke.codex;
+  assert.equal(s.status, 'skipped'); assert.ok(s.reason);
+});
+
+test('F8 gemini: --check and --smoke together (the package is checked, the smoke is passed or skipped with a reason)', () => {
+  const r = run(['package', 'gemini', '--check', '--smoke', '--source', REPO, '--json'], { HOME: tmp('aipex-smokehome-'), PATH: process.env.PATH });
+  assert.equal(r.code, 0, r.err + r.out);
+  const j = JSON.parse(r.out); assert.deepEqual(j.data.channels, ['gemini']);
+  assert.ok(['passed', 'skipped'].includes(j.data.smoke.gemini.status));
+});
+
+// Install, reinstall and uninstall of each harness through the real `install.mjs`, in a throwaway HOME and workspace.
+const sh1 = (b) => crypto.createHash('sha256').update(b).digest('hex');
+function snapFiles(d) {
+  const o = {};
+  const walk = (dir) => {
+    for (const n of fs.readdirSync(dir).sort()) {
+      const f = path.join(dir, n); const rel = path.relative(d, f);
+      if (rel === '.git' || rel === '.aipex') continue; // runtime state and the journal are not the harness files
+      const st = fs.lstatSync(f);
+      if (st.isDirectory()) { o[`${rel}/`] = 'dir'; walk(f); } else o[rel] = st.isSymbolicLink() ? `-> ${fs.readlinkSync(f)}` : sh1(fs.readFileSync(f));
+    }
+  };
+  walk(d); return o;
+}
+test('F8: install, reinstall (same bytes) and uninstall (original bytes back) for claude, codex and gemini', () => {
+  const home = fs.realpathSync(tmp('aipex-f8-home-'));
+  const env = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), AIPEX_LANG: 'en', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' };
+  fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
+  const inst = (d, h, extra = []) => spawnSync(process.execPath, [path.join(REPO, 'install.mjs'), '--workspace', d, '--harness', h, ...extra], { encoding: 'utf8', env, cwd: d });
+  for (const h of ['claude', 'codex', 'gemini']) {
+    const d = fs.realpathSync(tmp(`aipex-f8-${h}-`));
+    fs.mkdirSync(path.join(d, '.aipe')); spawnSync('git', ['init', '-q'], { cwd: d, env });
+    fs.writeFileSync(path.join(d, 'keep.txt'), 'mine\n');
+    const before = snapFiles(d);
+    let r = inst(d, h); assert.equal(r.status, 0, `${h}: ${r.stderr}${r.stdout}`);
+    const once = snapFiles(d);
+    if (h !== 'claude') assert.notDeepEqual(once, before, `${h}: install wrote its native files`); // claude installs as a plugin: its install step only prints commands
+    else assert.ok(fs.existsSync(path.join(d, '.aipex')), 'claude: the workspace state exists');
+    r = inst(d, h); assert.equal(r.status, 0, `${h}: ${r.stderr}${r.stdout}`);
+    assert.deepEqual(snapFiles(d), once, `${h}: reinstall keeps every byte`);
+    r = inst(d, h, ['--uninstall']); assert.equal(r.status, 0, `${h}: ${r.stderr}${r.stdout}`);
+    assert.deepEqual(snapFiles(d), before, `${h}: uninstall gives the original bytes back`);
+  }
+});

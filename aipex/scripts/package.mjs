@@ -18,9 +18,12 @@ import {
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHANNELS = Object.keys(CHANNEL_RULES);
+/** F8: the Codex channel is a feature flag, off by default: `--feature-codex` or AIPEX_FEATURE_CODEX_PACKAGE=1. `all` leaves it out while off. */
+const GATED = ['codex'];
+const featureOn = (o, env) => !!o.featureCodex || env.AIPEX_FEATURE_CODEX_PACKAGE === '1';
 const ICON = 'assets/icon.png';
 const VALUE = { '--source': 'source', '--out': 'out', '--upstream': 'upstream', '--aipe-skills': 'aipeSkills', '--deny': 'deny', '--lang': 'lang' };
-const FLAG = { '--check': 'check', '--post-fork': 'postFork', '--smoke': 'smoke', '--json': 'json' };
+const FLAG = { '--feature-codex': 'featureCodex', '--check': 'check', '--post-fork': 'postFork', '--smoke': 'smoke', '--json': 'json' };
 const FIXED_MTIME = new Date('2000-01-01T00:00:00Z');
 const COPY_DIRS = ['skills', 'method', 'schemas', 'scripts', 'bin']; // agents are filtered, templates become GEMINI.md, hooks and assets are not shipped in v1
 const csv = (s) => (s ? s.split(',').map((x) => x.trim()).filter(Boolean) : []);
@@ -206,6 +209,10 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   };
   if (!o) { E('PKG_USAGE'); return done(2); }
 
+  const gateOn = featureOn(o, env);
+  const off = GATED.find((c) => o.channel === c && !gateOn);
+  if (off) { E('PKG_FEATURE_OFF', { channel: off }); return done(2); }
+
   const src = path.resolve(o.source || env.AIPEX_PACKAGE_SOURCE || REPO);
   const own = (rel) => (viaLink(src, rel) ? null : path.join(src, rel)); // a symlinked manifest is never followed
   const plugin = own('.claude-plugin/plugin.json') && readJson(own('.claude-plugin/plugin.json'));
@@ -213,7 +220,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (!plugin || !pkgJson) { E('PKG_SOURCE_MISSING', { file: src }); return done(3); }
 
   // adapter gate (principle 8): a channel is built only when its adapter record exists
-  const wanted = o.channel === 'all' ? CHANNELS.filter((c) => adapters[c]) : [o.channel];
+  const wanted = o.channel === 'all' ? CHANNELS.filter((c) => adapters[c] && (gateOn || !GATED.includes(c))) : [o.channel];
   for (const c of wanted) if (!adapters[c]) E('PKG_ADAPTER_MISSING', { channel: c });
   if (errors.length) return done(3);
 
