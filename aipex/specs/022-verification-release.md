@@ -84,6 +84,16 @@ A release tag (`0.x.y`) MUST NOT be published until all of the following are rec
 
 `node scripts/release-check.mjs [--suite] [--json]` runs the gates that work offline (e2e, contract, sync, golden, `git diff --check`, privacy of tracked files, versions across `package.json`/`plugin.json`/`marketplace.json`/README) and prints one report; gates 3 and 6 print `OWNER` (pending the owner). It never tags, releases or publishes; exit 4 means a gate failed.
 
+### 3.5 Parity evidence (Spec 046, slice F8)
+
+A release is refused while a native Codex or Gemini capability is declared supported without a proof recorded on the CLI version observed.
+
+- **What `release-check` requires (gate G5h).** For each harness in the parity block of `scripts/data/harness-verification.json`: a true `preToolHook` needs native `hooks.deny` and `hooks.trust` plus a real fired-hook record `hooks.fire.preTool` (evidence `live`); a true `sessionStart` needs native `hooks.sessionContext` plus `hooks.fire.sessionStart` (evidence `live`); every `native.*` entry of the adapter needs its `proof` field native. Each proof must carry the same `cliVersion` as the harness row and name a non-empty fixture. A missing or stale proof is a `fail` (exit 4), with a message in English, Portuguese or Spanish that names the harness, the capability and the missing field, and no absolute path. Fix it by recording a probe on the version seen, or by turning the flag off.
+- **How it is tested.** `tests/release-check.test.mjs` has a mutation: an adapter with a true flag and no record makes G5h fail (and the real tree passes). To see it by hand, set `preToolHook: true` on `codex` in `scripts/lib/harness-adapters.mjs`, run `node scripts/release-check.mjs`, then undo it.
+- **Live proof (optional).** `npm run test:live` runs `tests/live-harness.test.mjs` with `AIPEX_LIVE_HARNESS=1` against the real Codex and Gemini CLIs: the CLI version equals the recorded one, `codex plugin list` and `codex mcp list` load, and the packaged Gemini extension validates and installs, all in a throwaway HOME and CODEX_HOME, behind a closed proxy, with no login and no model request. Without the variable the file registers no test, so `npm test` keeps 0 skipped; it is not a release gate, it is the way to re-probe before trusting a flag after a CLI update. A launcher script that needs the real HOME can be bypassed with `AIPEX_LIVE_CODEX_BIN`.
+- **Golden.** `tests/fixtures/harness-golden.json` is regenerated only with `AIPEX_UPDATE_GOLDEN=1` through `tests/harness-contract.test.mjs`. The old mismatch with a tagged release was a test that depended on the checkout (it printed the tag form when HEAD carried `aipex-v*`); it was fixed in its own change (PARITY-F1) by pinning the "no tag" answer, and F8 re-checked it on a clone with the tag on HEAD (46 of 46 pass). It is not a baseline exception.
+- **No slice is "done" before the owner validates it**, and the evidence is attached to the task at the verified commit.
+
 ## 4. Limits
 
 - Verification scripts MUST NOT require network access, live paid API keys, or a real Agentistics server; external CLIs and MCPs are stubbed in automated tests.

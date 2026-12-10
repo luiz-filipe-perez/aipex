@@ -37,6 +37,11 @@ Tests: `aipex/tests/upgrade-from-tag.test.mjs` (with `CI=true` a missing tag fai
 
 Tests: `aipex/tests/safe-install.test.mjs` (R8, R10-R13), the update test also runs the backup and rollback after updating from the previous tag.
 
+## 5a. Parity evidence on update (Spec 046, slice F8)
+
+- Updating AIPEx re-runs the same marker-owned install of the native Codex and Gemini files: a second install with the same runtime leaves every byte as it was, and `--uninstall` gives the original bytes back (`tests/package.test.mjs`, `tests/native-hooks-install.test.mjs`).
+- A CLI update does not change what AIPEx claims: every native flag is pinned to the CLI version its proof was recorded on, and `release-check` (022 §3.5) fails when a proof is missing or recorded on another version. `npm run test:live` is the way to re-probe after a CLI update; an update never turns a native flag on by itself.
+
 ## 5. Known limits (left for later)
 
 - Ledger lines (`router/ledger.jsonl`) carry no schema field, so a newer ledger format cannot be told apart; a version field is a format change, to be decided before it is needed.
