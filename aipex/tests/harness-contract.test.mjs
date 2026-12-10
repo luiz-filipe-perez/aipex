@@ -25,7 +25,11 @@ const real = (p) => fs.realpathSync(p);
 const HOME = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-home-")));
 const BIN = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-bin-")));
 const gitBin = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-fs.symlinkSync(gitBin, path.join(BIN, "git"));
+// The golden pins the install output of an untagged checkout. `gitOrigin` asks git for a `aipex-v*` tag on HEAD, so a checkout made at a
+// release tag (or any place where that tag points at HEAD) would print `marketplace add ...#aipex-vX.Y.Z`. This wrapper answers "no tag"
+// to that one question and passes everything else through, so the result does not depend on where or how the checkout was made.
+const gitShim = path.join(BIN, "git");
+fs.writeFileSync(gitShim, `#!/bin/sh\ncase " $* " in *" tag --points-at "*) exit 0;; esac\nexec "${gitBin}" "$@"\n`, { mode: 0o755 });
 Object.assign(process.env, {
   HOME, USERPROFILE: HOME, AIPEX_HOME: path.join(HOME, ".aipex"), PATH: BIN,
   GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(HOME, "gitconfig"), AIPEX_NOW: "2026-11-24T12:00:00Z", AIPEX_LANG: "en",
@@ -274,4 +278,16 @@ test("slice 9 golden: files written per harness (and the log) match the output t
     fs.writeFileSync(GOLDEN, JSON.stringify(got, null, 2) + "\n");
   }
   assert.deepEqual(got, JSON.parse(fs.readFileSync(GOLDEN, "utf8")));
+});
+
+test("slice 9 golden is independent of the checkout: a release tag on HEAD changes gitOrigin, not the golden's git", () => {
+  // A throwaway repository whose HEAD carries an aipex-v* tag: the real git reports `tag`, the golden's git (the shim) reports a plain checkout.
+  const repo = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-tagged-")));
+  const g = (...a) => spawnSync(gitBin, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { encoding: "utf8" });
+  g("init", "-q"); g("commit", "-q", "--allow-empty", "-m", "x"); g("tag", "aipex-v9.9.9");
+  const probe = `import("${new URL("../scripts/lib/install-version.mjs", import.meta.url).href}").then((m) => console.log(JSON.stringify(m.gitOrigin(${JSON.stringify(repo)}))))`;
+  const origin = (env) => JSON.parse(spawnSync(process.execPath, ["-e", probe], { env, encoding: "utf8" }).stdout);
+  assert.equal(origin({ PATH: path.dirname(gitBin) }).source, "tag");
+  assert.equal(origin({ PATH: BIN }).source, "checkout");
+  assert.equal(origin({ PATH: BIN }).commit, origin({ PATH: path.dirname(gitBin) }).commit, "everything but the tag question still reaches the real git");
 });

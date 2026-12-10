@@ -1,111 +1,346 @@
 {
-  "schema": "aipex/harness-verification/1",
-  "note": "Spec 031 section 3.3 as data. A cell is verified only with a date and the installation version seen (V6). Owner-only proofs stay unverified until the owner records a live check in 027 section 7.",
-  "harnesses": {
-    "cursor": {
-      "state": "adapter",
-      "proofs": {
-        "P1": {
-          "status": "unverified"
-        },
-        "P2": {
-          "status": "unverified"
-        },
-        "P3": {
-          "status": "unverified"
-        },
-        "P4": {
-          "status": "unverified"
-        },
-        "P5": {
-          "status": "unverified"
-        },
-        "P6": {
-          "status": "unverified"
-        },
-        "P7": {
-          "status": "unverified"
-        },
-        "P8": {
-          "status": "unverified"
-        },
-        "P9": {
-          "status": "unverified"
-        },
-        "P10": {
-          "status": "unverified"
-        }
-      }
+ "schema": "aipex/harness-verification/1",
+ "note": "Spec 031 section 3.3 as data. A cell is verified only with a date and the installation version seen (V6). Owner-only proofs stay unverified until the owner records a live check in 027 section 7.",
+ "harnesses": {
+  "cursor": {
+   "state": "adapter",
+   "proofs": {
+    "P1": {
+     "status": "unverified"
     },
-    "copilot": {
-      "state": "adapter",
-      "proofs": {
-        "P1": {
-          "status": "unverified"
-        },
-        "P2": {
-          "status": "unverified"
-        },
-        "P3": {
-          "status": "unverified"
-        },
-        "P4": {
-          "status": "unverified"
-        },
-        "P5": {
-          "status": "unverified"
-        },
-        "P6": {
-          "status": "unverified"
-        },
-        "P7": {
-          "status": "unverified"
-        },
-        "P8": {
-          "status": "unverified"
-        },
-        "P9": {
-          "status": "unverified"
-        },
-        "P10": {
-          "status": "unverified"
-        }
-      }
+    "P2": {
+     "status": "unverified"
     },
-    "kimi": {
-      "state": "adapter",
-      "proofs": {
-        "P1": {
-          "status": "unverified"
-        },
-        "P2": {
-          "status": "unverified"
-        },
-        "P3": {
-          "status": "unverified"
-        },
-        "P4": {
-          "status": "unverified"
-        },
-        "P5": {
-          "status": "unverified"
-        },
-        "P6": {
-          "status": "unverified"
-        },
-        "P7": {
-          "status": "unverified"
-        },
-        "P8": {
-          "status": "unverified"
-        },
-        "P9": {
-          "status": "unverified"
-        },
-        "P10": {
-          "status": "unverified"
-        }
-      }
+    "P3": {
+     "status": "unverified"
+    },
+    "P4": {
+     "status": "unverified"
+    },
+    "P5": {
+     "status": "unverified"
+    },
+    "P6": {
+     "status": "unverified"
+    },
+    "P7": {
+     "status": "unverified"
+    },
+    "P8": {
+     "status": "unverified"
+    },
+    "P9": {
+     "status": "unverified"
+    },
+    "P10": {
+     "status": "unverified"
     }
+   }
+  },
+  "copilot": {
+   "state": "adapter",
+   "proofs": {
+    "P1": {
+     "status": "unverified"
+    },
+    "P2": {
+     "status": "unverified"
+    },
+    "P3": {
+     "status": "unverified"
+    },
+    "P4": {
+     "status": "unverified"
+    },
+    "P5": {
+     "status": "unverified"
+    },
+    "P6": {
+     "status": "unverified"
+    },
+    "P7": {
+     "status": "unverified"
+    },
+    "P8": {
+     "status": "unverified"
+    },
+    "P9": {
+     "status": "unverified"
+    },
+    "P10": {
+     "status": "unverified"
+    }
+   }
+  },
+  "kimi": {
+   "state": "adapter",
+   "proofs": {
+    "P1": {
+     "status": "unverified"
+    },
+    "P2": {
+     "status": "unverified"
+    },
+    "P3": {
+     "status": "unverified"
+    },
+    "P4": {
+     "status": "unverified"
+    },
+    "P5": {
+     "status": "unverified"
+    },
+    "P6": {
+     "status": "unverified"
+    },
+    "P7": {
+     "status": "unverified"
+    },
+    "P8": {
+     "status": "unverified"
+    },
+    "P9": {
+     "status": "unverified"
+    },
+    "P10": {
+     "status": "unverified"
+    }
+   }
   }
+ },
+ "parity": {
+  "schema": "aipex/harness-parity/1",
+  "note": "Spec 046 R3: a native field has a CLI version, a date, a probe command and a fixture under tests/fixtures/harness/; anything else is \"unknown\" and the adapter keeps its Markdown fallback.",
+  "harnesses": {
+   "codex": {
+    "cliVersion": "0.155.0-alpha.16.3",
+    "fields": {
+     "hooks.file": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-appserver.mjs <codex-binary> trusted",
+      "fixture": "codex/appserver-trusted.json",
+      "value": "<project>/.codex/hooks.json, source \"project\", Claude-shaped {hooks:{Event:[{matcher,hooks:[{type:command,command,timeout}]}]}}"
+     },
+     "hooks.events": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-appserver.mjs <codex-binary> trusted",
+      "fixture": "codex/appserver-trusted.json",
+      "value": "PreToolUse and SessionStart listed as preToolUse and sessionStart; matcher kept; timeout in seconds"
+     },
+     "hooks.input": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "binary-schema",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-binary-schemas.mjs <codex-binary> <dir>",
+      "fixture": "codex/pre-tool-use.input.schema.json",
+      "value": "stdin JSON: session_id, cwd, hook_event_name, model, permission_mode, tool_name, tool_input, tool_use_id, transcript_path, turn_id"
+     },
+     "hooks.deny": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "binary-schema",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-binary-schemas.mjs <codex-binary> <dir>",
+      "fixture": "codex/pre-tool-use.output.schema.json",
+      "value": "stdout JSON hookSpecificOutput.permissionDecision allow|deny|ask with permissionDecisionReason, or decision approve|block"
+     },
+     "hooks.sessionContext": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "binary-schema",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-binary-schemas.mjs <codex-binary> <dir>",
+      "fixture": "codex/session-start.output.schema.json",
+      "value": "stdout JSON hookSpecificOutput.additionalContext; input source startup|resume|clear|compact|fork"
+     },
+     "hooks.trust": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-appserver.mjs <codex-binary> untrusted",
+      "fixture": "codex/appserver-untrusted.json",
+      "value": "an untrusted project lists no hooks; in a trusted project every hook still reports trustStatus \"untrusted\" until the user trusts its hash"
+     },
+     "hooks.exitCode2": "unknown",
+     "agents.file": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "binary-strings",
+      "probe": "strings -n 4 <codex-binary>",
+      "fixture": "codex/agent-role-loader-strings.txt",
+      "value": "role file must define a non-empty name and developer_instructions (loader error messages); loading from .codex/agents/*.toml was not run live"
+     },
+     "agents.model": "unknown",
+     "agents.effort": "unknown",
+     "skills.roots": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- node tests/fixtures/harness/codex/probe-appserver.mjs <codex-binary> trusted",
+      "fixture": "codex/appserver-trusted.json",
+      "value": "<project>/.agents/skills/<name>/SKILL.md is listed with scope \"repo\""
+     },
+     "plugin.cli": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "codex plugin --help; codex features list (disposable HOME)",
+      "fixture": "codex/help-mcp-plugin.txt",
+      "value": "codex plugin add|list|marketplace|remove; feature plugins stable"
+     },
+     "plugin.hooks": {
+      "status": "unsupported",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "codex features list (disposable HOME)",
+      "fixture": "codex/features.txt",
+      "value": "feature plugin_hooks is removed and disabled in this build"
+     },
+     "mcp.cli": {
+      "status": "native",
+      "cliVersion": "0.155.0-alpha.16.3",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "codex mcp --help (disposable HOME)",
+      "fixture": "codex/help-mcp-plugin.txt",
+      "value": "codex mcp list|get|add|remove|login|logout"
+     }
+    }
+   },
+   "gemini": {
+    "cliVersion": "0.65.0",
+    "fields": {
+     "hooks.file": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-cli.sh <gemini.js>",
+      "fixture": "gemini/cli-probe.txt",
+      "value": "<project>/.gemini/settings.json \"hooks\": {Event:[{matcher,hooks:[{type:command,command,timeout ms}]}]}; the CLI reports \"Project hooks disabled because the folder is not trusted\""
+     },
+     "hooks.events": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/hooks-reference-excerpt.md",
+      "value": "SessionStart and BeforeTool (also AfterTool, SessionEnd and others); matcher is a regex for tools"
+     },
+     "hooks.input": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/hooks-reference-excerpt.md",
+      "value": "stdin JSON: session_id, transcript_path, cwd, hook_event_name, timestamp; BeforeTool adds tool_name and tool_input"
+     },
+     "hooks.deny": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/hooks-reference-excerpt.md",
+      "value": "stdout JSON decision deny|block with reason, or exit code 2 with the reason on stderr; the turn continues"
+     },
+     "hooks.sessionContext": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/hooks-reference-excerpt.md",
+      "value": "stdout JSON hookSpecificOutput.additionalContext; SessionStart is advisory (never blocks)"
+     },
+     "hooks.trust": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-cli.sh <gemini.js>",
+      "fixture": "gemini/cli-probe.txt",
+      "value": "untrusted folder: project hooks, project agents and project MCP servers are disabled; trust is ~/.gemini/trustedFolders.json"
+     },
+     "hooks.exitCode2": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/hooks-reference-excerpt.md",
+      "value": "BeforeTool exit code 2 blocks the tool, stderr is the reason"
+     },
+     "agents.file": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/subagents-excerpt.md",
+      "value": "<project>/.gemini/agents/<name>.md with YAML frontmatter name, description, kind, tools, model, temperature, max_turns; body is the system prompt; skipped in an untrusted folder (live)"
+     },
+     "agents.model": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/subagents-excerpt.md",
+      "value": "frontmatter field model"
+     },
+     "agents.effort": {
+      "status": "unsupported",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "shipped-docs",
+      "probe": "read of the docs shipped in the gemini-cli bundle",
+      "fixture": "gemini/subagents-excerpt.md",
+      "value": "the frontmatter schema has no effort or reasoning field; effort stays in the prompt"
+     },
+     "skills.roots": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-cli.sh <gemini.js>",
+      "fixture": "gemini/cli-probe.txt",
+      "value": "<project>/.gemini/skills/<name>/SKILL.md and <project>/.agents/skills/<name>/SKILL.md are both discovered in a trusted folder"
+     },
+     "extension.validate": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-cli.sh <gemini.js>",
+      "fixture": "gemini/cli-probe.txt",
+      "value": "gemini extensions validate <dir> accepts a folder with gemini-extension.json"
+     },
+     "mcp.cli": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-cli.sh <gemini.js>",
+      "fixture": "gemini/cli-probe.txt",
+      "value": "<project>/.gemini/settings.json mcpServers is listed by gemini mcp list; disabled in an untrusted folder"
+     }
+    }
+   }
+  }
+ }
 }
