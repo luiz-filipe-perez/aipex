@@ -70,8 +70,9 @@ function repoItems(from, env) {
       if (list[0] && !within(list[0], from)) linked.push({ repo: rel || '.', main: list[0] });
       continue;
     }
-    const external = list.slice(1).filter((w) => !within(w, from));
-    if (external.length) repos.push({ repo: rel || '.', external, all: list.slice(1) });
+    // every repository with more than its own worktree is repaired: a worktree INSIDE the folder (`repo/.worktrees/w1`) also
+    // remembers the old path in the repository's metadata, and `git worktree prune` would erase that metadata
+    if (list.length > 1) repos.push({ repo: rel || '.', external: list.slice(1).filter((w) => !within(w, from)), all: list.slice(1) });
   }
   return { repos, linked };
 }
@@ -81,34 +82,50 @@ const configDirs = (env) => {
   try { return fs.readdirSync(home, { withFileTypes: true }).filter((n) => n.isDirectory() && n.name.startsWith('.claude')).map((n) => path.join(home, n.name)); } catch { return []; }
 };
 
-function cwdOfHistory(dir) {
+/** The working folder a history file names: read line by line (lines can be huge), never trusting a fixed prefix. */
+function cwdInFile(file, maxBytes = 64 * 1024 * 1024) {
+  const fd = fs.openSync(file, 'r');
   try {
-    const f = fs.readdirSync(dir).find((n) => n.endsWith('.jsonl'));
-    if (!f) return null;
-    const fd = fs.openSync(path.join(dir, f), 'r');
-    try {
-      const b = Buffer.alloc(65536); const n = fs.readSync(fd, b, 0, b.length, 0);
-      const m = /"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(b.toString('utf8', 0, n));
-      return m ? JSON.parse(m[1]) : null;
-    } finally { fs.closeSync(fd); }
-  } catch { return null; }
+    const buf = Buffer.alloc(1024 * 1024); let pos = 0; let rest = '';
+    const look = (line) => { const m = /"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(line); if (!m) return null; try { return JSON.parse(m[1]); } catch { return null; } };
+    while (pos < maxBytes) {
+      const n = fs.readSync(fd, buf, 0, buf.length, pos); if (n <= 0) break; pos += n;
+      const parts = (rest + buf.toString('utf8', 0, n)).split('\n'); rest = parts.pop();
+      for (const line of parts) { const c = look(line); if (c) return c; }
+    }
+    return look(rest);
+  } finally { fs.closeSync(fd); }
 }
+/** `{ cwd }` when any .jsonl of the folder names one, `null` when none does (the caller reports that, it never guesses). */
+function cwdOfHistory(dir) {
+  let files; try { files = fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl')).sort(); } catch { return null; }
+  for (const f of files.slice(0, 50)) { try { const c = cwdInFile(path.join(dir, f)); if (c) return c; } catch { /* next file */ } }
+  return null;
+}
+const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 
 function historyItems(from, to, env) {
   const encFrom = encodePath(from); const encTo = encodePath(to);
-  const items = []; const skipped = [];
+  const items = []; const skipped = []; const undecided = []; const seen = new Set();
   for (const cfg of configDirs(env)) {
     const projects = path.join(cfg, 'projects');
+    const key = real(projects); // `projects` may be a link to another config dir's: one folder, one plan entry
+    if (seen.has(key)) continue;
     let names; try { names = fs.readdirSync(projects, { withFileTypes: true }).filter((n) => n.isDirectory()).map((n) => n.name); } catch { continue; }
+    seen.add(key);
     for (const name of names) {
       const exact = name === encFrom;
       if (!exact && !name.startsWith(`${encFrom}-`)) continue;
-      if (!exact) { const cwd = cwdOfHistory(path.join(projects, name)); if (!cwd || !within(cwd, from) || cwd === from) continue; } // a sibling such as aipe-work-2 is not a subfolder
+      if (!exact) {
+        const cwd = cwdOfHistory(path.join(projects, name));
+        if (!cwd) { undecided.push({ projects, name }); continue; }
+        if (!within(cwd, from) || cwd === from) continue; // a sibling such as aipe-work-2 is not a subfolder
+      }
       const target = encTo + name.slice(encFrom.length);
       (lst(path.join(projects, target)) ? skipped : items).push({ projects, from: name, to: target });
     }
   }
-  return { items, skipped };
+  return { items, skipped, undecided };
 }
 
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
@@ -119,7 +136,9 @@ const keyMap = (obj, from, to) => Object.keys((obj && obj.projects) || {})
 function claudeJsonItems(from, to, env) {
   const home = homeOf(env);
   const out = [];
+  const seen = new Set();
   for (const file of [path.join(home, '.claude.json'), ...configDirs(env).map((d) => path.join(d, '.claude.json'))]) {
+    if (seen.has(real(file))) continue; seen.add(real(file));
     const keys = keyMap(readJson(file), from, to);
     if (keys.length) out.push({ file, keys });
   }
@@ -163,8 +182,24 @@ export function processesIn(dir) {
   return { checked: true, list };
 }
 
+/** Parent chain of this process (Linux): the shell that launched `aipex adopt` is one of the "processes inside" when run as `aipex adopt .`. */
+function ancestors() {
+  const out = new Set();
+  for (let pid = process.ppid, n = 0; pid > 1 && n < 16; n++) {
+    out.add(pid);
+    try { const st = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); pid = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { break; }
+  }
+  return out;
+}
+const procVars = (list, dir) => ({ n: list.length, path: dir, list: list.map((p) => `${p.pid} ${p.cmd}`).join(', ') });
+function procRefusal(proc, dir) {
+  if (!proc.list.length) return null;
+  const up = ancestors(); const own = proc.list.filter((p) => up.has(p.pid));
+  return { id: own.length ? 'LIVE_PROCESS_SHELL' : 'LIVE_PROCESS', vars: procVars(proc.list, dir) };
+}
+
 /** Everything `adopt` would do, read-only. Throws AdoptError for what makes a plan impossible; refusals that still allow showing the plan are in `refusals`. */
-export function buildPlan({ folder, to, env = process.env, cwd = process.cwd() }) {
+export function buildPlan({ folder, to, env = process.env, cwd = process.cwd(), devOf = (p) => fs.statSync(p).dev }) {
   const given = path.resolve(cwd, folder);
   const st = lst(given);
   if (!st) throw new AdoptError('SOURCE_MISSING', EXIT.USAGE, { path: given });
@@ -179,16 +214,16 @@ export function buildPlan({ folder, to, env = process.env, cwd = process.cwd() }
   if (lst(target)) refusals.push({ id: 'DEST_EXISTS', vars: { path: target } });
   if (within(target, from) || within(from, target)) refusals.push({ id: 'DEST_INSIDE', vars: {} });
   let sameFs = false;
-  if (isDir(destParent)) sameFs = fs.statSync(from).dev === fs.statSync(destParent).dev;
+  if (isDir(destParent)) sameFs = devOf(from) === devOf(destParent);
   if (isDir(destParent) && !sameFs) refusals.push({ id: 'CROSS_FS', vars: {} });
   const proc = processesIn(from);
-  if (proc.list.length) refusals.push({ id: 'LIVE_PROCESS', vars: { n: proc.list.length, path: from, list: proc.list.map((p) => `${p.pid} ${p.cmd}`).join(', ') } });
+  const pr = procRefusal(proc, from); if (pr) refusals.push(pr);
   const { repos, linked } = repoItems(from, env);
   const hist = historyItems(from, target, env);
   return {
     from, to: target, sameFs, refusals, repos, linked,
     history: hist.items, historySkipped: hist.skipped,
-    claudeJson: claudeJsonItems(from, target, env), references: referenceItems(from, env), processes: proc,
+    historyUndecided: hist.undecided, claudeJson: claudeJsonItems(from, target, env), references: referenceItems(from, env), processes: proc,
   };
 }
 
@@ -199,24 +234,36 @@ export const adoptDir = (env) => userPath(env, 'adopt');
 const moveRoots = (rec) => [path.dirname(rec.from), path.dirname(rec.to), rec.from, rec.to];
 
 function repairAll(rec, env, base) {
-  // `base` is where the folder is now. Repositories inside it that have external worktrees tell git where those worktrees are.
+  // `base` is where the folder is now. Every repository inside it that has other worktrees is asked, from its real place, where they are.
+  // The list of worktrees is read from git again now (an undo, or a worktree added in between, must not rely on the recorded list).
   const dirOf = (rel) => path.join(base, rel);
   const mapIn = (p) => (within(p, rec.from) ? path.join(base, path.relative(rec.from, p)) : within(p, rec.to) ? path.join(base, path.relative(rec.to, p)) : p);
+  const fail = (what, dir, out) => { throw new Error(`${what} in ${dir}: ${(out.stderr || out.stdout || '').trim()}`); };
   const checked = [];
   for (const r of rec.plan.repos) {
-    const wts = r.all.map(mapIn).filter((w) => lst(w));
+    const live = (worktreesOf(dirOf(r.repo), env) || []).slice(1);
+    const wts = [...new Set([...live, ...r.all].map(mapIn))].filter((w) => lst(w));
     const out = git(dirOf(r.repo), ['worktree', 'repair', ...wts], env);
-    if (out.status !== 0) throw new Error(`git worktree repair failed in ${dirOf(r.repo)}: ${(out.stderr || '').trim()}`);
-    for (const w of r.external.map(mapIn)) checked.push(w);
+    if (out.status !== 0) fail('git worktree repair failed', dirOf(r.repo), out);
+    for (const w of wts) checked.push({ w, main: dirOf(r.repo) });
   }
   for (const l of rec.plan.linked) {
     const out = git(dirOf(l.repo), ['worktree', 'repair'], env);
-    if (out.status !== 0) throw new Error(`git worktree repair failed in ${dirOf(l.repo)}: ${(out.stderr || '').trim()}`);
-    checked.push(dirOf(l.repo));
+    if (out.status !== 0) fail('git worktree repair failed', dirOf(l.repo), out);
+    checked.push({ w: dirOf(l.repo), main: null });
   }
-  for (const w of checked) {
-    const s = git(w, ['status', '--porcelain'], env);
-    if (s.status !== 0) throw new Error(`git status does not work in ${w}: ${(s.stderr || '').trim()}`);
+  // Each worktree must work by itself: git finds its repository, and nothing it keeps points through the old (link) path.
+  for (const { w, main } of checked) {
+    const gd = git(w, ['rev-parse', '--git-dir'], env); const top = git(w, ['rev-parse', '--show-toplevel'], env);
+    if (gd.status !== 0 || top.status !== 0) fail('git cannot use the worktree', w, gd.status !== 0 ? gd : top);
+    const dotGit = path.join(w, '.git'); const st = lst(dotGit);
+    const refs = []; // the pointers the worktree and its repository keep about each other
+    if (st && st.isFile()) {
+      const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+      if (m) { const gdir = m[1].trim(); refs.push(gdir); try { refs.push(fs.readFileSync(path.join(gdir, 'gitdir'), 'utf8').trim()); } catch { /* checked below */ } }
+    }
+    if (base !== rec.from) for (const ref of refs) if (within(ref, rec.from)) throw new Error(`worktree ${w} still points through the old path: ${ref}`);
+    if (main) { const pr = git(main, ['worktree', 'prune', '-n', '-v'], env); if ((pr.stdout + pr.stderr).trim()) fail('git worktree prune would remove metadata', main, pr); }
   }
 }
 
@@ -226,6 +273,7 @@ const STEPS = {
     undo(c) {
       const { from, to } = c.rec;
       if (lst(to) && !lst(from)) renameGuarded(to, from, moveRoots(c.rec));
+      else if (!(lst(from) && !lst(from).isSymbolicLink() && !lst(to))) throw new Error(`cannot move ${to} back to ${from}: ${lst(to) ? 'the old path is taken' : 'the folder is gone'}`); // already back is fine
     },
   },
   link: {
@@ -242,13 +290,19 @@ const STEPS = {
       data.renamed = []; data.skipped = [];
       for (const it of c.rec.plan.history) {
         if (lst(path.join(it.projects, it.to))) { data.skipped.push(it); continue; }
+        const e = { ...it, state: 'pending' };
+        data.renamed.push(e); c.save(); // on the record BEFORE the rename: a crash in between leaves a trace to undo from
+        if (c.hooks.beforeRename) c.hooks.beforeRename(it);
         renameGuarded(path.join(it.projects, it.from), path.join(it.projects, it.to), [it.projects]);
-        data.renamed.push(it); c.save();
+        e.state = 'renamed'; c.save();
       }
     },
     undo(c, data) {
       for (const it of [...(data.renamed || [])].reverse()) {
-        if (lst(path.join(it.projects, it.to)) && !lst(path.join(it.projects, it.from))) renameGuarded(path.join(it.projects, it.to), path.join(it.projects, it.from), [it.projects]);
+        const a = path.join(it.projects, it.to); const b = path.join(it.projects, it.from);
+        if (lst(a) && !lst(b)) renameGuarded(a, b, [it.projects]);
+        else if (lst(b) && !lst(a)) continue; // already back, or a pending item whose rename never ran
+        else { c.warnings.push({ id: 'UNDO_HIST_SKIPPED', vars: { dir: it.projects, from: it.to } }); c.notRestored.push(`${it.projects}/${it.to}`); }
       }
     },
   },
@@ -257,18 +311,23 @@ const STEPS = {
       data.files = [];
       let n = 0;
       for (const it of c.rec.plan.claudeJson) {
-        const raw = fs.readFileSync(it.file);
-        const obj = JSON.parse(raw.toString('utf8'));
-        const keys = keyMap(obj, c.rec.from, c.rec.to);
-        if (!keys.length) continue;
-        const backup = path.join(adoptDir(c.env), `${c.rec.id}.${n++}.claude.json.bak`);
-        writeGuarded(backup, raw, [adoptDir(c.env)], { mode: 0o600 });
-        const entry = { file: it.file, backup, shaBefore: sha(raw), keys, shaAfter: null };
-        data.files.push(entry); c.save();
-        for (const k of keys) obj.projects[k.to] = JSON.parse(JSON.stringify(obj.projects[k.from]));
-        const text = JSON.stringify(obj, null, raw.includes(0x0a) ? 2 : 0) + (raw[raw.length - 1] === 0x0a ? '\n' : '');
-        writeGuarded(it.file, text, [path.dirname(it.file)]);
-        entry.shaAfter = sha(fs.readFileSync(it.file)); c.save();
+        // Another assistant session outside the folder may write this same file at any time: read, merge, and look again just
+        // before the swap; if it changed in between, merge again from the new content (3 tries), else give up and let the caller undo.
+        let entry = null;
+        for (let attempt = 1; ; attempt++) {
+          const raw = fs.readFileSync(it.file);
+          const obj = JSON.parse(raw.toString('utf8'));
+          const keys = keyMap(obj, c.rec.from, c.rec.to);
+          if (!keys.length) break;
+          if (!entry) { entry = { file: it.file, backup: path.join(adoptDir(c.env), `${c.rec.id}.${n++}.claude.json.bak`), shaBefore: null, keys, shaAfter: null }; data.files.push(entry); }
+          writeGuarded(entry.backup, raw, [adoptDir(c.env)], { mode: 0o600 });
+          entry.shaBefore = sha(raw); entry.keys = keys; c.save();
+          for (const k of keys) obj.projects[k.to] = JSON.parse(JSON.stringify(obj.projects[k.from]));
+          const text = JSON.stringify(obj, null, raw.includes(0x0a) ? 2 : 0) + (raw[raw.length - 1] === 0x0a ? '\n' : '');
+          if (c.hooks && c.hooks.beforeSwap) c.hooks.beforeSwap(it.file, attempt);
+          if (sha(fs.readFileSync(it.file)) === entry.shaBefore) { writeGuarded(it.file, text, [path.dirname(it.file)]); entry.shaAfter = sha(fs.readFileSync(it.file)); c.save(); break; }
+          if (attempt >= 3) throw new Error(`${it.file} keeps changing while it is being updated (another session is writing it)`);
+        }
       }
     },
     undo(c, data) {
@@ -281,10 +340,10 @@ const STEPS = {
     },
   },
 };
-export const STEP_ORDER = ['move', 'link', 'worktrees', 'history', 'claudejson'];
+export const STEP_ORDER = ['move', 'worktrees', 'link', 'history', 'claudejson']; // repair BEFORE the link: while the old path still resolves git thinks nothing is broken and keeps the old pointers
 
-function newContext(rec, env, file) {
-  const c = { rec, env, warnings: [], file, save() { writeGuarded(file, `${JSON.stringify(rec, null, 2)}\n`, [adoptDir(env)]); } };
+function newContext(rec, env, file, hooks = {}) {
+  const c = { rec, env, hooks, warnings: [], notRestored: [], file, save() { writeGuarded(file, `${JSON.stringify(rec, null, 2)}\n`, [adoptDir(env)]); } };
   return c;
 }
 
@@ -307,14 +366,14 @@ export function applyPlan(plan, { env = process.env, hooks = {} } = {}) {
   if (plan.refusals.length) { const r = plan.refusals[0]; throw new AdoptError(r.id, EXIT.REFUSED, r.vars); }
   const id = stamp(new Date());
   const file = path.join(adoptDir(env), `${id}.json`);
-  const rec = { schema: RECORD_SCHEMA, id, createdAt: new Date().toISOString(), state: 'running', from: plan.from, to: plan.to, plan: { repos: plan.repos, linked: plan.linked, history: plan.history, claudeJson: plan.claudeJson }, steps: [] };
-  const c = newContext(rec, env, file);
+  const rec = { schema: RECORD_SCHEMA, id, createdAt: new Date().toISOString(), state: 'running', from: plan.from, to: plan.to, plan: { repos: plan.repos, linked: plan.linked, history: plan.history, historySkipped: plan.historySkipped || [], historyUndecided: plan.historyUndecided || [], claudeJson: plan.claudeJson }, steps: [] };
+  const c = newContext(rec, env, file, hooks);
   c.save();
   for (const name of STEP_ORDER) {
     const entry = { name, status: 'started', data: {} };
     try {
+      rec.steps.push(entry); c.save(); // the step is on the record before it runs
       if (hooks.before) hooks.before(name);
-      rec.steps.push(entry); c.save();
       STEPS[name].do(c, entry.data);
       entry.status = 'done'; c.save();
     } catch (x) {
@@ -327,7 +386,12 @@ export function applyPlan(plan, { env = process.env, hooks = {} } = {}) {
     }
   }
   rec.state = 'done'; c.save();
-  return { file, record: rec };
+  const hist = rec.steps.find((x) => x.name === 'history');
+  const notes = [
+    ...[...(plan.historySkipped || []), ...((hist && hist.data.skipped) || [])].map((it) => ({ id: 'HIST_SKIPPED_NOW', vars: { dir: it.projects, from: it.from, to: it.to } })),
+    ...(plan.historyUndecided || []).map((u) => ({ id: 'HIST_UNDECIDED', vars: { dir: u.projects, from: u.name } })),
+  ];
+  return { file, record: rec, notes };
 }
 
 // ---- undo -----------------------------------------------------------------------------------------------------------
@@ -350,7 +414,7 @@ export function undoPlan(arg, env = process.env) {
     if (linkOk && !(l && l.isSymbolicLink())) throw new AdoptError('UNDO_NOT_LINK', EXIT.REFUSED, { path: rec.from });
     if (!lst(rec.to)) throw new AdoptError('UNDO_DEST_MISSING', EXIT.REFUSED, { path: rec.to });
     const p = processesIn(rec.to);
-    if (p.list.length) throw new AdoptError('LIVE_PROCESS', EXIT.REFUSED, { n: p.list.length, path: rec.to, list: p.list.map((x) => `${x.pid} ${x.cmd}`).join(', ') });
+    const pr = procRefusal(p, rec.to); if (pr) throw new AdoptError(pr.id, EXIT.REFUSED, pr.vars);
   }
   return { file, rec, steps: [...rec.steps].reverse().filter((s) => s.status !== 'undone').map((s) => s.name) };
 }
@@ -359,6 +423,10 @@ export function applyUndo(arg, { env = process.env } = {}) {
   const { file, rec, steps } = undoPlan(arg, env);
   const c = newContext(rec, env, file);
   const failed = unwind(c, rec.steps);
+  if (!failed.length && c.notRestored.length) {
+    rec.state = 'undo-incomplete'; c.save();
+    const e = new AdoptError('UNDO_INCOMPLETE', EXIT.FAILED, { what: c.notRestored.join('; '), record: file }); e.warnings = c.warnings; throw e;
+  }
   if (failed.length) { rec.state = 'undo-failed'; c.save(); throw new AdoptError('FAILED_PARTIAL', EXIT.FAILED, { what: failed.map((f) => f.step).join(', '), record: file }); }
   rec.state = 'undone'; rec.undoneAt = new Date().toISOString(); c.save();
   return { file, record: rec, steps, warnings: c.warnings };

@@ -42,15 +42,45 @@ const M = {
     'Recusado: {n} processo(s) em execução têm a pasta de trabalho dentro de {path} ({list}). Feche essas sessões e rode de novo.',
     'Rechazado: {n} proceso(s) en ejecución tienen su carpeta de trabajo dentro de {path} ({list}). Cierra esas sesiones y vuelve a ejecutar.',
   ],
+  LIVE_PROCESS_SHELL: [
+    'Refused: your own shell (or the program that started this command) is inside {path} ({list}). Run it from outside the folder, for example from your home folder with the full path.',
+    'Recusado: o seu próprio terminal (ou o programa que iniciou este comando) está dentro de {path} ({list}). Rode de fora da pasta, por exemplo da sua pasta pessoal com o caminho completo.',
+    'Rechazado: tu propia terminal (o el programa que inició este comando) está dentro de {path} ({list}). Ejecútalo desde fuera de la carpeta, por ejemplo desde tu carpeta personal con la ruta completa.',
+  ],
+  H_UNDECIDED: [
+    'History folders that may belong to a subfolder but name no working folder (left as they are, decide by hand):',
+    'Pastas de histórico que podem ser de uma subpasta mas não dizem a pasta de trabalho (ficam como estão, decida à mão):',
+    'Carpetas de historial que quizá son de una subcarpeta pero no indican la carpeta de trabajo (se quedan como están, decide a mano):',
+  ],
+  HIST_UNDECIDED: [
+    '  undecided: {dir}/{from}',
+    '  indecisa: {dir}/{from}',
+    '  sin decidir: {dir}/{from}',
+  ],
+  HIST_SKIPPED_NOW: [
+    'History folder not renamed, the new name already exists: {dir}/{from} (kept as it was)',
+    'Pasta de histórico não renomeada, o nome novo já existe: {dir}/{from} (ficou como estava)',
+    'Carpeta de historial no renombrada, el nombre nuevo ya existe: {dir}/{from} (quedó como estaba)',
+  ],
+  UNDO_HIST_SKIPPED: [
+    'History folder NOT restored (both names exist or neither does): {dir}/{from}. Check it by hand.',
+    'Pasta de histórico NÃO restaurada (os dois nomes existem ou nenhum existe): {dir}/{from}. Confira à mão.',
+    'Carpeta de historial NO restaurada (existen los dos nombres o ninguno): {dir}/{from}. Revísala a mano.',
+  ],
+  UNDO_INCOMPLETE: [
+    'Undo incomplete, these were not put back: {what}. Record: {record}',
+    'Desfazer incompleto, estes não voltaram: {what}. Registro: {record}',
+    'Deshacer incompleto, estos no volvieron: {what}. Registro: {record}',
+  ],
   H_DRY: ['[dry-run] nothing was written.', '[simulação] nada foi gravado.', '[simulacro] no se escribió nada.'],
   H_MOVE: ['Move: {from} -> {to} (same file system: {same})', 'Mover: {from} -> {to} (mesmo sistema de arquivos: {same})', 'Mover: {from} -> {to} (mismo sistema de archivos: {same})'],
   YES: ['yes', 'sim', 'sí'],
   NO: ['no', 'não', 'no'],
   H_LINK: ['Link: {from} -> {to} (the old path keeps working)', 'Link: {from} -> {to} (o caminho antigo continua funcionando)', 'Enlace: {from} -> {to} (la ruta antigua sigue funcionando)'],
   H_WT: [
-    'Worktrees outside the folder, repaired with `git worktree repair` and checked with `git status`:',
-    'Worktrees fora da pasta, reparados com `git worktree repair` e conferidos com `git status`:',
-    'Worktrees fuera de la carpeta, reparados con `git worktree repair` y comprobados con `git status`:',
+    'Worktrees of the repositories in the folder (inside or outside it), repaired with `git worktree repair` and checked one by one:',
+    'Worktrees dos repositórios da pasta (dentro ou fora dela), reparados com `git worktree repair` e conferidos um a um:',
+    'Worktrees de los repositorios de la carpeta (dentro o fuera de ella), reparados con `git worktree repair` y comprobados uno a uno:',
   ],
   H_LINKED: [
     'Repositories inside the folder that are linked worktrees of a repository outside it (repaired the same way):',

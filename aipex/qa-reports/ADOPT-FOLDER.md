@@ -27,3 +27,21 @@ Verdict: delivered for review. Author: Claude Sonnet 5.5 (worker). Branch `w/ado
 - History encoding: every non-alphanumeric, non-`-` character becomes `-` (covers `/` and `.`). Subfolder history is accepted only when the `cwd` in its first `.jsonl` is inside the folder.
 - Settings files undone only when their hash is still the one written; otherwise left and reported (R7).
 - Not done: the real machine (64 GB folder, 15 worktrees) was not touched; processes are not checked off Linux; a running assistant keeps its cached path (close sessions first); `.claude.json` is rewritten with `JSON.stringify` (key order kept, formatting normalised to 2 spaces if the original was multi-line).
+
+## Round 2 (QA findings, all fixed)
+
+Each fix has a test that fails on the round 1 code (run against a clean checkout of `e7693fa`) and passes now.
+
+1. Worktrees inside the folder (`repo/.worktrees/w1`): every repository with more than one worktree is planned and repaired, from the new place, with the list read from git; the step now runs BEFORE the link, because while the old path still resolves git thinks nothing is broken and keeps the old pointers. Each worktree is then checked without the link: `rev-parse --git-dir` and `--show-toplevel` work, no pointer goes through the old path, `worktree prune -n` lists nothing.
+2. History of subfolders: `cwd` is looked for line by line in every `.jsonl` (up to 50 files, 64 MiB each); what has none is `undecided`, listed in the dry run and in the apply output, never touched.
+3. `projects` reachable through a link is planned once (by real path); skipped items show in text and `--json`, in the dry run and after applying.
+4. `.claude.json`: read again right before the swap, merge redone up to 3 times, then abort and undo (the other session's writes are kept).
+5. Undo: an item that cannot be put back is a warning and the exit is 1 (`undo-incomplete`); the undo asks git for the worktrees again.
+6. History items are written to the record as `pending` before the rename.
+7. `git status` replaced by `rev-parse`; running from inside the folder gets its own message ("run it from outside").
+8. New tests: repo with only inner worktrees; nested repo with external plus inner worktree; `linked` real case; `CROSS_FS` (injected device ids) and `DEST_PARENT_MISSING`; `projects` as a link; record before execution.
+
+Mutations (each shown failing, then reverted): deleting the `linked` loop in `repairAll` fails "linked real case"; deleting the `c.save()` that records a step before it runs fails "record is written before each step".
+
+Order change worth knowing: the steps are now `move, worktrees, link, history, claudejson` (R5 in the spec).
+

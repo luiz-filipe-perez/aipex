@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cli } from '../scripts/adopt.mjs';
-import { encodePath } from '../scripts/lib/adopt-core.mjs';
+import { encodePath, buildPlan } from '../scripts/lib/adopt-core.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GITENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -103,7 +103,7 @@ test('R5 apply, then R7 undo restores the original tree', () => {
     const rec = fs.readdirSync(path.join(f.home, '.aipex', 'adopt')).filter((n) => n.endsWith('.json'));
     assert.equal(rec.length, 1);
     const recFile = path.join(f.home, '.aipex', 'adopt', rec[0]);
-    assert.deepEqual(JSON.parse(fs.readFileSync(recFile, 'utf8')).steps.map((s) => [s.name, s.status]), ['move', 'link', 'worktrees', 'history', 'claudejson'].map((n) => [n, 'done']));
+    assert.deepEqual(JSON.parse(fs.readFileSync(recFile, 'utf8')).steps.map((s) => [s.name, s.status]), ['move', 'worktrees', 'link', 'history', 'claudejson'].map((n) => [n, 'done']));
     const dry = f.run(['--undo', recFile, '--dry-run']);
     assert.equal(dry.code, 0);
     assert.ok(fs.lstatSync(f.from).isSymbolicLink(), 'undo dry run changed something');
@@ -223,5 +223,227 @@ test('R9 the text speaks en, pt and es, and the JSON error carries all three', (
     assert.equal(j.errors[0].id, 'DEST_EXISTS');
     for (const k of ['message_en', 'message_pt', 'message_es']) assert.ok(j.errors[0][k]);
     assert.equal(j.command, 'adopt');
+  } finally { f.done(); }
+});
+
+// ---- round 2 (QA findings) ------------------------------------------------------------------------------------------
+const readRecord = (home) => { const d = path.join(home, '.aipex', 'adopt'); const n = fs.readdirSync(d).filter((x) => x.endsWith('.json')).sort().pop(); return { file: path.join(d, n), rec: JSON.parse(fs.readFileSync(path.join(d, n), 'utf8')) }; };
+const gitOk = (cwd, ...a) => spawnSync('git', ['-C', cwd, ...a], { encoding: 'utf8', env: { PATH, ...GITENV } });
+/** A folder whose only repository keeps its worktree INSIDE the folder. */
+function innerFixture() {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-adopt-in-')));
+  const from = path.join(home, 'aipe-work'); const repo = path.join(from, 'repo-a');
+  fs.mkdirSync(repo, { recursive: true });
+  git(home, 'init', '-q', repo); fs.writeFileSync(path.join(repo, 'f'), 'x'); git(repo, 'add', '.'); git(repo, 'commit', '-q', '-m', 'i');
+  for (const n of ['wt1', 'wt2']) git(repo, 'worktree', 'add', '-q', path.join(repo, '.worktrees', n), '-b', n);
+  const env = { PATH, HOME: home, USERPROFILE: home, AIPEX_LANG: 'en', ...GITENV };
+  const run = (args, hooks) => { const out = []; const errs = []; const code = cli(args, { log: (x) => out.push(x), err: (x) => errs.push(x), env, hooks }); return { code, out: out.join('\n'), err: errs.join('\n') }; };
+  return { home, from, to: path.join(home, 'aipex-work'), repo, env, run, done: () => fs.rmSync(home, { recursive: true, force: true }) };
+}
+
+test('R5 worktrees INSIDE the folder are repaired too: they work and survive a prune once the link is gone', () => {
+  const f = innerFixture();
+  try {
+    const plan = JSON.parse(f.run([f.from, '--dry-run', '--json']).out).data.plan;
+    assert.deepEqual(plan.repos.map((r) => [r.repo, r.external, r.all.sort()]), [['repo-a', [], [path.join(f.repo, '.worktrees', 'wt1'), path.join(f.repo, '.worktrees', 'wt2')]]]);
+    assert.equal(f.run([f.from]).code, 0);
+    fs.unlinkSync(f.from); // the person removes the old link later: nothing may depend on it
+    for (const n of ['wt1', 'wt2']) {
+      const w = path.join(f.to, 'repo-a', '.worktrees', n);
+      assert.equal(gitOk(w, 'status', '--porcelain').status, 0, n);
+      assert.ok(fs.readFileSync(path.join(w, '.git'), 'utf8').includes(f.to), n);
+    }
+    const pr = gitOk(path.join(f.to, 'repo-a'), 'worktree', 'prune', '-n', '-v');
+    assert.equal(`${pr.stdout}${pr.stderr}`.trim(), '', 'a prune would erase worktree metadata');
+  } finally { f.done(); }
+});
+
+test('R5 a nested repository with an external worktree and a worktree inside are both repaired', () => {
+  const f = fixture();
+  try {
+    const nested = path.join(f.from, 'tools', 'lib');
+    fs.writeFileSync(path.join(nested, 'n'), 'n'); git(nested, 'add', '.'); git(nested, 'commit', '-q', '-m', 'i');
+    const ext = path.join(f.home, 'wt-nested'); git(nested, 'worktree', 'add', '-q', ext, '-b', 'nb');
+    const inn = path.join(nested, '.wts', 'in'); git(nested, 'worktree', 'add', '-q', inn, '-b', 'nin');
+    assert.equal(f.run([f.from]).code, 0);
+    fs.unlinkSync(f.from);
+    for (const w of [f.wt, ext, path.join(f.to, 'tools', 'lib', '.wts', 'in')]) assert.equal(gitOk(w, 'status', '--porcelain').status, 0, w);
+    assert.match(git(path.join(f.to, 'tools', 'lib'), 'worktree', 'list', '--porcelain'), new RegExp(`worktree ${ext}`));
+  } finally { f.done(); }
+});
+
+test('R5 a folder that is itself a linked worktree of a repository outside is repaired (real case), also after the link is gone', () => {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-adopt-lk-')));
+  try {
+    const main = path.join(home, 'repo-main'); fs.mkdirSync(main);
+    git(home, 'init', '-q', main); fs.writeFileSync(path.join(main, 'f'), 'x'); git(main, 'add', '.'); git(main, 'commit', '-q', '-m', 'i');
+    const from = path.join(home, 'aipe-work'); fs.mkdirSync(from);
+    const wt = path.join(from, 'wt1'); git(main, 'worktree', 'add', '-q', wt, '-b', 'w');
+    const env = { PATH, HOME: home, USERPROFILE: home, AIPEX_LANG: 'en', ...GITENV };
+    const run = (args) => { const out = []; const errs = []; const code = cli(args, { log: (x) => out.push(x), err: (x) => errs.push(x), env }); return { code, out: out.join('\n'), err: errs.join('\n') }; };
+    const plan = JSON.parse(run([from, '--dry-run', '--json']).out).data.plan;
+    assert.deepEqual(plan.linked, [{ repo: 'wt1', main }]);
+    assert.equal(run([from]).code, 0);
+    fs.unlinkSync(from);
+    const to = path.join(home, 'aipex-work');
+    assert.equal(gitOk(path.join(to, 'wt1'), 'status', '--porcelain').status, 0);
+    assert.match(git(main, 'worktree', 'list', '--porcelain'), new RegExp(`worktree ${path.join(to, 'wt1')}\\n`), 'the main repository still remembers the old path');
+    assert.equal(`${gitOk(main, 'worktree', 'prune', '-n', '-v').stderr}`.trim(), '');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test('R4 refuses a destination whose folder is missing and a move across file systems, both listed by the dry run', () => {
+  const f = fixture();
+  try {
+    const miss = f.run([f.from, '--to', path.join(f.home, 'nope', 'aipex-work')]);
+    assert.equal(miss.code, 12); assert.ok(miss.err.includes(path.join(f.home, 'nope')));
+    assert.equal(f.run([f.from, '--to', path.join(f.home, 'nope', 'aipex-work'), '--dry-run', '--json']).code, 12);
+    const plan = buildPlan({ folder: f.from, env: f.env, cwd: f.home, devOf: (p) => (p === f.from ? 1 : 2) });
+    assert.equal(plan.sameFs, false);
+    assert.deepEqual(plan.refusals.map((r) => r.id), ['CROSS_FS']);
+  } finally { f.done(); }
+});
+
+test('R2 a history folder reached through a linked `projects` is planned once', () => {
+  const f = fixture();
+  try {
+    const second = path.join(f.home, '.claude-y'); fs.mkdirSync(second); fs.symlinkSync(f.proj, path.join(second, 'projects'));
+    const plan = JSON.parse(f.run([f.from, '--dry-run', '--json']).out).data.plan;
+    assert.equal(plan.history.length, 2); assert.deepEqual(plan.historySkipped, []);
+    assert.equal(f.run([f.from]).code, 0);
+    assert.deepEqual(fs.readdirSync(f.proj).sort(), [`${f.enc}-2`, encodePath(f.to), `${encodePath(f.to)}-tools`].sort());
+  } finally { f.done(); }
+});
+
+test('R2 a skipped history item is shown in the dry run (text and JSON) and again when applied', () => {
+  const f = fixture();
+  try {
+    fs.mkdirSync(path.join(f.proj, encodePath(f.to)));
+    const d = f.run([f.from, '--dry-run']).out;
+    assert.ok(d.includes(`skipped, the new name already exists: ${f.proj}/${f.enc}`), d);
+    assert.deepEqual(JSON.parse(f.run([f.from, '--dry-run', '--json']).out).data.plan.historySkipped.map((x) => x.from), [f.enc]);
+    const a = f.run([f.from]);
+    assert.ok(a.out.includes('not renamed') && a.out.includes(f.enc), a.out);
+    const j = JSON.parse(f.run(['--undo', readRecord(f.home).file, '--json']).out); assert.equal(j.ok, true);
+  } finally { f.done(); }
+});
+
+test('R2 history of a subfolder is found even when the first lines of the first file have no cwd, and what cannot be decided is listed', () => {
+  const f = fixture();
+  try {
+    const sub = path.join(f.proj, `${f.enc}-tools`);
+    fs.writeFileSync(path.join(sub, 'a.jsonl'), `${JSON.stringify({ type: 'snapshot', blob: 'y'.repeat(200000) })}\n`); // huge line, no cwd
+    fs.writeFileSync(path.join(sub, 's.jsonl'), `${JSON.stringify({ type: 'snapshot', blob: 'y'.repeat(70000) })}\n${JSON.stringify({ cwd: path.join(f.from, 'tools') })}\n`);
+    const empty = path.join(f.proj, `${f.enc}-tools-x`); fs.mkdirSync(empty); fs.writeFileSync(path.join(empty, 's.jsonl'), '{"type":"x"}\n');
+    const plan = JSON.parse(f.run([f.from, '--dry-run', '--json']).out).data.plan;
+    assert.ok(plan.history.some((h) => h.from === `${f.enc}-tools`), 'the subfolder history was lost');
+    assert.deepEqual(plan.historyUndecided, [{ projects: f.proj, name: `${f.enc}-tools-x` }]);
+    assert.ok(f.run([f.from, '--dry-run']).out.includes(`undecided: ${f.proj}/${f.enc}-tools-x`));
+    const a = f.run([f.from]);
+    assert.equal(a.code, 0); assert.ok(a.out.includes(`undecided: ${f.proj}/${f.enc}-tools-x`), a.out);
+    assert.ok(fs.existsSync(empty), 'an undecided folder is never touched');
+  } finally { f.done(); }
+});
+
+test('R5 the settings file is read again just before the swap: a concurrent write is merged, not lost', () => {
+  const f = fixture();
+  try {
+    const file = path.join(f.home, '.claude-x', '.claude.json');
+    const r = f.run([f.from], { beforeSwap: (fl, attempt) => { if (attempt === 1) { const j = JSON.parse(fs.readFileSync(fl, 'utf8')); j.other = 'kept'; fs.writeFileSync(fl, JSON.stringify(j, null, 2)); } } });
+    assert.equal(r.code, 0, r.err);
+    const cur = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(cur.other, 'kept'); assert.deepEqual(cur.projects[f.to], { a: 1 });
+    const u = f.run(['--undo', readRecord(f.home).file]);
+    assert.equal(u.code, 0, u.err);
+  } finally { f.done(); }
+});
+
+test('R5 a settings file that keeps changing aborts the adoption and undoes it, keeping the other session\'s writes', () => {
+  const f = fixture();
+  try {
+    const file = path.join(f.home, '.claude-x', '.claude.json');
+    const r = f.run([f.from], { beforeSwap: (fl, attempt) => { const j = JSON.parse(fs.readFileSync(fl, 'utf8')); j.n = attempt; fs.writeFileSync(fl, JSON.stringify(j, null, 2)); } });
+    assert.equal(r.code, 1); assert.ok(r.err.includes('keeps changing'), r.err);
+    assert.ok(fs.lstatSync(f.from).isDirectory() && !fs.lstatSync(f.from).isSymbolicLink());
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).n, 3);
+    assert.ok(!Object.hasOwn(JSON.parse(fs.readFileSync(file, 'utf8')).projects, f.to));
+    assert.equal(git(f.wt, 'status', '--porcelain'), '');
+  } finally { f.done(); }
+});
+
+test('R5 the record is written before each step and before each history rename', () => {
+  const f = fixture();
+  try {
+    const seen = [];
+    const snap = () => readRecord(f.home).rec;
+    const r = f.run([f.from], {
+      before: (step) => { const rec = snap(); seen.push([step, rec.state, rec.steps.map((s) => `${s.name}:${s.status}`).join(',')]); },
+      beforeRename: (it) => { const h = snap().steps.find((s) => s.name === 'history'); seen.push(['rename', it.from, h.data.renamed.map((x) => `${x.from}:${x.state}`).join(',')]); },
+    });
+    assert.equal(r.code, 0, r.err);
+    assert.deepEqual(seen[0], ['move', 'running', 'move:started']);
+    assert.deepEqual(seen[1], ['worktrees', 'running', 'move:done,worktrees:started']);
+    const ren = seen.filter((x) => x[0] === 'rename');
+    assert.equal(ren.length, 2);
+    assert.ok(ren[0][2].endsWith(`${ren[0][1]}:pending`), ren[0][2]);
+  } finally { f.done(); }
+});
+
+test('R5 a crash between recording a history rename and doing it is undone cleanly', () => {
+  const f = fixture();
+  try {
+    const before = treeHash(f.home, volatile);
+    const r = f.run([f.from], { beforeRename: () => { throw new Error('crash'); } });
+    assert.equal(r.code, 1);
+    assert.equal(treeHash(f.home, volatile), before);
+    assert.ok(r.err.includes('crash'));
+  } finally { f.done(); }
+});
+
+test('R7 undo reports what it could not put back and exits non-zero (history names both taken)', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.run([f.from]).code, 0);
+    fs.mkdirSync(path.join(f.proj, f.enc)); fs.writeFileSync(path.join(f.proj, f.enc, 'mine'), 'x'); // the old name was reused meanwhile
+    const u = f.run(['--undo', readRecord(f.home).file]);
+    assert.equal(u.code, 1);
+    assert.ok(u.err.includes('NOT restored') && u.err.includes(path.join(f.proj, encodePath(f.to))), u.err);
+    assert.equal(fs.readFileSync(path.join(f.proj, f.enc, 'mine'), 'utf8'), 'x', 'the person\'s folder was not touched');
+    assert.equal(readRecord(f.home).rec.state, 'undo-incomplete');
+    assert.ok(!fs.lstatSync(f.from).isSymbolicLink(), 'the rest was undone');
+  } finally { f.done(); }
+});
+
+test('R7 undo fails (non-zero) when the folder cannot move back', () => {
+  const f = fixture();
+  try {
+    assert.equal(f.run([f.from]).code, 0);
+    const rec = readRecord(f.home).file;
+    fs.unlinkSync(f.from); fs.mkdirSync(f.from); // something else took the old path
+    const u = f.run(['--undo', rec]);
+    assert.notEqual(u.code, 0, u.out + u.err);
+    assert.ok(fs.existsSync(f.to), 'the adopted folder stays where it is');
+  } finally { f.done(); }
+});
+
+test('R7 undo asks git for the worktrees again: one created after the adoption is repaired too', () => {
+  const f = innerFixture();
+  try {
+    assert.equal(f.run([f.from]).code, 0);
+    const late = path.join(f.to, 'repo-a', '.worktrees', 'late'); git(path.join(f.to, 'repo-a'), 'worktree', 'add', '-q', late, '-b', 'late');
+    assert.equal(f.run(['--undo', readRecord(f.home).file]).code, 0);
+    assert.equal(gitOk(path.join(f.from, 'repo-a', '.worktrees', 'late'), 'status', '--porcelain').status, 0);
+    assert.equal(`${gitOk(path.join(f.from, 'repo-a'), 'worktree', 'prune', '-n', '-v').stderr}`.trim(), '');
+    assert.ok(fs.readFileSync(path.join(f.from, 'repo-a', '.worktrees', 'late', '.git'), 'utf8').includes(f.from));
+  } finally { f.done(); }
+});
+
+test('R4 run from inside the folder, the refusal says so and asks to run it from outside', () => {
+  const f = fixture();
+  try {
+    const script = path.join(ROOT, 'scripts', 'adopt.mjs');
+    const r = spawnSync('sh', ['-c', `"${process.execPath}" "${script}" . --dry-run; true`], { cwd: f.from, env: f.env, encoding: 'utf8' });
+    assert.ok(/outside the folder/.test(r.stdout + r.stderr), r.stdout + r.stderr);
+    assert.ok(/shell/.test(r.stdout));
   } finally { f.done(); }
 });

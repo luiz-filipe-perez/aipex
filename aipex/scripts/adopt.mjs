@@ -30,9 +30,10 @@ export function planLines(p, l) {
   const t = (id, v) => adoptText(id, l, v);
   const out = [t('H_DRY'), t('H_MOVE', { from: p.from, to: p.to, same: yn(p.sameFs, l) }), t('H_LINK', { from: p.from, to: p.to }), ''];
   const group = (head, rows) => { out.push(t(head)); if (rows.length) out.push(...rows); else out.push(t('NONE')); out.push(''); };
-  group('H_WT', p.repos.flatMap((r) => r.external.map((w) => `  ${r.repo}: ${w}`)));
+  group('H_WT', p.repos.flatMap((r) => r.all.map((w) => `  ${r.repo}: ${w}`)));
   group('H_LINKED', p.linked.map((r) => `  ${r.repo}: ${r.main}`));
   group('H_HIST', [...p.history.map((h) => `  ${h.projects}: ${h.from} -> ${h.to}`), ...p.historySkipped.map((h) => t('HIST_SKIP', { dir: h.projects, from: h.from }))]);
+  if (p.historyUndecided && p.historyUndecided.length) group('H_UNDECIDED', p.historyUndecided.map((u) => t('HIST_UNDECIDED', { dir: u.projects, from: u.name })));
   group('H_CJSON', p.claudeJson.map((c) => `  ${c.file}: ${t('KEYS', { n: c.keys.length })}`));
   group('H_REFS', p.references.map((r) => `  ${r.file}: ${r.count}`));
   if (!p.processes.checked) out.push(t('H_PROC'), t('PROC_UNCHECKED'), '');
@@ -50,8 +51,9 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     const id = e instanceof AdoptError ? e.id : 'ADOPT_ERROR';
     const vars = e instanceof AdoptError ? e.vars : {};
     const code = e instanceof AdoptError ? e.exit : 1;
-    if (json) emit(false, e && e.record ? { record: e.file } : null, [{ id, ...(e instanceof AdoptError ? adoptMessage(id, vars) : { message_en: e.message, message_pt: e.message, message_es: e.message }) }]);
-    else err(e instanceof AdoptError ? adoptText(id, lang, vars) : e.message);
+    const ws = (e && e.warnings) || [];
+    if (json) emit(false, e && e.record ? { record: e.file } : null, [{ id, ...(e instanceof AdoptError ? adoptMessage(id, vars) : { message_en: e.message, message_pt: e.message, message_es: e.message }) }], ws.map((w) => ({ id: w.id, ...adoptMessage(w.id, w.vars) })));
+    else { for (const w of ws) err(adoptText(w.id, lang, w.vars)); err(e instanceof AdoptError ? adoptText(id, lang, vars) : e.message); }
     return code;
   };
   if (!o) return fail(new AdoptError('USAGE', EXIT.USAGE));
@@ -75,8 +77,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
       return plan.refusals.length ? EXIT.REFUSED : 0;
     }
     const r = applyPlan(plan, { env, hooks });
-    if (json) emit(true, { record: r.file, from: r.record.from, to: r.record.to }, []);
-    else log(adoptText('APPLIED', lang, { from: r.record.from, to: r.record.to, record: r.file }));
+    if (json) emit(true, { record: r.file, from: r.record.from, to: r.record.to }, [], r.notes.map((w) => ({ id: w.id, ...adoptMessage(w.id, w.vars) })));
+    else { log(adoptText('APPLIED', lang, { from: r.record.from, to: r.record.to, record: r.file })); for (const w of r.notes) log(adoptText(w.id, lang, w.vars)); }
     return 0;
   } catch (e) {
     if (e instanceof AdoptError && e.id === 'FAILED' ) { /* fallthrough to fail */ }
