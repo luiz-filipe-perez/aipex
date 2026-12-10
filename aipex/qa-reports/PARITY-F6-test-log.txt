@@ -1,0 +1,111 @@
+# Node 24
+e before and after migrate (68.138846ms)
+✔ 039 R1: a layout file the gated commands cannot read is pending in status too (one reader) (27.53962ms)
+✔ 039 cause 1: two workspaces make status and route disagree, exactly as F10 did (19.579597ms)
+✔ 039 R3: LAYOUT_OLD always carries the message and the command (1.412894ms)
+✔ 040 R3: the six commands share one first sentence when there is no terminal (4.098346ms)
+✔ 040 A4: config with no terminal exits 5 and its message starts with the shared sentence (11.192805ms)
+✔ 040 A4: pause with no terminal exits 5 and its message starts with the shared sentence (2.887315ms)
+✔ 040 A4: resume with no terminal exits 5 and its message starts with the shared sentence (1.3796ms)
+✔ 040 A4: init with no terminal exits 5 and its message starts with the shared sentence (2.24668ms)
+✔ 040 A4: account with no terminal exits 5 and its message starts with the shared sentence (1.757453ms)
+✔ 040 A4: catalog with no terminal exits 5 and its message starts with the shared sentence (5.182788ms)
+✔ 040 A4: route with no terminal exits 5 and its message starts with the shared sentence (7.719633ms)
+✔ 040 R4: a gated dry run with no terminal says so in the JSON warnings and stores no token (9.462789ms)
+✔ 040 R5: NEEDS_YES in pt carries the reason in pt (9.700341ms)
+✔ 041 R5: SIGNAL_UNKNOWN and FAILURE_UNKNOWN list the valid values (6.789072ms)
+✔ 041 R6: agentistics prints its usage once (0.767298ms)
+✔ 041 R7: config show --effective is grouped under one heading per section (3.027649ms)
+✔ 041 R8: package --check says what was checked (116.085367ms)
+✔ 041 R9: global flags go after the command path; config-cmd commands are routed; install is not "unknown" (1.619551ms)
+✔ V1, V2, V19: off refuses record; workspace value.enabled exits 7; minSample < 10 exits 3; --yes exits 3 (12.614415ms)
+✔ V3, V4, V7, V16, V19, V21: approval token flow, hostile inputs, no defaults, 012 envelope (28.797122ms)
+✔ V5, V6, V20: deriveFromLedger follows prev chain, ignores journey, handles duplicates and dangling prev (1.442602ms)
+✔ V8, V9, V10, V22: median, compare, insufficient sample, --derived-only, caveats without saved or % (0.700666ms)
+✔ V13, V14, V15, V17, V23: 5000 limit + performance, delete, purge, doctor checks, purity (93.168032ms)
+✔ V13 concurrency: two child processes record at once without losing a line (167.966753ms)
+✔ V11 & V15: value-core is pure and only value.mjs touches user value path (4.963762ms)
+ℹ tests 1413
+ℹ suites 0
+ℹ pass 1413
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 223813.44666
+agentop run: cpu 3m35s over 3m45s wall (0.96 cores) · memory peak 654 MB of the 2.0 GB cap
+exit 0
+removed /home/luizperez/.cache/agentistics-throwaway/run-mxhsc9rb-tOMZsn
+
+# Node 18.20.8
+URE_UNKNOWN list the valid values
+  ---
+  duration_ms: 47.562474
+  ...
+# Subtest: 041 R6: agentistics prints its usage once
+ok 1403 - 041 R6: agentistics prints its usage once
+  ---
+  duration_ms: 2.792143
+  ...
+# Subtest: 041 R7: config show --effective is grouped under one heading per section
+ok 1404 - 041 R7: config show --effective is grouped under one heading per section
+  ---
+  duration_ms: 19.154228
+  ...
+# Subtest: 041 R8: package --check says what was checked
+ok 1405 - 041 R8: package --check says what was checked
+  ---
+  duration_ms: 449.692177
+  ...
+# Subtest: 041 R9: global flags go after the command path; config-cmd commands are routed; install is not "unknown"
+ok 1406 - 041 R9: global flags go after the command path; config-cmd commands are routed; install is not "unknown"
+  ---
+  duration_ms: 0.941846
+  ...
+# Subtest: V1, V2, V19: off refuses record; workspace value.enabled exits 7; minSample < 10 exits 3; --yes exits 3
+ok 1407 - V1, V2, V19: off refuses record; workspace value.enabled exits 7; minSample < 10 exits 3; --yes exits 3
+  ---
+  duration_ms: 43.639113
+  ...
+# Subtest: V3, V4, V7, V16, V19, V21: approval token flow, hostile inputs, no defaults, 012 envelope
+ok 1408 - V3, V4, V7, V16, V19, V21: approval token flow, hostile inputs, no defaults, 012 envelope
+  ---
+  duration_ms: 65.889836
+  ...
+# Subtest: V5, V6, V20: deriveFromLedger follows prev chain, ignores journey, handles duplicates and dangling prev
+ok 1409 - V5, V6, V20: deriveFromLedger follows prev chain, ignores journey, handles duplicates and dangling prev
+  ---
+  duration_ms: 1.614429
+  ...
+# Subtest: V8, V9, V10, V22: median, compare, insufficient sample, --derived-only, caveats without saved or %
+ok 1410 - V8, V9, V10, V22: median, compare, insufficient sample, --derived-only, caveats without saved or %
+  ---
+  duration_ms: 7.774153
+  ...
+# Subtest: V13, V14, V15, V17, V23: 5000 limit + performance, delete, purge, doctor checks, purity
+ok 1411 - V13, V14, V15, V17, V23: 5000 limit + performance, delete, purge, doctor checks, purity
+  ---
+  duration_ms: 302.767811
+  ...
+# Subtest: V13 concurrency: two child processes record at once without losing a line
+ok 1412 - V13 concurrency: two child processes record at once without losing a line
+  ---
+  duration_ms: 406.804823
+  ...
+# Subtest: V11 & V15: value-core is pure and only value.mjs touches user value path
+ok 1413 - V11 & V15: value-core is pure and only value.mjs touches user value path
+  ---
+  duration_ms: 16.572577
+  ...
+1..1413
+# tests 1413
+# suites 0
+# pass 1413
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 292528.775214
+agentop run: cpu 4m33s over 4m53s wall (0.93 cores) · memory peak 563 MB of the 2.0 GB cap
+exit 0
+removed /home/luizperez/.cache/agentistics-throwaway/run-mxhsh3s8-eDHa9S
