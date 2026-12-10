@@ -36,3 +36,15 @@ Left: Codex agent files and their effort are waiting for a live proof (F1 follow
 Probe of the QA (`probe.mjs`, throwaway HOME and workspaces): 56 PASS, 0 FAIL.
 
 Result: see the runner summaries in the final handback (Node 24 and Node 18, 0 fail, 0 skip).
+
+## Round 3 (QA of round 2: 1 "must", fixed, plus two optionals)
+
+- **Must, orphan shared skills with cursor, copilot or kimi.** Round 2 read "is Codex still installed?" from the instruction-file block, but cursor, copilot and kimi write the same block into the same `AGENTS.md`. Installing gemini with cursor and then uninstalling gemini printed a false "kept because another harness still uses them", and uninstalling cursor left the 8 `.agents/skills/aipex-*` for good; the order of names in one command changed the result. Now the source of truth is AIPEx's own record: a `users` field in the ownership manifest (`native-ownership.json`, written through the F2 layer under its lock), `{".agents/skills": ["codex", "gemini"]}`. A native harness is added on install and removed on uninstall; the shared skills go when no other native harness is left, where "other" excludes every harness of the same command, so the order does not matter. No instruction-file text is read any more.
+- **Migration.** A workspace set up by the previous version has no record. Then a native harness counts as still using the skills only if the manifest holds agent files of its own under that harness's agent folder; with none, the skills go. The first install after the upgrade seeds the record from the same rule plus the harness being installed. Limit: a Codex-only workspace from the old version has no files of its own (Codex agents are off), so uninstalling Gemini there removes the skills; the next Codex install records Codex.
+- **Optional 1 (hand-deleted GEMINI.md block).** Uninstalling codex no longer removes skills Gemini still uses: the record, not the block, decides. Test with `GEMINI.md` deleted.
+- **Optional 2 (uninstall dry pass).** Uninstall now runs the same dry pass as install over the whole native plan. A symlink, collision or edited file in any item is refused before the Markdown block or any agent is removed, so "Nothing was written" is true there. Test with `.agents/skills` as a symlink.
+- **Optional 3 (race between processes).** Not changed, registered: the F2 lock is taken per file, so a second process writing between the dry pass and the real pass can still make the sentence false.
+- Tests (`role-render.test.mjs`, through the real `install.mjs`): gemini with cursor, copilot and kimi in both orders, in separate commands and in one command, back to the exact original tree; codex+gemini and codex+copilot; hand-deleted block; a record-less (migrated) workspace; symlink refusal. Golden: only the three `native-ownership.json` hashes changed (the new field). Mutation (shown, then reverted): treating every native harness as "still in use" fails 7 tests including the gemini+cursor one.
+- Probes of the QA: `probe-r2.mjs` 33 PASS, 0 FAIL; `probe.mjs` 56 PASS, 0 FAIL.
+
+Result: see the runner summaries in the final handback.
