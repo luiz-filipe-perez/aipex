@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { inside, runtimeShell } from './paths.mjs';
+import { inside, runtimeShell, runtimeDir } from './paths.mjs';
 import { writeGuarded, removeGuarded, removeEmptyDir, readRegularIn } from './safe-fs.mjs';
 import { recordGuardPin } from './runtime-pins.mjs';
 import { gitText } from './git-i18n.mjs';
@@ -217,7 +217,6 @@ export function status(ws, { env = process.env, log = console.log, json = false 
   log(v('ST_ON', { path: cur ?? '-', prev: prevText(rec.previous, l) }, l));
   for (const h of hooks) log(v('ST_HOOK', { name: h.name, state: v(`ST_${h.state.toUpperCase()}`, {}, l), chain: h.chain ? v('ST_CHAIN', { to: h.chain }, l) : '' }, l));
   if (cur !== HOOKS_DIR) log(v('ST_DRIFT', {}, l));
-  const home = env.AIPEX_HOME || (env.HOME ? path.join(env.HOME, '.aipex') : '');
-  if (home && !fs.existsSync(path.join(home, 'runtime', version(), 'scripts', 'git.mjs'))) log(v('ST_NORUN', { path: runner }, l));
+  if (!fs.existsSync(path.join(runtimeDir(env, version()), 'scripts', 'git.mjs'))) log(v('ST_NORUN', { path: runner }, l));
   return 0;
 }
