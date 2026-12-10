@@ -93,7 +93,7 @@ export function applyNativeRoles(ws, harness, { uninstall = false, dry = false, 
   const plan = planFor(harness, { catalog, runtime, root });
   const t = LINES[lang] || LINES.en;
   const written = []; const removed = []; const kept = [];
-  const o = { dryRun: dry };
+  const o = { dryRun: dry, uninstall };
   if (uninstall) {
     const skillsInUse = otherUsers(ws, [harness, ...alsoRemoving]).length > 0;
     for (const a of plan.agents) { if (removeOwnedFile(ws, a.rel, o).changed) removed.push(a.rel); }

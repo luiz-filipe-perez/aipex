@@ -146,7 +146,13 @@ function loadManifest(ws) {
 function saveManifest(ws, m, ctx) {
   if (ctx.dry) return;
   const rel = manifestRel(ws); const abs = path.join(ws, rel);
-  if (!Object.keys(m.entries).length && !Object.keys(m.users || {}).length) { removeGuarded(abs, [ws]); ctx.drop = [...new Set([...m.createdDirs, ...ctx.pre])]; return; }
+  if (!Object.keys(m.entries).length && !Object.keys(m.users || {}).length) {
+    // Folders that do not hold the manifest or the lock go BEFORE the manifest: a crash after it is gone leaves no record to find them by.
+    const all = [...new Set([...m.createdDirs, ...ctx.pre])]; const state = [manifestRel(ws), lockRel(ws)];
+    const early = all.filter((d) => !state.some((f) => f.startsWith(`${d}/`)));
+    dropDirs(ws, early);
+    removeGuarded(abs, [ws]); ctx.drop = all.filter((d) => !early.includes(d)); return;
+  }
   m.createdDirs = [...new Set([...m.createdDirs, ...ctx.pre, ...missingDirs(ws, rel)])];
   writeGuarded(abs, `${JSON.stringify(m, null, 2)}\n`, [ws]);
 }
@@ -279,7 +285,7 @@ export function removeOwnedFile(ws, rel, opts = {}) {
       const abs = target(ws, rel); // ours: a symlink on the way is still refused
       if (mine.state !== "done") throw new AdapterFileError("malformed", manifestRel(ws));
       const cur = readBytes(ws, rel);
-      if (cur && sha(cur) !== mine.hash) throw new AdapterFileError("edited", rel, "uninstall");
+      if (cur && sha(cur) !== mine.hash) throw new AdapterFileError("edited", rel, opts.uninstall ? "uninstall" : "install");
       if (opts.dryRun) return { changed: !!cur };
       mine.state = "removing"; saveManifest(ws, m, ctx); step(opts, "intent");
       writing(ws, m, ctx, () => { if (cur) removeGuarded(abs, [ws]); });
@@ -436,7 +442,7 @@ export function removeJsonItem(ws, rel, { id }, opts = {}) {
       for (const part of mine.at) { if (!isObject(node) || !Object.hasOwn(node, part)) { node = null; break; } path0.push(node); node = node[part]; }
       if (!Array.isArray(node)) return forget();
       const i = node.findIndex((x) => same(x, mine.item));
-      if (i >= 0) node.splice(i, 1); else if (looksEdited(m, rel, node, mine)) throw new AdapterFileError("edited", rel, "uninstall");
+      if (i >= 0) node.splice(i, 1); else if (looksEdited(m, rel, node, mine)) throw new AdapterFileError("edited", rel, opts.uninstall ? "uninstall" : "install");
       const peers = Object.values(m.entries).filter((e) => e.kind === "json-item" && e.rel === rel);
       const owned = (depth) => peers.some((e) => e.createdFrom <= depth && mine.at.slice(0, depth + 1).every((s, k) => e.at[k] === s));
       let tidied = false;
