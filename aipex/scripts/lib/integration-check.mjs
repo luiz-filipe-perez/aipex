@@ -21,6 +21,11 @@ export const EXIT = Object.freeze({ OK: 0, MISSING: 5 });
 const MAX_TEXT = 1024 * 1024;
 /** The one time limit of each `<cli> --version` call, for doctor and status alike (they must read a slow CLI the same way). */
 export const VERSION_TIMEOUT_MS = 3000;
+/** `AIPEX_VERSION_TIMEOUT_MS` (a whole number of milliseconds) can only RAISE the limit, never lower it; anything else is ignored. */
+export const versionTimeout = (base, env = process.env) => {
+  const n = Number(env?.AIPEX_VERSION_TIMEOUT_MS);
+  return Number.isInteger(n) && n > base ? Math.min(n, 60000) : base;
+};
 
 const AGENT_DIR = { codex: ['.codex/agents', '.toml'], gemini: ['.gemini/agents', '.md'] };
 const SKILL_DIR = '.agents/skills';
@@ -141,6 +146,11 @@ function inventory(h, ws, home) {
   return { mcpServers: mcp, plugins, aipexPlugin, unreadable };
 }
 
+/** True when the Claude Code plugin aipex@aipex is enabled in the person's or the workspace's settings.json (the one reading the report uses). */
+export function claudePluginEnabled(ws, env = process.env) {
+  try { return inventory('claude', ws, homeOf(env)).aipexPlugin === true; } catch { return false; }
+}
+
 /** Git hook state shared by all harnesses (Spec 047 `aipex git hooks status`), as a small object with a display-safe path. */
 function gitState(ws, env, home) {
   let out = '';
@@ -180,13 +190,14 @@ function hooksOnDisk(h, ws) {
 }
 
 /** The next step(s) for a harness that is not complete. Every command here exists and, run in the workspace, repairs the case it is given for. */
-function remedies({ h, state, cli, bad, missing, hooks, instrFile, own }) {
+function remedies({ h, state, cli, bad, missing, hooks, instrFile, own, evidence }) {
   const install = `aipex --harness ${h}`;
   // --keep-shared: the first step must not take the `aipex` command, the runtime or the pre-commit guard with it, or the second step could not run.
   const reinstall = [`aipex --uninstall --harness ${h} --keep-shared`, install];
   if (state === 'absent') return cli.state === 'absent' ? [] : [{ id: 'INSTALL', cmd: install }];
   if (bad.length) {
-    if (hooks?.cause === 'manifest') return [{ id: 'MANIFEST', manual: true, files: [hooks.file], cmds: [install] }];
+    // A broken record alone must not suggest installing a harness the person never chose: the install step needs some other sign of it.
+    if (hooks?.cause === 'manifest') return [{ id: 'MANIFEST', manual: true, files: [hooks.file], cmds: evidence ? [install] : [] }];
     // The shared AGENTS.md block may be cursor's, copilot's or kimi's: with nothing of Codex recorded, the step must not install Codex.
     if (h === 'codex' && !own && bad.length === 1 && bad[0] === 'instruction') return [{ id: 'FILE', manual: true, files: [instrFile], cmds: [] }];
     const files = [...(bad.includes('instruction') ? [instrFile] : []), ...(bad.includes('hooks') ? [hooks.file] : [])];
@@ -239,7 +250,8 @@ function checkOne(h, ws, env, home, opts) {
   else if (h === 'claude') state = have.includes('plugin') ? 'complete' : 'partial';
   else state = missing.length ? 'partial' : 'complete';
 
-  const next = remedies({ h, state, cli, bad, missing, hooks: disk, instrFile, own });
+  const evidence = native && ws ? (roles.count > 0 || (h === 'gemini' && instrState === 'present') || (h === 'codex' && instrState === 'present')) : false;
+  const next = remedies({ h, state, cli, bad, missing, hooks: disk, instrFile, own, evidence });
   if (hooks.state === 'installed' && hooks.trust === 'not-trusted') next.push({ id: 'TRUST', manual: true, harness: h });
   return {
     harness: h, state, cli, instruction: { file: h === 'claude' ? 'CLAUDE.md/AGENTS.md' : instrFile, state: instrState },
@@ -257,6 +269,7 @@ function checkOne(h, ws, env, home, opts) {
 export function integrationCheck({ ws = null, env = process.env, timeoutMs = VERSION_TIMEOUT_MS, git = true } = {}) {
   const home = homeOf(env);
   const harnesses = {};
+  timeoutMs = versionTimeout(timeoutMs, env);
   for (const h of HARNESSES) harnesses[h] = checkOne(h, ws, env, home, { timeoutMs });
   const gitInfo = git && ws ? gitState(ws, env, home) : { state: 'unknown', hooksPath: null };
   const problems = HARNESSES.filter((h) => ['partial', 'malformed'].includes(harnesses[h].state));

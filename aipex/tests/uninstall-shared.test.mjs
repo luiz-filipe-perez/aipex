@@ -103,3 +103,37 @@ test('(c2) one harness only, through the real shim: the printed steps (with --ke
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /--keep-shared/);
 });
+
+test('(d) claude (a plugin, nothing in the workspace) + codex: uninstalling codex keeps the aipex command, the runtime, the pin and the guard', () => {
+  const w = world();
+  first(w, 'codex');
+  fs.mkdirSync(path.join(w.home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(w.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'aipex@aipex': true } }));
+  const r = w.sh('aipex --uninstall --harness codex');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /another harness here still uses them/);
+  assert.ok(fs.existsSync(w.shim) && guard(w) && fs.readdirSync(w.rt).length > 0);
+  assert.equal(rep(w, 'claude').state, 'complete');
+  // A plugin that is installed but switched off does not count: the last real harness takes everything with it.
+  fs.writeFileSync(path.join(w.home, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'aipex@aipex': false } }));
+  first(w, 'codex');
+  const r2 = w.sh('aipex --uninstall --harness codex');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.ok(!fs.existsSync(w.shim) && !guard(w));
+});
+
+test('(e) --keep-shared on the last harness says it was the flag, in en, pt and es; the es usage error is Spanish', () => {
+  const want = { en: /because --keep-shared asked for it/, pt: /porque --keep-shared pediu/, es: /porque --keep-shared lo pidió/ };
+  for (const lang of ['en', 'pt', 'es']) {
+    const w = world();
+    first(w, 'codex');
+    const r = w.sh(`aipex --uninstall --harness codex --keep-shared --lang ${lang}`);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, want[lang]);
+    assert.doesNotMatch(r.stdout, /another harness|outro harness|otro harness/);
+    assert.ok(fs.existsSync(w.shim) && guard(w));
+  }
+  const w = world();
+  const r = w.sh(`node ${JSON.stringify(INSTALL)} --keep-shared --lang es --workspace ${JSON.stringify(w.ws)}`);
+  assert.match(r.stderr, /requieren --uninstall/);
+});

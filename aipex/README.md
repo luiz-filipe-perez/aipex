@@ -67,7 +67,7 @@ node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harnes
 
 `--ref aipex-v0.3.0` installs that exact release. Before it writes anything over an existing install it copies your state to `~/.aipex/backups/<date-time>-from-<version>/` (three kept). To go back: `aipex install --rollback` is `node aipex/install.mjs --rollback` (add `--dry-run` to preview, `--with-state` to also restore the saved state). A second `--rollback --with-state` restores that backup again; the state as it was before the rollback stays in the `-rollback-from-` folder next to it in `backups/` (copy files back by hand if you need them). `aipex --version` says which version and release you run. Spec [044](specs/044-safe-updates.md).
 
-Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it.
+Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it (see below for when other assistants still use it).
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
 `--uninstall --purge` (see below), `--lang en|es|pt`, `--scope user|project`,
 `--workspace <dir>`, `--harness claude,codex,gemini` (default `claude`; `--harness auto` picks every harness
@@ -85,6 +85,7 @@ Uninstall:
 - `--uninstall` removes the managed blocks, the git-hook block and this version's
   `~/.aipex/runtime/<version>/` (only the files its manifest lists). It keeps `.aipex/`
   and the rest of `~/.aipex/`, and says that `config.json` was kept.
+- `--uninstall --harness <h>` removes only what is that assistant's. The `aipex` command, the runtime and the pre-commit guard stay while another assistant (the Claude Code plugin counts) still uses them; `--keep-shared` keeps them regardless.
 - `--uninstall --purge` also removes the files listed in `.aipex/manifest.json` whose
   hash still matches what the installer wrote (an unmodified `config.json` included),
   then the manifest and the folders left empty. An edited file is kept and reported;

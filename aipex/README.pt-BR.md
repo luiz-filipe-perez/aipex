@@ -83,6 +83,7 @@ Desinstalar:
 - `--uninstall` remove os blocos gerenciados, o bloco do git hook e o
   `~/.aipex/runtime/<version>/` desta versão (só os arquivos que o manifesto dele lista).
   Mantém `.aipex/` e o resto de `~/.aipex/`, e avisa que o `config.json` foi mantido.
+- `--uninstall --harness <h>` remove só o que é daquele assistente. O comando `aipex`, o runtime e o guard do pre-commit ficam enquanto outro assistente (o plugin do Claude Code conta) ainda os usa; `--keep-shared` os mantém de qualquer jeito.
 - `--uninstall --purge` também remove os arquivos listados em `.aipex/manifest.json` cujo
   hash ainda é o que o instalador gravou (inclusive um `config.json` não editado), depois o
   manifesto e as pastas que ficaram vazias. Um arquivo editado é mantido e avisado;

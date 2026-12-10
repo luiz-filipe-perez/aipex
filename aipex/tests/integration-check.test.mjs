@@ -418,3 +418,33 @@ test('the version line also redacts password: x', () => {
     assert.ok(!cleanVersion(raw, {}).includes('hunter2'), raw);
   }
 });
+
+test('AIPEX_VERSION_TIMEOUT_MS only raises the limit: a 2.4 s CLI reads ok in doctor and status; a 6 s one is unknown in both at the default', () => {
+  const slow = world({ clis: { gemini: 'sleep 2.4; echo "tool 1.2.3"' } });
+  install(slow, 'gemini');
+  const env = { ...slow.env, AIPEX_VERSION_TIMEOUT_MS: '8000' };
+  const s = JSON.parse(run(statusCli, ['--no-probe', '--json'], env).out).data.integration;
+  assert.equal(s.harnesses.gemini.cli.version, 'tool 1.2.3');
+  assert.deepEqual(s, JSON.parse(run(doctorCli, ['--integration', '--json'], env).out).data.integration);
+  // A lower or invalid value never shortens the limit.
+  for (const v of ['10', '-5', 'abc', '2.5e3']) {
+    assert.equal(integrationCheck({ ws: slow.ws, env: { ...slow.env, AIPEX_VERSION_TIMEOUT_MS: v }, timeoutMs: 3000 }).harnesses.gemini.cli.state, 'ok', v);
+  }
+  const hang = world({ clis: { gemini: 'exec sleep 6' } });
+  install(hang, 'gemini');
+  const a = JSON.parse(run(statusCli, ['--no-probe', '--json'], hang.env).out).data.integration;
+  assert.equal(a.harnesses.gemini.cli.state, 'unknown');
+  assert.deepEqual(a, JSON.parse(run(doctorCli, ['--integration', '--json'], hang.env).out).data.integration);
+});
+
+test('a broken ownership record with only codex installed never suggests installing gemini', () => {
+  const w = world({ clis: { gemini: VERSION_OK } });
+  install(w, 'codex');
+  fs.writeFileSync(path.join(w.ws, '.aipex', 'native-ownership.json'), 'not json');
+  const rep = integrationCheck({ ws: w.ws, env: w.env });
+  assert.equal(rep.harnesses.codex.next[0].id, 'MANIFEST');
+  assert.deepEqual(rep.harnesses.codex.next[0].cmds, ['aipex --harness codex']);
+  assert.equal(rep.harnesses.gemini.next[0]?.id, 'MANIFEST');
+  assert.deepEqual(rep.harnesses.gemini.next[0].cmds, []);
+  assert.doesNotMatch(integrationLines(rep, 'en').join('\n'), /aipex --harness gemini/);
+});

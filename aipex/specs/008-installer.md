@@ -46,7 +46,7 @@ files, and preserves user text.
 Planned for phase 2 slice 0, not implemented: after `applyConfig` the installer runs
 the layout step and writes the nested `.aipex/.gitignore` block (Spec 015 §5); it
 writes `.aipex/manifest.json` and a runtime manifest; `--uninstall` also removes
-`~/.aipex/runtime/<this version>/` and keeps `.aipex/config.json`; with `--harness X` it removes only what is X's and keeps the shim, the runtime (and its pin) and the pre-commit guard while another harness still has something of AIPEx in the workspace (`--keep-shared` forces that); `--uninstall --purge`
+`~/.aipex/runtime/<this version>/` and keeps `.aipex/config.json`; with `--harness X` it removes only what is X's and keeps the shim, the runtime (and its pin) and the pre-commit guard while another harness still has something of AIPEx (in the workspace, or for Claude the plugin `aipex@aipex` enabled in its `settings.json`, read as the integration report does) (`--keep-shared` forces that, and the message then says the flag asked for it); `--uninstall --purge`
 removes manifest-listed files whose hash still matches (Spec 015 §5, Spec 021 §3.3).
 `--harness auto` (decided in Spec 020 §7 Q1; the default stays `claude`) replaces itself with every
 harness whose marker is found, and may be mixed with names (`auto,codex`). A marker is, per harness

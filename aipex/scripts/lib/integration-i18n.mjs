@@ -18,7 +18,7 @@ const T = {
     step: {
       REPAIR: (f, c) => `fix or delete ${f}, then run ${c}`,
       FILE: (f) => `fix or delete ${f} (this block is shared by several harnesses; nothing here installs Codex)`,
-      MANIFEST: (f, c) => `fix the AIPEx ownership record ${f} by hand (do not just delete it), then run ${c}`,
+      MANIFEST: (f, c) => `fix the AIPEx ownership record ${f} by hand (do not just delete it)${c ? `, then run ${c}` : ''}`,
       REINSTALL: (f, c) => `the AIPEx entries are gone from ${f} and the installer will not add them back silently: run ${c}`,
       EDITED: (f, c) => `the AIPEx entry in ${f} was edited by hand: delete that entry (or restore it), then run ${c}`,
     },
@@ -39,7 +39,7 @@ const T = {
     step: {
       REPAIR: (f, c) => `conserte ou apague ${f} e rode ${c}`,
       FILE: (f) => `conserte ou apague ${f} (este bloco é compartilhado por vários harnesses; nada aqui instala o Codex)`,
-      MANIFEST: (f, c) => `conserte à mão o registro de posse do AIPEx ${f} (não basta apagar) e rode ${c}`,
+      MANIFEST: (f, c) => `conserte à mão o registro de posse do AIPEx ${f} (não basta apagar)${c ? ` e rode ${c}` : ''}`,
       REINSTALL: (f, c) => `as entradas do AIPEx sumiram de ${f} e o instalador não as recoloca em silêncio: rode ${c}`,
       EDITED: (f, c) => `a entrada do AIPEx em ${f} foi editada à mão: apague essa entrada (ou restaure) e rode ${c}`,
     },
@@ -60,7 +60,7 @@ const T = {
     step: {
       REPAIR: (f, c) => `corrige o elimina ${f} y ejecuta ${c}`,
       FILE: (f) => `corrige o elimina ${f} (este bloque lo comparten varios harnesses; nada aquí instala Codex)`,
-      MANIFEST: (f, c) => `corrige a mano el registro de propiedad de AIPEx ${f} (no basta con borrarlo) y ejecuta ${c}`,
+      MANIFEST: (f, c) => `corrige a mano el registro de propiedad de AIPEx ${f} (no basta con borrarlo)${c ? ` y ejecuta ${c}` : ''}`,
       REINSTALL: (f, c) => `las entradas de AIPEx ya no están en ${f} y el instalador no las vuelve a poner en silencio: ejecuta ${c}`,
       EDITED: (f, c) => `la entrada de AIPEx en ${f} se editó a mano: elimina esa entrada (o restáurala) y ejecuta ${c}`,
     },

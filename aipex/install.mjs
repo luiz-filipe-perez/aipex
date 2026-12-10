@@ -8,6 +8,7 @@ import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtime
 import { writeGuarded, removeGuarded, removeEmptyDir, removeListed, renameGuarded, makeDirGuarded } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
 import { AdapterFileError, removeOwnedMarkdown, upsertOwnedMarkdown, ownsUnder, folderUsers } from "./scripts/lib/adapter-files.mjs";
+import { claudePluginEnabled } from "./scripts/lib/integration-check.mjs";
 import { cli as adoptCli } from "./scripts/adopt.mjs";
 import { adoptText } from "./scripts/lib/adopt-i18n.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
@@ -78,7 +79,7 @@ const T = {
     hookForeign: "the existing pre-commit hook is not a shell script; left untouched.",
     unplugin: "To remove the Claude Code plugin run:",
     badFlag: "unknown option", needValue: "option needs a value",
-    kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", keptShared: "kept the shared aipex command, runtime and pre-commit guard: another harness here still uses them", edited: "edited since install",
+    kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", keptShared: "kept the shared aipex command, runtime and pre-commit guard: another harness here still uses them", keptFlag: "kept the shared aipex command, runtime and pre-commit guard because --keep-shared asked for it; `aipex --uninstall --harness <h>` without the flag removes them", edited: "edited since install",
     noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
     noHarness: "--harness auto found no harness (no CLI on PATH, no ~/.claude, ~/.codex or ~/.gemini, no such folder in the workspace). Pass --harness claude,codex,gemini explicitly.",
     autoPick: "auto:",
@@ -108,7 +109,7 @@ const T = {
     hookForeign: "o hook pre-commit existente nao e um script shell; nao foi tocado.",
     unplugin: "Para remover o plugin do Claude Code rode:",
     badFlag: "opcao desconhecida", needValue: "a opcao precisa de um valor",
-    kept: "mantido", keptShared: "mantidos o comando aipex, o runtime e o guard do pre-commit compartilhados: outro harness aqui ainda os usa", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
+    kept: "mantido", keptShared: "mantidos o comando aipex, o runtime e o guard do pre-commit compartilhados: outro harness aqui ainda os usa", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", keptFlag: "mantidos o comando aipex, o runtime e o guard do pre-commit compartilhados porque --keep-shared pediu; `aipex --uninstall --harness <h>` sem a flag os remove", edited: "editado depois da instalacao",
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
     noHarness: "--harness auto nao achou nenhum harness (sem CLI no PATH, sem ~/.claude, ~/.codex ou ~/.gemini, sem essa pasta no workspace). Passe --harness claude,codex,gemini explicitamente.",
     autoPick: "auto:", needUninstall: "--purge e --keep-shared exigem --uninstall",
@@ -137,10 +138,10 @@ const T = {
     hookForeign: "el hook pre-commit existente no es un script de shell; no se tocó.",
     unplugin: "Para quitar el plugin de Claude Code ejecuta:",
     badFlag: "opción desconocida", needValue: "la opción necesita un valor",
-    kept: "conservado", keptShared: "se conservan el comando aipex, el runtime y la guarda del pre-commit compartidos: otro harness aquí aún los usa", keptWhy: "(datos del usuario; --uninstall --purge lo elimina mientras no se edite)", edited: "editado después de la instalación",
+    kept: "conservado", keptShared: "se conservan el comando aipex, el runtime y la guarda del pre-commit compartidos: otro harness aquí aún los usa", keptWhy: "(datos del usuario; --uninstall --purge lo elimina mientras no se edite)", keptFlag: "se conservan el comando aipex, el runtime y la guarda del pre-commit compartidos porque --keep-shared lo pidió; `aipex --uninstall --harness <h>` sin la bandera los elimina", edited: "editado después de la instalación",
     noRuntimeManifest: "el runtime no tiene manifiesto; se dejó en su lugar:", noManifest: "no hay manifiesto de instalación en este workspace; nada que purgar.",
     noHarness: "--harness auto no encontró ningún harness (sin CLI en el PATH, sin ~/.claude, ~/.codex ni ~/.gemini, sin esa carpeta en el workspace). Pasa --harness claude,codex,gemini de forma explícita.",
-    autoPick: "auto:", needUninstall: "--purge e --keep-shared exigem --uninstall",
+    autoPick: "auto:", needUninstall: "--purge y --keep-shared requieren --uninstall",
     shim: "atajo:", shimNoBin: "--install necesita un AIPEX_BIN_DIR absoluto o HOME definido", shimForeign: "existe y no es un atajo de AIPEx; no se tocó", shimWin: "aún no es compatible con Windows",
     pathOk: "PATH: ok", pathMissing: "PATH: falta; añade tú mismo esta línea a tu perfil de shell (AIPEx nunca lo edita):", needInstallNotUninstall: "--install no se puede combinar con --uninstall",
     guardNote: "La guarda de modelo se activa sola después del onboarding: cuando una cuenta tenga la facturación conocida, se rechaza lanzar un subagente o un harness sin modelo explícito.",
@@ -286,6 +287,8 @@ function purge(ws, opts, msg) {
 
 /** True when a harness NOT being removed still has something of AIPEx in `ws` (its instruction block or recorded native files). Read-only. */
 export function othersInstalled(ws, removing) {
+  // Claude installs by plugin and leaves nothing in the workspace: count it when aipex@aipex is enabled (same reading as the integration report).
+  if (!removing.includes("claude") && claudePluginEnabled(ws)) return true;
   // A block file shared with a harness being removed (AGENTS.md: codex, cursor, copilot, kimi) goes with it, so it proves nothing here.
   const going = new Set(removing.map((h) => ADAPTERS[h]?.install.file).filter(Boolean));
   for (const [h, a] of Object.entries(ADAPTERS)) {
@@ -302,7 +305,7 @@ export function othersInstalled(ws, removing) {
 }
 
 export function uninstallState(ws, opts, msg) {
-  if (opts.keepShared) return opts.log(msg.keptShared); // another harness here still uses the runtime and its pin
+  if (opts.keepShared) return opts.log(opts.keptByFlag ? msg.keptFlag : msg.keptShared); // the flag, or another harness here that still uses the runtime and its pin
   const remainingPins = opts.dry
     ? peekRemainingPins(ws, version()).remainingPins
     : removeUninstallPin(ws, version()).remainingPins;
@@ -928,7 +931,7 @@ export function run(argv, log = console.log) {
       installRuntime(opts, msg);
       if (!o.dry) recordInstallPin(ws, version());
     }
-    if (o.uninstall) opts.keepShared = o.keepSharedFlag || othersInstalled(ws, o.harness);
+    if (o.uninstall) { const others = othersInstalled(ws, o.harness); opts.keepShared = o.keepSharedFlag || others; opts.keptByFlag = o.keepSharedFlag && !others; }
     if (!opts.keepShared) applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
     if (o.uninstall) uninstallState(ws, opts, msg);
