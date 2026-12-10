@@ -1,6 +1,6 @@
 // Spec 046 F4: the shared core of the native Codex and Gemini hooks. It adds nothing to the rules: the explicit-model guard is
 // `guard.mjs` `decide` and the role context is `role.mjs context`, the same code the Claude hooks run. Here only the wire format
-// of each harness (proven in F1, `scripts/data/harness-verification.json`) and the fail-safe policy live.
+// of each harness (the schema proven in F1, `scripts/data/harness-verification.json`; the test inputs are hand-written from that schema, not recorded from a CLI) and the fail-safe policy live.
 //
 // Policy: input that cannot be read, or a tool the harness names differently from the proof, ALLOWS (`{}`, exit 0) and never prints a
 // stack. Only an explicit, proven refusal denies. Codex exit code 2 is `unknown` in F1 and is never used; Gemini deny uses
@@ -16,7 +16,7 @@ import { lang as envLang } from './common-i18n.mjs';
 const ROLE = fileURLToPath(new URL('../role.mjs', import.meta.url));
 export const HARNESSES = Object.freeze(['codex', 'gemini']);
 export const EVENTS = Object.freeze(['session-start', 'pre-tool']);
-/** The one shell tool each harness names, as proven (Codex matcher `Bash`; Gemini `run_shell_command`). Anything else is allowed. */
+/** The one shell tool each harness names, as named in the F1 schema (Codex matcher `Bash`; Gemini `run_shell_command`). Anything else is allowed. */
 const SHELL_TOOL = { codex: 'Bash', gemini: 'run_shell_command' };
 const EVENT_NAME = { codex: { 'session-start': 'SessionStart', 'pre-tool': 'PreToolUse' }, gemini: { 'session-start': 'SessionStart', 'pre-tool': 'BeforeTool' } };
 
@@ -53,7 +53,7 @@ export function capContext(text, l = 'en') {
 export function sessionContext(harness, input, env = process.env) {
   const l = envLang(env);
   const cwd = typeof input.cwd === 'string' && path.isAbsolute(input.cwd) && fs.existsSync(input.cwd) ? input.cwd : undefined;
-  const r = spawnSync(process.execPath, [ROLE, 'context', '--stdin'], { input: JSON.stringify(input), cwd, env, encoding: 'utf8', timeout: 8000, maxBuffer: 1 << 20 });
+  const r = spawnSync(process.execPath, [ROLE, 'context', '--stdin'], { input: JSON.stringify(input), cwd, env, encoding: 'utf8', timeout: 5000, maxBuffer: 1 << 20 });
   let text = '';
   try { text = JSON.parse(r.stdout).hookSpecificOutput.additionalContext || ''; } catch { return {}; }
   if (!text) return {};
@@ -77,6 +77,7 @@ export function run(harness, event, text, env = process.env) {
   const input = parseInput(text);
   if (!input) return { out: {}, note: 'input' };
   try {
+    if (event === 'pre-tool' && input.tool_name === SHELL_TOOL[harness] && !(isObj(input.tool_input) && typeof input.tool_input.command === 'string')) return { out: {}, note: 'nocommand' };
     return { out: event === 'session-start' ? sessionContext(harness, input, env) : toolGuard(harness, input, env) };
   } catch { return { out: {}, note: 'error' }; }
 }
@@ -86,7 +87,7 @@ export function cli(harness, argv, { stdin = 0, env = process.env, write = (s) =
   let text = '';
   try { text = fs.readFileSync(stdin, 'utf8'); } catch { /* no stdin: treated as unreadable input */ }
   const { out, note } = run(harness, argv[0], text, env);
-  if (note) err(`aipex ${harness} hook: ${note === 'input' ? 'unreadable event input, allowed' : note === 'usage' ? 'usage: <session-start|pre-tool>' : 'internal error, allowed'}\n`);
+  if (note) err(`aipex ${harness} hook: ${note === 'input' ? 'unreadable event input, allowed' : note === 'usage' ? 'usage: <session-start|pre-tool>' : note === 'nocommand' ? 'shell tool without a command string, not checked' : 'internal error, allowed'}\n`);
   write(`${JSON.stringify(out)}\n`);
   return 0;
 }

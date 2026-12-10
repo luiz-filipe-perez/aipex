@@ -3,7 +3,7 @@
     {
       "id": "gemini.SessionStart.aipex-role",
       "at": ["hooks", "SessionStart"],
-      "item": { "matcher": "startup|resume|clear", "hooks": [{ "type": "command", "name": "aipex-role", "command": "node \"{{RUNTIME}}/scripts/gemini-hook.mjs\" session-start", "timeout": 10000 }] }
+      "item": { "hooks": [{ "type": "command", "name": "aipex-role", "command": "node \"{{RUNTIME}}/scripts/gemini-hook.mjs\" session-start", "timeout": 10000 }] }
     },
     {
       "id": "gemini.BeforeTool.aipex-model-guard",

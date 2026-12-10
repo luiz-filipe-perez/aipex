@@ -1,4 +1,4 @@
-// Spec 046 F4 (part 1): the native Codex and Gemini hook scripts run against the recorded event inputs, in a throwaway HOME.
+// Spec 046 F4 (part 1): the native Codex and Gemini hook scripts run against event inputs hand-written from the F1 schema (not recorded from a real CLI), in a throwaway HOME.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ const hook = (h, ev, input, e) => {
   return { status: r.status, out: JSON.parse(r.stdout), err: r.stderr };
 };
 
-test('the recorded inputs carry every field the harness schema requires', () => {
+test('the hand-written inputs (from the F1 schema, not recorded) carry every field the harness schema requires', () => {
   const e = env();
   for (const [n, s] of [['pre-tool-use', 'PreToolUse'], ['session-start', 'SessionStart']]) {
     const schema = JSON.parse(fs.readFileSync(path.join(FX, 'codex', `${n}.input.schema.json`), 'utf8'));
@@ -177,4 +177,19 @@ test('Claude hooks are unchanged: hooks.json still points at role.mjs and guard.
   const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8'));
   assert.deepEqual(j.hooks.SessionStart[0].hooks[0].args, ['${CLAUDE_PLUGIN_ROOT}/scripts/role.mjs', 'context', '--stdin']);
   assert.deepEqual(j.hooks.PreToolUse[0].hooks[0].args, ['${CLAUDE_PLUGIN_ROOT}/scripts/guard.mjs']);
+});
+
+test('Gemini SessionStart is a lifecycle event: its item has no matcher with "|" (Gemini compares the trigger string exactly); Codex lists every source incl. fork', () => {
+  const g = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'gemini-settings.fragment.json'), 'utf8')).items.find((i) => i.at[1] === 'SessionStart');
+  assert.ok(!('matcher' in g.item) || (typeof g.item.matcher === 'string' && !g.item.matcher.includes('|')), 'no alternation matcher on Gemini SessionStart');
+  const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'codex-hooks.json'), 'utf8')).items.find((i) => i.at[1] === 'SessionStart');
+  assert.deepEqual(c.item.matcher.split('|'), ['startup', 'resume', 'clear', 'compact', 'fork']);
+});
+
+test('shell tool without a command string is allowed with {} and a stderr warning, not silently', () => {
+  const e = env();
+  for (const [h, tool] of [['codex', 'Bash'], ['gemini', 'run_shell_command']]) {
+    const r = hook(h, 'pre-tool', { tool_name: tool, tool_input: {}, cwd: e.proj }, e);
+    assert.equal(r.status, 0); assert.deepEqual(r.out, {}); assert.match(r.err, /without a command string, not checked/);
+  }
 });

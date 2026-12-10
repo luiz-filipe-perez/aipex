@@ -3,7 +3,7 @@
     {
       "id": "codex.SessionStart.aipex-role",
       "at": ["hooks", "SessionStart"],
-      "item": { "matcher": "startup|resume|clear|compact", "hooks": [{ "type": "command", "command": "node \"{{RUNTIME}}/scripts/codex-hook.mjs\" session-start", "timeout": 10 }] }
+      "item": { "matcher": "startup|resume|clear|compact|fork", "hooks": [{ "type": "command", "command": "node \"{{RUNTIME}}/scripts/codex-hook.mjs\" session-start", "timeout": 10 }] }
     },
     {
       "id": "codex.PreToolUse.aipex-model-guard",
