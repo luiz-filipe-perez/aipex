@@ -470,20 +470,15 @@ const INSTALLERS = {
   markdown: (install, ws, opts, msg) => applyMarkdown(path.join(ws, install.file), opts, msg),
 };
 
-const hasBlock = (file) => { try { return fs.readFileSync(file, "utf8").includes(MD_BEGIN); } catch { return false; } };
-
 /** Spec 046 F3: native roles and skills of a chosen harness, through the F2 ownership layer. A refusal is one line in the person's language. */
 function applyNative(harness, ws, opts, msg, { check = false } = {}) {
   // Like the state folder, native files need an AIPe workspace: a plain folder keeps the Markdown block only (Spec 038).
   // Removal does not: the ownership manifest lives in .aipex/, so it cleans up even when .aipe is gone.
   if (!opts.uninstall && !fs.existsSync(aipeDir(ws))) return;
   const lang = pickLang(opts.lang);
-  // The `.agents/skills` root is shared by Codex and Gemini: removing it for one harness keeps it while the other is still installed.
-  // "Still installed" is read from the workspace itself (its Markdown block), not from the layout manifest, which only ever accumulates harnesses.
-  const left = opts.uninstall ? NATIVE_HARNESSES.filter((x) => !opts.harness.includes(x) && hasBlock(path.join(ws, ADAPTERS[x].install.file))) : [];
   try {
     // `check` is a dry pass over the whole plan: a collision or an edited file is refused before anything at all is written.
-    const r = applyNativeRoles(ws, harness, { uninstall: opts.uninstall, dry: opts.dry || check, lang, runtime: runtimeDisplay(version()), skillsInUse: left.length > 0 });
+    const r = applyNativeRoles(ws, harness, { uninstall: opts.uninstall, dry: opts.dry || check, lang, runtime: runtimeDisplay(version()), alsoRemoving: opts.harness });
     if (check) return;
     for (const l of r.lines) opts.log(l);
   } catch (e) {
@@ -887,8 +882,8 @@ export function run(argv, log = console.log) {
   if (o.ref) { const code = installFromRef(argv, o, msg, log); if (code !== null) return code; }
   const bk = !o.dry && !o.uninstall ? backupFirst(opts, msg, ws) : null;
   if (!fs.existsSync(aipeDir(ws))) log(msg.noAipe);
-  // Check the whole native plan of every chosen harness first: a collision is refused before anything (Markdown block included) is written.
-  if (!o.uninstall) for (const h of o.harness) if (NATIVE_HARNESSES.includes(h)) applyNative(h, ws, opts, msg, { check: true });
+  // Check the whole native plan of every chosen harness first: a collision, a symlink or an edited file is refused before anything (Markdown block included) is written or removed.
+  for (const h of o.harness) if (NATIVE_HARNESSES.includes(h)) applyNative(h, ws, opts, msg, { check: true });
   for (const h of o.harness) {
     const a = Object.hasOwn(ADAPTERS, h) ? ADAPTERS[h] : null;
     if (!a) log(`${msg.unknownHarness}: ${h}`);

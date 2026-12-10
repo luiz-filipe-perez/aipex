@@ -127,6 +127,7 @@ function loadManifest(ws) {
   let m; try { m = JSON.parse(bytes.toString("utf8")); } catch { throw bad(); }
   if (!isObject(m) || m.schema !== MANIFEST_SCHEMA || !isObject(m.entries)) throw bad();
   m.createdDirs ||= [];
+  if (m.users !== undefined && (!isObject(m.users) || !Object.values(m.users).every((u) => Array.isArray(u) && u.every((x) => typeof x === "string" && /^[a-z0-9-]+$/.test(x))) || Object.keys(m.users).some((g) => g === "__proto__" || !relOk(g)))) throw bad();
   const dirsOk = (d) => Array.isArray(d) && d.every(relOk);
   if (!dirsOk(m.createdDirs)) throw bad();
   for (const [key, e] of Object.entries(m.entries)) {
@@ -285,6 +286,39 @@ export function removeOwnedFile(ws, rel, opts = {}) {
       step(opts, "written");
       forgetEntry(ws, m, rel); saveManifest(ws, m, ctx); step(opts, "done");
       return { changed: !!cur };
+    });
+  });
+}
+
+// ---- who uses a shared folder (the skills both Codex and Gemini read) ------------------------------------------------
+
+/** Harnesses registered as users of folder `group` (a workspace-relative path), or null when nothing was ever registered there. Read-only. */
+export function folderUsers(ws, group) {
+  return guarded(group, () => { const u = loadManifest(ws).users?.[group]; return Array.isArray(u) ? [...u] : null; });
+}
+
+/** True when the ownership manifest holds a file or item whose path starts with `prefix/`. Read-only. */
+export function ownsUnder(ws, prefix) {
+  return guarded(prefix, () => Object.keys(loadManifest(ws).entries).some((k) => k.startsWith(`${prefix}/`)));
+}
+
+/**
+ * Sets the users of `group` to `next(current)` (current is null when there is no record yet). A group left with no user is
+ * forgotten. Does nothing in a dry run; with no entry left in the manifest the whole manifest goes, record included.
+ */
+export function setFolderUsers(ws, group, next, opts = {}) {
+  return guarded(group, () => {
+    target(ws, group);
+    return locked(ws, opts, (m, ctx) => {
+      if (opts.dryRun) return { changed: false };
+      const cur = Array.isArray(m.users?.[group]) ? m.users[group] : null;
+      const to = [...new Set(next(cur ? [...cur] : null))].sort();
+      if (same(cur, to.length ? to : null)) return { changed: false };
+      m.users ||= {};
+      if (to.length) m.users[group] = to; else delete m.users[group];
+      if (!Object.keys(m.users).length) delete m.users;
+      saveManifest(ws, m, ctx);
+      return { changed: true };
     });
   });
 }

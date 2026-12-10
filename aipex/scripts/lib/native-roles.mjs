@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { installOwnedFile, removeOwnedFile, AdapterFileError } from './adapter-files.mjs';
+import { installOwnedFile, removeOwnedFile, folderUsers, ownsUnder, setFolderUsers, AdapterFileError } from './adapter-files.mjs';
 import { ADAPTERS } from './harness-adapters.mjs';
 import { loadCatalog, shippedCatalog } from './catalog.mjs';
 import { planNative, neutralRoles, routeRole } from './role-render.mjs';
@@ -68,30 +68,45 @@ export function planLines(plan, lang = 'en') {
 // An unreadable user catalog never blocks the install: the shipped one still names explicit models.
 const userCatalog = () => { const r = loadCatalog(); return r.ok ? r.catalog : shippedCatalog(); };
 
+// The skills folder both native harnesses read. Who uses it is AIPEx's own record in the ownership manifest, never a guess from an
+// instruction file the person (or another harness) also writes.
+const SKILLS_GROUP = '.agents/skills';
+const ownAgentsDir = (h) => { const p = ADAPTERS[h].native.agents?.path; return p ? p.split('/').slice(0, -1).join('/') : null; };
+/** Native harnesses other than `except` that provably still use the shared skills: the record, or (no record: installed by an older AIPEx) a harness with agent files of its own in the manifest. */
+function otherUsers(ws, except) {
+  const rec = folderUsers(ws, SKILLS_GROUP);
+  if (rec) return rec.filter((h) => !except.includes(h));
+  return NATIVE_HARNESSES.filter((h) => !except.includes(h) && ownAgentsDir(h) && ownsUnder(ws, ownAgentsDir(h)));
+}
+
 const planFor = (harness, { catalog, root = ROOT, runtime }) => {
   const src = shippedSources(root);
   return planNative(harness, { adapter: ADAPTERS[harness], catalog: catalog || userCatalog(), agents: src.agents, skills: src.skills, root: runtime });
 };
 
 /**
- * Applies (or removes) the native files of one harness in the workspace. `skillsInUse` lists skill files other installed harnesses
- * still need: on removal they are kept. Returns what was written, removed and kept, and the report lines.
+ * Applies (or removes) the native files of one harness in the workspace. On removal the shared skills are kept while another native harness
+ * (not in `alsoRemoving`, the other harnesses of the same command) is still recorded as using them. Returns what was written, removed and kept, and the report lines.
  */
-export function applyNativeRoles(ws, harness, { uninstall = false, dry = false, lang = 'en', catalog, runtime, skillsInUse = false, root } = {}) {
+export function applyNativeRoles(ws, harness, { uninstall = false, dry = false, lang = 'en', catalog, runtime, alsoRemoving = [], root } = {}) {
   if (!NATIVE_HARNESSES.includes(harness)) return { harness, written: [], removed: [], kept: [], lines: [], plan: null };
   const plan = planFor(harness, { catalog, runtime, root });
   const t = LINES[lang] || LINES.en;
   const written = []; const removed = []; const kept = [];
   const o = { dryRun: dry };
   if (uninstall) {
+    const skillsInUse = otherUsers(ws, [harness, ...alsoRemoving]).length > 0;
     for (const a of plan.agents) { if (removeOwnedFile(ws, a.rel, o).changed) removed.push(a.rel); }
     for (const s of plan.skills) {
       if (skillsInUse) { kept.push(s.rel); continue; }
       if (removeOwnedFile(ws, s.rel, o).changed) removed.push(s.rel);
     }
+    setFolderUsers(ws, SKILLS_GROUP, (cur) => (cur || []).filter((h) => h !== harness), o);
   } else {
     for (const a of plan.agents) { installOwnedFile(ws, a.rel, a.content, o); written.push(a.rel); }
     for (const s of plan.skills) { installOwnedFile(ws, s.rel, s.content, o); written.push(s.rel); }
+    // First record in a workspace an older AIPEx set up: seed it with the harnesses already proven to be there.
+    if (plan.skills.length) setFolderUsers(ws, SKILLS_GROUP, (cur) => [...(cur || otherUsers(ws, [harness])), harness], o);
     // A role that lost its model in the catalog since the last install must not keep a file with the old one.
     const live = new Set(plan.agents.map((a) => a.rel));
     const adapter = ADAPTERS[harness];

@@ -194,7 +194,7 @@ test('uninstall returns the exact tree for gemini, codex and both, keeping hand-
     assert.ok(names(ws).some((n) => n.startsWith('.agents/skills/aipex-')));
     if (set.includes('gemini')) assert.ok(names(ws).some((n) => n.startsWith('.gemini/agents/aipex-')));
     if (set.length === 2) {
-      applyNativeRoles(ws, 'gemini', { uninstall: true, skillsInUse: true });
+      applyNativeRoles(ws, 'gemini', { uninstall: true });
       assert.ok(names(ws).some((n) => n.startsWith('.agents/skills/aipex-')), 'codex still needs the shared skills');
       assert.ok(!names(ws).some((n) => n.startsWith('.gemini/agents/aipex-')));
       applyNativeRoles(ws, 'codex', { uninstall: true });
@@ -318,4 +318,98 @@ test('R2 PODE 2: the generated cortex agent does not claim "No fixed model" whil
   const g = planNative('gemini', { adapter: ADAPTERS.gemini, catalog: shippedCatalog(), agents: src.agents, skills: src.skills, root: RT }).agents.find((a) => /cortex/.test(a.rel));
   assert.ok(g && /^model: "/m.test(g.content));
   assert.doesNotMatch(g.content, /No fixed model/);
+});
+
+// ---- round 3: who uses the shared skills is AIPEx's own record, not the instruction files -----------------------------------------
+const skillsLeft = (ws) => names(ws).some((n) => n.startsWith('.agents/skills/aipex-'));
+
+test('R3 DEVE: gemini with cursor, copilot or kimi leaves no orphan skill, in both orders, in separate commands and in one', () => {
+  for (const other of ['cursor', 'copilot', 'kimi']) {
+    for (const order of [[other, 'gemini'], ['gemini', other]]) {
+      // separate commands
+      let { ws, run, snap } = rig(); const original = snap();
+      for (const h of order) assert.equal(run(h).status, 0);
+      let r = run('gemini', '--uninstall'); assert.equal(r.status, 0, r.stderr);
+      assert.doesNotMatch(r.stdout, /kept because another harness/, `${other}: no false "still used"`);
+      assert.ok(!skillsLeft(ws), `${other}: skills go with the last native harness`);
+      r = run(other, '--uninstall'); assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(strip(snap()), strip(original), `${order.join(',')} then uninstall one by one`);
+      // one command each way
+      for (const un of [`gemini,${other}`, `${other},gemini`]) {
+        ({ ws, run, snap } = rig()); const o2 = snap();
+        assert.equal(run(order.join(',')).status, 0);
+        r = run(un, '--uninstall'); assert.equal(r.status, 0, r.stderr);
+        assert.deepEqual(strip(snap()), strip(o2), `install ${order.join(',')}, uninstall ${un}`);
+      }
+    }
+  }
+});
+
+test('R3 DEVE: codex+gemini and codex+copilot keep the shared skills exactly until the last native harness leaves', () => {
+  for (const [a, b] of [['codex', 'gemini'], ['gemini', 'codex']]) {
+    const { ws, run, snap } = rig(); const original = snap();
+    assert.equal(run(`${a},${b}`).status, 0);
+    let r = run(a, '--uninstall'); assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /kept because another harness/);
+    assert.ok(skillsLeft(ws));
+    r = run(b, '--uninstall'); assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(strip(snap()), strip(original), `${a} then ${b}`);
+    for (const un of [`${a},${b}`, `${b},${a}`]) {
+      const t = rig(); const o = t.snap();
+      assert.equal(t.run(`${a},${b}`).status, 0);
+      assert.equal(t.run(un, '--uninstall').status, 0);
+      assert.deepEqual(strip(t.snap()), strip(o), `same command ${un}`);
+    }
+  }
+  const { ws, run, snap } = rig(); const original = snap();
+  assert.equal(run('codex,copilot').status, 0);
+  assert.equal(run('copilot', '--uninstall').status, 0);
+  assert.ok(skillsLeft(ws), 'codex still uses them');
+  assert.equal(run('codex', '--uninstall').status, 0);
+  assert.deepEqual(strip(snap()), strip(original));
+});
+
+test('R3 PODE 1: with the GEMINI.md block deleted by hand, uninstalling codex keeps the skills gemini still uses', () => {
+  const { ws, run, snap } = rig(); const original = snap();
+  assert.equal(run('codex,gemini').status, 0);
+  fs.rmSync(path.join(ws, 'GEMINI.md'));
+  assert.equal(run('codex', '--uninstall').status, 0);
+  assert.ok(skillsLeft(ws), 'gemini is still recorded as a user');
+  assert.ok(names(ws).some((n) => n.startsWith('.gemini/agents/aipex-')));
+  assert.equal(run('gemini', '--uninstall').status, 0);
+  assert.deepEqual(strip(snap()), strip(original));
+});
+
+test('R3 migration: a workspace installed before the record existed keeps the skills while a native harness with its own files remains', () => {
+  const { ws, run, snap } = rig(); const original = snap();
+  assert.equal(run('codex,gemini').status, 0);
+  const mf = path.join(ws, '.aipex', 'native-ownership.json');
+  const m = JSON.parse(fs.readFileSync(mf, 'utf8')); delete m.users; fs.writeFileSync(mf, `${JSON.stringify(m, null, 2)}\n`);
+  let r = run('codex', '--uninstall'); assert.equal(r.status, 0, r.stderr);
+  assert.ok(skillsLeft(ws), 'gemini has agent files of its own');
+  r = run('gemini', '--uninstall'); assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(strip(snap()), strip(original));
+  // gemini+cursor from the old version: gemini alone leaves nothing behind
+  const t = rig(); const o = t.snap();
+  assert.equal(t.run('gemini,cursor').status, 0);
+  const m2 = JSON.parse(fs.readFileSync(path.join(t.ws, '.aipex', 'native-ownership.json'), 'utf8')); delete m2.users;
+  fs.writeFileSync(path.join(t.ws, '.aipex', 'native-ownership.json'), `${JSON.stringify(m2, null, 2)}\n`);
+  assert.equal(t.run('gemini', '--uninstall').status, 0);
+  assert.equal(t.run('cursor', '--uninstall').status, 0);
+  assert.deepEqual(strip(t.snap()), strip(o));
+});
+
+test('R3 PODE 2: uninstall refuses on an unsafe path before it removes anything, and "Nothing was written" is true', () => {
+  const { ws, run, snap } = rig();
+  assert.equal(run('gemini').status, 0);
+  const outside = tmp('aipex-r3-out-'); fs.mkdirSync(path.join(outside, 'aipex-dispatch'), { recursive: true });
+  fs.writeFileSync(path.join(outside, 'aipex-dispatch', 'SKILL.md'), 'outside\n');
+  fs.rmSync(path.join(ws, '.agents', 'skills'), { recursive: true, force: true });
+  fs.symlinkSync(outside, path.join(ws, '.agents', 'skills'));
+  const before = snap();
+  const r = run('gemini', '--uninstall');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /Nothing was written/);
+  assert.deepEqual(snap(), before, 'GEMINI.md block and agents are still there');
+  assert.equal(fs.readFileSync(path.join(outside, 'aipex-dispatch', 'SKILL.md'), 'utf8'), 'outside\n');
 });
