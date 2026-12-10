@@ -1,0 +1,15 @@
+{
+  "recordedFrom": "a real gemini-cli SessionStart hook fired in a throwaway HOME and trusted folder; no login, no network (tests/fixtures/harness/gemini/probe-fire.sh)",
+  "cliVersion": "0.65.0",
+  "recordedAt": "2026-12-10",
+  "event": "SessionStart",
+  "matcherUsed": "none (a hook entry with no matcher fired)",
+  "input": {
+    "session_id": "5ed23dc0-b83d-4e3d-bd39-7ec7e243b2d1",
+    "transcript_path": "<tmp>/.gemini/tmp/proj/chats/session-2026-12-10T17-54-5ed23dc0.jsonl",
+    "cwd": "<tmp>/proj",
+    "hook_event_name": "SessionStart",
+    "timestamp": "2026-12-10T17:54:02.101Z",
+    "source": "startup"
+  }
+}

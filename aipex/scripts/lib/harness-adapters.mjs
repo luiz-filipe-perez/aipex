@@ -6,6 +6,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PARITY = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'data', 'harness-verification.json'), 'utf8')).parity;
 const nativeFromProofs = (h) => Object.fromEntries(Object.entries(PARITY.adapters?.[h]?.native || {})
   .filter(([, item]) => PARITY.harnesses?.[h]?.fields?.[item.proof]?.status === 'native'));
+// F4: a SessionStart/PreToolUse flag is true only with a REAL fired-hook record (`hooks.fire.<event>`, evidence live) on top of the native schema proof.
+export const firedLive = (h, ev) => PARITY.harnesses?.[h]?.fields?.[`hooks.fire.${ev}`]?.evidence === 'live' && PARITY.harnesses[h].fields[`hooks.fire.${ev}`].status === 'native';
 const fallbackFromProofs = (h, file) => PARITY.adapters?.[h]?.fallback || { kind: 'markdown', file };
 
 // Spec 020 §3.2.2: what each installed harness declares for the Spec 010 router and guard. The shipped catalog
@@ -31,12 +33,12 @@ export const ADAPTERS = Object.freeze({
       readOnly: ['-s', 'read-only'],
     },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'AGENTS.md' }, fallback: fallbackFromProofs('codex', 'AGENTS.md'), native: nativeFromProofs('codex'), detect: { bin: 'codex', dir: '.codex' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'AGENTS.md' }, fallback: fallbackFromProofs('codex', 'AGENTS.md'), native: nativeFromProofs('codex'), detect: { bin: 'codex', dir: '.codex' }, sessionStart: firedLive('codex', 'sessionStart'), usage: 'none', reader: null,
   },
   gemini: {
     launch: { command: ['gemini'], model: ['-m', '{model}'], effort: { how: 'none' } },
     preToolHook: false,
-    install: { kind: 'markdown', file: 'GEMINI.md' }, fallback: fallbackFromProofs('gemini', 'GEMINI.md'), native: nativeFromProofs('gemini'), detect: { bin: 'gemini', dir: '.gemini' }, sessionStart: false, usage: 'none', reader: null,
+    install: { kind: 'markdown', file: 'GEMINI.md' }, fallback: fallbackFromProofs('gemini', 'GEMINI.md'), native: nativeFromProofs('gemini'), detect: { bin: 'gemini', dir: '.gemini' }, sessionStart: firedLive('gemini', 'sessionStart'), usage: 'none', reader: null,
   },
   // Spec 031 state `adapter`: usage none, no reader, no model argument until a live check (020 section 4, 031 section 3.1). Names and
   // instruction files come from the 020 section 3.1 table; the owner confirms them on a real install (P1). `launch.model: []` = none verified.

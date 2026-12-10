@@ -22,6 +22,9 @@ const REQUIRED = {
   gemini: ["hooks.file", "hooks.events", "hooks.input", "hooks.deny", "hooks.sessionContext", "hooks.trust", "hooks.exitCode2", "agents.file", "agents.model", "agents.effort", "skills.roots", "extension.validate", "mcp.cli"],
 };
 
+// F4: a REAL fired-hook record, present only once one was captured (the flag it allows is gated on it in harness-adapters.mjs).
+const OPTIONAL = ["hooks.fire.sessionStart", "hooks.fire.preTool"];
+
 /** Problems of a parity block (`[]` when sound): schema, required fields, dated proofs, existing and non-empty fixtures. */
 export function parityProblems(p, fixDir = FIX) {
   const bad = [];
@@ -31,7 +34,7 @@ export function parityProblems(p, fixDir = FIX) {
     if (typeof row.cliVersion !== "string" || !/^\d+\.\d+\.\d+/.test(row.cliVersion)) bad.push(`${h}: cliVersion`);
     const fields = row.fields || {};
     for (const k of REQUIRED[h] || []) if (!Object.hasOwn(fields, k)) bad.push(`${h}: missing field ${k}`);
-    for (const k of Object.keys(fields)) if (!(REQUIRED[h] || []).includes(k)) bad.push(`${h}: unexpected field ${k}`);
+    for (const k of Object.keys(fields)) if (!(REQUIRED[h] || []).includes(k) && !OPTIONAL.includes(k)) bad.push(`${h}: unexpected field ${k}`);
     for (const [k, c] of Object.entries(fields)) {
       const at = `${h} ${k}`;
       if (c === "unknown") continue;
@@ -56,8 +59,11 @@ export function adapterGateProblems(adapters, p) {
   const bad = [];
   for (const h of ["codex", "gemini"]) {
     const a = adapters[h]; const f = p.harnesses[h].fields;
+    const fired = (ev) => f[`hooks.fire.${ev}`]?.status === "native" && f[`hooks.fire.${ev}`]?.evidence === "live";
     if (a.preToolHook === true && !(f["hooks.deny"]?.status === "native" && f["hooks.trust"]?.status === "native")) bad.push(`${h}: preToolHook without a native hooks.deny and hooks.trust proof`);
+    if (a.preToolHook === true && !fired("preTool")) bad.push(`${h}: preToolHook without a real fired-hook record (hooks.fire.preTool, evidence live)`);
     if (a.sessionStart === true && f["hooks.sessionContext"]?.status !== "native") bad.push(`${h}: sessionStart without a native hooks.sessionContext proof`);
+    if (a.sessionStart === true && !fired("sessionStart")) bad.push(`${h}: sessionStart without a real fired-hook record (hooks.fire.sessionStart, evidence live)`);
   }
   return bad;
 }
@@ -146,7 +152,7 @@ test("046 R4: fixtures carry no absolute home path, email or token (public repo)
 test("046 F1/F2: Codex and Gemini keep the Markdown fallback while native descriptors stay inert", () => {
   for (const h of ["codex", "gemini"]) {
     assert.equal(ADAPTERS[h].preToolHook, false, `${h} preToolHook`);
-    assert.equal(ADAPTERS[h].sessionStart, false, `${h} sessionStart`);
+    assert.equal(ADAPTERS[h].sessionStart, h === "gemini", `${h} sessionStart: true only with a real fired-hook record`);
     assert.equal(ADAPTERS[h].install.kind, "markdown", h);
     assert.equal(ADAPTERS[h].usage, "none", h);
   }
@@ -162,10 +168,14 @@ test("046 F1/F2: Codex and Gemini keep the Markdown fallback while native descri
 
 test("046 R5: the gate refuses an adapter that flips a hook flag without a native proof (mutation)", () => {
   const flipped = structuredClone(ADAPTERS); flipped.gemini.preToolHook = true;
-  assert.ok(adapterGateProblems(flipped, load()).length === 0, "Gemini hooks.deny is proven, so flipping is allowed by the gate (F4 decides)");
+  assert.ok(adapterGateProblems(flipped, load()).some((x) => /gemini: preToolHook without a real fired-hook record/.test(x)), "no real PreTool/BeforeTool firing was recorded, so the gate refuses the flip");
   const p = structuredClone(load()); p.harnesses.gemini.fields["hooks.deny"] = "unknown";
   assert.ok(adapterGateProblems(flipped, p).some((x) => /gemini: preToolHook/.test(x)));
   const flipped2 = structuredClone(ADAPTERS); flipped2.codex.sessionStart = true;
   const p2 = structuredClone(load()); p2.harnesses.codex.fields["hooks.sessionContext"] = "unknown";
   assert.ok(adapterGateProblems(flipped2, p2).some((x) => /codex: sessionStart/.test(x)));
+  // F4 part 2: Gemini's session start has a real record, Codex's does not.
+  assert.ok(adapterGateProblems(flipped2, load()).some((x) => /codex: sessionStart without a real fired-hook record/.test(x)));
+  const noFire = structuredClone(load()); delete noFire.harnesses.gemini.fields["hooks.fire.sessionStart"];
+  assert.ok(adapterGateProblems(ADAPTERS, noFire).some((x) => /gemini: sessionStart without a real fired-hook record/.test(x)), "removing the record makes the true flag fail");
 });

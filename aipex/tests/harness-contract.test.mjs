@@ -90,7 +90,7 @@ test("046 F2: native adapter records are proof-gated, whole-file or array-item o
     const adapter = ADAPTERS[harness];
     assert.deepEqual(adapter.fallback, { kind: "markdown", file: adapter.install.file });
     assert.equal(adapter.preToolHook, false, `${harness} hook stays F4`);
-    assert.equal(adapter.sessionStart, false, `${harness} session start stays F4`);
+    assert.equal(adapter.sessionStart, harness === "gemini", `${harness} session start follows a real fired-hook record (F4 part 2: only Gemini has one)`);
     for (const native of Object.values(adapter.native)) {
       assert.equal(verification.harnesses[harness].fields[native.proof].status, "native", `${harness} ${native.proof}`);
       assert.ok(native.path.startsWith("."));
@@ -322,7 +322,7 @@ for (const h of NAMES) {
     // no persona registry: the resolver answers with an error code and a message, not a stack (F3: the AIPEx skills and roles the install writes are not personas;
     // Codex agent files stay off while their fields are unverified)
     assert.ok(!fs.existsSync(path.join(d, ".claude")), ".claude absent");
-    assert.ok(!fs.existsSync(path.join(d, ".codex")), ".codex absent");
+    assert.ok(!fs.existsSync(path.join(d, ".codex", "agents")), ".codex/agents absent"); // F4 part 2: `.codex/hooks.json` is written; agent files stay off while their fields are unverified
     if (h === "claude") for (const dir of [".agents", ".gemini"]) assert.ok(!fs.existsSync(path.join(d, dir)), `${dir} absent`);
     let r;
     assert.doesNotThrow(() => { r = resolveRun(["--repo", "nowhere", "--role", "dev"], { cwd: d, env: { ...process.env, AIPEX_WORKSPACE: d } }); });

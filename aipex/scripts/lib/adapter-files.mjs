@@ -302,6 +302,11 @@ export function ownsUnder(ws, prefix) {
   return guarded(prefix, () => Object.keys(loadManifest(ws).entries).some((k) => k.startsWith(`${prefix}/`)));
 }
 
+/** True when the manifest holds a finished JSON item `id` for `rel`. Read-only: the manifest is read, nothing is reconciled or written. */
+export function ownsJsonItem(ws, rel, id) {
+  return guarded(rel, () => Object.values(loadManifest(ws).entries).some((e) => e && e.kind === "json-item" && e.rel === rel && e.id === id && e.state === "done"));
+}
+
 /**
  * Sets the users of `group` to `next(current)` (current is null when there is no record yet). A group left with no user is
  * forgotten. Does nothing in a dry run; the manifest goes when it holds no entry and no record (a record may be written before the first file, so a crash leaves the safe side).
@@ -325,13 +330,6 @@ export function setFolderUsers(ws, group, next, opts = {}) {
 
 // ---- one item of a JSON array inside a shared file (hooks) -----------------------------------------------------------
 
-/** First string inside `item` that names AIPEx: how an edited copy of an installed item is recognised. */
-function marker(item) {
-  if (typeof item === "string") return item.includes("aipex") ? item : null;
-  if (item && typeof item === "object") for (const v of Object.values(item)) { const x = marker(v); if (x) return x; }
-  return null;
-}
-
 function layout(text) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const m = /\n[ \t]+\S/.exec(text); const indent = m ? m[0].slice(1, -1).slice(0, 10) : "  ";
@@ -354,12 +352,12 @@ const checkId = (rel, id) => {
   return itemKey(rel, id);
 };
 const checkItem = (rel, at, item) => {
-  if (!Array.isArray(at) || !at.length || at.some((s) => typeof s !== "string" || !s || s === "__proto__") || !isObject(item) || !marker(item)) throw new AdapterFileError("unsafe", rel);
+  if (!Array.isArray(at) || !at.length || at.some((s) => typeof s !== "string" || !s || s === "__proto__") || !isObject(item) || !Object.keys(item).length) throw new AdapterFileError("unsafe", rel);
 };
 
-/** Every whitespace-separated word, in any string of `item`, that names AIPEx (e.g. the script path inside a hook command). */
+/** Every whitespace-separated word, in any string of `item`, that names AIPEx or a script file (the script path inside a hook command). Used only to tell an EDITED copy from a removed one: ownership itself is the stable id in the manifest. */
 function aipexTokens(item, out = new Set()) {
-  if (typeof item === "string") item.split(/\s+/).forEach((w) => { if (w.includes("aipex")) out.add(w); });
+  if (typeof item === "string") item.split(/\s+/).forEach((w) => { if (w.includes("aipex") || /\.mjs"?$/.test(w)) out.add(w); });
   else if (item && typeof item === "object") Object.values(item).forEach((v) => aipexTokens(v, out));
   return out;
 }

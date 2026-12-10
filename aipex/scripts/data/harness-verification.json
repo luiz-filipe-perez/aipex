@@ -276,6 +276,15 @@
       "fixture": "gemini/cli-probe.txt",
       "value": "untrusted folder: project hooks, project agents and project MCP servers are disabled; trust is ~/.gemini/trustedFolders.json"
      },
+     "hooks.fire.sessionStart": {
+      "status": "native",
+      "cliVersion": "0.65.0",
+      "verifiedAt": "2026-12-10",
+      "evidence": "live",
+      "probe": "agentop run --rm -- sh tests/fixtures/harness/gemini/probe-fire.sh <gemini.js>",
+      "fixture": "gemini/session-start.recorded.json",
+      "value": "a SessionStart hook entry without a matcher fires at startup in a trusted folder; stdin JSON: session_id, transcript_path, cwd, hook_event_name, timestamp, source \"startup\""
+     },
      "hooks.exitCode2": {
       "status": "native",
       "cliVersion": "0.65.0",

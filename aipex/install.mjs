@@ -40,6 +40,7 @@ import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
+import { applyNativeHooks } from "./scripts/lib/native-hooks.mjs";
 import { applyNativeRoles, NATIVE_HARNESSES } from "./scripts/lib/native-roles.mjs";
 
 const ALPHA_HARNESSES = ["cursor", "copilot", "kimi"]; // owner cannot test these yet (2026-12-02)
@@ -483,8 +484,10 @@ function applyNative(harness, ws, opts, msg, { check = false } = {}) {
   try {
     // `check` is a dry pass over the whole plan: a collision or an edited file is refused before anything at all is written.
     const r = applyNativeRoles(ws, harness, { uninstall: opts.uninstall, dry: opts.dry || check, lang, runtime: runtimeDisplay(version()), alsoRemoving: opts.harness });
+    // F4 part 2: the hook items. A shell form of the runtime path: a tilde does not expand inside the double quotes of a hook command.
+    const h = applyNativeHooks(ws, harness, { uninstall: opts.uninstall, dry: opts.dry || check, lang, runtime: runtimeShell(version()) });
     if (check) return;
-    for (const l of r.lines) opts.log(l);
+    for (const l of [...r.lines, ...h.lines]) opts.log(l);
   } catch (e) {
     if (!(e instanceof AdapterFileError)) throw e;
     throw new InstallError(e.messages[lang]);

@@ -148,7 +148,7 @@ test("F2 JSON item: wrong shapes refuse without touching the file", () => {
     assert.deepEqual(tree(w), before);
   }
   refuses(() => installJsonItem(w, REL, { id: "x", at: [], item: HOOK.item }), "unsafe");
-  refuses(() => installJsonItem(w, REL, { id: "x", at: ["hooks", "x"], item: { command: "someone else" } }), "unsafe");
+  refuses(() => installJsonItem(w, REL, { id: "x", at: ["hooks", "x"], item: {} }), "unsafe"); // ownership is the stable id, not a word in the text: only an empty item is refused
 });
 
 test("F2 JSON item: file mode is kept (0644 stays 0644)", () => {
