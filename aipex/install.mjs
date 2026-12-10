@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
 import { writeGuarded, removeGuarded, removeEmptyDir, removeListed, renameGuarded, makeDirGuarded } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
-import { AdapterFileError, removeOwnedMarkdown, upsertOwnedMarkdown } from "./scripts/lib/adapter-files.mjs";
+import { AdapterFileError, removeOwnedMarkdown, upsertOwnedMarkdown, ownsUnder, folderUsers } from "./scripts/lib/adapter-files.mjs";
 import { cli as adoptCli } from "./scripts/adopt.mjs";
 import { adoptText } from "./scripts/lib/adopt-i18n.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
@@ -78,7 +78,7 @@ const T = {
     hookForeign: "the existing pre-commit hook is not a shell script; left untouched.",
     unplugin: "To remove the Claude Code plugin run:",
     badFlag: "unknown option", needValue: "option needs a value",
-    kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", edited: "edited since install",
+    kept: "kept", keptWhy: "(user data; --uninstall --purge removes it while unmodified)", keptShared: "kept the shared aipex command, runtime and pre-commit guard: another harness here still uses them", edited: "edited since install",
     noRuntimeManifest: "runtime has no manifest; left in place:", noManifest: "no install manifest in this workspace; nothing to purge.",
     noHarness: "--harness auto found no harness (no CLI on PATH, no ~/.claude, ~/.codex or ~/.gemini, no such folder in the workspace). Pass --harness claude,codex,gemini explicitly.",
     autoPick: "auto:",
@@ -108,7 +108,7 @@ const T = {
     hookForeign: "o hook pre-commit existente nao e um script shell; nao foi tocado.",
     unplugin: "Para remover o plugin do Claude Code rode:",
     badFlag: "opcao desconhecida", needValue: "a opcao precisa de um valor",
-    kept: "mantido", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
+    kept: "mantido", keptShared: "mantidos o comando aipex, o runtime e o guard do pre-commit compartilhados: outro harness aqui ainda os usa", keptWhy: "(dado do usuario; --uninstall --purge remove enquanto nao editado)", edited: "editado depois da instalacao",
     noRuntimeManifest: "runtime sem manifesto; deixado no lugar:", noManifest: "sem manifesto de instalacao neste workspace; nada a remover.",
     noHarness: "--harness auto nao achou nenhum harness (sem CLI no PATH, sem ~/.claude, ~/.codex ou ~/.gemini, sem essa pasta no workspace). Passe --harness claude,codex,gemini explicitamente.",
     autoPick: "auto:", needUninstall: "--purge exige --uninstall",
@@ -137,7 +137,7 @@ const T = {
     hookForeign: "el hook pre-commit existente no es un script de shell; no se tocó.",
     unplugin: "Para quitar el plugin de Claude Code ejecuta:",
     badFlag: "opción desconocida", needValue: "la opción necesita un valor",
-    kept: "conservado", keptWhy: "(datos del usuario; --uninstall --purge lo elimina mientras no se edite)", edited: "editado después de la instalación",
+    kept: "conservado", keptShared: "se conservan el comando aipex, el runtime y la guarda del pre-commit compartidos: otro harness aquí aún los usa", keptWhy: "(datos del usuario; --uninstall --purge lo elimina mientras no se edite)", edited: "editado después de la instalación",
     noRuntimeManifest: "el runtime no tiene manifiesto; se dejó en su lugar:", noManifest: "no hay manifiesto de instalación en este workspace; nada que purgar.",
     noHarness: "--harness auto no encontró ningún harness (sin CLI en el PATH, sin ~/.claude, ~/.codex ni ~/.gemini, sin esa carpeta en el workspace). Pasa --harness claude,codex,gemini de forma explícita.",
     autoPick: "auto:", needUninstall: "--purge exige --uninstall",
@@ -284,7 +284,25 @@ function purge(ws, opts, msg) {
   removeListed(ws, [path.relative(ws, mf)], st);
 }
 
+/** True when a harness NOT being removed still has something of AIPEx in `ws` (its instruction block or recorded native files). Read-only. */
+export function othersInstalled(ws, removing) {
+  // A block file shared with a harness being removed (AGENTS.md: codex, cursor, copilot, kimi) goes with it, so it proves nothing here.
+  const going = new Set(removing.map((h) => ADAPTERS[h]?.install.file).filter(Boolean));
+  for (const [h, a] of Object.entries(ADAPTERS)) {
+    if (removing.includes(h)) continue;
+    try {
+      if (a.install.kind === "markdown" && !going.has(a.install.file)) {
+        const f = path.join(ws, a.install.file);
+        if (fs.existsSync(f) && fs.readFileSync(f, "utf8").includes(MD_BEGIN)) return true;
+      }
+      if (ownsUnder(ws, a.detect.dir) || (folderUsers(ws, ".agents/skills") || []).includes(h)) return true;
+    } catch { /* an unreadable record is not proof of use */ }
+  }
+  return false;
+}
+
 export function uninstallState(ws, opts, msg) {
+  if (opts.keepShared) return opts.log(msg.keptShared); // another harness here still uses the runtime and its pin
   const remainingPins = opts.dry
     ? peekRemainingPins(ws, version()).remainingPins
     : removeUninstallPin(ws, version()).remainingPins;
@@ -909,12 +927,13 @@ export function run(argv, log = console.log) {
       installRuntime(opts, msg);
       if (!o.dry) recordInstallPin(ws, version());
     }
-    applyGitHook(ws, opts, msg);
+    if (o.uninstall) opts.keepShared = othersInstalled(ws, o.harness);
+    if (!opts.keepShared) applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
     if (o.uninstall) uninstallState(ws, opts, msg);
     else applyLayout(ws, opts, msg);
   }
-  if (o.install || o.uninstall) applyShim(opts, msg);
+  if (o.install || (o.uninstall && !opts.keepShared)) applyShim(opts, msg);
   backupSettle(bk, opts, msg, ws);
   if (!o.dry && !o.uninstall && /^aipe-/.test(path.basename(ws)) && !fs.lstatSync(ws).isSymbolicLink()) log(adoptText("HINT", pickLang(o.lang), { dir: ws }));
   log(opts.pending ? msg.donePending : msg.done);
