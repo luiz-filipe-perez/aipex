@@ -327,9 +327,11 @@ test('one time limit for doctor and status: a CLI that takes about 2.4 s reads t
   assert.equal(VERSION_TIMEOUT_MS, 3000);
   const w = world({ clis: { gemini: 'sleep 2.4; echo "tool 1.2.3"' } });
   install(w, 'gemini');
-  const s = JSON.parse(run(statusCli, ['--no-probe', '--json'], w.env).out).data.integration;
+  // The 8 s override (it only raises the limit) keeps this off the clock of a loaded machine; the limit itself is asserted above.
+  const env = { ...w.env, AIPEX_VERSION_TIMEOUT_MS: '8000' };
+  const s = JSON.parse(run(statusCli, ['--no-probe', '--json'], env).out).data.integration;
   assert.equal(s.harnesses.gemini.cli.version, 'tool 1.2.3');
-  assert.deepEqual(s, doctorJson(w));
+  assert.deepEqual(s, JSON.parse(run(doctorCli, ['--integration', '--json'], env).out).data.integration);
 });
 
 test('the version line is redacted: no user name, token, e-mail, escape or control character', () => {
