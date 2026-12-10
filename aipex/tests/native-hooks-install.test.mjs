@@ -13,6 +13,8 @@ import { applyNativeHooks, hookStatus, hookStatusLines, folderTrust, hookItems }
 import { ADAPTERS } from '../scripts/lib/harness-adapters.mjs';
 import { removeJsonItem } from '../scripts/lib/adapter-files.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
+// The runtime path the installer writes carries this tree's own version (a release bump must not break the collision tests).
+const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const real = (p) => fs.realpathSync(p);
@@ -105,7 +107,7 @@ test('a collision refuses before anything is written, and the sentence is true (
   for (const h of ['codex', 'gemini']) {
     for (const which of [0, 1]) {
       const d = ws(); fs.mkdirSync(path.join(d, path.dirname(FILE[h])), { recursive: true });
-      const item = hookItems(h, '${AIPEX_HOME:-$HOME/.aipex}/runtime/0.3.0')[which];
+      const item = hookItems(h, `${'${AIPEX_HOME:-$HOME/.aipex}'}/runtime/${VERSION}`)[which];
       const doc = { hooks: { [item.at[1]]: [item.item] } };
       fs.writeFileSync(path.join(d, FILE[h]), JSON.stringify(doc, null, 2) + '\n');
       const before = snap(d); const { l, log } = q();
@@ -113,7 +115,7 @@ test('a collision refuses before anything is written, and the sentence is true (
       assert.ok(e instanceof InstallError, String(e));
       assert.match(e.message, /Nothing was written/);
       assert.deepEqual(snap(d), before, `${h}/${which}: the tree is byte-identical, Markdown block and role files included`);
-      assert.ok(!fs.existsSync(path.join(HOME, '.aipex', 'runtime', '0.3.0', 'never')), 'sanity');
+      assert.ok(!fs.existsSync(path.join(HOME, '.aipex', 'runtime', VERSION, 'never')), 'sanity');
     }
   }
 });
@@ -275,7 +277,7 @@ test('Gemini with security.folderTrust.enabled=false trusts every folder (0.65.0
 
 test('P2: with codex,gemini and a collision only on gemini, NOTHING is written for either harness (the check pass covers the hooks)', () => {
   const d = ws(); fs.mkdirSync(path.join(d, '.gemini'));
-  const item = hookItems('gemini', '${AIPEX_HOME:-$HOME/.aipex}/runtime/0.3.0')[0];
+  const item = hookItems('gemini', `${'${AIPEX_HOME:-$HOME/.aipex}'}/runtime/${VERSION}`)[0];
   fs.writeFileSync(path.join(d, FILE.gemini), JSON.stringify({ hooks: { [item.at[1]]: [item.item] } }, null, 2) + '\n');
   const before = snap(d);
   const e = fail(() => run(['--workspace', d, '--harness', 'codex,gemini'], q().log));
