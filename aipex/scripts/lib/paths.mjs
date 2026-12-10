@@ -24,7 +24,7 @@ export const USER_ROWS = Object.freeze({
   limits: 'state/limits.json', hints: 'state/hints.json', approvals: 'state/approvals.json',
   runtimePins: 'state/runtime-pins.json', runtimeCurrent: 'state/runtime-current.json',
   value: 'state/value.jsonl', valueLock: 'state/value.lock',
-  migrations: 'state/migrations', lock: 'state/.migrate.lock', backups: 'backups', src: 'src',
+  migrations: 'state/migrations', lock: 'state/.migrate.lock', backups: 'backups', src: 'src', adopt: 'adopt',
 });
 
 const homeOf = (env) => (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || os.homedir();

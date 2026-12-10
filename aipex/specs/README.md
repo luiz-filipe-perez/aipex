@@ -49,6 +49,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [042](042-standalone.md) | AIPEx works without Agentistics | implemented |
 | [043](043-three-languages.md) | AIPEx in English, Spanish and Brazilian Portuguese | implemented |
 | [044](044-safe-updates.md) | Safe updates: update test from the previous release, newer state refused (exit 3), changelog Breaking / Migration | implemented (slice F1) |
+| [045](045-adopt-folder.md) | `aipex adopt`: rename an `aipe-*` work folder to `aipex-*` without breaking paths or assistant history; `--dry-run`, record, `--undo` | implemented |
 | [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 

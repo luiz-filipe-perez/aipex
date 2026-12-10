@@ -102,6 +102,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/value.lock` | 028 | Short-lived lock held during `aipex value` writes and deletes (`Spec 028 §3.2`). |
 | `state/migrations/<id>/` | 015 | Backup and report of user-tree migrations. |
 | `backups/<date-time>-from-<version>/` | 044 | State copied by the installer before it installs over an existing install, with `manifest.json` (`aipex/backup/1`); the three newest are kept (`Spec 044 R10`). |
+| `adopt/<date-time>.json` | 045 | Record of one `aipex adopt` run (`aipex/adopt/1`: steps done, so `aipex adopt --undo` can reverse them), plus `<date-time>.<n>.claude.json.bak`, the copy of each assistant settings file taken before its project keys were copied. |
 | `src/<tag>/` | 044 | A release fetched by `install --ref <tag>`; its installer is what runs (`Spec 044 R13`). |
 
 Nothing else may be created. A top-level `roles/` is not part of the layout; if found, `doctor` reports `STRAY_USER_ROLES` and no script reads it.

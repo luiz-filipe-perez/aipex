@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { aipeDir, stateDir, userDir, wsPath, runtimeDir as runtimeDirOf, runtimeDisplay, runtimeShell, assertWritable, inside } from "./scripts/lib/paths.mjs";
 import { writeGuarded, removeGuarded, removeEmptyDir, removeListed, renameGuarded, makeDirGuarded } from "./scripts/lib/safe-fs.mjs";
 import { MD_BEGIN, MD_END, SH_BEGIN, SH_END, stripBlock, upsertBlock } from "./scripts/lib/blocks.mjs";
+import { cli as adoptCli } from "./scripts/adopt.mjs";
+import { adoptText } from "./scripts/lib/adopt-i18n.mjs";
 import { cli as migrateCli, migrateLayers, IGNORED } from "./scripts/migrate.mjs";
 import { cli as configCli } from "./scripts/config.mjs";
 import { cli as manageCli, COMMANDS as MANAGE } from "./scripts/config-cmd.mjs";
@@ -697,6 +699,7 @@ export const COMMANDS = {
   route: "pick a harness and model for a task (route --kind <k>)",
   adjust: "project adjustments: add, list, show, edit, pause, remove, approve",
   report: "draft a problem report: draft, list, show, send (nothing is sent without your yes)",
+  adopt: "rename an aipe-* work folder to aipex-* keeping paths and history (adopt <folder> --dry-run; adopt --undo <record>)",
   role: "role assert: verify a session role read-back",
   "release-check": "release gates report (scripts, not published anywhere)",
   migrate: "migrate the state layout (--dry-run first)",
@@ -720,6 +723,7 @@ const COMMANDS_PT = {
   route: "escolhe assistente e modelo para uma tarefa (route --kind <k>)",
   adjust: "ajustes do projeto: add, list, show, edit, pause, remove, approve",
   report: "rascunha um relato de problema: draft, list, show, send (nada é enviado sem o seu sim)",
+  adopt: "renomeia uma pasta de trabalho aipe-* para aipex-* mantendo caminhos e histórico (adopt <pasta> --dry-run; adopt --undo <registro>)",
   role: "role assert: confere a leitura de volta do papel da sessão",
   "release-check": "relatório dos portões de release (scripts, não publicado)",
   migrate: "migra o layout do estado (--dry-run primeiro)",
@@ -740,6 +744,7 @@ const COMMANDS_ES = {
   route: "elige harness y modelo para una tarea (route --kind <k>)",
   adjust: "ajustes del proyecto: add, list, show, edit, pause, remove, approve",
   report: "redacta un reporte de problema: draft, list, show, send (no se envía nada sin tu sí)",
+  adopt: "renombra una carpeta de trabajo aipe-* a aipex-* conservando rutas e historial (adopt <carpeta> --dry-run; adopt --undo <registro>)",
   role: "role assert: verifica la lectura de vuelta del rol de la sesión",
   "release-check": "reporte de las puertas de release (scripts, no publicado)",
   migrate: "migra el diseño del estado (--dry-run primero)",
@@ -801,6 +806,7 @@ export function run(argv, log = console.log) {
   }
   if (argv[0] === "release-check") return releaseCheckCli(argv.slice(1), { log });
   if (argv[0] === "role" && argv[1] !== "assert") { console.error(U[argLang(argv)].role); return 2; }
+  if (argv[0] === "adopt") return adoptCli(argv.slice(1), { log });
   if (argv[0] === "migrate") return migrateCli(argv.slice(1), { log });
   if (argv[0] === "config") return configCli(argv.slice(1), { log });
   if (MANAGE.includes(argv[0])) return manageCli(argv, { log });
@@ -867,6 +873,7 @@ export function run(argv, log = console.log) {
   }
   if (o.install || o.uninstall) applyShim(opts, msg);
   backupSettle(bk, opts, msg, ws);
+  if (!o.dry && !o.uninstall && /^aipe-/.test(path.basename(ws)) && !fs.lstatSync(ws).isSymbolicLink()) log(adoptText("HINT", pickLang(o.lang), { dir: ws }));
   log(opts.pending ? msg.donePending : msg.done);
   return opts.code;
 }

@@ -11,6 +11,7 @@ import { limitsMessage, LIMITS_CODES } from '../scripts/lib/limits-i18n.mjs';
 import { messages, MESSAGE_IDS, term, syncText } from '../scripts/lib/config-i18n.mjs';
 import { learnMessage, LEARN_MESSAGE_IDS } from '../scripts/lib/learn-i18n.mjs';
 import { packageMessage, PACKAGE_CODES } from '../scripts/lib/package-i18n.mjs';
+import { adoptMessage, ADOPT_IDS } from '../scripts/lib/adopt-i18n.mjs';
 import { spendMessage, SPEND_IDS } from '../scripts/lib/spend-i18n.mjs';
 import { valueMessage, VALUE_MESSAGE_IDS } from '../scripts/lib/value-i18n.mjs';
 import { onboardMessages, ONBOARD_IDS } from '../scripts/lib/onboard-i18n.mjs';
@@ -43,7 +44,7 @@ test('043 parity: message tables with a function per language have en, pt and es
   const sets = [
     ['limits', LIMITS_CODES, (id) => limitsMessage(id, vars)], ['config', MESSAGE_IDS, (id) => messages(id, 'k', vars)],
     ['learn', LEARN_MESSAGE_IDS, (id) => learnMessage(id, vars)], ['package', PACKAGE_CODES, (id) => packageMessage(id, vars)],
-    ['spend', SPEND_IDS, (id) => spendMessage(id)], ['value', VALUE_MESSAGE_IDS, (id) => valueMessage(id, vars)],
+    ['spend', SPEND_IDS, (id) => spendMessage(id)], ['adopt', ADOPT_IDS, (id) => adoptMessage(id, vars)], ['value', VALUE_MESSAGE_IDS, (id) => valueMessage(id, vars)],
     ['onboard', ONBOARD_IDS, (id) => onboardMessages(id, vars)], ['status', ST_IDS, (id) => stMessages(id, vars)],
   ];
   for (const [name, ids, fn] of sets) {

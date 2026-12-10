@@ -109,6 +109,21 @@ export function renameGuarded(from, to, roots) {
   fs.renameSync(from, to);
 }
 
+/** Creates a symbolic link `link` -> `target` (spec 045): the link's own place is checked against `roots`; an existing path there is never replaced. */
+export function symlinkGuarded(target, link, roots) {
+  assertWritable(link, { roots });
+  fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : undefined);
+}
+
+/** Removes `link` only when it is a symbolic link (spec 045 undo); anything else is left alone. Returns whether it removed one. */
+export function removeLinkGuarded(link, roots) {
+  assertWritable(link, { roots });
+  let st; try { st = fs.lstatSync(link); } catch { return false; }
+  if (!st.isSymbolicLink()) return false;
+  fs.unlinkSync(link);
+  return true;
+}
+
 /**
  * Puts `from` back at `to` without ever overwriting: a file is hard-linked (EEXIST if `to` appeared meanwhile, atomically) and the source removed;
  * where hard links are not available it is copied with COPYFILE_EXCL. A folder uses a plain rename, which POSIX refuses over a non-empty folder or a file.
