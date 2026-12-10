@@ -29,5 +29,15 @@ Verdict: round 2 fixes applied after the QA (see the last section); round 1 verd
 - QA probes a to h re-run on the fixed code: refusals now exit 3 with nothing written, the previous hook keeps running with per-worktree config, a new worktree runs the hooks, an unreadable policy blocks, no FAIL.
 - Full `npm test` via `agentop run --rm` (nice, taskset 0-2): Node 24.16.0 1419 tests, 1419 pass, 0 fail, 0 cancelled, 0 skipped; Node 18.20.8 1419 pass, 0 fail, 0 skipped.
 
+## Round 3 (fixes after the QA of round 2)
+- Layout: the multiplexer files moved from `<repo>/.githooks` to the git dir (`<common git dir>/aipex-hooks`, or the worktree's own git dir with per-worktree config), `core.hooksPath` absolute in both modes. `git clean -xfd` can no longer remove them (D2) and nothing shows as untracked. A round-2 setup is recognised by `aipex-hooks.json` and moved by `enable`; restore removes only what is ours. Spec 047 R1, R2, R6, R7, R9, R11, R13 and the untracked note updated.
+- D1: after the repository is moved or renamed, `status` says in en/pt/es that the hooks are STOPPED and suggests `enable --local`, which re-points idempotently (the old absolute value is recognised by the record). Test: move, status, enable, a commit on main is blocked again.
+- D3: the installer leaves a marker when it skips its block; `restore` then warns loudly in en/pt/es and exits 4 when the pair guard would be in no active hook (the fix needs no `install.mjs` change beyond passing `dry` on the existing call). Test: enable, install, restore, install again, guard runs.
+- Also: rollback message no longer claims "nothing left changed" (the runner pin may remain); `restore` in a linked worktree says where to run it; a push with nothing to update, or from a detached HEAD, is not blocked (refs decide); two enables at once are serialized by a lock and leave no empty folder; R11 text corrected about uninstall.
+- Mutation: making enable ignore a recorded value that differs from the repository's own path made the moved-repository test fail ("already enabled"); reverted.
+- QA probes a to h and the r2 probes re-run on the new code, pointed at the new folder: no FAIL; the only diffs are the probes' own commits.
+- Full `npm test` via `agentop run --rm` (nice, taskset 0-2) after the rebase on main `5ba03e3` (no conflict; golden unchanged by the rebase): Node 24.16.0 1463 tests, 1463 pass, 0 fail, 0 cancelled, 0 skipped; Node 18.20.8 1463 pass, 0 fail, 0 skipped.
+- Left as recorded only: the remaining PODE items of the QA r2.
+
 ## Left for F7
 Pre-push public-repo scan and trailers; `doctor --integration` hook-path report.
