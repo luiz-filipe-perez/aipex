@@ -113,7 +113,7 @@ export function hookStatus(ws, env = process.env) {
   for (const harness of HOOK_HARNESSES) {
     const rel = hookFile(harness);
     let installed = false;
-    try { installed = !!rel && hookItems(harness, '').some((it) => jsonItemState(ws, rel, it.id) === 'present'); } catch { installed = false; }
+    try { installed = !!rel && hookItems(harness, '').every((it) => jsonItemState(ws, rel, it.id) === 'present'); } catch { installed = false; }
     if (!installed) continue;
     out.push({ harness, trust: folderTrust(harness, ws, home), sessionStart: firedLive(harness, 'sessionStart') ? 'live' : 'not-proven', preTool: firedLive(harness, 'preTool') ? 'live' : 'not-proven' });
   }

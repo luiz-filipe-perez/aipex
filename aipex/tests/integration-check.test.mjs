@@ -111,7 +111,7 @@ test('malformed: one marker alone, and a hooks file that is not JSON, both need 
   fs.writeFileSync(path.join(a.ws, 'AGENTS.md'), '<!-- aipex:begin -->\nhalf\n');
   const ra = integrationCheck({ ws: a.ws, env: a.env });
   assert.equal(ra.harnesses.codex.state, 'malformed');
-  assert.equal(ra.harnesses.codex.next[0].id, 'REPAIR');
+  assert.equal(ra.harnesses.codex.next[0].id, 'FILE'); // nothing of Codex recorded: the step fixes the file and installs nothing
   assert.equal(run(doctorCli, ['--integration'], a.env).code, 5);
   const b = world();
   install(b, 'gemini');
@@ -366,4 +366,55 @@ test('flags that make no sense together exit 2 with a message, in the asked lang
     assert.match(r.err, /cannot be combined/);
   }
   assert.match(run(doctorCli, ['--integration', '--quiet', '--lang', 'pt'], w.env).err, /não pode ser combinado/);
+});
+
+// ---- QA round 3 -----------------------------------------------------------------------------------------------------
+
+test('an unreadable ownership record is malformed for codex too: exit 5, the step names the file, never absent with exit 0', () => {
+  const w = world();
+  install(w, 'codex');
+  const rec = path.join(w.ws, '.aipex', 'native-ownership.json');
+  fs.writeFileSync(rec, '{ broken');
+  const x = of(w, 'codex');
+  assert.deepEqual([x.state, x.next[0].id, x.next[0].files], ['malformed', 'MANIFEST', ['.aipex/native-ownership.json']]);
+  assert.equal(run(doctorCli, ['--integration'], w.env).code, 5);
+  assert.ok(!run(doctorCli, ['--integration'], w.env).out.includes(w.base));
+  // An ownership record that cannot be read at all (a directory) is the same.
+  fs.rmSync(rec); fs.mkdirSync(rec);
+  assert.equal(of(w, 'codex').state, 'malformed');
+});
+
+test('the Hooks: line of status says installed only when every item is there', () => {
+  for (const h of ['codex', 'gemini']) {
+    const w = world();
+    install(w, h);
+    assert.match(run(statusCli, ['--no-probe'], w.env).out, /native hooks installed|hooks/i);
+    const before = run(statusCli, ['--no-probe', '--json'], w.env).out;
+    edit(w, HOOKS[h], (j) => { delete j.hooks[Object.keys(j.hooks)[1]]; });
+    const after = run(statusCli, ['--no-probe', '--json'], w.env).out;
+    assert.notEqual(before, after);
+    assert.ok(!/native hooks installed/.test(run(statusCli, ['--no-probe'], w.env).out), h);
+    assert.equal(of(w, h).state, 'partial');
+  }
+});
+
+test('a broken shared AGENTS.md with only cursor never suggests installing codex', () => {
+  const w = world({ clis: { codex: VERSION_OK } });
+  install(w, 'cursor');
+  fs.writeFileSync(path.join(w.ws, 'AGENTS.md'), '<!-- aipex:begin -->\nhalf\n');
+  const x = of(w, 'codex');
+  assert.equal(x.state, 'malformed');
+  for (const lang of ['en', 'pt', 'es']) assert.ok(!nextText(x.next[0], lang).includes('--harness codex'), nextText(x.next[0], lang));
+  assert.deepEqual(x.next[0].cmds, []);
+  // With codex really installed, the step still ends in the command.
+  const w2 = world();
+  install(w2, 'codex');
+  fs.writeFileSync(path.join(w2.ws, 'AGENTS.md'), '<!-- aipex:begin -->\nhalf\n');
+  assert.ok(nextText(of(w2, 'codex').next[0], 'en').includes('aipex --harness codex'));
+});
+
+test('the version line also redacts password: x', () => {
+  for (const raw of ['tool 1.0 password: hunter2', 'tool 1.0 password=hunter2', 'tool 1.0 Password : hunter2']) {
+    assert.ok(!cleanVersion(raw, {}).includes('hunter2'), raw);
+  }
 });

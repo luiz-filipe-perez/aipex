@@ -17,11 +17,12 @@ const T = {
     noWs: 'No AIPe workspace here: only your user settings were read.',
     step: {
       REPAIR: (f, c) => `fix or delete ${f}, then run ${c}`,
+      FILE: (f) => `fix or delete ${f} (this block is shared by several harnesses; nothing here installs Codex)`,
       MANIFEST: (f, c) => `fix the AIPEx ownership record ${f} by hand (do not just delete it), then run ${c}`,
       REINSTALL: (f, c) => `the AIPEx entries are gone from ${f} and the installer will not add them back silently: run ${c}`,
       EDITED: (f, c) => `the AIPEx entry in ${f} was edited by hand: delete that entry (or restore it), then run ${c}`,
     },
-    then: ', then ', shim: ' (uninstalling also removes the `aipex` command shim, if you have one: run the second command the way you first installed)',
+    then: ', then ', shim: ' (if this is the last harness installed here, uninstalling also removes the `aipex` command you installed with --install: then run the second command with the installer you used the first time)',
   },
   pt: {
     title: 'Integração', state: { absent: 'não instalado', partial: 'incompleto', malformed: 'precisa de reparo', complete: 'completo' },
@@ -37,11 +38,12 @@ const T = {
     noWs: 'Não há workspace do AIPe aqui: só as suas configurações de usuário foram lidas.',
     step: {
       REPAIR: (f, c) => `conserte ou apague ${f} e rode ${c}`,
+      FILE: (f) => `conserte ou apague ${f} (este bloco é compartilhado por vários harnesses; nada aqui instala o Codex)`,
       MANIFEST: (f, c) => `conserte à mão o registro de posse do AIPEx ${f} (não basta apagar) e rode ${c}`,
       REINSTALL: (f, c) => `as entradas do AIPEx sumiram de ${f} e o instalador não as recoloca em silêncio: rode ${c}`,
       EDITED: (f, c) => `a entrada do AIPEx em ${f} foi editada à mão: apague essa entrada (ou restaure) e rode ${c}`,
     },
-    then: ' e depois ', shim: ' (desinstalar também remove o atalho `aipex`, se você tiver: rode o segundo comando do mesmo jeito que instalou)',
+    then: ' e depois ', shim: ' (se este for o último harness instalado aqui, desinstalar também remove o comando `aipex` instalado com --install: rode então o segundo comando pelo instalador que você usou da primeira vez)',
   },
   es: {
     title: 'Integración', state: { absent: 'no instalado', partial: 'incompleto', malformed: 'necesita reparación', complete: 'completo' },
@@ -57,11 +59,12 @@ const T = {
     noWs: 'No hay workspace de AIPe aquí: solo se leyeron tus ajustes de usuario.',
     step: {
       REPAIR: (f, c) => `corrige o elimina ${f} y ejecuta ${c}`,
+      FILE: (f) => `corrige o elimina ${f} (este bloque lo comparten varios harnesses; nada aquí instala Codex)`,
       MANIFEST: (f, c) => `corrige a mano el registro de propiedad de AIPEx ${f} (no basta con borrarlo) y ejecuta ${c}`,
       REINSTALL: (f, c) => `las entradas de AIPEx ya no están en ${f} y el instalador no las vuelve a poner en silencio: ejecuta ${c}`,
       EDITED: (f, c) => `la entrada de AIPEx en ${f} se editó a mano: elimina esa entrada (o restáurala) y ejecuta ${c}`,
     },
-    then: ' y después ', shim: ' (desinstalar también quita el atajo `aipex`, si lo tienes: ejecuta el segundo comando como instalaste la primera vez)',
+    then: ' y después ', shim: ' (si este es el último harness instalado aquí, desinstalar también quita el comando `aipex` instalado con --install: ejecuta entonces el segundo comando con el instalador que usaste la primera vez)',
   },
 };
 

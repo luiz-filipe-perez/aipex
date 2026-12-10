@@ -60,7 +60,7 @@ export function cleanVersion(raw, env = {}) {
   const home = env.HOME || env.USERPROFILE || '';
   let line = String(raw || '').split('\n').map((x) => x.replace(ESCAPES, '').replace(CONTROLS, ' ').trim()).find(Boolean) || '';
   if (home) line = line.split(home).join('~');
-  line = redact(line).replace(/\b(Authorization|token|user|username|login)(\s*[:=]\s*)(?!<)\S+/gi, '$1$2<secret>').replace(/\S*[/\\]\S*/g, '<path>').replace(/\S+@\S+/g, '<user>');
+  line = redact(line).replace(/\b(Authorization|token|user|username|login|password|passwd|pwd|secret)(\s*[:=]\s*)(?!<)\S+/gi, '$1$2<secret>').replace(/\S*[/\\]\S*/g, '<path>').replace(/\S+@\S+/g, '<user>');
   for (const name of [env.USER, env.USERNAME, env.LOGNAME, home && path.basename(home)]) {
     if (name && name.length >= 3) line = line.replace(new RegExp(`(?<![A-Za-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'gi'), '<user>');
   }
@@ -152,9 +152,10 @@ function gitState(ws, env, home) {
   return { state, hooksPath: j.hooksPath ? displayPath(j.hooksPath, ws, home) : null, hooks: Array.isArray(j.hooks) ? j.hooks.length : 0 };
 }
 
-/** Whether AIPEx recorded something of `h`'s own here: an entry under its folder, or its name among the users of the shared skills. */
+/** Whether AIPEx recorded something of `h`'s own here: an entry under its folder, or its name among the users of the shared skills.
+ *  A record that cannot be read is NOT "nothing recorded": it is AIPEx's own file and it is broken, so it counts (the report then says malformed). */
 function recorded(h, ws) {
-  try { return ownsUnder(ws, ADAPTERS[h].detect.dir) || (folderUsers(ws, SKILL_DIR) || []).includes(h); } catch { return false; }
+  try { return ownsUnder(ws, ADAPTERS[h].detect.dir) || (folderUsers(ws, SKILL_DIR) || []).includes(h); } catch { return true; }
 }
 
 /**
@@ -179,12 +180,14 @@ function hooksOnDisk(h, ws) {
 }
 
 /** The next step(s) for a harness that is not complete. Every command here exists and, run in the workspace, repairs the case it is given for. */
-function remedies({ h, state, cli, bad, missing, hooks, instrFile }) {
+function remedies({ h, state, cli, bad, missing, hooks, instrFile, own }) {
   const install = `aipex --harness ${h}`;
   const reinstall = [`aipex --uninstall --harness ${h}`, install];
   if (state === 'absent') return cli.state === 'absent' ? [] : [{ id: 'INSTALL', cmd: install }];
   if (bad.length) {
     if (hooks?.cause === 'manifest') return [{ id: 'MANIFEST', manual: true, files: [hooks.file], cmds: [install] }];
+    // The shared AGENTS.md block may be cursor's, copilot's or kimi's: with nothing of Codex recorded, the step must not install Codex.
+    if (h === 'codex' && !own && bad.length === 1 && bad[0] === 'instruction') return [{ id: 'FILE', manual: true, files: [instrFile], cmds: [] }];
     const files = [...(bad.includes('instruction') ? [instrFile] : []), ...(bad.includes('hooks') ? [hooks.file] : [])];
     // With hook items recorded, the installer refuses to add back what is gone: it has to forget them first.
     const again = Boolean(hooks?.owned && (bad.includes('hooks') || hooks.cause));
@@ -211,7 +214,7 @@ function checkOne(h, ws, env, home, opts) {
   const aipeWs = Boolean(ws && isDir(aipeDir(ws)));
   // The AGENTS.md block is shared (codex, cursor, copilot, kimi write the same one), so alone it never proves Codex was installed.
   // GEMINI.md is Gemini's alone.
-  const own = native && ws ? (roles.count > 0 || recorded(h, ws) || (h === 'gemini' && instrState === 'present')) : false;
+  const own = native && ws ? (roles.count > 0 || recorded(h, ws) || disk?.cause === 'manifest' || (h === 'gemini' && instrState === 'present')) : false;
 
   // What AIPEx installs for this harness and what is missing of it. Roles and skills are advisory (a catalog gap or a plain folder legitimately has none).
   const have = [];
@@ -235,7 +238,7 @@ function checkOne(h, ws, env, home, opts) {
   else if (h === 'claude') state = have.includes('plugin') ? 'complete' : 'partial';
   else state = missing.length ? 'partial' : 'complete';
 
-  const next = remedies({ h, state, cli, bad, missing, hooks: disk, instrFile });
+  const next = remedies({ h, state, cli, bad, missing, hooks: disk, instrFile, own });
   if (hooks.state === 'installed' && hooks.trust === 'not-trusted') next.push({ id: 'TRUST', manual: true, harness: h });
   return {
     harness: h, state, cli, instruction: { file: h === 'claude' ? 'CLAUDE.md/AGENTS.md' : instrFile, state: instrState },
