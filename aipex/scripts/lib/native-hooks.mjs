@@ -52,7 +52,7 @@ export function applyNativeHooks(ws, harness, { uninstall = false, dry = false, 
   const t = text(lang);
   if (!rel) return { harness, changed: 0, lines: uninstall ? [] : [t.off(harness, 'no native hooks proof')] };
   const items = hookItems(harness, runtime, root);
-  const run = (o) => items.reduce((n, it) => n + ((uninstall ? removeJsonItem(ws, rel, { id: it.id }, o) : installJsonItem(ws, rel, it, o)).changed ? 1 : 0), 0);
+  const run = (o) => items.reduce((n, it) => n + ((uninstall ? removeJsonItem(ws, rel, { id: it.id }, { ...o, uninstall: true }) : installJsonItem(ws, rel, it, o)).changed ? 1 : 0), 0);
   const planned = run({ dryRun: true });
   if (dry) return { harness, changed: planned, lines: [] };
   const changed = run({});

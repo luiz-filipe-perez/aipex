@@ -25,3 +25,6 @@ Mutations shown: restoring the fixed "uninstall" word fails the install-sentence
 Left as is (PODE, recorded only):
 - A crash between the lock unlink and the guard removal leaves `.aipex/native-ownership.lock.break-<id>` (already so in safe-fs).
 - The B1 test with a per-line formatter still fails: good, it catches the regression.
+
+After the rebase onto F4 part 2 (hooks now call `removeJsonItem`), the hook uninstall passes `uninstall: true`, so its
+"edited" refusal keeps the uninstall sentence ("nothing was removed"); `native-hooks-install.test.mjs` caught it.
