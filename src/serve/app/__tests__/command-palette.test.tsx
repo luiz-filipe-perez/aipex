@@ -5,7 +5,6 @@ import { CommandPalette, commands, cmdList, paletteOpen, closePalette } from "..
 import { snapshot, openWorkerName } from "../runtime/store";
 import { currentPath, navigate } from "../runtime/router";
 import { t } from "../runtime/i18n";
-import { theme, THEME_KEY } from "../runtime/theme";
 
 afterEach(() => {
   cleanup();
@@ -13,9 +12,6 @@ afterEach(() => {
   navigate("/");
   openWorkerName.value = null;
   snapshot.value = { ...snapshot.value, workers: [] };
-  // the theme command persists its choice: reset the signal and the stored value too, or the next file starts in "dark"
-  theme.value = "";
-  try { localStorage.removeItem(THEME_KEY); } catch { /* no storage */ }
   document.documentElement.removeAttribute("data-theme");
   location.hash = "";
 });

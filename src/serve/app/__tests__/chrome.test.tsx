@@ -12,7 +12,6 @@ import type { Route } from "../route-types";
 import { lang, setLang, t } from "../runtime/i18n";
 import { counts, snapshot } from "../runtime/store";
 import { navigate, currentPath } from "../runtime/router";
-import { setTheme } from "../runtime/theme";
 
 const appRoutes = routes as Route[];
 
@@ -130,7 +129,6 @@ test("LangSwitch marks the active language button", () => {
 });
 
 test("ThemeToggle cycles data-theme dark -> light -> auto -> dark", () => {
-  setTheme(""); // start from auto whatever an earlier file left in the shared theme signal
   const { container } = render(<ThemeToggle />);
   const btn = container.querySelector("#themeBtn")!;
   expect(document.documentElement.getAttribute("data-theme")).toBeNull();

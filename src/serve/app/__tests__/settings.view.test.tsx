@@ -4,7 +4,6 @@ import { render, cleanup, fireEvent } from "@testing-library/preact";
 import { route } from "../views/settings.view";
 import { NOTIF } from "../runtime/notify";
 import { lang, setLang } from "../runtime/i18n";
-import { setTheme } from "../runtime/theme";
 
 const SettingsView = route.component;
 
@@ -144,7 +143,6 @@ test("test button fires notify(): desktop notification with AIPe title + transla
 });
 
 test("theme buttons set/remove data-theme; active button reflects current theme", () => {
-  setTheme(""); // start from auto whatever an earlier file left in the shared theme signal
   const { container } = render(<SettingsView />);
   const themeSeg = container.querySelectorAll(".langseg")[0]!;
   const buttons = [...themeSeg.querySelectorAll("button")];
