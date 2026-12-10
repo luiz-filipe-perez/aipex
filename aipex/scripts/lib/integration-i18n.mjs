@@ -14,7 +14,14 @@ const T = {
     git: (g) => `git hooks ${({ off: 'off', on: 'on', drift: 'drifted', stopped: 'stopped', 'no-repository': 'no repository', unknown: 'unknown' })[g.state]}${g.hooksPath ? ` (${g.hooksPath})` : ''}`,
     next: 'Next',
     summary: { ok: 'Integration: ok', attention: 'Integration: attention' },
-    nextCmd: (n) => n.cmd,
+    noWs: 'No AIPe workspace here: only your user settings were read.',
+    step: {
+      REPAIR: (f, c) => `fix or delete ${f}, then run ${c}`,
+      MANIFEST: (f, c) => `fix the AIPEx ownership record ${f} by hand (do not just delete it), then run ${c}`,
+      REINSTALL: (f, c) => `the AIPEx entries are gone from ${f} and the installer will not add them back silently: run ${c}`,
+      EDITED: (f, c) => `the AIPEx entry in ${f} was edited by hand: delete that entry (or restore it), then run ${c}`,
+    },
+    then: ', then ', shim: ' (uninstalling also removes the `aipex` command shim, if you have one: run the second command the way you first installed)',
   },
   pt: {
     title: 'Integração', state: { absent: 'não instalado', partial: 'incompleto', malformed: 'precisa de reparo', complete: 'completo' },
@@ -27,7 +34,14 @@ const T = {
     git: (g) => `hooks do git ${({ off: 'desligados', on: 'ligados', drift: 'desviados', stopped: 'parados', 'no-repository': 'sem repositório', unknown: 'desconhecidos' })[g.state]}${g.hooksPath ? ` (${g.hooksPath})` : ''}`,
     next: 'Próximo passo',
     summary: { ok: 'Integração: ok', attention: 'Integração: atenção' },
-    nextCmd: (n) => n.cmd,
+    noWs: 'Não há workspace do AIPe aqui: só as suas configurações de usuário foram lidas.',
+    step: {
+      REPAIR: (f, c) => `conserte ou apague ${f} e rode ${c}`,
+      MANIFEST: (f, c) => `conserte à mão o registro de posse do AIPEx ${f} (não basta apagar) e rode ${c}`,
+      REINSTALL: (f, c) => `as entradas do AIPEx sumiram de ${f} e o instalador não as recoloca em silêncio: rode ${c}`,
+      EDITED: (f, c) => `a entrada do AIPEx em ${f} foi editada à mão: apague essa entrada (ou restaure) e rode ${c}`,
+    },
+    then: ' e depois ', shim: ' (desinstalar também remove o atalho `aipex`, se você tiver: rode o segundo comando do mesmo jeito que instalou)',
   },
   es: {
     title: 'Integración', state: { absent: 'no instalado', partial: 'incompleto', malformed: 'necesita reparación', complete: 'completo' },
@@ -40,14 +54,30 @@ const T = {
     git: (g) => `hooks de git ${({ off: 'apagados', on: 'encendidos', drift: 'desviados', stopped: 'detenidos', 'no-repository': 'sin repositorio', unknown: 'desconocidos' })[g.state]}${g.hooksPath ? ` (${g.hooksPath})` : ''}`,
     next: 'Siguiente paso',
     summary: { ok: 'Integración: ok', attention: 'Integración: atención' },
-    nextCmd: (n) => n.cmd,
+    noWs: 'No hay workspace de AIPe aquí: solo se leyeron tus ajustes de usuario.',
+    step: {
+      REPAIR: (f, c) => `corrige o elimina ${f} y ejecuta ${c}`,
+      MANIFEST: (f, c) => `corrige a mano el registro de propiedad de AIPEx ${f} (no basta con borrarlo) y ejecuta ${c}`,
+      REINSTALL: (f, c) => `las entradas de AIPEx ya no están en ${f} y el instalador no las vuelve a poner en silencio: ejecuta ${c}`,
+      EDITED: (f, c) => `la entrada de AIPEx en ${f} se editó a mano: elimina esa entrada (o restáurala) y ejecuta ${c}`,
+    },
+    then: ' y después ', shim: ' (desinstalar también quita el atajo `aipex`, si lo tienes: ejecuta el segundo comando como instalaste la primera vez)',
   },
 };
+
+/** One remedy as a printable sentence: a command, or the manual step naming the file(s) and the command(s) to run after it. */
+export function nextText(n, lang = 'en') {
+  const t = T[lang] || T.en;
+  if (n.id === 'TRUST') return trustNotice(n.harness, lang);
+  if (n.cmd) return n.cmd;
+  return `${t.step[n.id](n.files.join(', '), n.cmds.map((c) => `\`${c}\``).join(t.then))}${n.cmds.length > 1 ? t.shim : ''}.`;
+}
 
 /** The summary line then one line per harness, then the git line and one `Next:` line per remedy, in `lang`. */
 export function integrationLines(rep, lang = 'en') {
   const t = T[lang] || T.en;
   const out = [t.summary[rep.summary.state]];
+  if (!rep.workspace) out.push(t.noWs);
   for (const h of Object.values(rep.harnesses)) {
     const parts = [t.cli(h.cli), h.plugin ? t.plugin(h.plugin) : null];
     if (h.state !== 'absent' || h.instruction.state !== 'missing') parts.push(t.instr(h.instruction));
@@ -57,7 +87,7 @@ export function integrationLines(rep, lang = 'en') {
     out.push(`${h.harness}: ${t.state[h.state]}; ${parts.filter(Boolean).join('; ')}.`);
   }
   out.push(`git: ${t.git(rep.git)}.`);
-  for (const h of Object.values(rep.harnesses)) for (const n of h.next) out.push(`${t.next}: ${n.manual ? trustNotice(n.harness, lang) : t.nextCmd(n)}`);
+  for (const h of Object.values(rep.harnesses)) for (const n of h.next) out.push(`${t.next}: ${nextText(n, lang)}`);
   return out;
 }
 

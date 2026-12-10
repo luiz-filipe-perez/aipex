@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { integrationCheck, displayPath, EXIT } from '../scripts/lib/integration-check.mjs';
-import { integrationLines } from '../scripts/lib/integration-i18n.mjs';
+import { integrationCheck, displayPath, cleanVersion, EXIT, VERSION_TIMEOUT_MS } from '../scripts/lib/integration-check.mjs';
+import { integrationLines, nextText } from '../scripts/lib/integration-i18n.mjs';
 import { folderTrust } from '../scripts/lib/native-hooks.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
 import { cli as statusCli } from '../scripts/status.mjs';
@@ -47,7 +47,7 @@ test('absent harness whose CLI exists gets the install command as its next step,
   const w = world({ clis: { gemini: VERSION_OK } });
   const rep = integrationCheck({ ws: w.ws, env: w.env });
   assert.equal(rep.harnesses.gemini.cli.version, 'tool 1.2.3');
-  assert.deepEqual(rep.harnesses.gemini.next, [{ id: 'INSTALL', cmd: 'aipex install --harness gemini' }]);
+  assert.deepEqual(rep.harnesses.gemini.next, [{ id: 'INSTALL', cmd: 'aipex --harness gemini' }]);
   assert.equal(run(doctorCli, ['--integration'], w.env).code, 0);
 });
 
@@ -74,7 +74,7 @@ test('partial: an instruction block without the hooks is exit 5 with the install
   const rep = integrationCheck({ ws: w.ws, env: w.env });
   assert.equal(rep.harnesses.gemini.state, 'partial');
   assert.deepEqual(rep.harnesses.gemini.missing, ['hooks']);
-  assert.equal(rep.harnesses.gemini.next[0].cmd, 'aipex install --harness gemini');
+  assert.equal(rep.harnesses.gemini.next[0].cmd, 'aipex --harness gemini');
   assert.equal(run(doctorCli, ['--integration'], w.env).code, 5);
 });
 
@@ -202,4 +202,168 @@ test('read-only: the report writes nothing and doctor --integration rejects bad 
   run(doctorCli, ['--integration'], w.env); run(statusCli, ['--no-probe'], w.env);
   assert.equal(snap(), before);
   assert.equal(run(doctorCli, ['--integration', '--bogus'], w.env).code, 2);
+});
+
+// ---- QA round 2 -----------------------------------------------------------------------------------------------------
+
+/** Runs a suggested `aipex ...` command for real in the throwaway workspace, exactly as printed. */
+const sh = (w, cmd) => {
+  const [bin, ...args] = cmd.split(' ');
+  assert.equal(bin, 'aipex', cmd);
+  return spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), ...args], { cwd: w.ws, env: w.env, encoding: 'utf8' });
+};
+const follow = (w, cmds) => { for (const c of cmds) { const r = sh(w, c); assert.equal(r.status, 0, `${c}\n${r.stdout}${r.stderr}`); } };
+const of = (w, h) => integrationCheck({ ws: w.ws, env: w.env }).harnesses[h];
+const HOOKS = { codex: '.codex/hooks.json', gemini: '.gemini/settings.json' };
+const edit = (w, rel, fn) => { const f = path.join(w.ws, rel); const j = JSON.parse(fs.readFileSync(f, 'utf8')); fn(j); fs.writeFileSync(f, `${JSON.stringify(j, null, 2)}\n`); };
+const repaired = (w, h) => { const x = of(w, h); assert.equal(x.state, 'complete', JSON.stringify(x)); assert.equal(x.hooks.state, 'installed'); assert.equal(run(doctorCli, ['--integration'], w.env).code, 0); };
+
+test('every suggested command exists: the install command of each harness is accepted by the installer', () => {
+  const w = world({ clis: { claude: VERSION_OK, codex: VERSION_OK, gemini: VERSION_OK } });
+  for (const h of Object.values(integrationCheck({ ws: w.ws, env: w.env }).harnesses)) {
+    const r = sh(w, `${h.next[0].cmd} --dry-run`);
+    assert.equal(r.status, 0, r.stderr);
+  }
+});
+
+test('partial (block without hooks): running the suggested command makes it complete', () => {
+  const w = world();
+  fs.writeFileSync(path.join(w.ws, 'GEMINI.md'), '# mine\n<!-- aipex:begin -->\nx\n<!-- aipex:end -->\n');
+  follow(w, [of(w, 'gemini').next[0].cmd]);
+  repaired(w, 'gemini');
+});
+
+test('native hooks are read from disk: deleted, {} and one item removed are partial, and the suggested commands repair each', () => {
+  const damage = {
+    deleted: (w, rel) => fs.rmSync(path.join(w.ws, rel)),
+    emptied: (w, rel) => fs.writeFileSync(path.join(w.ws, rel), '{}\n'),
+    'one item removed': (w, rel) => edit(w, rel, (j) => { delete j.hooks[Object.keys(j.hooks)[1]]; }),
+  };
+  for (const h of ['codex', 'gemini']) for (const [name, hurt] of Object.entries(damage)) {
+    const w = world();
+    install(w, h);
+    hurt(w, HOOKS[h]);
+    const x = of(w, h);
+    assert.deepEqual([x.state, x.hooks.state, x.hooks.cause], ['partial', 'missing', 'removed'], `${h} ${name}`);
+    assert.equal(run(doctorCli, ['--integration'], w.env).code, 5, `${h} ${name}`);
+    assert.deepEqual(x.next[0].files, [HOOKS[h]]);
+    // The plain install refuses here, which is why it is not what gets suggested.
+    assert.notEqual(sh(w, `aipex --harness ${h}`).status, 0);
+    follow(w, x.next[0].cmds);
+    repaired(w, h);
+  }
+});
+
+test('a hook item edited by hand is partial; removing the entry and running the suggested commands repairs it', () => {
+  const w = world();
+  install(w, 'codex');
+  edit(w, HOOKS.codex, (j) => { j.hooks.SessionStart[0].hooks[0].timeout = 99; });
+  const x = of(w, 'codex');
+  assert.deepEqual([x.state, x.next[0].id], ['partial', 'EDITED']);
+  edit(w, HOOKS.codex, (j) => { j.hooks.SessionStart = []; });
+  follow(w, x.next[0].cmds);
+  repaired(w, 'codex');
+});
+
+test('malformed: the manual step names the file relative to the workspace, in three languages, and following it repairs', () => {
+  const cases = [
+    ['codex', 'AGENTS.md', (w) => { install(w, 'codex'); fs.writeFileSync(path.join(w.ws, 'AGENTS.md'), '# mine\n<!-- aipex:begin -->\nhalf\n'); }],
+    ['gemini', 'GEMINI.md', (w) => fs.writeFileSync(path.join(w.ws, 'GEMINI.md'), '<!-- aipex:end -->\n<!-- aipex:begin -->\nx\n')],
+    ['gemini', HOOKS.gemini, (w) => { install(w, 'gemini'); fs.writeFileSync(path.join(w.ws, HOOKS.gemini), '{ not json'); }],
+    ['codex', HOOKS.codex, (w) => { install(w, 'codex'); fs.writeFileSync(path.join(w.ws, HOOKS.codex), '{ not json'); }],
+  ];
+  for (const [h, file, hurt] of cases) {
+    const w = world();
+    hurt(w);
+    const x = of(w, h);
+    assert.equal(x.state, 'malformed', file);
+    assert.deepEqual(x.next[0].files, [file]);
+    for (const [lang, word] of [['en', 'fix or delete'], ['pt', 'conserte ou apague'], ['es', 'corrige o elimina']]) {
+      const t = nextText(x.next[0], lang);
+      assert.ok(t.includes(`${word} ${file}`) && t.includes(`\`aipex --harness ${h}\``), t);
+      assert.ok(!t.includes(w.base), t);
+    }
+    assert.notEqual(sh(w, `aipex --harness ${h}`).status, 0, 'the installer refuses it as it is');
+    fs.rmSync(path.join(w.ws, file));
+    follow(w, x.next[0].cmds);
+    repaired(w, h);
+  }
+});
+
+test('an unreadable ownership record is malformed, and the step names it', () => {
+  const w = world();
+  install(w, 'gemini');
+  const where = spawnSync('find', [w.ws, '-name', 'native-ownership.json'], { encoding: 'utf8' }).stdout.trim();
+  fs.writeFileSync(where, '{ nope');
+  const x = of(w, 'gemini');
+  assert.deepEqual([x.state, x.next[0].id, x.next[0].files], ['malformed', 'MANIFEST', [path.relative(w.ws, where)]]);
+});
+
+test('the shared AGENTS.md block written for cursor or copilot never makes codex partial (exit 0)', () => {
+  for (const other of ['cursor', 'copilot', 'kimi']) {
+    const w = world({ clis: { codex: VERSION_OK } });
+    install(w, other);
+    assert.equal(of(w, 'codex').state, 'absent', other);
+    assert.equal(run(doctorCli, ['--integration'], w.env).code, 0, other);
+  }
+  // With something of its own, a missing block is still partial.
+  const w = world();
+  install(w, 'codex');
+  fs.rmSync(path.join(w.ws, 'AGENTS.md'));
+  const x = of(w, 'codex');
+  assert.deepEqual([x.state, x.missing], ['partial', ['instruction']]);
+  follow(w, [x.next[0].cmd]);
+  repaired(w, 'codex');
+});
+
+test('a person\'s own broken hooks file with nothing of AIPEx is not an AIPEx problem', () => {
+  const w = world();
+  fs.mkdirSync(path.join(w.ws, '.gemini'));
+  fs.writeFileSync(path.join(w.ws, HOOKS.gemini), '{ // mine\n}');
+  assert.equal(of(w, 'gemini').state, 'absent');
+});
+
+test('one time limit for doctor and status: a CLI that takes about 2.4 s reads the same in both', () => {
+  assert.equal(VERSION_TIMEOUT_MS, 3000);
+  const w = world({ clis: { gemini: 'sleep 2.4; echo "tool 1.2.3"' } });
+  install(w, 'gemini');
+  const s = JSON.parse(run(statusCli, ['--no-probe', '--json'], w.env).out).data.integration;
+  assert.equal(s.harnesses.gemini.cli.version, 'tool 1.2.3');
+  assert.deepEqual(s, doctorJson(w));
+});
+
+test('the version line is redacted: no user name, token, e-mail, escape or control character', () => {
+  const env = { HOME: '/srv/people/zelda-q', USER: 'zelda-q' };
+  const token = `ghp_${'a1'.repeat(12)}`;
+  const out = cleanVersion(`\x1b]0;title\x07\x1b[31mtool 1.0\x1b[0m for zelda-q token=${token} me@example.test /srv/people/zelda-q/x\x07\r\n`, env);
+  for (const bad of ['zelda-q', token, 'example.test', '\x1b', '\x07', '\r', 'title', '[31m', '/srv']) assert.ok(!out.includes(bad), `${JSON.stringify(out)} has ${JSON.stringify(bad)}`);
+  assert.match(out, /^tool 1\.0/);
+  const w = world({ clis: { codex: `printf 'codex 2.0 \\033[31m${token}\\033[0m'` } });
+  const v = of(w, 'codex').cli.version;
+  assert.ok(v.startsWith('codex 2.0') && !v.includes(token) && !v.includes('\x1b'), JSON.stringify(v));
+});
+
+test('without a workspace neither the current folder nor the temporary folder is read, and the report says so', () => {
+  const w = world({ aipe: false });
+  fs.writeFileSync(path.join(w.base, '.mcp.json'), JSON.stringify({ mcpServers: { planted: {} } }));
+  fs.mkdirSync(path.join(w.base, '.claude'));
+  fs.writeFileSync(path.join(w.base, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'aipex@aipex': true } }));
+  const env = { ...w.env, TMPDIR: w.base };
+  delete env.AIPEX_WORKSPACE;
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'install.mjs'), 'doctor', '--integration', '--json'], { cwd: w.base, env, encoding: 'utf8' });
+  const rep = JSON.parse(r.stdout).data.integration;
+  assert.equal(rep.workspace, false);
+  assert.deepEqual([rep.harnesses.claude.state, rep.harnesses.claude.inventory.mcpServers, rep.harnesses.claude.inventory.plugins], ['absent', 0, 0]);
+  for (const [lang, re] of [['en', /No AIPe workspace/], ['pt', /Não há workspace/], ['es', /No hay workspace/]]) assert.match(integrationLines(rep, lang).join('\n'), re);
+});
+
+test('flags that make no sense together exit 2 with a message, in the asked language', () => {
+  const w = world();
+  for (const argv of [['--integration', '--budget'], ['--integration', '--quiet'], ['--integration', '--fix-safe'], ['--budget', '--fix-safe']]) {
+    const r = run(doctorCli, argv, w.env);
+    assert.equal(r.code, 2, argv.join(' '));
+    assert.equal(r.out, '');
+    assert.match(r.err, /cannot be combined/);
+  }
+  assert.match(run(doctorCli, ['--integration', '--quiet', '--lang', 'pt'], w.env).err, /não pode ser combinado/);
 });

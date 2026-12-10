@@ -368,6 +368,14 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   }
   if (o.lang && !LANGS.includes(o.lang)) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
+  // One report per run: a flag the chosen report would silently ignore is refused.
+  const clash = o.integration ? [o.budget && '--budget', o.quiet && '--quiet', o.fixSafe && '--fix-safe'] : o.budget ? [o.fixSafe && '--fix-safe'] : [];
+  const other = clash.filter(Boolean);
+  if (other.length) {
+    const main = o.integration ? '--integration' : '--budget';
+    err(`${L(lang, `${main} cannot be combined with ${other.join(', ')}.`, `${main} não pode ser combinado com ${other.join(', ')}.`, `${main} no se puede combinar con ${other.join(', ')}.`)}\n${USAGE}`);
+    return 2;
+  }
   if (o.budget) return budgetReport({ o, lang, env, log, err });
   // Spec 046 F5: read-only integration report per harness; exit 0 fine or advisory, 5 something AIPEx installs is missing or malformed.
   if (o.integration) {

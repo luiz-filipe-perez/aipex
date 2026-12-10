@@ -374,3 +374,12 @@ test('ST19: ledger file is read at most once per status invocation', () => {
     fs.readFileSync = origRead;
   }
 });
+
+test('Spec 046 F5: the Doctor section lists each finding id once, however many findings carry it', () => {
+  const stray = (accountRef) => ({ ...LIMITS_OK.observations[0], accountRef });
+  const s = fullWorld({ limits: { schema: 'aipex/limits/1', observations: [...LIMITS_OK.observations, stray(accountId('h-a', 'x')), stray(accountId('h-a', 'y'))] } });
+  const d = run(['--json', '--no-probe'], s.env).json().data.doctor;
+  assert.ok(d.counts.warn + d.counts.error >= 2, JSON.stringify(d));
+  assert.ok(d.ids.includes('ACCOUNT_UNMAPPED'), JSON.stringify(d));
+  assert.equal(new Set(d.ids).size, d.ids.length, JSON.stringify(d));
+});

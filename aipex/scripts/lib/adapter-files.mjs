@@ -314,6 +314,23 @@ export function ownsJsonItem(ws, rel, id) {
 }
 
 /**
+ * What is on disk for the JSON item `id` of `rel`: 'unowned' (the manifest holds no finished item), 'present' (still exactly what
+ * AIPEx wrote), 'edited' (recognisably ours but changed), 'removed' (file, array or item gone) or 'unreadable' (the file cannot be
+ * parsed or is not a plain file). Read-only: nothing is reconciled or written. A bad manifest throws (`.file` names it).
+ */
+export function jsonItemState(ws, rel, id) {
+  return guarded(rel, () => {
+    const m = loadManifest(ws); const mine = m.entries[itemKey(rel, id)];
+    if (!mine || mine.kind !== "json-item" || mine.state !== "done") return "unowned";
+    let arr; try { arr = itemsAt(ws, mine); } catch { return "unreadable"; }
+    if (arr === undefined) return "unreadable";
+    if (!arr) return "removed";
+    if (arr.some((x) => same(x, mine.item))) return "present";
+    return looksEdited(m, rel, arr, mine) ? "edited" : "removed";
+  });
+}
+
+/**
  * Sets the users of `group` to `next(current)` (current is null when there is no record yet). A group left with no user is
  * forgotten. Does nothing in a dry run; the manifest goes when it holds no entry and no record (a record may be written before the first file, so a crash leaves the safe side).
  */

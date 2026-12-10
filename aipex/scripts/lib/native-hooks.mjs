@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { installJsonItem, removeJsonItem, ownsJsonItem, AdapterFileError } from './adapter-files.mjs';
+import { installJsonItem, removeJsonItem, jsonItemState, AdapterFileError } from './adapter-files.mjs';
 import { ADAPTERS, firedLive } from './harness-adapters.mjs';
 import { trustNotice } from './native-hook-core.mjs';
 
@@ -105,7 +105,7 @@ export function folderTrust(harness, ws, home) {
   return ancestors(ws).some((d) => trusted.has(d)) ? 'trusted' : 'not-trusted';
 }
 
-/** One entry per native hook harness whose hooks AIPEx installed in `ws`: `{ harness, trust, sessionStart, preTool }`; `sessionStart`/`preTool` are 'live' or 'not-proven'. Reads the ownership manifest and one trust file. */
+/** One entry per native hook harness whose hooks AIPEx installed in `ws`: `{ harness, trust, sessionStart, preTool }`; `sessionStart`/`preTool` are 'live' or 'not-proven'. Reads the ownership manifest, the hooks file and one trust file. */
 export function hookStatus(ws, env = process.env) {
   const out = [];
   if (!ws) return out;
@@ -113,7 +113,7 @@ export function hookStatus(ws, env = process.env) {
   for (const harness of HOOK_HARNESSES) {
     const rel = hookFile(harness);
     let installed = false;
-    try { installed = !!rel && hookItems(harness, '').some((it) => ownsJsonItem(ws, rel, it.id)); } catch { installed = false; }
+    try { installed = !!rel && hookItems(harness, '').some((it) => jsonItemState(ws, rel, it.id) === 'present'); } catch { installed = false; }
     if (!installed) continue;
     out.push({ harness, trust: folderTrust(harness, ws, home), sessionStart: firedLive(harness, 'sessionStart') ? 'live' : 'not-proven', preTool: firedLive(harness, 'preTool') ? 'live' : 'not-proven' });
   }

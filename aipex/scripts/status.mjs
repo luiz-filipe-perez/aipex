@@ -22,8 +22,7 @@ import { limitsFindings, pathFindings, configFindings } from './doctor.mjs';
 import { readRoleRecord, allRoleRecords, resolveSessionId } from './lib/role-io.mjs';
 import { hookStatus, hookStatusLines } from './lib/native-hooks.mjs';
 import { integrationCheck } from './lib/integration-check.mjs';
-import { integrationStatusLines } from './lib/integration-i18n.mjs';
-import { trustNotice } from './lib/native-hook-core.mjs';
+import { integrationStatusLines, nextText } from './lib/integration-i18n.mjs';
 import { probeAgentop, liveFromSessions, detect } from './lib/agentistics-core.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
 import { stMessages, stText } from './lib/status-i18n.mjs';
@@ -248,7 +247,7 @@ function formatHuman(data, lang, wsFlag = null) {
   // Spec 046 F5: the same integration report `doctor --integration` prints (one source), compact: harnesses AIPEx touched, then each remedy.
   if (data.integration) {
     for (const l of integrationStatusLines(data.integration, lang)) lines.push(`${label('ST_LABEL_INTEGRATION')}: ${l}`);
-    for (const h of Object.values(data.integration.harnesses)) for (const n of h.next) if (h.state !== 'absent') lines.push(L('ST_NEXT', { cmd: n.manual ? trustNotice(n.harness, lang) : n.cmd }));
+    for (const h of Object.values(data.integration.harnesses)) for (const n of h.next) if (h.state !== 'absent') lines.push(L('ST_NEXT', { cmd: nextText(n, lang) }));
   }
 
   // Spec 044 R8: which AIPEx this is. Additive: one line, before the next step.
@@ -427,7 +426,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
 
     const verdict = computeVerdict({ config, limits, layout, doctor, agentistics });
     const inst = describeInstall(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
-    const data = { schema: 'aipex/status/1', now: nowIso, verdict, role: roleSection, config, limits, router, cortex, ledger, layout, doctor, agentistics, nativeHooks: hookStatus(ws, env), integration: integrationCheck({ ws, env, timeoutMs: Math.min(timeoutMs, 2000) }), version: inst.version, versionFrom: { source: inst.source === 'runtime' ? inst.from : inst.source, ref: inst.ref, commit: inst.commit } };
+    const data = { schema: 'aipex/status/1', now: nowIso, verdict, role: roleSection, config, limits, router, cortex, ledger, layout, doctor, agentistics, nativeHooks: hookStatus(ws, env), integration: integrationCheck({ ws, env }), version: inst.version, versionFrom: { source: inst.source === 'runtime' ? inst.from : inst.source, ref: inst.ref, commit: inst.commit } };
 
     if (o.json) emit(true, data, warnings, []);
     else {

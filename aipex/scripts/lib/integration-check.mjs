@@ -8,8 +8,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { MD_BEGIN, MD_END } from './blocks.mjs';
 import { aipeDir } from './paths.mjs';
-import { ADAPTERS } from './harness-adapters.mjs';
-import { hookStatus, hookFile, folderTrust, readText, ABSENT, UNREADABLE, HOOK_HARNESSES } from './native-hooks.mjs';
+import { ADAPTERS, firedLive } from './harness-adapters.mjs';
+import { hookItems, hookFile, folderTrust, readText, ABSENT, UNREADABLE, HOOK_HARNESSES } from './native-hooks.mjs';
+import { jsonItemState, ownsUnder, folderUsers } from './adapter-files.mjs';
+import { redact } from './report-core.mjs';
 import { trustNotice } from './native-hook-core.mjs';
 import { status as gitHooksStatus } from './git-hooks.mjs';
 
@@ -17,6 +19,8 @@ export const HARNESSES = Object.freeze(['claude', 'codex', 'gemini']);
 /** Exit codes of `doctor --integration` (Spec 046 §Diagnostics): 0 all fine or only advisories, 5 something AIPEx installs is missing or malformed. */
 export const EXIT = Object.freeze({ OK: 0, MISSING: 5 });
 const MAX_TEXT = 1024 * 1024;
+/** The one time limit of each `<cli> --version` call, for doctor and status alike (they must read a slow CLI the same way). */
+export const VERSION_TIMEOUT_MS = 3000;
 
 const AGENT_DIR = { codex: ['.codex/agents', '.toml'], gemini: ['.gemini/agents', '.md'] };
 const SKILL_DIR = '.agents/skills';
@@ -47,16 +51,30 @@ function onPath(bin, env) {
   return false;
 }
 
-/** `{ state: 'absent' | 'ok' | 'unknown', version }`. The version line is cut, and any home path in it is replaced. */
-function cliVersion(h, env, home, timeoutMs) {
+// Terminal escape sequences (CSI, OSC, others), then every remaining control character.
+const ESCAPES = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|.)?/g;
+const CONTROLS = /[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g;
+
+/** A version line safe to print: no escapes or control characters, no secret, e-mail, path or account name; at most 60 characters. */
+export function cleanVersion(raw, env = {}) {
+  const home = env.HOME || env.USERPROFILE || '';
+  let line = String(raw || '').split('\n').map((x) => x.replace(ESCAPES, '').replace(CONTROLS, ' ').trim()).find(Boolean) || '';
+  if (home) line = line.split(home).join('~');
+  line = redact(line).replace(/\b(Authorization|token|user|username|login)(\s*[:=]\s*)(?!<)\S+/gi, '$1$2<secret>').replace(/\S*[/\\]\S*/g, '<path>').replace(/\S+@\S+/g, '<user>');
+  for (const name of [env.USER, env.USERNAME, env.LOGNAME, home && path.basename(home)]) {
+    if (name && name.length >= 3) line = line.replace(new RegExp(`(?<![A-Za-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'gi'), '<user>');
+  }
+  return line.slice(0, 60);
+}
+
+/** `{ state: 'absent' | 'ok' | 'unknown', version }`. */
+function cliVersion(h, env, timeoutMs) {
   const bin = ADAPTERS[h].detect.bin;
   if (!onPath(bin, env)) return { state: 'absent', version: null };
   try {
     const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: timeoutMs, env: { PATH: env.PATH, HOME: env.HOME, LANG: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024, killSignal: 'SIGKILL' });
     if (r.error || r.status !== 0) return { state: 'unknown', version: null };
-    let line = String(r.stdout || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
-    if (home) line = line.split(home).join('~');
-    line = line.replace(/\S*[/\\]\S*/g, '<path>').slice(0, 60);
+    const line = cleanVersion(r.stdout, env);
     return line ? { state: 'ok', version: line } : { state: 'unknown', version: null };
   } catch { return { state: 'unknown', version: null }; }
 }
@@ -99,18 +117,20 @@ const skillCount = (ws) => {
 function inventory(h, ws, home) {
   let mcp = 0, plugins = null, aipexPlugin = false, unreadable = false;
   const obj = (f) => { const v = json(f); if (v === UNREADABLE) { unreadable = true; return null; } return v === ABSENT ? null : v; };
+  // Without a workspace only the person's own files are read: never the current folder or a temporary one.
+  const both = (dir, file) => [path.join(home, dir, file), ...(ws ? [path.join(ws, dir, file)] : [])];
   if (h === 'claude') {
-    mcp += Object.keys(obj(path.join(ws, '.mcp.json'))?.mcpServers || {}).length;
+    if (ws) mcp += Object.keys(obj(path.join(ws, '.mcp.json'))?.mcpServers || {}).length;
     plugins = 0;
-    for (const f of [path.join(home, '.claude', 'settings.json'), path.join(ws, '.claude', 'settings.json')]) {
+    for (const f of both('.claude', 'settings.json')) {
       const ep = obj(f)?.enabledPlugins;
       if (ep && typeof ep === 'object') for (const [k, v] of Object.entries(ep)) if (v) { plugins += 1; if (/^aipex[@-]|^aipex$/i.test(k)) aipexPlugin = true; }
     }
   } else if (h === 'gemini') {
-    for (const f of [path.join(home, '.gemini', 'settings.json'), path.join(ws, '.gemini', 'settings.json')]) mcp += Object.keys(obj(f)?.mcpServers || {}).length;
+    for (const f of both('.gemini', 'settings.json')) mcp += Object.keys(obj(f)?.mcpServers || {}).length;
   } else {
     const names = new Set();
-    for (const f of [path.join(home, '.codex', 'config.toml'), path.join(ws, '.codex', 'config.toml')]) {
+    for (const f of both('.codex', 'config.toml')) {
       const t = text(f);
       if (t === UNREADABLE) unreadable = true;
       if (typeof t !== 'string') continue;
@@ -132,26 +152,66 @@ function gitState(ws, env, home) {
   return { state, hooksPath: j.hooksPath ? displayPath(j.hooksPath, ws, home) : null, hooks: Array.isArray(j.hooks) ? j.hooks.length : 0 };
 }
 
+/** Whether AIPEx recorded something of `h`'s own here: an entry under its folder, or its name among the users of the shared skills. */
+function recorded(h, ws) {
+  try { return ownsUnder(ws, ADAPTERS[h].detect.dir) || (folderUsers(ws, SKILL_DIR) || []).includes(h); } catch { return false; }
+}
+
+/**
+ * The native hooks as they are ON DISK: `state` installed | missing | malformed. `cause` says why when the manifest is part of it:
+ * 'removed' (AIPEx wrote the items, they are gone), 'edited' (changed by hand), 'manifest' (the ownership record is unreadable).
+ * `owned` is true when the manifest holds any item, so a plain reinstall would be refused.
+ */
+function hooksOnDisk(h, ws) {
+  const rel = hookFile(h);
+  const f = text(path.join(ws, rel));
+  let broken = f === UNREADABLE;
+  if (typeof f === 'string') { try { JSON.parse(f); } catch { broken = true; } }
+  let states;
+  try { states = hookItems(h, '').map((it) => jsonItemState(ws, rel, it.id)); } catch (e) {
+    return { state: 'malformed', cause: 'manifest', owned: false, file: typeof e?.file === 'string' && e.file ? e.file : rel };
+  }
+  const owned = states.some((x) => x !== 'unowned');
+  if (broken || states.includes('unreadable')) return { state: 'malformed', cause: null, owned, file: rel };
+  if (states.includes('edited')) return { state: 'missing', cause: 'edited', owned, file: rel };
+  if (states.includes('removed')) return { state: 'missing', cause: 'removed', owned, file: rel };
+  return { state: states.every((x) => x === 'present') ? 'installed' : 'missing', cause: null, owned, file: rel };
+}
+
+/** The next step(s) for a harness that is not complete. Every command here exists and, run in the workspace, repairs the case it is given for. */
+function remedies({ h, state, cli, bad, missing, hooks, instrFile }) {
+  const install = `aipex --harness ${h}`;
+  const reinstall = [`aipex --uninstall --harness ${h}`, install];
+  if (state === 'absent') return cli.state === 'absent' ? [] : [{ id: 'INSTALL', cmd: install }];
+  if (bad.length) {
+    if (hooks?.cause === 'manifest') return [{ id: 'MANIFEST', manual: true, files: [hooks.file], cmds: [install] }];
+    const files = [...(bad.includes('instruction') ? [instrFile] : []), ...(bad.includes('hooks') ? [hooks.file] : [])];
+    // With hook items recorded, the installer refuses to add back what is gone: it has to forget them first.
+    const again = Boolean(hooks?.owned && (bad.includes('hooks') || hooks.cause));
+    return [{ id: 'REPAIR', manual: true, files, cmds: again ? reinstall : [install] }];
+  }
+  if (!missing.length) return [];
+  if (hooks?.cause === 'edited') return [{ id: 'EDITED', manual: true, files: [hooks.file], cmds: reinstall }];
+  if (hooks?.cause === 'removed') return [{ id: 'REINSTALL', files: [hooks.file], cmds: reinstall }];
+  return [{ id: 'INSTALL', cmd: install }];
+}
+
 function checkOne(h, ws, env, home, opts) {
   const ad = ADAPTERS[h];
-  const cli = cliVersion(h, env, home, opts.timeoutMs);
+  const cli = cliVersion(h, env, opts.timeoutMs);
   const native = HOOK_HARNESSES.includes(h);
   const instrFile = ad.install.kind === 'markdown' ? ad.install.file : 'AGENTS.md';
   const instrState = ws ? (h === 'claude' ? [instruction(ws, 'CLAUDE.md'), instruction(ws, 'AGENTS.md')].find((s) => s !== 'missing') || 'missing' : instruction(ws, instrFile)) : 'missing';
-  const inv = inventory(h, ws || os.tmpdir(), home);
-  const hookEntry = native && ws ? hookStatus(ws, env).find((e) => e.harness === h) : null;
-  let hooks = { state: 'not-applicable', trust: null, sessionStart: null, preTool: null };
-  if (native && ws) {
-    const rel = hookFile(h);
-    const f = rel ? text(path.join(ws, rel)) : ABSENT;
-    let hookState = hookEntry ? 'installed' : 'missing';
-    // A hooks file that is not JSON is malformed even when the manifest says AIPEx wrote an item there.
-    if (f === UNREADABLE) hookState = 'malformed';
-    else if (typeof f === 'string') { try { JSON.parse(f); } catch { hookState = 'malformed'; } }
-    hooks = { state: rel ? hookState : 'not-applicable', trust: rel ? folderTrust(h, ws, home) : null, sessionStart: hookEntry?.sessionStart ?? null, preTool: hookEntry?.preTool ?? null };
-  }
+  const inv = inventory(h, ws, home);
   const roles = native && ws ? { ...agentModels(h, ws), skills: skillCount(ws) } : { count: null, models: [], skills: null };
+  const disk = native && ws && hookFile(h) ? hooksOnDisk(h, ws) : null;
+  const hooks = disk
+    ? { state: disk.state, cause: disk.cause, trust: folderTrust(h, ws, home), sessionStart: firedLive(h, 'sessionStart') ? 'live' : 'not-proven', preTool: firedLive(h, 'preTool') ? 'live' : 'not-proven' }
+    : { state: 'not-applicable', cause: null, trust: null, sessionStart: null, preTool: null };
   const aipeWs = Boolean(ws && isDir(aipeDir(ws)));
+  // The AGENTS.md block is shared (codex, cursor, copilot, kimi write the same one), so alone it never proves Codex was installed.
+  // GEMINI.md is Gemini's alone.
+  const own = native && ws ? (roles.count > 0 || recorded(h, ws) || (h === 'gemini' && instrState === 'present')) : false;
 
   // What AIPEx installs for this harness and what is missing of it. Roles and skills are advisory (a catalog gap or a plain folder legitimately has none).
   const have = [];
@@ -161,8 +221,12 @@ function checkOne(h, ws, env, home, opts) {
     (inv.aipexPlugin ? have : missing).push('plugin');
     // The shared AGENTS.md block is Codex's too, so for Claude it is reported but never decides the state.
   } else {
-    (instrState === 'present' ? have : instrState === 'malformed' ? bad : missing).push('instruction');
-    if (aipeWs && hooks.state !== 'not-applicable') (hooks.state === 'installed' ? have : hooks.state === 'malformed' ? bad : missing).push('hooks');
+    if (instrState === 'malformed') bad.push('instruction');
+    else if (instrState === 'present' && own) have.push('instruction');
+    else if (instrState === 'missing') missing.push('instruction');
+    // Hook problems count only where AIPEx has something of this harness: a person's own broken file is not an AIPEx problem.
+    if (aipeWs && disk && (own || have.length || bad.length)) (hooks.state === 'installed' ? have : hooks.state === 'malformed' ? bad : missing).push('hooks');
+    if (own && !have.length) have.push('files');
   }
   const touched = have.length > 0 || bad.length > 0;
   let state;
@@ -171,10 +235,7 @@ function checkOne(h, ws, env, home, opts) {
   else if (h === 'claude') state = have.includes('plugin') ? 'complete' : 'partial';
   else state = missing.length ? 'partial' : 'complete';
 
-  const next = [];
-  const install = `aipex install --harness ${h}`;
-  if (state === 'absent') { if (cli.state !== 'absent') next.push({ id: 'INSTALL', cmd: install }); }
-  else if (missing.length || bad.length) next.push({ id: bad.length ? 'REPAIR' : 'INSTALL', cmd: install });
+  const next = remedies({ h, state, cli, bad, missing, hooks: disk, instrFile });
   if (hooks.state === 'installed' && hooks.trust === 'not-trusted') next.push({ id: 'TRUST', manual: true, harness: h });
   return {
     harness: h, state, cli, instruction: { file: h === 'claude' ? 'CLAUDE.md/AGENTS.md' : instrFile, state: instrState },
@@ -189,13 +250,13 @@ function checkOne(h, ws, env, home, opts) {
  * The integration report. `ws` may be null (no workspace). `timeoutMs` bounds each `--version` call.
  * `summary.state`: 'ok' (every touched harness complete, absent ones are fine), 'attention' (something AIPEx installs is missing or malformed).
  */
-export function integrationCheck({ ws = null, env = process.env, timeoutMs = 3000, git = true } = {}) {
+export function integrationCheck({ ws = null, env = process.env, timeoutMs = VERSION_TIMEOUT_MS, git = true } = {}) {
   const home = homeOf(env);
   const harnesses = {};
   for (const h of HARNESSES) harnesses[h] = checkOne(h, ws, env, home, { timeoutMs });
   const gitInfo = git && ws ? gitState(ws, env, home) : { state: 'unknown', hooksPath: null };
   const problems = HARNESSES.filter((h) => ['partial', 'malformed'].includes(harnesses[h].state));
-  return { schema: 'aipex/integration/1', harnesses, git: gitInfo, summary: { state: problems.length ? 'attention' : 'ok', problems, exit: problems.length ? EXIT.MISSING : EXIT.OK } };
+  return { schema: 'aipex/integration/1', workspace: Boolean(ws), harnesses, git: gitInfo, summary: { state: problems.length ? 'attention' : 'ok', problems, exit: problems.length ? EXIT.MISSING : EXIT.OK } };
 }
 
 export { trustNotice };
