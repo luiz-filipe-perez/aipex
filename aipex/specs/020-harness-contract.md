@@ -45,6 +45,8 @@ Tier 1 harnesses are actively supported by `aipex/install.mjs` (`claude`, `codex
 | **Aider** | `CONVENTIONS.md` via `read:` in `.aider.conf.yml` | None | None | Git hooks only | CLI/config model; effort in prompt |
 | **Zed** | `.rules` | Unclear | None (ACP external) | None | Inherit; effort in prompt |
 
+*Amendment (Spec 046, 2026-12-10):* the Codex and Gemini cells above are claims until [Spec 046](046-harness-parity.md) records a proof for each field (`scripts/data/harness-verification.json`, block `parity`). Proven so far: Codex project `.codex/hooks.json` (hooks need project trust and a per-hook trust), `.agents/skills/` at repo scope, no plugin hooks in 0.155; Gemini project `settings.json` hooks (disabled in an untrusted folder), `.gemini/skills/` and `.agents/skills/`, `.gemini/agents/*.md` with `model` and no effort. Codex role-file `model` and `model_reasoning_effort`, and `PreToolUse` exit code 2, are `unknown`.
+
 *Note:* `.agents/skills/` is the cross-harness shared skills path (Agent Skills standard: `name` lowercase-hyphen ≤64 chars matching folder, `description` ≤1024 chars; AIPEx caps `description` at ≤300 chars per `specs/014-token-budget.md:93`).
 
 ### 3.2 Degradation paths
@@ -80,6 +82,8 @@ Every Tier 1 harness adapter MUST pass a shared contract suite (`aipex/tests/har
 5. **Degradation verification:** simulating absence of skills, subagents, hooks, and model fields produces valid fallback output without throwing. Per harness the suite simulates: no hooks (no git hooks directory and an outside `core.hooksPath`: the install still exits 0 and the managed block carries the pointers); no skills and no subagents (a workspace with no `.claude/`, `.agents/` or persona registry: `aipex-resolve` exits 3 or 4 with a message, never a stack trace, and the instruction block stays within 40 lines); no model field (a catalog whose rungs for that harness carry `model: null`: `aipex route` exits 13 `CATALOG_GAP` with valid JSON, writes no decision line and never invents a model). Each case checks the output is valid and nothing throws.
 
 ## 4. Limits
+
+- A native field is shipped by an adapter only when [Spec 046](046-harness-parity.md) R3 holds for it (version, date, probe, fixture); otherwise the adapter keeps the Markdown fallback of §3.2. This extends the rule below for unverified fields to Codex and Gemini.
 
 - Managed instruction blocks MUST remain ≤40 lines (`specs/014-token-budget.md:95`).
 - Skill and agent `description` fields MUST remain ≤300 characters (`specs/014-token-budget.md:93`).

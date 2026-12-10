@@ -50,6 +50,7 @@ desired future design. Specs marked `draft` describe planned work. The audit of 
 | [043](043-three-languages.md) | AIPEx in English, Spanish and Brazilian Portuguese | implemented |
 | [044](044-safe-updates.md) | Safe updates: update test from the previous release, newer state refused (exit 3), changelog Breaking / Migration | implemented (slice F1) |
 | [045](045-adopt-folder.md) | `aipex adopt`: rename an `aipe-*` work folder to `aipex-*` without breaking paths or assistant history; `--dry-run`, record, `--undo` | implemented |
+| [046](046-harness-parity.md) | Harness parity: Codex and Gemini native fields proven live (version, date, probe, fixture) or `unknown`; adapters unchanged until proven | slice F1 implemented (contract and proofs; adapters F2 to F5 planned) |
 | [COHERENCE](COHERENCE.md) | coherence pass of 2026-12-02: divergences between specs, method, README, ROADMAP and UPSTREAM, corrected or pending | record |
 | [RELEASE-0.2.0-GATES](RELEASE-0.2.0-GATES.md) | release gates recorded for the hidden prerelease v0.2.0 | record |
 
