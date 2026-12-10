@@ -171,7 +171,13 @@ function smokeGemini(pkgDir, meta, env) {
   const gem = which('gemini', env);
   if (!gem) return { status: 'skipped', reason: 'gemini CLI not found on PATH' };
   const sc = scratch('aipex-smoke-', 'home'); const home = sc.dir; makeDirGuarded(home, sc.roots);
-  const cenv = { PATH: env.PATH, HOME: home, USERPROFILE: home, CI: '1', NO_COLOR: '1' };
+  // No network: the closed proxy is what stops it. Usage statistics are also off in the throwaway HOME, but Gemini 0.65.0
+  // `extensions install` does not read that setting and still tries its usage telemetry, which dies on the proxy.
+  // No relaunch: the timeout must reach the process that does the work, not a parent of it.
+  makeDirGuarded(path.join(home, '.gemini'), sc.roots);
+  writeGuarded(path.join(home, '.gemini', 'settings.json'), '{"privacy":{"usageStatisticsEnabled":false}}\n', sc.roots, { mode: 0o600 });
+  const closed = 'http://127.0.0.1:9';
+  const cenv = { PATH: env.PATH, HOME: home, USERPROFILE: home, HTTPS_PROXY: closed, HTTP_PROXY: closed, GEMINI_CLI_NO_RELAUNCH: 'true', CI: '1', NO_COLOR: '1' };
   const sh = (args, input) => spawnSync(gem, args, { cwd: home, env: cenv, input: input ?? '', encoding: 'utf8', timeout: 90000 });
   try {
     const v = sh(['extensions', 'validate', pkgDir]);

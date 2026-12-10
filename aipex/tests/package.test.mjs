@@ -301,6 +301,15 @@ test('smoke: --smoke is offline, in a temp HOME, and records passed or skipped w
   if (s.status === 'skipped') assert.ok(s.reason);
 });
 
+test('smoke: gemini runs behind a closed proxy with usage statistics off (no telemetry)', () => {
+  const bin = tmp('aipex-fakegem-'); const seen = path.join(tmp('aipex-seen-'), 'seen.txt');
+  fs.writeFileSync(path.join(bin, 'gemini'), `#!${process.execPath}\nconst fs=require('fs');fs.appendFileSync(${JSON.stringify(seen)},JSON.stringify([process.env.HTTPS_PROXY,process.env.HTTP_PROXY,JSON.parse(fs.readFileSync(process.env.HOME+'/.gemini/settings.json'))])+'\\n');process.exit(1);\n`, { mode: 0o755 });
+  const r = run(['package', 'gemini', '--source', REPO, '--out', tmp(), '--smoke', '--json'], { PATH: bin });
+  assert.equal(r.code, 0, r.err + r.out);
+  const lines = fs.readFileSync(seen, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(lines[0], ['http://127.0.0.1:9', 'http://127.0.0.1:9', { privacy: { usageStatisticsEnabled: false } }]);
+});
+
 test('smoke: with no gemini CLI on PATH it is skipped, not passed', () => {
   const out = tmp();
   const r = run(['package', 'gemini', '--source', REPO, '--out', out, '--smoke', '--json'], { PATH: tmp('aipex-nopath-') });
@@ -643,7 +652,10 @@ test('F8: install, reinstall (same bytes) and uninstall (original bytes back) fo
     let r = inst(d, h); assert.equal(r.status, 0, `${h}: ${r.stderr}${r.stdout}`);
     const once = snapFiles(d);
     if (h !== 'claude') assert.notDeepEqual(once, before, `${h}: install wrote its native files`); // claude installs as a plugin: its install step only prints commands
-    else assert.ok(fs.existsSync(path.join(d, '.aipex')), 'claude: the workspace state exists');
+    else { // snapFiles leaves .aipex/ out, so this says: the claude install writes nothing outside it
+      assert.ok(fs.existsSync(path.join(d, '.aipex')), 'claude: the workspace state exists');
+      assert.deepEqual(once, before, 'claude: no file outside .aipex/ is written');
+    }
     r = inst(d, h); assert.equal(r.status, 0, `${h}: ${r.stderr}${r.stdout}`);
     assert.deepEqual(snapFiles(d), once, `${h}: reinstall keeps every byte`);
     r = inst(d, h, ['--uninstall']); assert.equal(r.status, 0, `${h}: ${r.stderr}${r.stdout}`);

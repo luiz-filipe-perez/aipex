@@ -21,9 +21,11 @@ if (LIVE) {
   const which = (bin) => { for (const d of String(process.env.PATH || '').split(path.delimiter).filter(Boolean)) { try { const f = path.join(d, bin); fs.accessSync(f, fs.constants.X_OK); return f; } catch { /* next */ } } return null; };
   const home = tmp('aipex-live-home-');
   fs.mkdirSync(path.join(home, '.codex')); // Codex refuses a CODEX_HOME that does not exist
+  fs.mkdirSync(path.join(home, '.gemini'));
+  fs.writeFileSync(path.join(home, '.gemini', 'settings.json'), '{"privacy":{"usageStatisticsEnabled":false}}\n'); // opt out of Gemini usage telemetry
   process.on('exit', () => { try { fs.rmSync(home, { recursive: true, force: true }); } catch { /* best effort */ } });
-  // A throwaway HOME and a closed proxy: the CLI cannot read the owner's account or reach a model API.
-  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), GEMINI_CLI_HOME: home, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', CI: '1', NO_COLOR: '1' };
+  // A throwaway HOME and a closed proxy: no owner account, and nothing leaves the machine (model API or telemetry).
+  const env = { PATH: process.env.PATH, HOME: home, USERPROFILE: home, CODEX_HOME: path.join(home, '.codex'), GEMINI_CLI_HOME: home, HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', GEMINI_CLI_NO_RELAUNCH: 'true', CI: '1', NO_COLOR: '1' };
   const exec = (bin, args, cwd = home) => spawnSync(bin, args, { cwd, env, encoding: 'utf8', timeout: 60000 });
   const seen = (out) => (/\d+\.\d+\.\d+[\w.-]*/.exec(out) || [''])[0];
   assert.notEqual(home, real, 'the live proof never runs in the real home');
