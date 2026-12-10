@@ -54,3 +54,19 @@ applyNativeRoles(w, harness, { uninstall: true, runtime: "/rt", catalog: JSON.pa
     assert.deepEqual(left, [], `${harness}: no folder left behind`);
   }
 });
+
+test("a registered folder turned into a symlink out of the workspace never stops the uninstall and is never followed", () => {
+  const w = ws(); const outside = ws(); const cat = catalog();
+  applyNativeRoles(w, "codex", { runtime: "/rt", catalog: cat });
+  applyNativeRoles(w, "gemini", { runtime: "/rt", catalog: cat });
+  fs.writeFileSync(path.join(w, ".gemini/settings.json"), "{}\n");
+  applyNativeRoles(w, "gemini", { uninstall: true, runtime: "/rt", catalog: cat });
+  assert.ok(fs.existsSync(path.join(w, ".gemini")), ".gemini is kept: it holds a user file");
+  fs.rmSync(path.join(w, ".gemini"), { recursive: true });
+  fs.symlinkSync(outside, path.join(w, ".gemini"));
+  fs.mkdirSync(path.join(outside, "agents"));
+  applyNativeRoles(w, "codex", { uninstall: true, runtime: "/rt", catalog: cat });
+  assert.ok(fs.lstatSync(path.join(w, ".gemini")).isSymbolicLink(), "the link stays");
+  assert.ok(fs.existsSync(path.join(outside, "agents")), "nothing outside the workspace was touched");
+  assert.ok(!fs.existsSync(path.join(w, ".aipex/native-ownership.json")), "the record is gone");
+});

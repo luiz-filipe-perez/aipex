@@ -150,7 +150,7 @@ function saveManifest(ws, m, ctx) {
     // Folders that do not hold the manifest or the lock go BEFORE the manifest: a crash after it is gone leaves no record to find them by.
     const all = [...new Set([...m.createdDirs, ...ctx.pre])]; const state = [manifestRel(ws), lockRel(ws)];
     const early = all.filter((d) => !state.some((f) => f.startsWith(`${d}/`)));
-    dropDirs(ws, early);
+    try { dropDirs(ws, early); } catch { /* best effort: a folder that cannot be removed (symlink out of the workspace, ...) never stops the uninstall; the link is never followed */ }
     removeGuarded(abs, [ws]); ctx.drop = all.filter((d) => !early.includes(d)); return;
   }
   m.createdDirs = [...new Set([...m.createdDirs, ...ctx.pre, ...missingDirs(ws, rel)])];

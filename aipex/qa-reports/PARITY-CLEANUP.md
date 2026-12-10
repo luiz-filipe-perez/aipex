@@ -13,3 +13,15 @@
      unknown". The fixture now uses `cat` (Node stays on Windows).
 
 Mutations shown: restoring the fixed "uninstall" word fails the install-sentence test; skipping the early folder removal fails the crash test.
+
+## Round 2 (QA: 1 MUST)
+
+4. **Early folder removal is best effort.** `dropDirs(ws, early)` in `saveManifest` ran without a guard, so a registered folder
+   turned into a symlink out of the workspace made the last uninstall exit 1 (`OUTSIDE_ROOTS`) and keep the record. It is now
+   wrapped in try/catch (as the old `finally` was): the link is never followed and nothing outside the workspace is touched.
+   Test: install codex+gemini, user file in `.gemini`, uninstall gemini, swap `.gemini` for a symlink out, uninstall codex.
+   Mutation shown: without the try/catch the test fails with `OUTSIDE_ROOTS`.
+
+Left as is (PODE, recorded only):
+- A crash between the lock unlink and the guard removal leaves `.aipex/native-ownership.lock.break-<id>` (already so in safe-fs).
+- The B1 test with a per-line formatter still fails: good, it catches the regression.
