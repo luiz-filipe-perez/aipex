@@ -150,6 +150,9 @@ test("parity gate: every adapter is checked, with or without a parity row (curso
   const p = clone(loadParity()); delete p.harnesses.gemini;
   assert.match(parityIssues(ADAPTERS, p, "en").join(), /gemini: native capability "sessionStart"/);
   assert.equal(cli([], { log() {}, err() {}, root: AIPEX, run: fakeRun(), parity: p }), 4);
+  // As in the real tree after editing the data file: the adapter table drops the unproven entries and the flag by itself.
+  const dropped = { ...ADAPTERS, gemini: { ...ADAPTERS.gemini, native: {}, sessionStart: false } };
+  assert.match(parityIssues(dropped, p, "en").join(), /gemini: native capability "native\.hooks"/);
   for (const empty of [{ harnesses: {} }, {}]) assert.match(parityIssues(ADAPTERS, empty, "en").join(), /codex.*native\.agents/);
 });
 test("parity gate: a flag that is not the boolean false counts as on; a null native entry is refused, never a TypeError", () => {

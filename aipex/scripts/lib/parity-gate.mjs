@@ -46,7 +46,8 @@ const BASELINE = 'claude';
 /**
  * Problems of the declared native capabilities: `[{ code, harness, capability, field, ... }]`, `[]` when every one is proven.
  * Every adapter but the baseline is checked, with or without a parity row. A capability is declared by a `preToolHook` /
- * `sessionStart` flag that is anything but the boolean `false`, or by an entry of `adapter.native`.
+ * `sessionStart` flag that is anything but the boolean `false`, or by a native entry of the adapter or of `parity.adapters`
+ * (the adapter table drops an unproven entry, so the declaration in the data is what still names it).
  * "The version observed" is the version recorded in the harness row: no CLI is run here.
  */
 export function capabilityIssues(adapters, parity, { fixtures = FIXTURES } = {}) {
@@ -70,7 +71,7 @@ export function capabilityIssues(adapters, parity, { fixtures = FIXTURES } = {})
     if (a.preToolHook !== false) need('preToolHook', ['hooks.deny', 'hooks.trust'], 'hooks.fire.preTool');
     if (a.sessionStart !== false) need('sessionStart', ['hooks.sessionContext'], 'hooks.fire.sessionStart');
     if (!isObj(a.native)) { out.push({ code: 'BAD_ENTRY', harness: h, capability: 'native', field: '' }); continue; }
-    for (const [name, item] of Object.entries(a.native)) {
+    for (const [name, item] of Object.entries({ ...parity?.adapters?.[h]?.native, ...a.native })) {
       if (!isObj(item)) out.push({ code: 'BAD_ENTRY', harness: h, capability: `native.${name}`, field: '' });
       else need(`native.${name}`, [item.proof], null);
     }
