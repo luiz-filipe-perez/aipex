@@ -13,7 +13,7 @@ export const WS_ROWS = Object.freeze({
   presets: 'presets', journal: 'journal.jsonl', adjustments: 'adjustments.md',
   adjustmentsLocal: 'adjustments.local.md', manifest: 'manifest.json', personasCortex: 'personas.cortex.yaml', personas: 'personas', roles: 'roles', handoffs: 'handoffs',
   ledger: 'router/ledger.jsonl', ledgerLock: 'router/ledger.lock', learned: 'router/learned.json', cortex: 'cortex', upstream: 'upstream', nay: 'nay', reports: 'reports', gitignore: '.gitignore',
-  migrate: '.migrate', lock: '.migrate.lock',
+  migrate: '.migrate', lock: '.migrate.lock', gitPolicy: 'git-policy.json',
 });
 
 /** One entry per row of 015 §3.2 (user tree), relative to `~/.aipex/`. */

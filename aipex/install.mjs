@@ -33,6 +33,7 @@ import { cli as syncUpstreamCli } from "./scripts/sync-upstream.mjs";
 import { cli as packageCli } from "./scripts/package.mjs";
 import { cli as valueCli } from "./scripts/value.mjs";
 import { cli as learnCli } from "./scripts/learn.mjs";
+import { cli as gitCli } from "./scripts/git.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
@@ -715,6 +716,7 @@ export function versionReport(lang, env = process.env) {
 }
 
 export const COMMANDS = {
+  git: "opt-in local git hooks: hooks enable --local|status|restore; branch register|status|check",
   install: "(no command) install or update AIPEx here: --workspace <dir> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (also puts an aipex shim on PATH) --ref <tag>|latest (install a release) --rollback [--with-state] (go back to the previous install)",
   version: "which AIPEx this is and where it came from (also: --version); --json",
   init: "first-run setup: accounts, limits, router (needs a person at a terminal)",
@@ -739,6 +741,7 @@ export const COMMANDS = {
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 // 043: the command list is English (core); a person reads it in their language through these one-line texts.
 const COMMANDS_PT = {
+  git: "hooks git locais opcionais: hooks enable --local|status|restore; branch register|status|check",
   install: "(sem comando) instala ou atualiza o AIPEx aqui: --workspace <pasta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (também põe um atalho aipex no PATH) --ref <tag>|latest (instala uma release) --rollback [--with-state] (volta para a instalação anterior)",
   version: "mostra qual AIPEx é este e de onde veio (também: --version); --json",
   init: "primeira configuração: contas, limites, roteador (precisa de uma pessoa num terminal)",
@@ -760,6 +763,7 @@ const COMMANDS_PT = {
   "sync-upstream": "arquivos de política upstream propostos", package: "monta pacotes de marketplace: gemini|cursor|copilot|all",
 };
 const COMMANDS_ES = {
+  git: "hooks git locales opcionales: hooks enable --local|status|restore; branch register|status|check",
   install: "(sin comando) instala o actualiza AIPEx aquí: --workspace <carpeta> --harness claude,codex,gemini|auto --dry-run --uninstall [--purge] --install (también pone un atajo aipex en el PATH) --ref <tag>|latest (instala una release) --rollback [--with-state] (vuelve a la instalación anterior)",
   version: "muestra qué AIPEx es este y de dónde viene (también: --version); --json",
   init: "primera configuración: cuentas, límites, enrutador (necesita una persona en una terminal)",
@@ -863,6 +867,7 @@ export function run(argv, log = console.log) {
   if (argv[0] === "package") return packageCli(argv, { log, err: (s) => console.error(s) });
   if (argv[0] === "value") return valueCli(argv.slice(1), { log });
   if (argv[0] === "learn") return learnCli(argv.slice(1), { log });
+  if (argv[0] === "git") return gitCli(argv.slice(1), { log });
   if (argv[0] && !argv[0].startsWith("-")) {
     if (argv[0] === "install") throw new UsageError(U[argLang(argv)].install);
     const near = Object.keys(COMMANDS).filter((c) => c !== "install" && (lev(c, argv[0]) <= 2 || c.startsWith(argv[0])));
