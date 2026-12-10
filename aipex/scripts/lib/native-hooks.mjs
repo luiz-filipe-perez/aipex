@@ -66,13 +66,16 @@ export function applyNativeHooks(ws, harness, { uninstall = false, dry = false, 
 
 // ---- read-only status ---------------------------------------------------------------------------------------------------
 
-const ABSENT = Symbol('absent'), UNREADABLE = Symbol('unreadable');
-/** Text of a regular file; ABSENT only when it does not exist (ENOENT); UNREADABLE for anything else (folder, FIFO, EACCES): never opened blind, so a FIFO cannot hang the doctor. */
-const readText = (f) => {
+export const ABSENT = Symbol('absent'), UNREADABLE = Symbol('unreadable');
+/** Text of a regular file (a symlink to one counts: `stat` follows it); ABSENT only when nothing is there (ENOENT, not a dangling link); UNREADABLE for anything else (folder, FIFO, EACCES, dangling link): never opened blind, so a FIFO cannot hang the doctor. */
+export const readText = (f) => {
   try {
-    if (!fs.lstatSync(f).isFile()) return UNREADABLE;
+    if (!fs.statSync(f).isFile()) return UNREADABLE;
     return fs.readFileSync(f, 'utf8');
-  } catch (e) { return e && e.code === 'ENOENT' ? ABSENT : UNREADABLE; }
+  } catch (e) {
+    if (e && e.code === 'ENOENT') { try { fs.lstatSync(f); return UNREADABLE; } catch { return ABSENT; } }
+    return UNREADABLE;
+  }
 };
 const ancestors = (dir) => { const out = []; for (let d = path.resolve(dir); ; d = path.dirname(d)) { out.push(d); if (path.dirname(d) === d) return out; } };
 

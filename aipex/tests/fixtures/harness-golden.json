@@ -263,6 +263,8 @@
     "scripts/lib/hints-io.mjs",
     "scripts/lib/install-safety.mjs",
     "scripts/lib/install-version.mjs",
+    "scripts/lib/integration-check.mjs",
+    "scripts/lib/integration-i18n.mjs",
     "scripts/lib/json-schema.mjs",
     "scripts/lib/learn-core.mjs",
     "scripts/lib/learn-i18n.mjs",

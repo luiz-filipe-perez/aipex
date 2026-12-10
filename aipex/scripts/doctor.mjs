@@ -24,8 +24,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { ADAPTERS } from './lib/harness-adapters.mjs';
 import { hookStatus, hookStatusLines } from './lib/native-hooks.mjs';
+import { integrationCheck } from './lib/integration-check.mjs';
+import { integrationLines } from './lib/integration-i18n.mjs';
 
-const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--fix-safe] [--lang en|es|pt]';
+const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--integration] [--fix-safe] [--lang en|es|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
@@ -354,11 +356,12 @@ function budgetReport({ o, lang, env, log, err }) {
 }
 
 export function cli(argv, { log = console.log, err = console.error, env = process.env, tty = process.stdout.isTTY === true } = {}) {
-  const o = { json: false, quiet: false, lang: null, budget: false };
+  const o = { json: false, quiet: false, lang: null, budget: false, integration: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--json') o.json = true;
     else if (argv[i] === '--quiet') o.quiet = true;
     else if (argv[i] === '--budget') o.budget = true;
+    else if (argv[i] === '--integration') o.integration = true;
     else if (argv[i] === '--fix-safe') o.fixSafe = true;
     else if (argv[i] === '--lang' && argv[i + 1] !== undefined) o.lang = argv[++i];
     else { err(USAGE); return 2; }
@@ -366,6 +369,13 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
   if (o.lang && !LANGS.includes(o.lang)) { err(USAGE); return 2; }
   const lang = o.lang || envLang(env);
   if (o.budget) return budgetReport({ o, lang, env, log, err });
+  // Spec 046 F5: read-only integration report per harness; exit 0 fine or advisory, 5 something AIPEx installs is missing or malformed.
+  if (o.integration) {
+    const rep = integrationCheck({ ws: findWorkspace(env), env });
+    if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { integration: rep }, warnings: [], errors: [], needsApproval: null }, null, 2));
+    else for (const l of integrationLines(rep, lang)) log(l);
+    return rep.summary.exit;
+  }
   // 012 §8: --fix-safe removes only expired backups; it never touches a configuration value (caps, billing, permissiveness)
   let fixed = null;
   if (o.fixSafe) {
