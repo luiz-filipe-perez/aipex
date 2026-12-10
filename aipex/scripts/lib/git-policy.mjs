@@ -9,6 +9,7 @@ import { gitText } from './git-i18n.mjs';
 import { lang } from './common-i18n.mjs';
 
 export const BRANCH_ESCAPE = 'AIPEX_GIT_BRANCH_ANY';
+export const PUSH_ESCAPE = 'AIPEX_GIT_PUSH_ANY';
 const REG_FILE = 'aipex-branch.json';
 const NAME_RE = /^[A-Za-z0-9._\/-]{1,120}$/;
 
@@ -16,20 +17,56 @@ export function gitRun(cwd, args) {
   try { return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).replace(/\r?\n$/, ''); } catch { return null; }
 }
 
+export const TRAILER_KEYS = ['AIPEx-Task', 'AIPEx-Harness', 'AIPEx-Model', 'AIPEx-Session'];
+const isObj = (x) => Boolean(x) && typeof x === 'object' && !Array.isArray(x);
+const strList = (x, re) => Array.isArray(x) && x.every((v) => typeof v === 'string' && v.length > 0 && v.length <= 300 && (!re || re.test(v)));
+
+/** Spec 047 §5: `pushPolicy` of the policy file. Returns the parsed object or null for a wrong shape. `denyTerms` in this tracked file is never read, only flagged. */
+function parsePush(g) {
+  if (g === undefined) return { enabled: false };
+  if (!isObj(g) || (g.enabled !== undefined && typeof g.enabled !== 'boolean')) return null;
+  if (g.remotes !== undefined && !(isObj(g.remotes) && Object.entries(g.remotes).every(([k, v]) => k.length > 0 && k.length <= 300 && (v === 'public' || v === 'private')))) return null;
+  const a = g.allow;
+  if (a !== undefined && !(isObj(a) && (a.paths === undefined || strList(a.paths)) && (a.fingerprints === undefined || strList(a.fingerprints, /^[0-9a-f]{12}$/)))) return null;
+  return { enabled: g.enabled === true, remotes: g.remotes || {}, allow: { paths: (a && a.paths) || [], fingerprints: (a && a.fingerprints) || [] }, termsInTracked: g.denyTerms !== undefined };
+}
+
+/** Spec 047 §5: `trailers` of the policy file (off unless `enabled` is true). */
+function parseTrailers(g) {
+  if (g === undefined) return { enabled: false };
+  if (!isObj(g) || (g.enabled !== undefined && typeof g.enabled !== 'boolean') || (g.allowPublic !== undefined && typeof g.allowPublic !== 'boolean')) return null;
+  if (g.keys !== undefined && !(Array.isArray(g.keys) && g.keys.every((k) => TRAILER_KEYS.includes(k)))) return null;
+  return { enabled: g.enabled === true, keys: g.keys || TRAILER_KEYS, allowPublic: g.allowPublic === true };
+}
+
 /** `{state:'absent'|'ok'|'bad', policy}`; the file is <ws>/.aipex/git-policy.json. */
 export function loadGitPolicy(top) {
   const file = wsPath(top, 'gitPolicy');
   let raw;
   try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return { state: e && e.code === 'ENOENT' ? 'absent' : 'bad', file, policy: null }; } // only a missing file means "not opted in"; anything unreadable fails closed
+  const bad = { state: 'bad', file, policy: null };
   try {
     const p = JSON.parse(raw);
+    const push = parsePush(p && p.pushPolicy);
+    const trailers = parseTrailers(p && p.trailers);
+    if (!push || !trailers) return bad;
     const g = p && p.branchGuard;
-    if (g === undefined) return { state: 'ok', file, policy: { enabled: false } };
-    if (!g || typeof g !== 'object' || Array.isArray(g) || (g.enabled !== undefined && typeof g.enabled !== 'boolean')) return { state: 'bad', file, policy: null };
-    if (g.protected !== undefined && !(Array.isArray(g.protected) && g.protected.every((b) => typeof b === 'string' && NAME_RE.test(b)))) return { state: 'bad', file, policy: null };
-    if (g.defaultBranch !== undefined && !(typeof g.defaultBranch === 'string' && NAME_RE.test(g.defaultBranch))) return { state: 'bad', file, policy: null };
-    return { state: 'ok', file, policy: { enabled: g.enabled === true, protected: g.protected, defaultBranch: g.defaultBranch } };
-  } catch { return { state: 'bad', file, policy: null }; }
+    if (g === undefined) return { state: 'ok', file, policy: { enabled: false, push, trailers } };
+    if (!g || typeof g !== 'object' || Array.isArray(g) || (g.enabled !== undefined && typeof g.enabled !== 'boolean')) return bad;
+    if (g.protected !== undefined && !(Array.isArray(g.protected) && g.protected.every((b) => typeof b === 'string' && NAME_RE.test(b)))) return bad;
+    if (g.defaultBranch !== undefined && !(typeof g.defaultBranch === 'string' && NAME_RE.test(g.defaultBranch))) return bad;
+    return { state: 'ok', file, policy: { enabled: g.enabled === true, protected: g.protected, defaultBranch: g.defaultBranch, push, trailers } };
+  } catch { return bad; }
+}
+
+/** 'public' | 'private' | 'unknown' from the policy's declared `remotes` (a name, or a url compared without a trailing slash or .git). No network. */
+export function classifyRemote(remotes, name, url) {
+  const r = remotes || {};
+  const own = (k) => Object.prototype.hasOwnProperty.call(r, k);
+  if (name && own(name)) return r[name];
+  const norm = (u) => String(u).replace(/\/+$/, '').replace(/\.git$/, '');
+  for (const u of [url, name]) if (u) for (const k of Object.keys(r)) if (norm(k) === norm(u)) return r[k];
+  return 'unknown';
 }
 
 export function gitFacts(cwd) {
@@ -100,5 +137,33 @@ export function renderDecision(d, op, env = process.env) {
     prot: (d.prot || []).join(', ') || '-',
   }, l), '');
   lines.push(`  ${gitText(d.released ? 'RELEASED' : 'OVERRIDE', { env: BRANCH_ESCAPE, op: op === 'push' ? 'push' : 'commit' }, l)}`, '');
+  return `${lines.join('\n')}\n`;
+}
+
+/**
+ * Spec 047 §5. Pure decision for the push scan. `loaded` is loadGitPolicy's result; `findings` the (already allowlisted) hits; `termsBad` the deny-term list exists but cannot be read.
+ * Opt-in: no `pushPolicy.enabled` means code 0 and applies false. Only a proven finding, or a policy that cannot be trusted, blocks.
+ */
+export function decidePush({ loaded, findings = [], termsBad = false, env = process.env }) {
+  if (loaded.state !== 'ok' || !loaded.policy.push.enabled) return { code: 0, applies: false, reasons: [], findings: [] };
+  const reasons = [];
+  if (loaded.policy.push.termsInTracked) reasons.push({ id: 'PUSH_TERMS_TRACKED' });
+  if (termsBad) reasons.push({ id: 'PUSH_TERMS_BAD' });
+  if (findings.length) reasons.push({ id: 'PUSH_FOUND', n: findings.length });
+  if (!reasons.length) return { code: 0, applies: true, reasons, findings };
+  const released = /^(1|true)$/i.test(env[PUSH_ESCAPE] || '');
+  return { code: released ? 0 : 1, applies: true, released, reasons, findings, policyFile: loaded.file };
+}
+
+const SHOWN = 20;
+export function renderPush(d, env = process.env) {
+  const l = lang(env);
+  const lines = [''];
+  for (const r of d.reasons) lines.push(`  ${gitText(r.id, { ...r, policy: path.basename(d.policyFile || '') }, l)}`);
+  for (const f of d.findings.slice(0, SHOWN)) lines.push(`    ${gitText('PUSH_FINDING', f, l)}`);
+  if (d.findings.length > SHOWN) lines.push(`    ${gitText('PUSH_MORE', { n: d.findings.length - SHOWN }, l)}`);
+  lines.push('', `  ${gitText('PUSH_SAFE', {}, l)}`);
+  if (d.findings.length) lines.push(`  ${gitText('PUSH_ALLOW', { policy: path.basename(d.policyFile || '') }, l)}`);
+  lines.push(`  ${gitText(d.released ? 'PUSH_RELEASED' : 'PUSH_OVERRIDE', { env: PUSH_ESCAPE }, l)}`, '');
   return `${lines.join('\n')}\n`;
 }
