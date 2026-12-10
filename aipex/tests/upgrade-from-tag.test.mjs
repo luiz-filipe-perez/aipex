@@ -120,8 +120,13 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     const isRuntime = (rel) => rel.startsWith('.aipex/runtime/') || rel.startsWith('runtime/') || rel.endsWith('.lock') || rel === PINS || rel === '.aipex/state/runtime-current.json';
     const pinsBefore = JSON.parse(fs.readFileSync(path.join(home, PINS), 'utf8'));
     const before = { home: snap(home, (rel) => isRuntime(rel) || rel.startsWith('.aipex/state/migrations/')), ws: snap(ws, (rel) => rel.startsWith('.git/') || rel === '.aipex/manifest.json') };
+    // Native files the installer owns (skills, roles, hooks) name the runtime folder, so an update moves `runtime/<old>/` to `runtime/<new>/`
+    // in them. That swap, and nothing else, is allowed: their text is kept to check it.
+    const OLD_VERSION = JSON.parse(fs.readFileSync(path.join(old, 'aipex', 'package.json'), 'utf8')).version;
+    const textBefore = Object.fromEntries(Object.keys(before.ws).map((rel) => [rel, fs.readFileSync(path.join(ws, rel), 'utf8')]));
     assert.ok(Object.keys(before.home).length >= 4 && Object.keys(before.ws).length >= 6, 'the old release built too little state to prove anything');
 
+    const NEW_VERSION_EARLY = JSON.parse(fs.readFileSync(path.join(path.dirname(NEW), 'package.json'), 'utf8')).version;
     // 2. This tree installs over it.
     r = aipex(NEW, '--harness', 'codex', '--workspace', ws);
     assert.equal(r.code, 0, r.out);
@@ -130,6 +135,23 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     for (const side of ['home', 'ws']) {
       for (const [rel, h] of Object.entries(before[side])) {
         assert.ok(rel in after[side], `${side}/${rel} vanished in the update`);
+        if (side === 'ws' && rel === '.aipex/native-ownership.json' && after.ws[rel] !== h) {
+          // The ownership record follows its files: same entries and fields, and each owned file's hash is the file now on disk.
+          const was = JSON.parse(textBefore[rel]); const now = JSON.parse(fs.readFileSync(path.join(ws, rel), 'utf8'));
+          assert.deepEqual(Object.keys(now.entries).sort(), Object.keys(was.entries).sort(), 'the ownership record gained or lost entries in the update');
+          for (const [k, e] of Object.entries(now.entries)) {
+            const { hash: _a, ...restNow } = e; const { hash: _b, ...restWas } = was.entries[k];
+            // A hook item stores its command, which names the runtime folder: only that version may move.
+            assert.deepEqual(restNow, JSON.parse(JSON.stringify(restWas).split(`runtime/${OLD_VERSION}/`).join(`runtime/${NEW_VERSION_EARLY}/`)), `ownership entry ${k} changed beyond its hash and the runtime version`);
+            if (e.kind === 'file') assert.equal(e.hash, sha(path.join(ws, k)), `ownership entry ${k} does not match the file on disk`);
+          }
+          continue;
+        }
+        if (side === 'ws' && after.ws[rel] !== h && textBefore[rel].includes(`runtime/${OLD_VERSION}/`)) {
+          const want = textBefore[rel].split(`runtime/${OLD_VERSION}/`).join(`runtime/${NEW_VERSION_EARLY}/`);
+          assert.equal(fs.readFileSync(path.join(ws, rel), 'utf8'), want, `ws/${rel} changed in the update beyond the runtime version in its paths`);
+          continue;
+        }
         assert.equal(after[side][rel], h, `${side}/${rel} changed in the update`);
       }
     }
