@@ -472,6 +472,8 @@ const INSTALLERS = {
 
 /** Spec 046 F3: native roles and skills of a chosen harness, through the F2 ownership layer. A refusal is one line in the person's language. */
 function applyNative(harness, ws, opts, msg) {
+  // Like the state folder, native files need an AIPe workspace: a plain folder keeps the Markdown block only (Spec 038).
+  if (!fs.existsSync(aipeDir(ws))) return;
   const lang = pickLang(opts.lang);
   // The `.agents/skills` root is shared by Codex and Gemini: removing it for one harness keeps it while the other is still installed.
   const left = (readJson(wsPath(ws, "manifest"))?.harnesses || []).filter((x) => !opts.harness.includes(x) && NATIVE_HARNESSES.includes(x));

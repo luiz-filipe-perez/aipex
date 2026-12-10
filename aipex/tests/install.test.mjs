@@ -291,6 +291,7 @@ test("--uninstall removes this version's runtime by its manifest, keeps .aipex/ 
     const rt = runtimeDir(process.env, VERSION);
     fs.writeFileSync(path.join(rt, "user-note.txt"), "mine\n");
     const keep = tree(stateDir(d));
+    delete keep["native-ownership.json"]; // F3: the install wrote native skill files; the uninstall removes them and the empty manifest with them
     const { l, log } = q();
     run(["--workspace", d, "--harness", "codex", "--uninstall", "--lang", "en"], log);
     assert.deepEqual(fs.readdirSync(rt), ["user-note.txt"], "only unlisted files survive");

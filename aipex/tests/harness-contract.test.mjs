@@ -148,8 +148,9 @@ test("046 F2: real install, install again and uninstall in a temporary HOME leav
       assert.equal(fs.readFileSync(path.join(ws, rel), "utf8"), `owned ${name}\n`);
       removeOwnedFile(ws, rel); assert.ok(!fs.existsSync(path.join(ws, rel)), `${harness}: ${name} removed`);
     }
-    for (const nativeDir of [".codex", ".gemini", ".agents"]) assert.ok(!fs.existsSync(path.join(ws, nativeDir)) || walk(path.join(ws, nativeDir)).length === 0, `${harness}: ${nativeDir} left clean`);
     assert.equal(run(argsFor(ws, harness, ["--uninstall"]), q().log), 0, harness);
+    // F3: the install itself writes the Gemini roles and the shared skills, so "clean" is judged after the uninstall.
+    for (const nativeDir of [".codex", ".gemini", ".agents"]) assert.ok(!fs.existsSync(path.join(ws, nativeDir)) || walk(path.join(ws, nativeDir)).length === 0, `${harness}: ${nativeDir} left clean`);
     assert.deepEqual(bytes(), mine, `${harness}: uninstall returns the user's bytes`);
   }
 });
@@ -318,8 +319,10 @@ for (const h of NAMES) {
       assert.ok(block.length > 0 && block.split("\n").length <= 40);
       assert.ok(block.includes("aipex route"), "model guard fallback line");
     }
-    // no skills, no subagents: no .claude, no .agents, no persona registry; the resolver answers with an error code and a message, not a stack
-    for (const dir of [".claude", ".agents", ".codex", ".gemini"]) assert.ok(!fs.existsSync(path.join(d, dir)), `${dir} absent`);
+    // no persona registry: the resolver answers with an error code and a message, not a stack (F3: the AIPEx skills and roles the install writes are not personas;
+    // Codex agent files stay off while their fields are unverified)
+    assert.ok(!fs.existsSync(path.join(d, ".claude")), ".claude absent");
+    assert.ok(!fs.existsSync(path.join(d, ".codex")), ".codex absent");
     let r;
     assert.doesNotThrow(() => { r = resolveRun(["--repo", "nowhere", "--role", "dev"], { cwd: d, env: { ...process.env, AIPEX_WORKSPACE: d } }); });
     assert.ok([3, 4].includes(r.code), String(r.code));
