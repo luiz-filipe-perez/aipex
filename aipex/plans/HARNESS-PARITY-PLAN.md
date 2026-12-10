@@ -6,7 +6,7 @@
 
 **Tech stack:** Node 18+, JSON/TOML/Markdown, native hook commands, Git hooks, Node test runner, temporary HOME/workspaces.
 
-**Specs:** amend `aipex/specs/020-harness-contract.md`; add `aipex/specs/045-harness-parity.md` and `aipex/specs/046-git-integration.md`.
+**Specs:** amend `aipex/specs/020-harness-contract.md`; add `aipex/specs/046-harness-parity.md` and `aipex/specs/047-git-integration.md`.
 
 ## Live baseline (2026-12-10)
 
@@ -52,9 +52,9 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F1 — Freeze the parity contract and live fixtures
 
-**Spec:** amend `aipex/specs/020-harness-contract.md`; create `aipex/specs/045-harness-parity.md`.
+**Spec:** amend `aipex/specs/020-harness-contract.md`; create `aipex/specs/046-harness-parity.md`.
 
-**Files:** `aipex/specs/020-harness-contract.md`, `aipex/specs/045-harness-parity.md`, `aipex/scripts/data/harness-verification.json`, `aipex/tests/harness-parity.test.mjs`.
+**Files:** `aipex/specs/020-harness-contract.md`, `aipex/specs/046-harness-parity.md`, `aipex/scripts/data/harness-verification.json`, `aipex/tests/harness-parity.test.mjs`.
 
 **Tests:** validate the matrix schema; replay the Codex/Gemini CLI probes with disposable HOME; assert hook event/input/output fixtures, trust state, agent model/effort fields, skill roots, extension/MCP commands, and three-language IDs.
 
@@ -62,7 +62,7 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F2 — Shared native adapter and ownership layer
 
-**Spec:** `045` §native adapters and `020` §3.2/§4.
+**Spec:** `046` §native adapters and `020` §3.2/§4.
 
 **Files:** `aipex/scripts/lib/harness-adapters.mjs`, `aipex/install.mjs`, `aipex/scripts/lib/adapter-files.mjs` (new), `aipex/tests/harness-contract.test.mjs`, `aipex/tests/adapter-files.test.mjs` (new).
 
@@ -72,7 +72,7 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F3 — Native roles, skills, and explicit model routing
 
-**Spec:** `045` §roles/skills/model.
+**Spec:** `046` §roles/skills/model.
 
 **Files:** `aipex/scripts/role.mjs`, `aipex/scripts/lib/role-render.mjs` (new), `aipex/agents/*.md`, generated `.codex/agents/*.toml`, `.gemini/agents/*.md`, `.agents/skills/`, `aipex/tests/role-render.test.mjs`.
 
@@ -82,7 +82,7 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F4 — Native hooks with trust-safe degradation
 
-**Spec:** `045` §hooks; amend `aipex/specs/032-marketplace-packaging.md` for channel boundaries.
+**Spec:** `046` §hooks; amend `aipex/specs/032-marketplace-packaging.md` for channel boundaries.
 
 **Files:** `aipex/hooks/hooks.json` (Claude unchanged), `aipex/templates/codex-hooks.json` (new), `aipex/templates/gemini-settings.fragment.json` (new), `aipex/scripts/codex-hook.mjs` (new), `aipex/scripts/gemini-hook.mjs` (new), `aipex/tests/native-hooks.test.mjs` (new).
 
@@ -92,7 +92,7 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F5 — Integration status and doctor
 
-**Spec:** `045` §diagnostics; amend `aipex/specs/024-status.md`.
+**Spec:** `046` §diagnostics; amend `aipex/specs/024-status.md`.
 
 **Files:** `aipex/scripts/doctor.mjs`, `aipex/scripts/status.mjs`, `aipex/scripts/lib/integration-check.mjs` (new), `aipex/scripts/lib/*-i18n.mjs`, `aipex/tests/integration-check.test.mjs` (new), `aipex/tests/status.test.mjs`.
 
@@ -102,7 +102,7 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F6 — Git hook multiplexer and branch/worktree safety
 
-**Spec:** create `aipex/specs/046-git-integration.md` §hooks/branch.
+**Spec:** create `aipex/specs/047-git-integration.md` §hooks/branch.
 
 **Files:** `aipex/scripts/git.mjs` (new), `aipex/scripts/lib/git-hooks.mjs` (new), `aipex/scripts/lib/git-policy.mjs` (new), `aipex/install.mjs`, `aipex/tests/git-hooks.test.mjs` (new).
 
@@ -112,7 +112,7 @@ Every slice is implemented with Claude Sonnet, tested in `agentop run --rm -- ..
 
 ### F7 — Pre-push policy and metadata trailers
 
-**Spec:** `046` §push-policy/trailers; amend `aipex/specs/006-pair-guard.md` only for shared dispatch, not pair semantics.
+**Spec:** `047` §push-policy/trailers; amend `aipex/specs/006-pair-guard.md` only for shared dispatch, not pair semantics.
 
 **Files:** `aipex/scripts/lib/git-policy.mjs`, `aipex/scripts/git.mjs`, `aipex/scripts/git-trailer.mjs` (new), `aipex/scripts/lib/git-i18n.mjs` (new), `aipex/tests/git-policy.test.mjs` (new), `aipex/tests/git-trailer.test.mjs` (new).
 
