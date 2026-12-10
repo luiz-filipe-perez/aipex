@@ -1,7 +1,0 @@
-npm test on Node 24 and Node 18.20.8, both: tests 1413
-# tests 1413
-# pass 1413
-# fail 0
-# cancelled 0
-# skipped 0
-# todo 0

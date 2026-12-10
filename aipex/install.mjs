@@ -34,6 +34,7 @@ import { cli as packageCli } from "./scripts/package.mjs";
 import { cli as valueCli } from "./scripts/value.mjs";
 import { cli as learnCli } from "./scripts/learn.mjs";
 import { cli as gitCli } from "./scripts/git.mjs";
+import { muxCoversInstaller } from "./scripts/lib/git-hooks.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
 import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
@@ -402,6 +403,7 @@ export function applyGitHook(ws, opts, msg) {
     }
     return;
   }
+  if (!opts.uninstall && muxCoversInstaller(ws, opts.log)) return; // spec 047 R11
   const file = assertWritable(path.join(h.dir, "pre-commit"), { roots: h.roots });
   const exists = fs.existsSync(file);
   const cur = exists ? fs.readFileSync(file, "utf8") : "";

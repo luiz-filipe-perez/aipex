@@ -20,7 +20,7 @@ export function gitRun(cwd, args) {
 export function loadGitPolicy(top) {
   const file = wsPath(top, 'gitPolicy');
   let raw;
-  try { raw = fs.readFileSync(file, 'utf8'); } catch { return { state: 'absent', file, policy: null }; }
+  try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { return { state: e && e.code === 'ENOENT' ? 'absent' : 'bad', file, policy: null }; } // only a missing file means "not opted in"; anything unreadable fails closed
   try {
     const p = JSON.parse(raw);
     const g = p && p.branchGuard;
@@ -75,7 +75,8 @@ export function decide({ op, facts, loaded, env = process.env, pushRefs = [] }) 
     prot = protectedBranches(loaded.policy, facts);
     if (!facts.branch) { if (!facts.rebasing) reasons.push({ id: 'REF_DETACHED' }); }
     else {
-      if (prot.includes(facts.branch)) reasons.push({ id: 'REF_PROTECTED', branch: facts.branch });
+      // on a push the pushed refs decide (below), not where HEAD happens to be; a push without refs still checks HEAD
+      if (prot.includes(facts.branch) && !(op === 'push' && pushRefs.length)) reasons.push({ id: 'REF_PROTECTED', branch: facts.branch });
       if (facts.registered && facts.registered.branch !== facts.branch) reasons.push({ id: 'REF_MISMATCH', reg: facts.registered.branch, task: facts.registered.task ? ` (${facts.registered.task})` : '', branch: facts.branch });
     }
     if (op === 'push') for (const ref of pushRefs) {

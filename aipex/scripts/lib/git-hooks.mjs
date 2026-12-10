@@ -45,6 +45,10 @@ function hooksPathValues(top) {
   return out.split('\n').filter(Boolean).map((l) => { const m = /^(\w+)\s+\S+\s+(.*)$/.exec(l); return m ? { scope: m[1], value: m[2] } : null; }).filter(Boolean);
 }
 
+/** What core.hooksPath is set to. Per-worktree config keeps the short relative path; the shared config uses the absolute path so a worktree added later still finds the hooks. */
+const ownValue = (info) => (info.perWt ? HOOKS_DIR : path.join(info.top, HOOKS_DIR));
+const lockFile = (info) => (info.perWt ? path.join(info.gitDir, 'config.worktree.lock') : path.join(info.common, 'config.lock'));
+
 const manualLine = (rt) => `node "${runtimeShell(rt)}/scripts/git.mjs" hook pre-commit || exit $?`;
 
 /** Safe-read check of one existing hook; returns {name, rel|'githooks', content} or throws a Refuse. */
@@ -67,7 +71,10 @@ function readChainFile(file, roots) {
 
 /** The hooks of the folder git uses today, as chain targets: { name -> expr } where expr is the shell form of the file's place. */
 function planChain(info) {
-  const prevLocal = gitOpt(info.top, ['config', info.scope, '--get', 'core.hooksPath']);
+  // the EFFECTIVE value of the repository's own scopes (worktree overrides local), and the scope it came from
+  const own = hooksPathValues(info.top).filter((x) => x.scope === 'local' || x.scope === 'worktree').pop();
+  const prevLocal = own ? own.value : null;
+  const prevScope = own ? own.scope : null;
   let prevDir; let kind; let rel = null;
   if (prevLocal === null) { prevDir = path.join(info.common, 'hooks'); kind = 'common'; }
   else {
@@ -87,7 +94,7 @@ function planChain(info) {
     const f = readChainFile(path.join(prevDir, name), kind === 'common' ? [info.common] : [info.top]);
     if (f && f.executable) chain[name] = kind === 'common' ? { kind, rel: `hooks/${name}` } : { kind, rel: `${rel}/${name}` };
   }
-  return { prevLocal, prevDir, chain };
+  return { prevLocal, prevScope, prevDir, chain };
 }
 
 const expr = (c) => (c.kind === 'common'
@@ -111,6 +118,29 @@ export function hookScript(name, chain, rt) {
   return `${L.join('\n')}\n`;
 }
 
+/**
+ * The folder core.hooksPath points at when it is an AIPEx-owned multiplexer (its pre-commit carries the AIPEx mark), else null.
+ * The installer uses this to skip its own pre-commit block: the multiplexer already runs the pair guard first (spec 047 R11).
+ */
+export function aipexHooksActive(ws) {
+  try {
+    const top = gitOpt(ws, ['rev-parse', '--show-toplevel']);
+    if (top === null) return null;
+    const own = hooksPathValues(top).filter((x) => x.scope === 'local' || x.scope === 'worktree').pop();
+    if (!own) return null;
+    const dir = path.resolve(top, own.value);
+    return isOurs(path.join(dir, 'pre-commit')) ? dir : null;
+  } catch { return null; }
+}
+
+/** For the installer: true (after saying so in one line) when the AIPEx multiplexer already runs the pair guard, so no block is written into its hook. */
+export function muxCoversInstaller(ws, log = console.log, env = process.env) {
+  const dir = aipexHooksActive(ws);
+  if (!dir) return false;
+  log(v('INSTALL_SKIP', { dir: path.relative(ws, dir) || dir }, lang(env)));
+  return true;
+}
+
 const readRecord = (info) => { try { const r = JSON.parse(fs.readFileSync(path.join(info.gitDir, RECORD), 'utf8')); return r && r.schema === 'aipex/git-hooks/1' ? r : null; } catch { return null; } };
 const isOurs = (file) => { try { return fs.readFileSync(file, 'utf8').split('\n')[1]?.startsWith(MARK); } catch { return false; } };
 
@@ -123,17 +153,23 @@ export function planEnable(ws) {
   const outside = vals.find((v) => v.scope !== 'local' && v.scope !== 'worktree');
   if (outside && !own.length) throw new Refuse('GLOBAL_PATH', { scope: outside.scope });
   const rec = readRecord(info);
-  const ours = HOOKS_DIR;
+  const ours = rec?.value || HOOKS_DIR;
   if (rec) {
-    if (own.length !== 1 || own[0].value !== ours) throw new Refuse('STATE_MISMATCH');
+    if (!own.length || own[own.length - 1].value !== ours) throw new Refuse('STATE_MISMATCH');
   } else if (info.worktrees > 1 && !info.perWt) throw new Refuse('SHARED_CONFIG', { n: info.worktrees });
   let previous; let chain;
   if (rec) { previous = rec.previous; chain = rec.chainPlan; }
   else {
     const p = planChain(info);
-    previous = { hooksPath: p.prevLocal }; chain = p.chain;
+    previous = { hooksPath: p.prevLocal, scope: p.prevScope }; chain = p.chain;
   }
   const dir = path.join(info.top, HOOKS_DIR);
+  let dst = null; try { dst = fs.lstatSync(dir); } catch { /* new */ }
+  if (dst && !dst.isDirectory()) throw new Refuse('FOREIGN_FILE', { file: HOOKS_DIR }); // a file or a symlink: nothing may be written through it
+  if (!rec) {
+    let locked = false; try { fs.lstatSync(lockFile(info)); locked = true; } catch { /* free */ }
+    if (locked) throw new Refuse('CONFIG_LOCKED');
+  }
   const names = [...new Set([...CHECKED, ...Object.keys(chain)])].sort();
   const files = names.map((name) => ({ name, file: path.join(dir, name), content: hookScript(name, chain[name] || null, rt) }));
   for (const f of files) {
@@ -144,7 +180,7 @@ export function planEnable(ws) {
     let present = []; try { present = fs.readdirSync(dir); } catch { /* none */ }
     for (const n of present) if (KNOWN_HOOKS.includes(n) && !names.includes(n)) throw new Refuse('FOREIGN_FILE', { file: `${HOOKS_DIR}/${n}` });
   }
-  return { info, rt, previous, chain, files, dirExisted: rec ? rec.dirCreated === false : fs.existsSync(dir), rec };
+  return { info, rt, previous, chain, files, wtCfgExisted: fs.existsSync(path.join(info.gitDir, 'config.worktree')), dirExisted: rec ? rec.dirCreated === false : fs.existsSync(dir), rec };
 }
 
 const v = (id, vars, l) => gitText(id, vars, l);
@@ -160,20 +196,27 @@ export function enable(ws, { dry = false, env = process.env, log = console.log }
     return 3;
   }
   const { info, rt, previous, chain, files, rec } = plan;
+  const value = rec?.value || ownValue(info);
   const todo = files.filter((f) => { try { return fs.readFileSync(f.file, 'utf8') !== f.content; } catch { return true; } });
   if (rec && !todo.length) { log(v('ALREADY', {}, l)); return 0; }
   const d = dry ? '[dry-run] ' : '';
-  log(v('PLAN_HEAD', { dry: d, path: HOOKS_DIR }, l));
+  log(v('PLAN_HEAD', { dry: d, path: value }, l));
   log(v('PLAN_PREV', { prev: prevText(previous, l) }, l));
   for (const f of files) log(v('PLAN_FILE', { verb: todo.includes(f) ? 'write' : 'keep', file: `${HOOKS_DIR}/${f.name}`, what: chain[f.name] ? `chains ${chain[f.name].rel}` : 'AIPEx checks' }, l));
   if (dry) return 0;
-  const record = { schema: 'aipex/git-hooks/1', previous, chainPlan: chain, dirCreated: !plan.dirExisted, scope: info.scope, files: Object.fromEntries(files.map((f) => [f.name, sha(f.content)])) };
+  const record = { schema: 'aipex/git-hooks/1', previous, chainPlan: chain, dirCreated: !plan.dirExisted, scope: info.scope, value, wtConfigCreated: info.perWt && !plan.wtCfgExisted, files: Object.fromEntries(files.map((f) => [f.name, sha(f.content)])) };
   // Intent first: the record is written before core.hooksPath moves, so a crash in between is always recoverable by `restore`.
-  writeGuarded(path.join(info.gitDir, RECORD), `${JSON.stringify(record, null, 2)}\n`, info.roots);
-  for (const f of todo) writeGuarded(f.file, f.content, info.roots, { mode: 0o755 });
-  try { recordGuardPin(rt, { env }); } catch { /* a pin that cannot be written never blocks the enable */ }
-  git(info.top, ['config', info.scope, 'core.hooksPath', HOOKS_DIR]);
-  log(v('WROTE', { path: HOOKS_DIR }, l));
+  try {
+    writeGuarded(path.join(info.gitDir, RECORD), `${JSON.stringify(record, null, 2)}\n`, info.roots);
+    for (const f of todo) writeGuarded(f.file, f.content, info.roots, { mode: 0o755 });
+    try { recordGuardPin(rt, { env }); } catch { /* a pin that cannot be written never blocks the enable */ }
+    git(info.top, ['config', info.scope, 'core.hooksPath', value]);
+  } catch {
+    if (!rec) restore(ws, { env, log: () => {} }); // undo whatever the failed run already wrote
+    log(v('WRITE_FAILED', {}, l));
+    return 3;
+  }
+  log(v('WROTE', { path: value }, l));
   return 0;
 }
 
@@ -183,12 +226,17 @@ export function restore(ws, { env = process.env, log = console.log } = {}) {
   try { info = inspect(ws); } catch (e) { if (!(e instanceof Refuse)) throw e; log(v(e.id, e.vars, l)); return 3; }
   const rec = readRecord(info);
   if (!rec) { log(v('RESTORE_NONE', {}, l)); return 0; }
-  const cur = gitOpt(info.top, ['config', rec.scope || info.scope, '--get', 'core.hooksPath']);
+  const sc = rec.scope || info.scope;
+  const value = rec.value || HOOKS_DIR;
+  const cur = gitOpt(info.top, ['config', sc, '--get', 'core.hooksPath']);
   const prev = rec.previous.hooksPath;
-  if (cur === HOOKS_DIR) {
-    if (prev === null) git(info.top, ['config', rec.scope || info.scope, '--unset', 'core.hooksPath']);
-    else git(info.top, ['config', rec.scope || info.scope, 'core.hooksPath', prev]);
-  } else if (cur !== prev) log(v('RESTORE_CFG_KEPT', {}, l));
+  // the previous value goes back only when it lived in the scope AIPEx wrote to; a value from the other scope (local under --worktree) is simply uncovered again
+  const sameScope = prev !== null && (rec.previous.scope === undefined || rec.previous.scope === (sc === '--worktree' ? 'worktree' : 'local'));
+  if (cur === value) {
+    if (sameScope) git(info.top, ['config', sc, 'core.hooksPath', prev]);
+    else git(info.top, ['config', sc, '--unset', 'core.hooksPath']);
+  } else if (cur !== (sameScope ? prev : null)) log(v('RESTORE_CFG_KEPT', {}, l));
+  if (rec.wtConfigCreated) { const cw = path.join(info.gitDir, 'config.worktree'); try { if (fs.readFileSync(cw, 'utf8').trim() === '') removeGuarded(cw, info.roots); } catch { /* gone or not ours */ } }
   const dir = path.join(info.top, HOOKS_DIR);
   for (const [name, h] of Object.entries(rec.files)) {
     const f = path.join(dir, name);
@@ -207,16 +255,22 @@ export function status(ws, { env = process.env, log = console.log, json = false 
   try { info = inspect(ws); } catch (e) { if (!(e instanceof Refuse)) throw e; log(v(e.id, e.vars, l)); return 3; }
   const rec = readRecord(info);
   const cur = gitOpt(info.top, ['config', rec?.scope || info.scope, '--get', 'core.hooksPath']);
+  const value = rec?.value || HOOKS_DIR;
   const runner = `${runtimeShell(version())}/scripts/git.mjs`;
   const hooks = rec ? Object.entries(rec.files).map(([name, h]) => {
     let state = 'ok'; try { if (sha(fs.readFileSync(path.join(info.top, HOOKS_DIR, name), 'utf8')) !== h) state = 'edited'; } catch { state = 'missing'; }
     return { name, state, chain: rec.chainPlan[name]?.rel || null };
   }) : [];
-  if (json) { log(JSON.stringify({ enabled: Boolean(rec), hooksPath: cur, previous: rec ? rec.previous.hooksPath : null, drift: Boolean(rec) && cur !== HOOKS_DIR, hooks }, null, 2)); return 0; }
-  if (!rec) { log(v('ST_OFF', {}, l)); return 0; }
+  if (json) { log(JSON.stringify({ enabled: Boolean(rec), hooksPath: cur, previous: rec ? rec.previous.hooksPath : null, drift: Boolean(rec) && cur !== value, hooks }, null, 2)); return 0; }
+  if (!rec) {
+    const eff = aipexHooksActive(info.top);
+    if (eff) { log(v('ST_SHARED', { dir: eff }, l)); return 0; }
+    log(v('ST_OFF', {}, l)); return 0;
+  }
   log(v('ST_ON', { path: cur ?? '-', prev: prevText(rec.previous, l) }, l));
   for (const h of hooks) log(v('ST_HOOK', { name: h.name, state: v(`ST_${h.state.toUpperCase()}`, {}, l), chain: h.chain ? v('ST_CHAIN', { to: h.chain }, l) : '' }, l));
-  if (cur !== HOOKS_DIR) log(v('ST_DRIFT', {}, l));
+  if (cur !== value) log(v('ST_DRIFT', {}, l));
+  if (!fs.existsSync(path.join(path.resolve(info.top, value), 'pre-commit'))) log(v('ST_NOHOOKS', { dir: value }, l)); // e.g. a worktree that was moved or removed
   if (!fs.existsSync(path.join(runtimeDir(env, version()), 'scripts', 'git.mjs'))) log(v('ST_NORUN', { path: runner }, l));
   return 0;
 }

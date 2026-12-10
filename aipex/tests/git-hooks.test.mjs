@@ -57,7 +57,7 @@ test('enable then restore: local hooksPath only, previous state back byte for by
   const before = snap(w.dir);
   let r = enable(w);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(w.git('config', '--local', '--get', 'core.hooksPath').stdout.trim(), '.githooks');
+  assert.equal(w.git('config', '--local', '--get', 'core.hooksPath').stdout.trim(), path.join(w.dir, '.githooks')); // absolute, so a worktree added later still finds the hooks
   assert.ok(fs.existsSync(path.join(w.dir, '.githooks', 'pre-commit')));
   assert.ok(fs.statSync(path.join(w.dir, '.githooks', 'pre-commit')).mode & 0o100);
   assert.match(fs.readFileSync(w.env.GIT_CONFIG_GLOBAL, 'utf8'), /^(?!.*hooksPath)/s);
@@ -309,4 +309,121 @@ test('messages exist in en, pt and es with the same placeholders; refusals carry
   assert.match(gitText('REF_DETACHED', { op: 'commit' }, 'pt'), /HEAD está destacado/);
   assert.match(gitText('REF_DETACHED', { op: 'commit' }, 'es'), /HEAD está desacoplado/);
   assert.match(w.aipex(['git', 'bogus']).stderr, /usage: aipex git/);
+});
+
+// ---- Round 2 (QA of F6): effective previous value, worktrees added later, fail-closed policy, refusals before writing, installer coexistence.
+const gitDirOf = (w) => path.join(w.dir, '.git');
+const husky = (w) => { w.put('.husky/pre-commit', '#!/bin/sh\necho HUSKY-RAN\n', 0o755); w.git('config', 'core.hooksPath', '.husky'); };
+
+test('husky-style local hooksPath with per-worktree config: the effective previous hook keeps running and restore is exact', () => {
+  const w = world();
+  husky(w);
+  w.git('config', 'extensions.worktreeConfig', 'true');
+  w.git('add', '.'); w.git('commit', '-q', '-m', 'husky');
+  const before = snap(w.dir);
+  assert.equal(enable(w).status, 0);
+  const rec = JSON.parse(fs.readFileSync(path.join(gitDirOf(w), 'aipex-hooks.json'), 'utf8'));
+  assert.equal(rec.previous.hooksPath, '.husky'); assert.equal(rec.previous.scope, 'local');
+  assert.ok(fs.existsSync(path.join(w.dir, '.githooks', 'pre-commit')));
+  assert.match(fs.readFileSync(path.join(w.dir, '.githooks', 'pre-commit'), 'utf8'), /\.husky\/pre-commit/);
+  w.put('a.txt', 'b\n');
+  const c = w.git('commit', '-am', 'x');
+  assert.match(c.stdout + c.stderr, /HUSKY-RAN/, 'the previous hook must still run while enabled');
+  const st = w.aipex(['git', 'hooks', 'status']);
+  assert.match(st.stdout, /previous \.husky/);
+  const mid = snap(w.dir);
+  assert.equal(w.aipex(['git', 'hooks', 'restore']).status, 0);
+  assert.equal(w.git('config', '--get', 'core.hooksPath').stdout.trim(), '.husky');
+  assert.ok(!fs.existsSync(path.join(gitDirOf(w), 'config.worktree')), 'the empty config.worktree AIPEx created is removed');
+  const after = snap(w.dir);
+  for (const k of Object.keys(before)) if (!k.startsWith('.git/') && k !== 'a.txt') assert.equal(after[k], before[k], k);
+  assert.ok(mid['.githooks/'] === 'dir' && !after['.githooks/']);
+});
+
+test('a worktree added after enable still gets the hooks, and its status says so', () => {
+  const w = world();
+  w.put('.git/hooks/pre-commit', '#!/bin/sh\necho PREV-RAN\n', 0o755);
+  assert.equal(enable(w).status, 0);
+  const wt = path.join(w.home, 'later');
+  assert.equal(w.git('worktree', 'add', '-q', wt, '-b', 'side').status, 0);
+  fs.writeFileSync(path.join(wt, 'a.txt'), 'z\n');
+  const c = w.gitIn(wt, 'commit', '-qam', 'in new worktree');
+  assert.match(c.stdout + c.stderr, /PREV-RAN/, 'the chained previous hook runs in the new worktree');
+  const st = w.aipex(['git', 'hooks', 'status'], { cwd: wt });
+  assert.doesNotMatch(st.stdout, /local hooks: off/);
+  assert.match(st.stdout, /another worktree/);
+  assert.equal(w.aipex(['git', 'hooks', 'restore']).status, 0);
+  assert.equal(w.git('config', '--local', '--get', 'core.hooksPath').status, 1);
+});
+
+test('a policy that exists but cannot be read (unreadable file, or a folder) blocks; only a missing file means off', () => {
+  const w = world();
+  const pol = path.join(w.dir, '.aipex', 'git-policy.json');
+  w.put('.aipex/git-policy.json', '{"branchGuard":{"enabled":true}}\n');
+  assert.equal(enable(w).status, 0);
+  w.put('a.txt', 'q\n');
+  assert.notEqual(w.git('commit', '-qam', 'on main').status, 0, 'enabled policy blocks the default branch');
+  fs.rmSync(pol); fs.mkdirSync(pol);
+  let c = w.git('commit', '-qam', 'folder');
+  assert.notEqual(c.status, 0, 'a folder in place of the policy fails closed'); assert.match(c.stderr, /cannot be read/);
+  fs.rmdirSync(pol); fs.writeFileSync(pol, '{"branchGuard":{"enabled":true}}\n'); fs.chmodSync(pol, 0o000);
+  const readable = (() => { try { fs.readFileSync(pol); return true; } catch { return false; } })();
+  if (readable) { fs.chmodSync(pol, 0o644); return; } // running as a user that ignores modes: cannot make a file unreadable
+  c = w.git('commit', '-qam', 'unreadable');
+  fs.chmodSync(pol, 0o644);
+  assert.notEqual(c.status, 0, 'an unreadable policy fails closed'); assert.match(c.stderr, /cannot be read/);
+  fs.rmSync(pol);
+  assert.equal(w.git('commit', '-qam', 'no policy').status, 0, 'a missing policy is simply off');
+});
+
+test('refusals happen before anything is written: .githooks as a symlink or a file, a locked git config (exit 3, bytes equal, en/pt/es)', () => {
+  const cases = {
+    symlink: (w) => fs.symlinkSync(w.home, path.join(w.dir, '.githooks')),
+    file: (w) => fs.writeFileSync(path.join(w.dir, '.githooks'), 'x\n'),
+    lock: (w) => fs.writeFileSync(path.join(gitDirOf(w), 'config.lock'), ''),
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    for (const [l, re] of [['en', /Refused; nothing was written/], ['pt', /Recusado; nada foi gravado/], ['es', /Rechazado; no se escribió nada/]]) {
+      const w = world();
+      make(w);
+      const before = snap(w.dir); const homeBefore = snap(w.home);
+      const r = w.aipex(['git', 'hooks', 'enable', '--local'], { env: { AIPEX_LANG: l } });
+      assert.equal(r.status, 3, `${name}/${l}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stdout, re, `${name}/${l}`);
+      assert.doesNotMatch(r.stderr, /at .*\.mjs/, 'no stack trace');
+      assert.deepEqual(snap(w.dir), before, `${name}/${l}: repository bytes`);
+      assert.deepEqual(snap(w.home), homeBefore, `${name}/${l}: home bytes`);
+    }
+  }
+});
+
+test('installer after enable: no block in the AIPEx hook, status stays ok, restore is exact and the pair guard still runs', () => {
+  const w = world();
+  w.put('.aipe/keep', 'x\n');
+  w.put('CLAUDE.md', 'c\n'); w.put('AGENTS.md', 'a\n'); w.git('add', '.'); w.git('commit', '-q', '-m', 'pair');
+  const before = snap(w.dir);
+  assert.equal(enable(w).status, 0);
+  const hookBefore = fs.readFileSync(path.join(w.dir, '.githooks', 'pre-commit'), 'utf8');
+  const r = w.aipex(['--workspace', w.dir, '--harness', 'codex']);
+  assert.match(r.stdout, /multiplexer/);
+  assert.equal(fs.readFileSync(path.join(w.dir, '.githooks', 'pre-commit'), 'utf8'), hookBefore);
+  const st = w.aipex(['git', 'hooks', 'status']);
+  assert.doesNotMatch(st.stdout, /EDITED/);
+  w.put('CLAUDE.md', 'c2\n'); w.git('add', 'CLAUDE.md');
+  const c = w.git('commit', '-m', 'half');
+  assert.notEqual(c.status, 0); assert.match(c.stderr, /COMMIT BLOCKED/);
+  w.git('reset', '-q');
+  w.put('CLAUDE.md', 'c\n');
+  assert.equal(w.aipex(['git', 'hooks', 'restore']).status, 0);
+  const after = snap(w.dir);
+  assert.ok(!after['.githooks/'], 'no orphan hook folder');
+  assert.equal(after['.git/hooks/pre-commit'], before['.git/hooks/pre-commit']);
+});
+
+test('a push is judged by the refs it updates, not by where HEAD is', () => {
+  const on = { state: 'ok', file: 'x', policy: { enabled: true } };
+  const facts = { branch: 'main', sha: 'abc', top: '/w', rebasing: false, registered: null, defaultBranch: null };
+  assert.equal(decide({ op: 'push', facts, loaded: on, pushRefs: ['refs/heads/feat'] }).code, 0);
+  assert.equal(decide({ op: 'push', facts, loaded: on, pushRefs: ['refs/heads/main'] }).code, 1);
+  assert.equal(decide({ op: 'commit', facts, loaded: on }).code, 1, 'a commit on main is still blocked');
 });
