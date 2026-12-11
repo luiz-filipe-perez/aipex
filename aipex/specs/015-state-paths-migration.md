@@ -101,6 +101,8 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/runtime-current.json` | 044 | Which runtime folder is current and which came before it, `aipex/runtime-current/1`; written by the installer, read by `--rollback` (`Spec 044 R11`). |
 | `state/value.jsonl` | 028 | Voluntary local net-value ledger, `aipex/value-entry/1` (`Spec 028 §3.2`). |
 | `state/value.lock` | 028 | Short-lived lock held during `aipex value` writes and deletes (`Spec 028 §3.2`). |
+| `state/terminals.json` | 048 | Per-session stamp of the last terminal reattach attempt (no loop within 10 minutes). |
+| `state/terminals.lock` | 048 | Short-lived lock held while `aipex agentistics terminals --fix` repairs. |
 | `state/migrations/<id>/` | 015 | Backup and report of user-tree migrations. |
 | `backups/<date-time>-from-<version>/` | 044 | State copied by the installer before it installs over an existing install, with `manifest.json` (`aipex/backup/1`); the three newest are kept (`Spec 044 R10`). |
 | `adopt/<date-time>.json` | 045 | Record of one `aipex adopt` run (`aipex/adopt/1`: steps done, so `aipex adopt --undo` can reverse them), plus `<date-time>.<n>.claude.json.bak`, the copy of each assistant settings file taken before its project keys were copied. |

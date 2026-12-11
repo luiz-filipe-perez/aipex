@@ -135,6 +135,16 @@
             "on",
             "off"
           ]
+        },
+        "keepTerminals": {
+          "type": "boolean",
+          "description_en": "Whether a managed session start re-attaches live sessions that came back without a terminal.",
+          "description_pt": "Se o início de uma sessão gerenciada religa as sessões vivas que voltaram sem terminal.",
+          "x-layers": [
+            "user",
+            "workspace"
+          ],
+          "x-risk": "raises-permissiveness"
         }
       },
       "x-layers": [

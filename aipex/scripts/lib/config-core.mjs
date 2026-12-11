@@ -65,6 +65,7 @@ const KEYS = [
   ['limits.paceTolerancePct', { t: 'num', min: 0, max: 100, tighten: 'lower' }],
   ['limits.readers.*.enabled', { t: 'bool', layers: ['user'] }],
   ['agentistics.mode', { t: 'enum', values: ['auto', 'on', 'off'], tighten: 'off', layers: ['user', 'workspace'] }],
+  ['agentistics.keepTerminals', { t: 'bool', tighten: [false, true], layers: ['user', 'workspace'] }], // 048: a workspace may only keep it or set false
   ['hints.agentistics', { t: 'bool', layers: ['user'] }],
   ['hints.periodDays', { t: 'int', min: 7, max: 365, layers: ['user'] }],
   ['cortex.approval', { t: 'enum', values: ['ask-first', 'leader-choice'], tighten: ['ask-first', 'leader-choice'] }],
@@ -133,7 +134,7 @@ function defaults(preset) {
       leadership: { mode: 'strongest', harness: null, harnesses: [] },
     },
     limits: { sources: ['agentistics', 'cli', 'manual', 'ledger'], ttlMinutes: { agentistics: 15, cli: 15, manual: 60 }, paceTolerancePct: 10 },
-    agentistics: { mode: 'auto' },
+    agentistics: { mode: 'auto', keepTerminals: true },
     hints: { agentistics: true, periodDays: 7 },
     reports: { enabled: true },
     // Spec 023 §3.3, §3.7: the day ceiling is four times the per-consult budget.

@@ -12,6 +12,7 @@ Verified 2026-12-02 inside `agentop run --rm`, `PATH` without `agentop`, no `AGE
 | role.mjs roster | live state from agentop | `liveness unknown`, shows all | ok (0) |
 | handoff save/check/show | same | same (file packet) | ok (0) |
 | handoff claim/resume | session defaults from env | `--session` required | ok (0); without it usage (2) |
+| agentistics terminals | lists and reattaches live sessions without a terminal | `AGENTISTICS_ABSENT` warning, nothing to do | ok (0) |
 | agentistics handoff | step engine | core inherit only | ok (0) + `AGENTISTICS_ABSENT` |
 | report draft/list/show | owner notice via session_notify | no notice (`notice: null`) | ok (0) |
 | adjust | same | same | ok (0) |

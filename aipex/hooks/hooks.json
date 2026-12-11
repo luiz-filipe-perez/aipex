@@ -14,6 +14,22 @@
             ]
           }
         ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/scripts/agentistics.mjs",
+              "terminals",
+              "--fix",
+              "--background",
+              "--from-hook"
+            ]
+          }
+        ]
       }
     ],
     "PreToolUse": [

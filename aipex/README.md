@@ -265,6 +265,7 @@ With Agentistics, `aipex agentistics handoff --session NEW --from OLD` runs that
 (`steps[]`, `next`, `complete`, `closeAllowed`); `--ack <step> --result ok|failed [--code <c>]` records a result,
 `--retry <step>` reopens a failed step once, `--status` is read-only. Without Agentistics it warns `AGENTISTICS_ABSENT`
 and lists no steps. Usage: skill `agentistics`, `method/agentistics-adapter.md`.
+`aipex agentistics terminals [--fix] [--json] [--background]` finds live sessions of AIPEx projects that came back without a terminal after a restart and, with `--fix`, reattaches them (`agentop session attach`); a `SessionStart` hook does it on its own unless `agentistics.keepTerminals` is `false` (spec 048).
 `aipex-resolve --role cortex [--repo R]` reads the overlay `.aipex/personas.cortex.yaml` and falls back to the general Cortex.
 
 ### Environment

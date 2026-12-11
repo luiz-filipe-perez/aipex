@@ -9,12 +9,14 @@ import { findWorkspace, atomicWriteJson } from './lib/common-workspace.mjs';
 import { wsPath } from './lib/paths.mjs';
 import { loadEffectiveConfig } from './lib/config-core.mjs';
 import { detect, probeAgentop } from './lib/agentistics-core.mjs';
+import { runTerminals, startBackground, backgroundDelay, waitMs, renderText } from './lib/terminals-core.mjs';
+import { lang as envLang } from './lib/common-i18n.mjs';
 import { buildPlan, ack, retry, storeOf, nextStep, isComplete, closeAllowed, report, StepError, CODE_RE } from './lib/handoff-core.mjs';
 
 const ROLE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'role.mjs');
 const METHOD = 'method/leadership-handoff.md';
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-const USAGE = 'usage: aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <code>] [--readback <json>] | --retry <step>]';
+const USAGE = 'usage: aipex agentistics terminals [--fix] [--json] [--background] | aipex agentistics handoff --session NEW --from OLD [--status | --ack <step> --result ok|failed [--code <code>] [--readback <json>] | --retry <step>]';
 const VALUED = new Set(['session', 'from', 'ack', 'result', 'code', 'retry', 'readback']);
 
 const err = (id, message, hint = '') => ({ id, key: null, message_en: message, message_pt: message, message_es: message, hint });
@@ -48,10 +50,49 @@ function coreInherit(ws, env, to, from) {
   try { return { exit: r.status, env: JSON.parse(r.stdout) }; } catch { throw new StepError('ERROR', `core inherit failed: ${r.stderr.trim()}`, 1); }
 }
 
+const TERMINALS_USAGE = 'usage: aipex agentistics terminals [--fix] [--json] [--background]';
+
+/**
+ * `aipex agentistics terminals` (Spec 048): lists live sessions of AIPEx projects that came back without a terminal and, with `--fix`,
+ * attaches them. `--from-hook` is the SessionStart entry: silent, always exit 0, needs AGENTOP_MANAGED_ID and keepTerminals on.
+ * `--after-ms N` is internal: the detached child of `--background` waits N ms, then repairs.
+ */
+function terminalsCli(argv, { log, err: errOut, env }) {
+  const o = { fix: false, json: false, background: false, hook: false, afterMs: null };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--fix') o.fix = true;
+    else if (a === '--json') o.json = true;
+    else if (a === '--background') o.background = true;
+    else if (a === '--from-hook') o.hook = true;
+    else if (a === '--after-ms' && /^\d{1,6}$/.test(argv[i + 1] || '')) o.afterMs = Number(argv[++i]);
+    else { errOut(TERMINALS_USAGE); return o.hook ? 0 : 2; }
+  }
+  if (o.hook) { // never blocks, never fails, never prints: it must not pollute the session context
+    try {
+      if (!env.AGENTOP_MANAGED_ID) return 0;
+      let on = true;
+      try {
+        const c = loadEffectiveConfig({ workspace: findWorkspace(env), env });
+        if (c.ok) on = c.effective.agentistics.keepTerminals !== false && c.effective.agentistics.mode !== 'off';
+      } catch { /* a broken config keeps the default */ }
+      if (on) startBackground(env, backgroundDelay(env));
+    } catch { /* swallowed on purpose */ }
+    return 0;
+  }
+  if (o.background) { startBackground(env, backgroundDelay(env)); return 0; }
+  if (o.afterMs !== null) waitMs(o.afterMs);
+  const r = runTerminals({ fix: o.fix || o.afterMs !== null, env });
+  if (o.json) log(JSON.stringify({ ok: true, command: 'agentistics.terminals', schemaVersion: 1, data: r.data, warnings: r.warnings, errors: [], needsApproval: null }, null, 2));
+  else log(renderText(r.data, r.warnings, envLang(env)));
+  return r.exit;
+}
+
 /** Runs the command; returns the exit code. Output: one Spec 012 envelope on stdout (`log`), human text on `err`. */
 export function cli(argv, { log = console.log, err: errOut = console.error, env = process.env } = {}) {
   const print = ({ data = null, warnings = [], errors = [], needsApproval = null }) => log(JSON.stringify(
     { ok: !errors.length, command: 'agentistics.handoff', schemaVersion: 1, data, warnings, errors, needsApproval }, null, 2));
+  if (argv[0] === 'terminals') return terminalsCli(argv.slice(1), { log, err: errOut, env });
   try {
     const o = parse(argv);
     o.session = o.session || env.AGENTOP_MANAGED_ID;

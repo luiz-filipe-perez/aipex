@@ -155,7 +155,7 @@ test('H12: the hint catalog has at least three texts, each two lines at most, in
 });
 
 test('H12: inside the period the agentop probe never runs; after it, the probe runs and an answer silences the hint', () => {
-  const s = mk();
+  const s = mk({ 'user:config': { agentistics: { keepTerminals: false } } }); // 048: the doctor's own session probe is off here
   go(doctor, s, []); // first showing, no agentop on PATH
   const fake = fakeAgentop({ sessions: [] });
   const env = { PATH: fake.env().PATH };

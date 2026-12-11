@@ -38,7 +38,7 @@ test('moderate is the default preset and fills policy from the 010 §3.6 table',
   assert.equal(e.policy.qa.differentModel, true);
   assert.deepEqual(e.policy.escalation, { afterFailures: 2, maxStepsUp: 2, preferCrossHarness: true });
   assert.deepEqual(e.limits, { sources: ['agentistics', 'cli', 'manual', 'ledger'], ttlMinutes: { agentistics: 15, cli: 15, manual: 60 }, paceTolerancePct: 10 });
-  assert.deepEqual(e.agentistics, { mode: 'auto' });
+  assert.deepEqual(e.agentistics, { mode: 'auto', keepTerminals: true });
   assert.deepEqual(e.hints, { agentistics: true, periodDays: 7 });
   assert.deepEqual(e.provenance, {});
 });

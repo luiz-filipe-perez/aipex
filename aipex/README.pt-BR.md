@@ -267,6 +267,7 @@ Com o Agentistics, `aipex agentistics handoff --session NOVA --from ANTIGA` roda
 passos (`steps[]`, `next`, `complete`, `closeAllowed`); `--ack <passo> --result ok|failed [--code <c>]` registra um
 resultado, `--retry <passo>` reabre uma vez um passo que falhou, `--status` só lê. Sem o Agentistics, avisa
 `AGENTISTICS_ABSENT` e não lista passos. Uso: skill `agentistics`, `method/agentistics-adapter.md`.
+`aipex agentistics terminals [--fix] [--json] [--background]` acha as sessões vivas de projetos AIPEx que voltaram sem terminal depois de um reinício e, com `--fix`, as religa (`agentop session attach`); um gancho `SessionStart` faz isso sozinho, a menos que `agentistics.keepTerminals` seja `false` (spec 048).
 `aipex-resolve --role cortex [--repo R]` lê o overlay `.aipex/personas.cortex.yaml` e cai no Cortex geral.
 
 ### Variáveis de ambiente

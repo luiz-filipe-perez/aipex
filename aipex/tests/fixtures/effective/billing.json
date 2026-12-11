@@ -1,7 +1,7 @@
 {
   "schema": "aipex/effective/1",
   "builtAt": "2026-11-24T10:00:00.000Z",
-  "fingerprint": "sha256:141d96c12547704509e96632959506e8aacfd73cbb32f1b00ac02c0e7be6771d",
+  "fingerprint": "sha256:40feb78ceff88492e36698c5fce1c2c96b64096c8d38b2a7096b11e89b2cb703",
   "workspaceId": null,
   "preset": "moderate",
   "policy": {
@@ -94,7 +94,8 @@
     "paceTolerancePct": 10
   },
   "agentistics": {
-    "mode": "auto"
+    "mode": "auto",
+    "keepTerminals": true
   },
   "hints": {
     "agentistics": true,

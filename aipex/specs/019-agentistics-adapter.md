@@ -162,6 +162,7 @@ For users running AIPEx without Agentistics, AIPEx may print a short hint about 
   - If `aipex/skills/agentistics/SKILL.md` is added, its front-matter `description` MUST be <=300 Unicode characters and its body <=120 lines; detailed mapping tables live in `aipex/method/agentistics-adapter.md` (demand-loaded).
   - `SessionStart` (`role.mjs context`) adds 0 characters when Agentistics is absent or `"off"`, and at most one factual mismatch warning line (<=120 characters) when active and mismatched, staying strictly inside the 1,200-character total cap (`Spec 014:92`, `Spec 021 §3.2`).
   - The occasional hint adds **0 characters** to any injected context under all configurations.
+- **Amendment (Spec 048):** besides `agentop session ls --json`, AIPEx may start `tmux has-session` / `tmux display-message` (read-only) and, only in `aipex agentistics terminals --fix`, `agentop session attach <id>`. See [048](048-keep-terminals.md) §5.
 - **Subprocess timeout:** `agentop session ls --json` in `liveIds()` has a hard 5-second timeout, runs with `execFileSync` (no shell), and returns `null` on any failure (`aipex/scripts/role.mjs:113-115`).
 - **Write confinement (`Spec 015 §3.7`):** `.aipex/nay/` is written only inside the workspace state directory while the adapter is active; `~/.aipex/state/hints.json` is written only in the user state directory. Nothing is written to `.aipe/` or to Agentistics's installation directories.
 - **Ports and services:** AIPEx scripts never bind, probe or stop Agentistics ports (`47291`, `47292`) and never run `agentop upgrade`.

@@ -296,6 +296,7 @@ Acceptance criteria (§3.10):
 - A10. Inheriting from a session already replaced by someone else, or into a session that already holds an unrelated role, exits 5 and writes nothing.
 - A11. Core `inherit` first, then `aipex agentistics handoff` on the same pair once Agentistics is present, reports the core changes `unchanged` and appends the adapter steps as `pending`; a later run without Agentistics never removes them.
 - A12. During `inherit`, `role.mjs` starts no process other than the user `liveSessionsCommand` or, when that is unset and `agentistics.mode` is not `off`, `agentop session ls --json`; with `agentistics.mode: off` it starts no adapter binary.
+- A12b. (Spec 048) The separate command `aipex agentistics terminals` may also start `agentop session attach <id>` and read-only `tmux` calls; `role.mjs` and `handoff` never do.
 - A13. The SessionStart line of 3.8 appears only while an adapter handoff is incomplete, never without Agentistics.
 - A14. Existing tests `aipex/tests/role.test.mjs:46-60,152-161` still pass unchanged.
 - A15. A handoff Agentistics already performed natively completes with every adapter step `already` and no state-changing call (owner decision 2026-11-24).

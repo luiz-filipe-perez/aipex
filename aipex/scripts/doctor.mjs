@@ -23,6 +23,8 @@ import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
 import { ADAPTERS } from './lib/harness-adapters.mjs';
+import { scanSessions } from './lib/terminals-core.mjs';
+import { probeAgentop } from './lib/agentistics-core.mjs';
 import { hookStatus, hookStatusLines } from './lib/native-hooks.mjs';
 import { integrationCheck } from './lib/integration-check.mjs';
 import { integrationLines } from './lib/integration-i18n.mjs';
@@ -135,6 +137,20 @@ export function hookFindings({ ws, env }) {
   const by = Object.fromEntries(['en', 'pt', 'es'].map((l) => [l, hookStatusLines(entries, l)]));
   return entries.map((e, i) => ({ id: 'NATIVE_HOOKS', severity: 'info', account: null, harness: e.harness, folder: e.trust, sessionStart: e.sessionStart, preTool: e.preTool,
     message_en: by.en[i], message_pt: by.pt[i], message_es: by.es[i] }));
+}
+
+/**
+ * Spec 048: a live Agentistics session of an AIPEx project without its terminal (`agentop-<id>` tmux session). Read-only: it never
+ * attaches; the fix is the command in the hint. Silent when Agentistics is off, absent or tmux is missing.
+ */
+export function terminalFindings({ env, effective }) {
+  try {
+    if (!effective || effective.agentistics.mode === 'off' || effective.agentistics.keepTerminals === false) return [];
+    const sessions = probeAgentop(env);
+    if (!sessions) return [];
+    const count = scanSessions(env, sessions).filter((s) => s.terminal === false).length;
+    return count ? [{ id: 'SESSION_NO_TERMINAL', severity: 'warn', account: null, count, command: 'aipex agentistics terminals --fix', ...limitsMessage('SESSION_NO_TERMINAL', { count }) }] : [];
+  } catch { return []; }
 }
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -424,7 +440,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     manualCaps: (userCfg.limits && userCfg.limits.manualCaps) || {}, catalog, env, ws,
   }), ...configFindings({
     effective: r.effective, warnings: r.warnings || [], catalog, userPlansRaw, env, ws, now,
-  }), ...pathFindings({ ws, env }), ...hookFindings({ ws, env }), ...valueDoctorFindings({ effective: r.effective, env, now })];
+  }), ...pathFindings({ ws, env }), ...hookFindings({ ws, env }), ...terminalFindings({ env, effective: r.effective }), ...valueDoctorFindings({ effective: r.effective, env, now })];
   if (o.json) log(JSON.stringify({ ok: true, command: 'doctor', schemaVersion: 1, data: { findings, ...(fixed ? { fixed: { snapshots: fixed } } : {}) }, warnings: [], errors: [], needsApproval: null }, null, 2));
   else {
     for (const f of findings) log(`${f.severity} ${f.id}${f.account ? ` (${f.account})` : ''}: ${f[`message_${lang}`]}`);

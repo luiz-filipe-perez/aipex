@@ -6,7 +6,7 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Nothing yet.
+- `aipex agentistics terminals [--fix] [--background]` and a `SessionStart` hook reattach live Agentistics sessions that came back without a terminal after a restart (config `agentistics.keepTerminals`, doctor `SESSION_NO_TERMINAL`, [spec 048](specs/048-keep-terminals.md)).
 
 ### Breaking / Migration
 
