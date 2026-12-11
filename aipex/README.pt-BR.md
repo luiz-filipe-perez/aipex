@@ -38,7 +38,7 @@ Sem `aipex` no seu PATH? O instalador não cria um. Rode `node <pasta>/install.m
 
 **Primeira vez?** Siga o [guia de instalação e primeiro uso](docs/GUIA-INICIO.md) (English: [Getting started](docs/GETTING-STARTED.md); Español: [primeros pasos](docs/PRIMEROS-PASOS.md)).
 
-Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.4.2:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (uma versão posterior).
+Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.4.3:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (uma versão posterior).
 
 **Canal estável (recomendado para o dia a dia): uma release marcada.** A `main` é desenvolvimento; a release é o que foi testado, inclusive a atualização a partir da anterior. Instale ou atualize para a release mais nova com um comando (precisa de `git`):
 
@@ -46,7 +46,7 @@ Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.4.2
 node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
-`--ref aipex-v0.4.2` instala exatamente essa release. Antes de gravar qualquer coisa por cima de uma instalação existente, copia o seu estado para `~/.aipex/backups/<data-hora>-from-<versão>/` (guarda as três mais novas). Para voltar: `node aipex/install.mjs --rollback` (com `--dry-run` para ver antes, `--with-state` para restaurar também o estado guardado). Um segundo `--rollback --with-state` restaura de novo essa cópia; o estado de antes do rollback fica na pasta `-rollback-from-` ao lado dela em `backups/` (copie os arquivos de volta à mão se precisar). `aipex --version` diz qual versão e release você usa. Spec [044](specs/044-safe-updates.md).
+`--ref aipex-v0.4.3` instala exatamente essa release. Antes de gravar qualquer coisa por cima de uma instalação existente, copia o seu estado para `~/.aipex/backups/<data-hora>-from-<versão>/` (guarda as três mais novas). Para voltar: `node aipex/install.mjs --rollback` (com `--dry-run` para ver antes, `--with-state` para restaurar também o estado guardado). Um segundo `--rollback --with-state` restaura de novo essa cópia; o estado de antes do rollback fica na pasta `-rollback-from-` ao lado dela em `backups/` (copie os arquivos de volta à mão se precisar). `aipex --version` diz qual versão e release você usa. Spec [044](specs/044-safe-updates.md).
 
 **Claude Code** (plugin, para todo o usuário):
 

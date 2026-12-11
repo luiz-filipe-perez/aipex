@@ -6,7 +6,17 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-- Fixed: the pair guard no longer fails open with `ENOBUFS` in a repository with tens of thousands of tracked files; it asks git only about the group members.
+Nothing yet.
+
+### Breaking / Migration
+
+None.
+
+## [0.4.3] - 2026-12-11
+
+Pre-release. Second fix found by using AIPEx on a real workspace.
+
+- Fixed: the pair guard no longer fails open with `ENOBUFS` in a repository with tens of thousands of tracked files; it asks git only about the group members ([006](specs/006-pair-guard.md)).
 
 ### Breaking / Migration
 
