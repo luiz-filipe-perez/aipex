@@ -22,7 +22,7 @@ staged only in part. The default group is `CLAUDE.md` and `AGENTS.md`; a custom
 `pair-guard.mjs` reads the repository root and the staged paths (with a 256 MB
 buffer, so a huge commit cannot overflow it), loads the groups, and asks git
 only whether the group members exist: `git --literal-pathspecs ls-files -z -- <members>`
-and `ls-tree --name-only -z HEAD -- <members>`. It never lists the whole
+and `ls-tree -r --name-only -z HEAD -- <members>` (files only: a folder named as a member does not count). It never lists the whole
 repository, so the cost does not grow with the number of tracked files, and
 member names with spaces or glob characters match literally. It then calls `check` from `aipex/scripts/lib/pair-core.mjs:1-111`. A group only
 applies when at least two members exist in HEAD, the index or staged set.
@@ -57,8 +57,9 @@ Tests cover pure half/full/empty decisions, path normalization, English and
 Portuguese messages, escape values, staging, removal, custom pairs, invalid
 config fallback, single-file repositories, non-Git directories, a repository with
 20 000 tracked files (no buffer error, still blocks and passes) and members with
-spaces or `*` in the name
-(`aipex/tests/pair-guard.test.mjs:42-190`).
+spaces or `*` in the name, a member named like pathspec magic (`:(top)x.md`, read
+literally) and a member that is a folder (not a file of the group)
+(`aipex/tests/pair-guard.test.mjs`).
 
 ## 5. Gaps
 

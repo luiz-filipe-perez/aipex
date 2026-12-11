@@ -266,3 +266,37 @@ test('git: a glob member does not make a group out of unrelated files', () => {
     cleanup(dir);
   }
 });
+
+test('git: a member that is a folder is not a file of the group (ls-tree lists files only, as in 0.4.2)', () => {
+  const { dir, git } = repo();
+  try {
+    put(dir, '.aipex/config.json', JSON.stringify({ pairs: [['docs', 'X.md']] }));
+    put(dir, 'docs/a.md');
+    put(dir, 'X.md');
+    git('add', '-f', '.');
+    git('commit', '-q', '-m', 'init', '--no-verify');
+    put(dir, 'X.md', 'changed\n');
+    git('add', 'X.md');
+    assert.equal(guard(dir).code, 0); // only X.md is a file: one member, no group
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('git: pathspec magic in a member name is taken literally', () => {
+  const { dir, git } = repo();
+  try {
+    put(dir, '.aipex/config.json', JSON.stringify({ pairs: [[':(top)x.md', 'Y.md']] }));
+    put(dir, ':(top)x.md'); // a file literally named so; there is no plain x.md
+    put(dir, 'Y.md');
+    git('add', '-f', '.');
+    git('commit', '-q', '-m', 'init', '--no-verify');
+    put(dir, 'Y.md', 'changed\n');
+    git('add', 'Y.md');
+    const blocked = guard(dir); // read as magic, the member would be x.md, which does not exist, and the half pair would pass
+    assert.equal(blocked.code, 1);
+    assert.match(blocked.err, /:\(top\)x\.md/);
+  } finally {
+    cleanup(dir);
+  }
+});

@@ -26,8 +26,8 @@ try {
     const lit = ['--literal-pathspecs'];
     for (const f of names(git([...lit, 'ls-files', '-z', '--', ...members]))) existing.add(f);
     try {
-      for (const f of names(git([...lit, 'ls-tree', '--name-only', '-z', 'HEAD', '--', ...members]))) existing.add(f);
-    } catch {} // no commit yet: the index is all there is
+      for (const f of names(git([...lit, 'ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...members]))) existing.add(f);
+    } catch {} // no commit yet: the index is all there is. -r: a folder named as a member is not a file of the group
   }
 } catch (e) {
   process.stderr.write(`pair-guard: could not read the staged files (${e.message.split('\n')[0]})\n`);
