@@ -69,7 +69,7 @@ Ejecutarlo de nuevo es seguro: nada se duplica. El mensaje `No se encontró el w
 
 ### Canal estable: instalar una release, actualizar, volver
 
-Para el trabajo diario usa una release etiquetada (`main` es desarrollo). Necesita `git`. La release más nueva, o una exacta con `--ref aipex-v0.5.0`:
+Para el trabajo diario usa una release etiquetada (`main` es desarrollo). Necesita `git`. La release más nueva, o una exacta con `--ref aipex-v0.5.1`:
 
 ```
 node aipex/install.mjs --ref latest --workspace ~/mi-proyecto --harness codex
