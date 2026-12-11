@@ -34,7 +34,9 @@ const s = JSON.parse(fs.readFileSync(process.env.FAKE_SCENARIO, 'utf8'));
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(['tmux', ...process.argv.slice(2)]) + '\\n');
 const a = process.argv.slice(2);
 const t = a[a.indexOf('-t') + 1] || '';
-const id = t.replace(/^agentop-/, '');
+// tmux target matching: "=name" is exact; a bare name also matches by prefix (agentop-abc finds agentop-abcdef).
+const names = Object.keys(s.tmux).map((k) => 'agentop-' + k);
+const id = t.startsWith('=') ? t.slice(1).replace(/^agentop-/, '') : (names.find((n) => n.startsWith(t)) || '').replace(/^agentop-/, '');
 const has = Object.hasOwn(s.tmux, id);
 if (a[0] === 'has-session') process.exit(has ? 0 : 1);
 if (a[0] === 'display-message') { if (!has) process.exit(1); process.stdout.write(String(s.tmux[id].pane) + '\\n'); process.exit(0); }
@@ -272,4 +274,31 @@ test('KT16: text output exists in the three languages', () => {
   const en = world(); en.write({ sessions: [sess(en)] });
   const pt = world(); pt.write({ sessions: [sess(pt)] });
   assert.notEqual(en.run([], en.env({ AIPEX_LANG: 'en' })).text, pt.run([], pt.env({ AIPEX_LANG: 'pt' })).text);
+});
+
+test('KT17: an id that is not [A-Za-z0-9_-]{1,64} or starts with - never reaches tmux or attach: skipped (invalid id)', () => {
+  const w = world();
+  w.write({ sessions: [sess(w, { id: '--x' }), sess(w, { id: 'a;b' }), sess(w, { id: 'ok1' })] });
+  const r = w.run(['--fix', '--json']);
+  const by = Object.fromEntries(r.json.data.sessions.map((s) => [s.id, s]));
+  for (const bad of ['--x', 'a;b']) { assert.equal(by[bad].result, 'skipped'); assert.equal(by[bad].reason, 'invalid id'); }
+  assert.equal(by.ok1.result, 'attached');
+  assert.equal(w.calls().filter((c) => c[0] !== 'agentop' || c[1] !== 'session' || c[2] === 'attach').some((c) => c.some((a) => /--x|a;b/.test(a))), false);
+  assert.deepEqual(w.attaches(), [['agentop', 'session', 'attach', 'ok1']]);
+  const d = world();
+  d.write({ sessions: [sess(d, { id: '--x' })] });
+  const out = [];
+  doctor(['--json'], { log: (x) => out.push(x), err: () => {}, env: d.env({ AIPEX_WORKSPACE: d.ws }) });
+  assert.equal(JSON.parse(out.join('\n')).data.findings.some((x) => x.id === 'SESSION_NO_TERMINAL'), false);
+  assert.equal(d.calls().filter((c) => c[0] === 'tmux').length, 0);
+});
+
+test('KT18: tmux targets are exact (=agentop-<id>): only agentop-abcdef exists, live session abc counts as without terminal', () => {
+  const w = world();
+  w.write({ sessions: [sess(w, { id: 'abc' })], tmux: { abcdef: { pane: 1 } }, attach: { abc: 'fail' } });
+  const r = w.run(['--json']);
+  assert.equal(r.json.data.sessions[0].terminal, false);
+  const tc = w.calls().filter((c) => c[0] === 'tmux');
+  assert.ok(tc.length > 0);
+  for (const c of tc) assert.equal(c[c.indexOf('-t') + 1], '=agentop-abc');
 });

@@ -34,11 +34,14 @@ export function workspaceOf(cwd) {
   }
 }
 
-const tmuxName = (id) => `agentop-${id}`;
+// Exact tmux target (`=` stops tmux matching by prefix) and the same id rule as scripts/agentistics.mjs, checked before any use.
+export const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(id) && !id.startsWith('-');
+const tmuxName = (id) => `=agentop-${id}`;
 const run = (file, args, env, timeout) => spawnSync(file, args, { env, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
 /** True when the tmux session `agentop-<id>` exists; null when tmux itself is missing (nothing can be told). */
 export function hasTerminal(id, env) {
+  if (!validId(id)) return null;
   const r = run('tmux', ['has-session', '-t', tmuxName(id)], env, TMUX_TIMEOUT_MS);
   if (r.error && r.error.code === 'ENOENT') return null;
   return r.status === 0;
@@ -96,6 +99,7 @@ const childrenOf = (procRoot, pid) => {
  * descendants are read from `<procRoot>/<pid>/environ`; the deepest process that sets the variable wins. null = could not be read.
  */
 export function paneConfigDir(id, env, procRoot = env.AIPEX_PROC_ROOT || '/proc') {
+  if (!validId(id)) return null;
   if (process.platform === 'win32' || !isDir(procRoot)) return null;
   const r = run('tmux', ['display-message', '-p', '-t', tmuxName(id), '#{pane_pid}'], env, TMUX_TIMEOUT_MS);
   const pid = String(r.stdout || '').trim();
@@ -129,6 +133,7 @@ export function scanSessions(env, sessions) {
     if (!liveFromSessions([s]).has(s.id)) continue;
     const ws = workspaceOf(s.cwd);
     if (!ws) continue;
+    if (!validId(s.id)) { out.push({ id: String(s.id), label: s.label ?? null, harness: s.harness ?? null, cwd: s.cwd, conversationId: null, terminal: null, invalid: true, result: 'skipped', reason: 'invalid id' }); continue; }
     out.push({ id: s.id, label: s.label ?? null, harness: s.harness ?? null, cwd: s.cwd, conversationId: s.conversationId || s.resumeId || null, terminal: hasTerminal(s.id, env) });
   }
   return out;
@@ -156,6 +161,7 @@ const warn = (id, l, key, extra = {}) => ({ id, message: t(key, l, { ...extra, i
 
 /** Attaches one session and checks the tmux session appeared. Returns { result, reason? }. */
 function attachOne(id, env, wait = () => {}) {
+  if (!validId(id)) return { result: 'skipped', reason: 'invalid id' };
   const r = run('agentop', ['session', 'attach', id], env, ATTACH_TIMEOUT_MS);
   if (r.error) return { result: 'failed', reason: `agentop: ${r.error.code || r.error.message}` };
   if (r.status !== 0) return { result: 'failed', reason: `agentop session attach exit ${r.status}${r.stderr ? `: ${String(r.stderr).trim().slice(0, 120)}` : ''}` };
@@ -175,7 +181,7 @@ export function runTerminals({ fix = false, env = process.env } = {}) {
   if (sessions === null) return { data: { fix, sessions: [], counts: { live: 0, withoutTerminal: 0 } }, warnings: [warn('AGENTISTICS_ABSENT', l, 'ABSENT')], exit: 0 };
   const now = Date.parse(env.AIPEX_NOW || '') || Date.now();
   let scanned = scanSessions(env, sessions);
-  if (scanned.length && scanned.every((s) => s.terminal === null)) {
+  if (scanned.some((s) => !s.invalid) && scanned.filter((s) => !s.invalid).every((s) => s.terminal === null)) {
     return { data: { fix, sessions: scanned.map((s) => ({ ...s, terminal: null })), counts: { live: scanned.length, withoutTerminal: 0 } }, warnings: [warn('TMUX_ABSENT', l, 'NOTMUX')], exit: 0 };
   }
   let release = null;
@@ -189,6 +195,7 @@ export function runTerminals({ fix = false, env = process.env } = {}) {
     if (fix) {
       const stamps = readStamps(env);
       for (const s of scanned) {
+        if (s.invalid) continue;
         if (s.terminal !== false) { s.result = 'skipped'; s.reason = 'terminal'; continue; }
         if (stamps[s.id] && now - Date.parse(stamps[s.id]) < RECENT_MS) { s.result = 'skipped'; s.reason = 'recent'; continue; }
         stamps[s.id] = new Date(now).toISOString();
