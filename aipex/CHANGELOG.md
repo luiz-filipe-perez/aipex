@@ -6,7 +6,7 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Nothing yet.
+- Fixed: the pair guard no longer fails open with `ENOBUFS` in a repository with tens of thousands of tracked files; it asks git only about the group members.
 
 ### Breaking / Migration
 

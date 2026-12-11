@@ -191,3 +191,78 @@ test('outside a git repository the guard stays quiet and does not block', () => 
     cleanup(dir);
   }
 });
+
+// Fills the index with many tracked empty files (long names, over 1 MB of names) without writing them to disk.
+function bulkTrack(dir, n = 20000) {
+  const blob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: dir, input: '', encoding: 'utf8' }).stdout.trim();
+  const pad = 'x'.repeat(60);
+  let lines = '';
+  for (let i = 0; i < n; i++) lines += `100644 ${blob}\t0\tbulk/dir${i % 50}/${pad}-file-${i}.txt\n`;
+  const r = spawnSync('git', ['update-index', '--add', '--index-info'], { cwd: dir, input: lines, encoding: 'utf8', maxBuffer: 1 << 28 });
+  assert.equal(r.status, 0, r.stderr);
+}
+
+test('git: a repository with tens of thousands of tracked files still guards the pair', () => {
+  const { dir, git } = repo();
+  try {
+    put(dir, 'CLAUDE.md');
+    put(dir, 'AGENTS.md');
+    git('add', '.');
+    bulkTrack(dir);
+    git('commit', '-q', '-m', 'init', '--no-verify');
+    put(dir, 'CLAUDE.md', 'changed\n');
+    git('add', 'CLAUDE.md');
+    const t0 = Date.now();
+    const blocked = guard(dir);
+    const ms = Date.now() - t0;
+    assert.equal(blocked.code, 1);
+    assert.doesNotMatch(blocked.err, /ENOBUFS|could not read/);
+    assert.match(blocked.err, /AGENTS\.md/);
+    assert.ok(ms < 5000, `guard took ${ms} ms`);
+    put(dir, 'AGENTS.md', 'changed\n');
+    git('add', 'AGENTS.md');
+    const ok = guard(dir);
+    assert.equal(ok.code, 0);
+    assert.equal(ok.err, '');
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('git: members with spaces and glob characters are matched literally', () => {
+  const { dir, git } = repo();
+  try {
+    put(dir, '.aipex/config.json', JSON.stringify({ pairs: [['my notes.md', 'x*.md']] }));
+    put(dir, 'my notes.md');
+    put(dir, 'x*.md');
+    put(dir, 'xother.md');
+    git('add', '-f', '.');
+    git('commit', '-q', '-m', 'init', '--no-verify');
+    put(dir, 'my notes.md', 'changed\n');
+    git('add', 'my notes.md');
+    const blocked = guard(dir);
+    assert.equal(blocked.code, 1);
+    assert.match(blocked.err, /x\*\.md/);
+    put(dir, 'x*.md', 'changed\n');
+    git('add', 'x*.md');
+    assert.equal(guard(dir).code, 0);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('git: a glob member does not make a group out of unrelated files', () => {
+  const { dir, git } = repo();
+  try {
+    put(dir, '.aipex/config.json', JSON.stringify({ pairs: [['a.md', 'x*.md']] }));
+    put(dir, 'a.md');
+    put(dir, 'xother.md'); // matches the glob but is not the literal member
+    git('add', '-f', '.');
+    git('commit', '-q', '-m', 'init', '--no-verify');
+    put(dir, 'a.md', 'changed\n');
+    git('add', 'a.md');
+    assert.equal(guard(dir).code, 0); // x*.md does not exist literally: one member, no group
+  } finally {
+    cleanup(dir);
+  }
+});
