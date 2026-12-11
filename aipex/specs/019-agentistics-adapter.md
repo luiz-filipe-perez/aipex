@@ -53,7 +53,7 @@ Nay has no key (owner decision 2026-11-24): no `nay.enabled` and no `nay.openMan
 1. If effective `agentistics.mode === "off"`, the adapter is **inactive**: no handoff step engine (`Spec 018 §3.5`), no Nay, no mirroring.
 2. Otherwise, check three signals without network calls:
    - **S1 (session env):** `AGENTOP_MANAGED_ID` is non-empty in `process.env` (also the last fallback of `sessionId()` in `aipex/scripts/role.mjs`, after the hook `session_id`; owner decision 2026-11-24).
-   - **S2 (CLI liveness):** `agentop` binary resolves on `PATH` and `agentop session ls --json` exits 0 within 5 seconds (`aipex/scripts/role.mjs:113`).
+   - **S2 (CLI liveness):** `agentop` binary resolves on `PATH` and `agentop session ls --json` exits 0 within 5 seconds (`aipex/scripts/role.mjs:113`). The probe reads the output through a temporary file, because `agentop` cuts its output at 64 KiB when stdout is a pipe.
    - **S3 (MCP tools):** `agentistics_*` tools are present in the session's tool declarations (visible to the model/skill).
 3. In `"auto"`, any of S1, S2 or S3 activates the corresponding capability (S1/S2 for CLI liveness and the handoff step engine `aipex agentistics handoff` of `Spec 018 §3.5`; S3 for MCP mirroring). In `"on"`, missing signals produce warning `AGENTISTICS_UNAVAILABLE` and fall back to local behavior without crashing.
 

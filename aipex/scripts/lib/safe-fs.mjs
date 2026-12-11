@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import { assertWritable, assertContained, inside } from './paths.mjs';
 import { SchemaNewerError, newerIn, installSchemaNewerHandler } from './state-schema.mjs';
@@ -322,4 +323,23 @@ export function makeDirGuarded(dir, roots) {
   const inside = roots.some((r) => { const rel = path.relative(path.resolve(r), path.resolve(dir)); return rel && !rel.startsWith('..') && !path.isAbsolute(rel); });
   if (!inside) throw Object.assign(new Error(`refusing to create outside the allowed roots: ${dir}`), { code: 'OUTSIDE_ROOTS' });
   fs.mkdirSync(dir, { recursive: true });
+}
+
+/**
+ * Runs `cmd` (no shell) with its stdout sent to a fresh temp file and returns that text; throws on any failure (missing binary,
+ * timeout, exit != 0). For programs that cut their output at 64 KiB when stdout is a pipe. The temp folder is always removed.
+ */
+export function execToText(cmd, args, { cwd, env, timeout } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-agentop-'));
+  let fd = null;
+  try {
+    const file = path.join(dir, 'out');
+    fd = fs.openSync(file, 'w');
+    execFileSync(cmd, args, { cwd, env, timeout, stdio: ['ignore', fd, 'ignore'], windowsHide: true });
+    fs.closeSync(fd); fd = null;
+    return fs.readFileSync(file, 'utf8');
+  } finally {
+    if (fd !== null) { try { fs.closeSync(fd); } catch { /* already closed */ } }
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
 }

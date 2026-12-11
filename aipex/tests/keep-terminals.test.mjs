@@ -20,7 +20,11 @@ const FAKE_AGENTOP = `const fs = require('node:fs');
 const sc = process.env.FAKE_SCENARIO; const s = JSON.parse(fs.readFileSync(sc, 'utf8'));
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(['agentop', ...process.argv.slice(2)]) + '\\n');
 const a = process.argv.slice(2);
-if (a[0] === 'session' && a[1] === 'ls') { process.stdout.write(JSON.stringify({ sessions: s.sessions })); process.exit(0); }
+if (a[0] === 'session' && a[1] === 'ls') {
+  // Mimics the real defect: into a pipe or socket the output stops at 64 KiB and the exit is 0; into a file it is whole.
+  const out = Buffer.from(JSON.stringify({ sessions: s.sessions }));
+  fs.writeSync(1, !fs.fstatSync(1).isFile() ? out.subarray(0, 65536) : out); process.exit(0);
+}
 if (a[0] === 'session' && a[1] === 'attach') {
   const id = a[2]; const mode = (s.attach || {})[id] || 'ok';
   if (mode === 'fail') { process.stderr.write('boom'); process.exit(3); }
@@ -301,4 +305,18 @@ test('KT18: tmux targets are exact (=agentop-<id>): only agentop-abcdef exists, 
   const tc = w.calls().filter((c) => c[0] === 'tmux');
   assert.ok(tc.length > 0);
   for (const c of tc) assert.equal(c[c.indexOf('-t') + 1], '=agentop-abc');
+});
+
+test('KT-pipe: a session list over 64 KiB is read whole (the probe reads a temp file, not a pipe) and leaves nothing behind', () => {
+  const w = world();
+  const many = Array.from({ length: 1500 }, (_, i) => sess(w, { id: `x${i}`, status: 'exited', label: 'padding '.repeat(4) }));
+  w.write({ sessions: [...many, sess(w, { id: 'last' })] });
+  assert.ok(JSON.stringify({ sessions: many }).length > 65536);
+  const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'kt-tmp-'));
+  const before = fs.readdirSync(tmp);
+  const env = w.env({ TMPDIR: tmp, TEMP: tmp, TMP: tmp });
+  const r = w.run(['--fix', '--json'], env);
+  assert.deepEqual(r.json.data.sessions.map((x) => x.id), ['last']);
+  assert.deepEqual(w.attaches(), [['agentop', 'session', 'attach', 'last']]);
+  assert.deepEqual(fs.readdirSync(tmp), before);
 });

@@ -6,7 +6,7 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Nothing yet.
+- Fixed: the Agentistics probe reads the whole `agentop session ls --json` answer (through a temp file), so machines with a long session list no longer look like "Agentistics absent" and `terminals --fix` finds sessions without a terminal.
 
 ### Breaking / Migration
 

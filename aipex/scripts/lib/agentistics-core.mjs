@@ -2,7 +2,7 @@
 import { pick } from './common-i18n.mjs';
 // The model (through skills/agentistics) calls the MCP tools and feeds their results to these functions.
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execToText } from './safe-fs.mjs';
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const iso = (ms) => new Date(ms).toISOString();
@@ -12,12 +12,9 @@ const iso = (ms) => new Date(ms).toISOString();
  * Returns the `sessions[]` array, or null on any failure (missing binary, timeout, exit != 0, bad JSON).
  */
 export function probeAgentop(env = process.env, { cwd, timeoutMs = 5000 } = {}) {
+  // Read through a temp file, not a pipe: agentop cuts its output at 64 KiB when stdout is a pipe (019 §3.1 S2).
   try {
-    const out = execFileSync('agentop', ['session', 'ls', '--json'], {
-      cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true,
-    });
-    const j = JSON.parse(out);
+    const j = JSON.parse(execToText('agentop', ['session', 'ls', '--json'], { cwd, env, timeout: timeoutMs }));
     const list = Array.isArray(j) ? j : j && Array.isArray(j.sessions) ? j.sessions : null;
     return list ? list.filter((s) => s && typeof s.id === 'string') : null;
   } catch { return null; }
