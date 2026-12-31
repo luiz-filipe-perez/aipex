@@ -185,7 +185,7 @@ function hooksOnDisk(h, ws) {
   if (typeof f === 'string') { try { JSON.parse(f); } catch { broken = true; } }
   let states;
   try { states = hookItems(h, '').map((it) => jsonItemState(ws, rel, it.id)); } catch (e) {
-    return { state: 'malformed', cause: 'manifest', owned: false, file: typeof e?.file === 'string' && e.file ? e.file : rel };
+    return { state: 'malformed', cause: 'manifest', owned: false, file: typeof e?.file === 'string' && e.file ? e.file.split(path.sep).join('/') : rel };
   }
   const owned = states.some((x) => x !== 'unowned');
   if (broken || states.includes('unreadable')) return { state: 'malformed', cause: null, owned, file: rel };

@@ -171,6 +171,8 @@ function observeLock(file) {
     return { dev: st.dev, ino: st.ino, mtimeMs: st.mtimeMs, text: fs.readFileSync(fd, 'utf8') };
   } finally { fs.closeSync(fd); }
 }
+// Windows answers EPERM/EACCES/EBUSY, not EEXIST, while a lock being removed by another process is still pending delete.
+const winBusy = (e) => process.platform === 'win32' && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code);
 const sameLock = (a, b) => !!a && !!b && a.dev === b.dev && a.ino === b.ino && a.text === b.text;
 
 /** Age after which a lock with unreadable content or a holder on another host is stale (015 §4.3.1). */
@@ -239,6 +241,7 @@ function removeObservedLock(file, roots, obs, { staleMs, startOf, hooks = {} }, 
   try {
     fs.writeFileSync(guard, holderText(startOf, { at: new Date().toISOString() }), { flag: 'wx' });
   } catch (e) {
+    if (winBusy(e)) return false;
     if (e.code !== 'EEXIST') throw e;
     const g = observeLock(guard);
     if (g && depth < 2 && lockIsStale(g, staleMs, Date.now(), startOf)) removeObservedLock(guard, roots, g, { staleMs, startOf }, depth + 1);
@@ -248,8 +251,11 @@ function removeObservedLock(file, roots, obs, { staleMs, startOf, hooks = {} }, 
     if (!sameLock(observeLock(file), obs)) return false;
     if (hooks.underGuard) hooks.underGuard(obs); // between the check and the unlink, the window the guard closes
     assertWritable(file, { roots });
-    fs.unlinkSync(file);
+    try { fs.unlinkSync(file); } catch (e) { if (winBusy(e)) return false; throw e; }
     return true;
+  } catch (e) {
+    if (winBusy(e)) return false;
+    throw e;
   } finally { fs.rmSync(guard, { force: true }); }
 }
 
@@ -263,13 +269,16 @@ function removeObservedLock(file, roots, obs, { staleMs, startOf, hooks = {} }, 
  */
 export function acquireLock(file, roots, { tries = 50, waitMs = 40, staleMs = LOCK_STALE_MS, at = Date.now(), hooks = {}, startOf = processStart } = {}) {
   const text = holderText(startOf, { at: new Date(at).toISOString(), nonce: crypto.randomBytes(8).toString('hex') }) + '\n';
+  let denied = null; // a Windows denial that never clears is a real permission problem, not a busy lock
   for (let i = 0; i < tries; i++) {
     try {
       writeGuarded(file, text, roots, { exclusive: true });
       const own = observeLock(file);
       if (!own || own.text !== text) throw Object.assign(new Error(`lock lost right after it was taken: ${file}`), { code: 'LOCK_LOST' });
       return () => { removeObservedLock(file, roots, own, { staleMs, startOf }); };
-    } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    } catch (e) {
+      if (winBusy(e)) denied = e; else if (e.code !== 'EEXIST') throw e; else denied = null;
+    }
     let obs;
     try { obs = observeLock(file); } catch { sleepMs(waitMs); continue; } // unreadable: never judged stale, so never removed
     if (!obs) continue; // released meanwhile: try the exclusive create again
@@ -279,6 +288,7 @@ export function acquireLock(file, roots, { tries = 50, waitMs = 40, staleMs = LO
     }
     sleepMs(waitMs);
   }
+  if (denied && !fs.existsSync(file)) throw denied;
   return null;
 }
 
