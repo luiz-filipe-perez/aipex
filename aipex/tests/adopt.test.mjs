@@ -16,6 +16,9 @@ const GITENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 const PATH = sysPath();
 const git = (cwd, ...a) => { const r = spawnSync('git', ['-C', cwd, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'init.defaultBranch=main', ...a], { encoding: 'utf8', env: { PATH, ...GITENV } }); assert.equal(r.status, 0, `${a.join(' ')}: ${r.stderr}`); return r.stdout; };
 
+// git prints '/' on every platform
+const native = (s) => s.replaceAll('/', path.sep);
+
 /** Hash of a tree: names, file bytes, link targets. `skip(rel)` leaves things out. */
 function treeHash(dir, skip = () => false) {
   const h = crypto.createHash('sha256');
@@ -95,7 +98,7 @@ test('R5 apply, then R7 undo restores the original tree', () => {
     assert.equal(treeHash(path.join(f.to, '.aipe')), aipeBefore, '.aipe changed');
     assert.equal(git(f.wt, 'status', '--porcelain'), '');
     assert.equal(fs.realpathSync(git(f.wt, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim()), path.join(f.to, '.git'));
-    assert.match(git(f.to, 'worktree', 'list', '--porcelain'), new RegExp(`worktree ${f.wt}`));
+    assert.ok(native(git(f.to, 'worktree', 'list', '--porcelain')).includes(`worktree ${f.wt}`));
     const names = fs.readdirSync(f.proj).sort();
     assert.deepEqual(names, [`${f.enc}-2`, encodePath(f.to), `${encodePath(f.to)}-tools`].sort());
     const cur = JSON.parse(fs.readFileSync(path.join(f.home, '.claude-x', '.claude.json'), 'utf8'));
@@ -269,7 +272,7 @@ test('R5 a nested repository with an external worktree and a worktree inside are
     assert.equal(f.run([f.from]).code, 0);
     fs.unlinkSync(f.from);
     for (const w of [f.wt, ext, path.join(f.to, 'tools', 'lib', '.wts', 'in')]) assert.equal(gitOk(w, 'status', '--porcelain').status, 0, w);
-    assert.match(git(path.join(f.to, 'tools', 'lib'), 'worktree', 'list', '--porcelain'), new RegExp(`worktree ${ext}`));
+    assert.ok(native(git(path.join(f.to, 'tools', 'lib'), 'worktree', 'list', '--porcelain')).includes(`worktree ${ext}`));
   } finally { f.done(); }
 });
 
@@ -288,7 +291,7 @@ test('R5 a folder that is itself a linked worktree of a repository outside is re
     fs.unlinkSync(from);
     const to = path.join(home, 'aipex-work');
     assert.equal(gitOk(path.join(to, 'wt1'), 'status', '--porcelain').status, 0);
-    assert.match(git(main, 'worktree', 'list', '--porcelain'), new RegExp(`worktree ${path.join(to, 'wt1')}\\n`), 'the main repository still remembers the old path');
+    assert.ok(native(git(main, 'worktree', 'list', '--porcelain')).includes(`worktree ${path.join(to, 'wt1')}\n`), 'the main repository still remembers the old path');
     assert.equal(`${gitOk(main, 'worktree', 'prune', '-n', '-v').stderr}`.trim(), '');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
@@ -435,11 +438,11 @@ test('R7 undo asks git for the worktrees again: one created after the adoption i
     assert.equal(f.run(['--undo', readRecord(f.home).file]).code, 0);
     assert.equal(gitOk(path.join(f.from, 'repo-a', '.worktrees', 'late'), 'status', '--porcelain').status, 0);
     assert.equal(`${gitOk(path.join(f.from, 'repo-a'), 'worktree', 'prune', '-n', '-v').stderr}`.trim(), '');
-    assert.ok(fs.readFileSync(path.join(f.from, 'repo-a', '.worktrees', 'late', '.git'), 'utf8').includes(f.from));
+    assert.ok(native(fs.readFileSync(path.join(f.from, 'repo-a', '.worktrees', 'late', '.git'), 'utf8')).includes(f.from));
   } finally { f.done(); }
 });
 
-test('R4 run from inside the folder, the refusal says so and asks to run it from outside', () => {
+test('R4 run from inside the folder, the refusal says so and asks to run it from outside', { skip: skipWin('no /proc: adopt cannot tell which shell is inside the folder') }, () => {
   const f = fixture();
   try {
     const script = path.join(ROOT, 'scripts', 'adopt.mjs');
