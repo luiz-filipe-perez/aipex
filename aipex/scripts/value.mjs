@@ -265,7 +265,7 @@ function cmdRecord(argv, { env, lang, say, input, terminal }) {
       outLine = JSON.stringify(entry);
     }
     writeGuarded(valFile, `${outLine}\n`, roots, { append: true, mode: 0o600 });
-    const fd = fs.openSync(valFile, 'r');
+    const fd = fs.openSync(valFile, 'r+'); // Windows refuses to fsync a read-only handle (EPERM)
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   } finally {
     release();

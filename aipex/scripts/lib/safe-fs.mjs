@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { assertWritable, assertContained, inside } from './paths.mjs';
 import { SchemaNewerError, newerIn, installSchemaNewerHandler } from './state-schema.mjs';
 import { lang as envLang } from './common-i18n.mjs';
+import { commandFor } from './win-cmd.mjs';
 
 installSchemaNewerHandler(() => envLang());
 
@@ -326,7 +327,7 @@ export function makeDirGuarded(dir, roots) {
 }
 
 /**
- * Runs `cmd` (no shell) with its stdout sent to a fresh temp file and returns that text; throws on any failure (missing binary,
+ * Runs `cmd` (no shell, except for a Windows `.cmd` shim: win-cmd.mjs) with its stdout sent to a fresh temp file and returns that text; throws on any failure (missing binary,
  * timeout, exit != 0). For programs that cut their output at 64 KiB when stdout is a pipe. The temp folder is always removed.
  */
 export function execToText(cmd, args, { cwd, env, timeout } = {}) {
@@ -335,7 +336,8 @@ export function execToText(cmd, args, { cwd, env, timeout } = {}) {
   try {
     const file = path.join(dir, 'out');
     fd = fs.openSync(file, 'w');
-    execFileSync(cmd, args, { cwd, env, timeout, stdio: ['ignore', fd, 'ignore'], windowsHide: true });
+    const c = commandFor(cmd, args, env || process.env);
+    execFileSync(c.file, c.args, { cwd, env, timeout, shell: c.shell, stdio: ['ignore', fd, 'ignore'], windowsHide: true });
     fs.closeSync(fd); fd = null;
     return fs.readFileSync(file, 'utf8');
   } finally {
