@@ -165,7 +165,13 @@ const sleepMs = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArra
 /** What a lock file holds right now, read through one descriptor: its identity (dev, ino), bytes and mtime; null when absent. */
 function observeLock(file) {
   let fd;
-  try { fd = fs.openSync(file, 'r'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  for (let i = 0; ; i++) {
+    try { fd = fs.openSync(file, 'r'); break; } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      if (!winBusy(e) || i >= 50) throw e;
+      sleepMs(5); // Windows: a pending delete clears in a moment
+    }
+  }
   try {
     const st = fs.fstatSync(fd);
     return { dev: st.dev, ino: st.ino, mtimeMs: st.mtimeMs, text: fs.readFileSync(fd, 'utf8') };
@@ -275,7 +281,9 @@ export function acquireLock(file, roots, { tries = 50, waitMs = 40, staleMs = LO
       writeGuarded(file, text, roots, { exclusive: true });
       const own = observeLock(file);
       if (!own || own.text !== text) throw Object.assign(new Error(`lock lost right after it was taken: ${file}`), { code: 'LOCK_LOST' });
-      return () => { removeObservedLock(file, roots, own, { staleMs, startOf }); };
+      return () => { // a busy answer on Windows would leave our own lock behind: try again while it is still ours
+        for (let n = 0; !removeObservedLock(file, roots, own, { staleMs, startOf }) && process.platform === 'win32' && n < 50 && sameLock(observeLock(file), own); n++) sleepMs(5);
+      };
     } catch (e) {
       if (winBusy(e)) denied = e; else if (e.code !== 'EEXIST') throw e; else denied = null;
     }
