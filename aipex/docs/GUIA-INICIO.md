@@ -22,7 +22,7 @@ Para quem nunca viu o AIPEx. Leva uns 10 minutos. English: [GETTING-STARTED.md](
 
 ## 1. O que você precisa
 
-- Linux ou macOS (no Windows não foi testado).
+- Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: veja as notas da release.
 - **Node 18 ou mais novo** e **git**. Confira: `node --version` e `git --version`.
 - Pelo menos um assistente instalado (Claude Code, Codex ou Gemini CLI) se quiser usar de verdade. Para só conhecer, não precisa.
 
@@ -35,7 +35,7 @@ git clone https://github.com/luiz-filipe-perez/aipex
 cd aipex
 ```
 
-O AIPEx mora na pasta `aipex/` dentro do clone. Os comandos abaixo partem da pasta do clone.
+O AIPEx mora na pasta `aipex/` dentro do clone. Os comandos abaixo partem da pasta do clone. O `README.md` da raiz do clone é do AIPe; o AIPEx começa em [aipex/README.md](../README.md).
 
 ## 3. Instalar
 
@@ -56,7 +56,7 @@ O que isso faz, e só isso:
 - escreve um bloco entre `<!-- aipex:begin -->` e `<!-- aipex:end -->` em `AGENTS.md` (Codex) ou `GEMINI.md` (Gemini) dentro de `~/meu-projeto`;
 - copia o método para `~/.aipex/runtime/<versão>/`;
 - se `~/meu-projeto` for um repositório git, adiciona um bloco ao hook `pre-commit` (nunca sobrescreve o que já existe);
-- com `--harness claude`, ele **não** instala o plugin sozinho se o comando `claude` não estiver no PATH: imprime os dois comandos para você rodar:
+- com `--harness claude`, ele **não** instala o plugin sozinho se o comando `claude` não estiver no PATH: imprime os comandos do plugin para você rodar:
 
 ```bash
 claude plugin marketplace add luiz-filipe-perez/aipex
@@ -69,7 +69,7 @@ Rodar de novo é seguro: nada é duplicado. A mensagem `AIPe workspace not found
 
 ### Canal estável: instalar uma release, atualizar, voltar
 
-Para o trabalho do dia a dia use uma release marcada (a `main` é desenvolvimento). Precisa de `git`. A release mais nova, ou uma exata com `--ref aipex-v0.5.1`:
+Para o trabalho do dia a dia use uma release marcada (a `main` é desenvolvimento). Precisa de `git`. A release mais nova, ou uma exata com `--ref aipex-v1.0.0`:
 
 ```
 node aipex/install.mjs --ref latest --workspace ~/meu-projeto --harness codex
@@ -163,7 +163,7 @@ Remove só o que foi adicionado: os blocos gerenciados (um `AGENTS.md` que só t
 | O que aparece | O que fazer |
 |---|---|
 | `aipex: unknown option: ...` | Uma opção errada (por exemplo `aipex init --x`) imprime o uso daquele comando. `aipex --help` lista todos os comandos; veja também o [README](../README.pt-BR.md). |
-| `claude CLI not found. Run these commands yourself` | Instale o Claude Code ou rode os dois comandos impressos depois. |
+| `claude CLI not found. Run these commands yourself` | Instale o Claude Code ou rode depois os comandos impressos. |
 | `LAYOUT_OLD: Run aipex migrate first` | `aipex migrate` na pasta do projeto ([passo 5](#5-preparar-a-pasta-de-trabalho)). |
 | `NO_TERMINAL` no `init` | Rode `aipex init` direto num terminal. |
 | `NO_ANSWER: No answer was given` | Faltou responder uma pergunta ou digitou algo fora das opções; comece de novo. |
@@ -172,8 +172,8 @@ Remove só o que foi adicionado: os blocos gerenciados (um `AGENTS.md` que só t
 
 ## 11. Testado em
 
-**Testado em: 2026-12-02, Linux (Ubuntu 24.04 no WSL2), Node v18.20.8 (o mínimo) e v24.16.0.** Não testado em macOS nem Windows (os comandos são os mesmos; se algo diferir aí, abra um problema).
+**Testado em: 2026-12-02, Linux (Ubuntu 24.04 no WSL2), Node v18.20.8 (o mínimo) e v24.16.0.** Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: veja as notas da release. Se algo diferir, abra um problema.
 
 Como foi testado: clone novo, cada passo acima em ambiente descartável (`agentop run --rm`, HOME próprio, sem `aipex` no PATH antes do passo 4). Passo a passo, com o que quebrou: [OWNER/INSTALACAO-LIMPA.md](OWNER/INSTALACAO-LIMPA.md). O que **não** foi testado de verdade: `claude plugin marketplace add/install` (precisa da conta e da rede do GitHub; só o ensaio `--dry-run`).
 
-O que ainda confunde (defeitos de produto, em [ATRITOS.md](ATRITOS.md)): sem `--workspace` o instalador escreve na pasta atual (A3, aviso no passo 3); `aipex init` precisa de todas as respostas (A4) e não aceita `--workspace` (A5); `aipex doctor` sai 4 logo após o `init` (A6); `aipex status` continua `Router: not set up` depois do `init` (A7); o `init --answers --dry-run` não serve para automação (A8).
+O que ainda confunde (defeitos de produto, em [ATRITOS.md](ATRITOS.md)): sem `--workspace` o instalador escreve na pasta atual (A3, aviso no passo 3); `aipex init` precisa de todas as respostas (A4) e não aceita `--workspace` (A5); `aipex doctor` sai 4 logo após o `init` (A6); o `init --answers --dry-run` não serve para automação (A8).

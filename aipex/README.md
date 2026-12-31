@@ -7,7 +7,7 @@ Português: [README.pt-BR.md](README.pt-BR.md)
 AIPEx is a derivative of [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer) and lives in the fork that carries AIPe's own tree at its root (see [UPSTREAM.md](../UPSTREAM.md)). It installs as an add-on and survives `aipe upgrade`.
 AIPe is optional: AIPEx also installs and runs on its own. Without AIPe it simply has no `.aipe/` policy folder to read; with AIPe present, it reads that folder and never writes to it. What AIPe adds when present: workspace onboarding, journeys, per-repo specialists, the dashboard and web console.
 
-> Status: early version (0.1).
+> Status: version 1.0.
 
 ## Ownership
 
@@ -27,8 +27,9 @@ AIPe, so that either project can adopt the other's improvements.
 
 ## Languages
 
-English is the base. Docs and messages can be added in other languages
-(Portuguese first).
+English is the base. CLI messages and the getting-started guides are also in Spanish and Brazilian
+Portuguese, and this README in Portuguese ([spec 043](specs/043-three-languages.md)). The language comes
+from `--lang en|es|pt`, `AIPEX_LANG` or your terminal locale. Specs and method documents are not translated.
 
 Documentation entry points: [AGENTS.md](AGENTS.md) and [specs/README.md](specs/README.md).
 
@@ -36,9 +37,9 @@ Documentation entry points: [AGENTS.md](AGENTS.md) and [specs/README.md](specs/R
 
 **First time?** Follow [Getting started](docs/GETTING-STARTED.md) (Español: [primeros pasos](docs/PRIMEROS-PASOS.md); Português: [guia](docs/GUIA-INICIO.md)).
 
-No `aipex` on your PATH? The installer does not add one. Run `node <folder>/install.mjs --help` for the command list and the exact line to run or alias (`aipex --help` once aliased). Checks before a release: `aipex release-check`.
+No `aipex` on your PATH? The installer adds one only with `--install` (below). Run `node <folder>/install.mjs --help` for the command list and the exact line to run or alias (`aipex --help` once aliased). Checks before a release: `aipex release-check`.
 
-Requires Node 18 or newer. Works on Linux, macOS and Windows. **Note for v0.5.1:** tested only on Linux; Windows (`win32`) execution has not been tested yet and is scheduled for a subsequent release (a later release).
+Requires Node 18 or newer. Tested on Linux. macOS should work but has not been tested. Windows: see the release notes.
 
 **Claude Code** (plugin, user-wide):
 
@@ -65,7 +66,7 @@ node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,code
 node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
-`--ref aipex-v0.5.1` installs that exact release. Before it writes anything over an existing install it copies your state to `~/.aipex/backups/<date-time>-from-<version>/` (three kept). To go back: `aipex install --rollback` is `node aipex/install.mjs --rollback` (add `--dry-run` to preview, `--with-state` to also restore the saved state). A second `--rollback --with-state` restores that backup again; the state as it was before the rollback stays in the `-rollback-from-` folder next to it in `backups/` (copy files back by hand if you need them). `aipex --version` says which version and release you run. Spec [044](specs/044-safe-updates.md).
+`--ref aipex-v1.0.0` installs that exact release. Before it writes anything over an existing install it copies your state to `~/.aipex/backups/<date-time>-from-<version>/` (three kept). To go back: `node aipex/install.mjs --rollback` (add `--dry-run` to preview, `--with-state` to also restore the saved state). A second `--rollback --with-state` restores that backup again; the state as it was before the rollback stays in the `-rollback-from-` folder next to it in `backups/` (copy files back by hand if you need them). `aipex --version` says which version and release you run. Spec [044](specs/044-safe-updates.md).
 
 Add `--install` to also put an `aipex` command in `~/.local/bin` (it prints `PATH: ok` or the one line to add; it never edits your shell profile). `--uninstall` removes it (see below for when other assistants still use it).
 Options: `--dry-run` (write nothing), `--uninstall` (remove only what was added),
@@ -305,7 +306,7 @@ AIPEx adds fixed context to every session: about 1.1 to 1.3 thousand estimated t
 | Path | Purpose |
 |---|---|
 | `.claude-plugin/` | plugin manifest and marketplace entry |
-| `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text), and a `PreToolUse` guard that refuses a dispatch or harness launch with no explicit model (`specs/010-router.md` §3.10) |
+| `hooks/hooks.json` | SessionStart hook that injects the current role context (at most 1,200 characters; above that it prints one `OVER_BUDGET` line instead, never a cut text), and a `PreToolUse` guard that refuses a dispatch or harness launch with no explicit model (`specs/010-router.md` §3.10); a second SessionStart hook reattaches Agentistics sessions left without a terminal (spec 048) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat, adjust-chat, agentistics |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (the `model:` line of each file is where the model is changed), plus `cortex` (read-only advisor for one hard question, no fixed model) |
 | `scripts/` | role, specialist resolver and pair guard (Node, no dependencies) |

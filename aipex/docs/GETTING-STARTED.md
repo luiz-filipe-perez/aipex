@@ -22,7 +22,7 @@ Short guide for someone who has never seen AIPEx. About 10 minutes. Português (
 
 ## 1. Requirements
 
-- Linux or macOS (Windows is untested).
+- Tested on Linux. macOS should work but has not been tested. Windows: see the release notes.
 - **Node 18+** and **git** (`node --version`, `git --version`). No dependencies to install.
 - For real use, at least one assistant (Claude Code, Codex or Gemini CLI).
 
@@ -33,7 +33,7 @@ git clone https://github.com/luiz-filipe-perez/aipex
 cd aipex
 ```
 
-AIPEx lives in the `aipex/` folder of the clone.
+AIPEx lives in the `aipex/` folder of the clone. The `README.md` at the root of the clone belongs to AIPe; AIPEx starts at [aipex/README.md](../README.md).
 
 ## 3. Install
 
@@ -44,7 +44,7 @@ node aipex/install.mjs --dry-run --workspace ~/my-project --harness codex
 node aipex/install.mjs --workspace ~/my-project --harness codex
 ```
 
-It adds a block between `<!-- aipex:begin -->` and `<!-- aipex:end -->` to `AGENTS.md` (Codex) or `GEMINI.md` (Gemini) in the project, copies the method to `~/.aipex/runtime/<version>/`, and appends a block to the git `pre-commit` hook (never overwrites it). With `--harness claude` and no `claude` command on the PATH it prints the two plugin commands for you to run:
+It adds a block between `<!-- aipex:begin -->` and `<!-- aipex:end -->` to `AGENTS.md` (Codex) or `GEMINI.md` (Gemini) in the project, copies the method to `~/.aipex/runtime/<version>/`, and appends a block to the git `pre-commit` hook (never overwrites it). With `--harness claude` and no `claude` command on the PATH it prints the plugin commands for you to run:
 
 ```bash
 claude plugin marketplace add luiz-filipe-perez/aipex
@@ -57,7 +57,7 @@ Re-running is safe. `AIPe workspace not found` is normal: AIPe is optional.
 
 ### Stable channel: install a release, update, go back
 
-Use a tagged release for daily work (`main` is development). Needs `git`. Newest release, or an exact one with `--ref aipex-v0.5.1`:
+Use a tagged release for daily work (`main` is development). Needs `git`. Newest release, or an exact one with `--ref aipex-v1.0.0`:
 
 ```
 node aipex/install.mjs --ref latest --workspace ~/my-project --harness codex
@@ -86,7 +86,7 @@ cd ~/my-project
 aipex migrate
 ```
 
-Without it `aipex status` says `migration pending` and `aipex route` stops with `LAYOUT_OLD`.
+The installer of step 3 already migrates your user folder, so on a fresh clone this answers `Nothing to do: layout 1 already.` (no error). Run it anyway: it is what fixes `Layout: migration pending` in `aipex status` or `LAYOUT_OLD` from `aipex route`.
 
 **Rename `aipe-*` to `aipex-*` (optional).** If your project folder is called `aipe-<name>`, `aipex adopt <folder> --dry-run` lists what renaming it to `aipex-<name>` would touch (worktrees, assistant history, mentions of the old path, running processes) and writes nothing. `aipex adopt <folder>` does it, keeps the old path as a link and writes a record; `aipex adopt --undo <record>` goes back. Close your sessions in that folder first.
 
@@ -130,7 +130,7 @@ Removes only what was added. Your answers in `~/.aipex/` stay; `--uninstall --pu
 | You see | Do |
 |---|---|
 | `unknown option: ...` | A wrong option prints that command's usage. `aipex --help` lists every command; see also the [README](../README.md). |
-| `claude CLI not found` | Install Claude Code, or run the two printed commands later. |
+| `claude CLI not found` | Install Claude Code, or run the printed commands later. |
 | `LAYOUT_OLD` | `aipex migrate` in the project. |
 | `NO_TERMINAL` | Run `aipex init` in a terminal. |
 | `NO_ANSWER` | A question was left empty or invalid; start over. |
@@ -139,4 +139,4 @@ Removes only what was added. Your answers in `~/.aipex/` stay; `--uninstall --pu
 
 ## 11. Tested on
 
-**Tested on: 2026-12-02, Linux (Ubuntu 24.04 on WSL2), Node v18.20.8 and v24.16.0.** Not tested on macOS or Windows. Every step ran from a fresh clone in a throwaway environment. Not tested for real: `claude plugin marketplace add/install` (needs the account and GitHub; only the dry run was seen). What broke or confused, and the product defects behind it: [ATRITOS.md](ATRITOS.md) (Portuguese).
+**Tested on: 2026-12-02, Linux (Ubuntu 24.04 on WSL2), Node v18.20.8 and v24.16.0.** Tested on Linux. macOS should work but has not been tested. Windows: see the release notes. Every step ran from a fresh clone in a throwaway environment. Not tested for real: `claude plugin marketplace add/install` (needs the account and GitHub; only the dry run was seen). What broke or confused, and the product defects behind it: [ATRITOS.md](ATRITOS.md) (Portuguese).

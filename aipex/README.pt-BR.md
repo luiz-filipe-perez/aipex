@@ -7,7 +7,7 @@ English: [README.md](README.md)
 O AIPEx é um derivado do [AIPe](https://github.com/blpsoares/aipe) (AI Product Engineer) e vive no fork que traz a árvore do próprio AIPe na raiz (veja [UPSTREAM.md](../UPSTREAM.md)). Ele se instala como complemento e sobrevive ao `aipe upgrade`.
 O AIPe é opcional: o AIPEx também instala e roda sozinho. Sem o AIPe, ele só não tem a pasta de política `.aipe/` para ler; com o AIPe presente, lê essa pasta e nunca escreve nela. O que o AIPe acrescenta quando presente: onboarding do workspace, jornadas, especialistas por repositório, o painel e o console web.
 
-> Status: versão inicial (0.1).
+> Status: versão 1.0.
 
 ## Propriedade
 
@@ -27,18 +27,19 @@ a mesma do AIPe, para que um projeto possa adotar as melhorias do outro.
 
 ## Idiomas
 
-O inglês é a base. Documentos e mensagens podem ser adicionados em outros idiomas
-(português primeiro).
+O inglês é a base. As mensagens da CLI e os guias de início também existem em espanhol e em português
+do Brasil, e este README em português ([spec 043](specs/043-three-languages.md)). O idioma vem de
+`--lang en|es|pt`, de `AIPEX_LANG` ou do locale do terminal. As specs e os documentos do método não são traduzidos.
 
 Pontos de entrada da documentação: [AGENTS.md](AGENTS.md) e [specs/README.md](specs/README.md).
 
 ## Instalação
 
-Sem `aipex` no seu PATH? O instalador não cria um. Rode `node <pasta>/install.mjs --help` para ver a lista de comandos e a linha exata para rodar ou criar um alias (`aipex --help` depois do alias). Checagem antes de um release: `aipex release-check`.
+Sem `aipex` no seu PATH? O instalador só cria um com `--install` (abaixo). Rode `node <pasta>/install.mjs --help` para ver a lista de comandos e a linha exata para rodar ou criar um alias (`aipex --help` depois do alias). Checagem antes de um release: `aipex release-check`.
 
 **Primeira vez?** Siga o [guia de instalação e primeiro uso](docs/GUIA-INICIO.md) (English: [Getting started](docs/GETTING-STARTED.md); Español: [primeros pasos](docs/PRIMEROS-PASOS.md)).
 
-Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.5.1:** testada apenas em Linux; a execução no Windows (`win32`) ainda não foi testada e fica para uma versão seguinte (uma versão posterior).
+Requer Node 18 ou superior. Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: veja as notas da release.
 
 **Canal estável (recomendado para o dia a dia): uma release marcada.** A `main` é desenvolvimento; a release é o que foi testado, inclusive a atualização a partir da anterior. Instale ou atualize para a release mais nova com um comando (precisa de `git`):
 
@@ -46,7 +47,7 @@ Requer Node 18 ou superior. Funciona em Linux, macOS e Windows. **Nota da v0.5.1
 node aipex/install.mjs --ref latest --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
-`--ref aipex-v0.5.1` instala exatamente essa release. Antes de gravar qualquer coisa por cima de uma instalação existente, copia o seu estado para `~/.aipex/backups/<data-hora>-from-<versão>/` (guarda as três mais novas). Para voltar: `node aipex/install.mjs --rollback` (com `--dry-run` para ver antes, `--with-state` para restaurar também o estado guardado). Um segundo `--rollback --with-state` restaura de novo essa cópia; o estado de antes do rollback fica na pasta `-rollback-from-` ao lado dela em `backups/` (copie os arquivos de volta à mão se precisar). `aipex --version` diz qual versão e release você usa. Spec [044](specs/044-safe-updates.md).
+`--ref aipex-v1.0.0` instala exatamente essa release. Antes de gravar qualquer coisa por cima de uma instalação existente, copia o seu estado para `~/.aipex/backups/<data-hora>-from-<versão>/` (guarda as três mais novas). Para voltar: `node aipex/install.mjs --rollback` (com `--dry-run` para ver antes, `--with-state` para restaurar também o estado guardado). Um segundo `--rollback --with-state` restaura de novo essa cópia; o estado de antes do rollback fica na pasta `-rollback-from-` ao lado dela em `backups/` (copie os arquivos de volta à mão se precisar). `aipex --version` diz qual versão e release você usa. Spec [044](specs/044-safe-updates.md).
 
 **Claude Code** (plugin, para todo o usuário):
 
@@ -66,6 +67,7 @@ git clone https://github.com/luiz-filipe-perez/aipex
 node aipex/install.mjs --workspace /path/to/your/workspace --harness claude,codex,gemini
 ```
 
+Acrescente `--install` para também colocar um comando `aipex` em `~/.local/bin` (ele imprime `PATH: ok` ou a linha a adicionar; nunca edita o perfil do seu shell). `--uninstall` o remove (veja abaixo quando outros assistentes ainda o usam).
 Opções: `--dry-run` (não escreve nada), `--uninstall` (remove apenas o que foi adicionado),
 `--uninstall --purge` (veja abaixo), `--lang en|es|pt`, `--scope user|project`,
 `--workspace <dir>`, `--harness claude,codex,gemini` (padrão `claude`; `--harness auto` escolhe cada harness
@@ -307,7 +309,7 @@ O AIPEx soma contexto fixo a cada sessão: cerca de 1,1 a 1,3 mil tokens estimad
 | Caminho | Finalidade |
 |---|---|
 | `.claude-plugin/` | manifesto do plugin e entrada de marketplace |
-| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) e um guard `PreToolUse` que recusa despacho ou lançamento de harness sem modelo explícito (`specs/010-router.md` §3.10) |
+| `hooks/hooks.json` | hook SessionStart que injeta o contexto do papel atual (no máximo 1.200 caracteres; acima disso imprime uma linha `OVER_BUDGET`, nunca um texto cortado) e um guard `PreToolUse` que recusa despacho ou lançamento de harness sem modelo explícito (`specs/010-router.md` §3.10); um segundo hook SessionStart religa as sessões do Agentistics que ficaram sem terminal (spec 048) |
 | `skills/` | operate-laws, leadership, dispatch, proportional-checks, report, config-chat, adjust-chat, agentistics |
 | `agents/` | interface-behavior, visual-polish, mirror-and-docs, sweep (a linha `model:` de cada arquivo é onde o modelo é alterado), mais `cortex` (consultor só de leitura para uma pergunta difícil, sem modelo fixo) |
 | `scripts/` | papel, resolvedor de especialista e guarda de pares (Node, sem dependências) |

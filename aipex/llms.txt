@@ -1,8 +1,8 @@
 # AIPEx
 
-AIPEx is an MIT-licensed AIPe add-on that provides method documents, role
+AIPEx is an MIT-licensed add-on for AIPe (it also runs without AIPe) that provides method documents, role
 context, specialist resolution, commit-pair protection and a multi-harness
-installer.
+installer. Version 1.0. Messages in English, Spanish and Brazilian Portuguese (spec 043).
 
 AIPEx works with or without Agentistics. Agentistics-only features (automated
 leadership handoff, Nay) exist only when it is present; without it AIPEx keeps
