@@ -22,7 +22,7 @@ Short guide for someone who has never seen AIPEx. About 10 minutes. Português (
 
 ## 1. Requirements
 
-- Tested on Linux. macOS should work but has not been tested. Windows: see the release notes.
+- Tested on Linux. macOS should work but has not been tested. Windows: the test suite passes on Windows; a few features are not available there (see the [1.0.0 notes](../CHANGELOG.md)).
 - **Node 18+** and **git** (`node --version`, `git --version`). No dependencies to install.
 - For real use, at least one assistant (Claude Code, Codex or Gemini CLI).
 
@@ -139,4 +139,4 @@ Removes only what was added. Your answers in `~/.aipex/` stay; `--uninstall --pu
 
 ## 11. Tested on
 
-**Tested on: 2026-12-02, Linux (Ubuntu 24.04 on WSL2), Node v18.20.8 and v24.16.0.** Tested on Linux. macOS should work but has not been tested. Windows: see the release notes. Every step ran from a fresh clone in a throwaway environment. Not tested for real: `claude plugin marketplace add/install` (needs the account and GitHub; only the dry run was seen). What broke or confused, and the product defects behind it: [ATRITOS.md](ATRITOS.md) (Portuguese).
+**Tested on: 2026-12-02, Linux (Ubuntu 24.04 on WSL2), Node v18.20.8 and v24.16.0.** Tested on Linux. macOS should work but has not been tested. Windows: the test suite passes on Windows; a few features are not available there (see the [1.0.0 notes](../CHANGELOG.md)). Every step ran from a fresh clone in a throwaway environment. Not tested for real: `claude plugin marketplace add/install` (needs the account and GitHub; only the dry run was seen). What broke or confused, and the product defects behind it: [ATRITOS.md](ATRITOS.md) (Portuguese).

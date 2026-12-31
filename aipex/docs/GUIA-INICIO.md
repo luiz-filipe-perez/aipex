@@ -22,7 +22,7 @@ Para quem nunca viu o AIPEx. Leva uns 10 minutos. English: [GETTING-STARTED.md](
 
 ## 1. O que você precisa
 
-- Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: veja as notas da release.
+- Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: a suíte de testes passa no Windows; alguns recursos não estão disponíveis lá (veja as [notas da 1.0.0](../CHANGELOG.md)).
 - **Node 18 ou mais novo** e **git**. Confira: `node --version` e `git --version`.
 - Pelo menos um assistente instalado (Claude Code, Codex ou Gemini CLI) se quiser usar de verdade. Para só conhecer, não precisa.
 
@@ -172,7 +172,7 @@ Remove só o que foi adicionado: os blocos gerenciados (um `AGENTS.md` que só t
 
 ## 11. Testado em
 
-**Testado em: 2026-12-02, Linux (Ubuntu 24.04 no WSL2), Node v18.20.8 (o mínimo) e v24.16.0.** Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: veja as notas da release. Se algo diferir, abra um problema.
+**Testado em: 2026-12-02, Linux (Ubuntu 24.04 no WSL2), Node v18.20.8 (o mínimo) e v24.16.0.** Testado no Linux. O macOS deve funcionar, mas não foi testado. Windows: a suíte de testes passa no Windows; alguns recursos não estão disponíveis lá (veja as [notas da 1.0.0](../CHANGELOG.md)). Se algo diferir, abra um problema.
 
 Como foi testado: clone novo, cada passo acima em ambiente descartável (`agentop run --rm`, HOME próprio, sem `aipex` no PATH antes do passo 4). Passo a passo, com o que quebrou: [OWNER/INSTALACAO-LIMPA.md](OWNER/INSTALACAO-LIMPA.md). O que **não** foi testado de verdade: `claude plugin marketplace add/install` (precisa da conta e da rede do GitHub; só o ensaio `--dry-run`).
 

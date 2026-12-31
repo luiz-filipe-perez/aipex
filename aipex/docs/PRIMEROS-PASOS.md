@@ -22,7 +22,7 @@ Para quien nunca ha visto AIPEx. Lleva unos 10 minutos. English: [GETTING-STARTE
 
 ## 1. Qué necesitas
 
-- Probado en Linux. macOS debería funcionar, pero no se ha probado. Windows: consulta las notas de la release.
+- Probado en Linux. macOS debería funcionar, pero no se ha probado. Windows: la suite de pruebas pasa en Windows; algunas funciones no están disponibles allí (consulta las [notas de la 1.0.0](../CHANGELOG.md)).
 - **Node 18 o más nuevo** y **git**. Compruébalo: `node --version` y `git --version`.
 - Al menos un asistente instalado (Claude Code, Codex o Gemini CLI) si quieres usarlo de verdad. Para solo conocerlo, no hace falta.
 
@@ -172,6 +172,6 @@ Quita solo lo que se añadió: los bloques gestionados (un `AGENTS.md` que solo 
 
 ## 11. Probado en
 
-**Probado en: 2026-12-09, Linux (Ubuntu 24.04 en WSL2), Node v18.20.8 (el mínimo) y v24.16.0**, con `AIPEX_LANG=es` y una carpeta de usuario descartable: cada comando de este texto produjo los mensajes en español que aquí se citan (instalar con `--dry-run`, `migrate`, `status` antes y después del `init`, `init` sin terminal, un error de uso, un mensaje de aprobación). Probado en Linux. macOS debería funcionar, pero no se ha probado. Windows: consulta las notas de la release. Si algo difiere, abre un issue. Lo que **no** se probó de verdad: `claude plugin marketplace add/install` (necesita tu cuenta y la red de GitHub; solo el ensayo `--dry-run`).
+**Probado en: 2026-12-09, Linux (Ubuntu 24.04 en WSL2), Node v18.20.8 (el mínimo) y v24.16.0**, con `AIPEX_LANG=es` y una carpeta de usuario descartable: cada comando de este texto produjo los mensajes en español que aquí se citan (instalar con `--dry-run`, `migrate`, `status` antes y después del `init`, `init` sin terminal, un error de uso, un mensaje de aprobación). Probado en Linux. macOS debería funcionar, pero no se ha probado. Windows: la suite de pruebas pasa en Windows; algunas funciones no están disponibles allí (consulta las [notas de la 1.0.0](../CHANGELOG.md)). Si algo difiere, abre un issue. Lo que **no** se probó de verdad: `claude plugin marketplace add/install` (necesita tu cuenta y la red de GitHub; solo el ensayo `--dry-run`).
 
 Los mismos pasos, con lo que se rompió en la primera prueba, están en el [GUIA-INICIO.md](GUIA-INICIO.md) (portugués) y en [OWNER/INSTALACAO-LIMPA.md](OWNER/INSTALACAO-LIMPA.md). Lo que aún confunde (defectos de producto) está en [ATRITOS.md](ATRITOS.md).
