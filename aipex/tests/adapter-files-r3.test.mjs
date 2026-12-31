@@ -5,10 +5,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { AdapterFileError, installJsonItem, installOwnedFile, removeJsonItem, removeOwnedFile } from "../scripts/lib/adapter-files.mjs";
 import { acquireLock } from "../scripts/lib/safe-fs.mjs";
 import { stateDir } from "../scripts/lib/paths.mjs";
+import { skipWin } from './_platform.mjs';
+const WHY_MODE = 'Windows ignores POSIX permission bits, so the failure cannot be provoked there';
 
 const LIB = fileURLToPath(new URL("../scripts/lib/adapter-files.mjs", import.meta.url));
 const made = [];
@@ -39,7 +41,7 @@ const crashes = (fn) => assert.throws(fn, (e) => e.crash === true);
 
 test("R3 four processes installing at the same instant lose no item and leave no file outside the manifest (20 rounds)", async () => {
   const root = ws(); const child = path.join(root, "child.mjs");
-  fs.writeFileSync(child, `const [LIB, w, kind, i, t] = process.argv.slice(2); const A = await import(LIB); while (Date.now() < +t) {}
+  fs.writeFileSync(child, `const [LIB, w, kind, i, t] = process.argv.slice(2); const A = await import((await import("node:url")).pathToFileURL(LIB).href); while (Date.now() < +t) {}
 try { if (kind === "item") A.installJsonItem(w, ".codex/hooks.json", { id: "i" + i, at: ["hooks","PreToolUse"], item: { matcher: "m" + i, hooks: [{ type: "command", command: "aipex-guard " + i }] } });
 else A.installOwnedFile(w, ".codex/agents/aipex-" + i + ".toml", "n = " + i + "\\n"); } catch (e) { console.log("ERR " + (e.kind || e.code) + " " + e.message.slice(0, 120)); process.exitCode = 3; }`);
   for (let t = 0; t < 20; t++) {
@@ -121,7 +123,7 @@ for (const phase of PHASES) {
 
 test("R3 a process that really dies mid-install leaves a lock a later run recovers from", () => {
   const w = ws(); const child = path.join(ws(), "die.mjs");
-  fs.writeFileSync(child, `import { installJsonItem } from ${JSON.stringify(LIB)};
+  fs.writeFileSync(child, `import { installJsonItem } from ${JSON.stringify(pathToFileURL(LIB).href)};
 installJsonItem(${JSON.stringify(w)}, ".codex/hooks.json", { id: "g", at: ["hooks","PreToolUse"], item: { command: "aipex g" } }, { onStep: (s) => { if (s === "written") process.exit(9); } });`);
   assert.equal(spawnSync(process.execPath, [child]).status, 9);
   assert.ok(fs.existsSync(path.join(stateDir(w), "native-ownership.lock")), "the dead process left its lock");
@@ -192,7 +194,7 @@ test("R3 refuses a .git component at any depth", () => {
   assert.deepEqual(fs.readdirSync(w), []);
 });
 
-test("R3 safe-fs failures become AdapterFileError naming the file in en/pt/es", { skip: process.getuid?.() === 0 && "root ignores permissions" }, () => {
+test("R3 safe-fs failures become AdapterFileError naming the file in en/pt/es", { skip: (process.getuid?.() === 0 && "root ignores permissions") || skipWin(WHY_MODE) }, () => {
   const w = ws(); fs.mkdirSync(path.join(w, ".codex")); fs.chmodSync(path.join(w, ".codex"), 0o500);
   for (const fn of [() => installOwnedFile(w, ".codex/agents/aipex-a.toml", "x\n"), () => installJsonItem(w, REL, hook("aipex g"))]) {
     assert.throws(fn, (e) => e instanceof AdapterFileError && e.kind === "io" && ["en", "pt", "es"].every((l) => /\.codex\//.test(e.messages[l]) && /EACCES/.test(e.messages[l])));

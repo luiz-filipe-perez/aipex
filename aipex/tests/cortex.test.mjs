@@ -18,6 +18,7 @@ import { usageOf } from '../scripts/lib/ledger-core.mjs';
 import { run as resolveRun } from '../scripts/lib/resolve-core.mjs';
 import { term } from '../scripts/lib/config-i18n.mjs';
 import { CORTEX_ROLE, loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
+import { WIN } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TREE = [{ id: 'm1', role: 'manager' }, { id: 'l1', role: 'leader', superior: 'm1' }, { id: 'l2', role: 'leader', superior: 'm1' }, { id: 'w1', role: 'worker', superior: 'l1' }];
@@ -848,7 +849,7 @@ test('A24: install.mjs dispatches cortex as a subprocess', () => {
 
 test('A15: the CLI runs from a copy in a folder with space, quote and percent in its name', () => {
   const s = world({ roles: [] });
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex a"b%25c '));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), WIN ? 'aipex a b%25c ' : 'aipex a"b%25c '));
   const copy = path.join(dir, 'aipex');
   fs.cpSync(ROOT, copy, { recursive: true, filter: (f) => !/[\\/](tests|node_modules|\.git)([\\/]|$)/.test(f) });
   for (const argv of [['install.mjs', 'cortex', 'status', '--json'], [path.join('scripts', 'cortex.mjs'), 'status', '--json']]) {

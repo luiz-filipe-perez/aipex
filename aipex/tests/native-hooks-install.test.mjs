@@ -13,6 +13,7 @@ import { applyNativeHooks, hookStatus, hookStatusLines, folderTrust, hookItems }
 import { ADAPTERS } from '../scripts/lib/harness-adapters.mjs';
 import { removeJsonItem } from '../scripts/lib/adapter-files.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
+import { WIN, sysPath, skipWin } from './_platform.mjs';
 // The runtime path the installer writes carries this tree's own version (a release bump must not break the collision tests).
 const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
@@ -22,7 +23,7 @@ const HOME = real(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-nhi-home-')));
 const BIN = real(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-nhi-bin-')));
 const gitBin = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
 fs.writeFileSync(path.join(BIN, 'git'), `#!/bin/sh\ncase " $* " in *" tag --points-at "*) exit 0;; esac\nexec "${gitBin}" "$@"\n`, { mode: 0o755 });
-Object.assign(process.env, { HOME, USERPROFILE: HOME, AIPEX_HOME: path.join(HOME, '.aipex'), PATH: BIN, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(HOME, 'gitconfig'), AIPEX_NOW: '2026-12-10T12:00:00Z', AIPEX_LANG: 'en' });
+Object.assign(process.env, { HOME, USERPROFILE: HOME, AIPEX_HOME: path.join(HOME, '.aipex'), PATH: WIN ? sysPath() : BIN, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(HOME, 'gitconfig'), AIPEX_NOW: '2026-12-10T12:00:00Z', AIPEX_LANG: 'en' });
 fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, '');
 
 const made = [];
@@ -77,7 +78,7 @@ test('install writes both hook items per harness, rendered with a shell runtime 
   }
 });
 
-test('the hook runtime path expands in a shell and reaches the installed script (no tilde inside double quotes)', () => {
+test('the hook runtime path expands in a shell and reaches the installed script (no tilde inside double quotes)', { skip: skipWin('the command uses POSIX shell expansion; how Windows harness shells read it is not verified') }, () => {
   const d = ws(); run(args(d, 'codex'), q().log);
   const cmd = JSON.parse(read(d, FILE.codex)).hooks.SessionStart[0].hooks[0].command;
   const r = spawnSync('/bin/sh', ['-c', cmd.replace(/^node /, 'test -f ').replace(/ session-start$/, '')], { env: { ...process.env } });
@@ -216,7 +217,7 @@ test('status of installed hooks: one line per harness, trust read from the harne
   let s = hookStatus(d, env);
   assert.deepEqual(s.map((x) => [x.harness, x.trust, x.sessionStart, x.preTool]), [['codex', 'not-trusted', 'not-proven', 'not-proven'], ['gemini', 'not-trusted', 'live', 'not-proven']]);
   fs.writeFileSync(path.join(env.HOME, '.gemini', 'trustedFolders.json'), JSON.stringify({ [d]: 'TRUST_FOLDER' }));
-  fs.writeFileSync(path.join(env.HOME, '.codex', 'config.toml'), `[projects."${d}"]\ntrust_level = "trusted"\n`);
+  fs.writeFileSync(path.join(env.HOME, '.codex', 'config.toml'), `[projects.'${d}']\ntrust_level = "trusted"\n`);
   s = hookStatus(d, env);
   assert.deepEqual(s.map((x) => x.trust), ['trusted', 'trusted']);
   assert.match(hookStatusLines(s, 'en')[0], /^codex: native hooks installed, not proven live; folder trusted; Codex still asks you to review each hook\.$/);

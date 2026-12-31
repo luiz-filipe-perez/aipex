@@ -126,7 +126,7 @@ test("B1: a global core.hooksPath is never written, install or uninstall; the li
   fs.mkdirSync(global, { recursive: true });
   const orig = "#!/bin/sh\necho global\nexit 0\n";
   fs.writeFileSync(path.join(global, "pre-commit"), orig);
-  fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[core]\n\thooksPath = ${global}\n`);
+  fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[core]\n\thooksPath = ${global.replaceAll('\\', '/')}\n`);
   try {
     const { l, log } = q();
     run(["--workspace", d, "--harness", "codex", "--lang", "en"], log);

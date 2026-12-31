@@ -9,7 +9,7 @@ export function setup(files = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-cfg-'));
   const ws = path.join(root, 'ws');
   fs.mkdirSync(aipeDir(ws), { recursive: true });
-  const env = { AIPEX_HOME: path.join(root, 'home'), HOME: path.join(root, 'h') };
+  const env = { AIPEX_HOME: path.join(root, 'home'), HOME: path.join(root, 'h'), USERPROFILE: path.join(root, 'h') };
   for (const [k, v] of Object.entries(files)) {
     const [layer, name] = k.split(':');
     const f = layer === 'ws' ? wsPath(ws, name) : userPath(env, name);

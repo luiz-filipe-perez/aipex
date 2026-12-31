@@ -10,6 +10,7 @@ import { acquireLock, lockIsStale, lockGuardPath, processStart, LIVE_LOCK_MAX_AG
 import { wsPath } from '../scripts/lib/paths.mjs';
 import { isolatedEnv } from './fixtures/agentistics/env.mjs';
 import { world, run as runCortex } from './fixtures/cortex/fixture.mjs';
+import { fileURLToPath } from 'node:url';
 
 function setup() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-lock-'));
@@ -172,7 +173,7 @@ const liveHolder = () => JSON.stringify({ pid: process.pid, host: os.hostname(),
 const liveAge = processStart(process.pid) ? 24 * 3600e3 : LIVE_LOCK_MAX_AGE_MS / 2;
 
 test('lock: handoff and cortex use the protocol: a live old lock exits 9 and is kept, a crashed one is broken', () => {
-  const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-lock-ws-'));
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-lock-home-'));
   fs.mkdirSync(path.join(ws, '.aipe'));
@@ -242,7 +243,7 @@ test('lock: a live breaker\'s guard is waited on; a guard left by a crashed brea
 test('lock: 10 processes contending, some crashing with the lock held: never two inside, every turn counted', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-lock-stress-'));
   fs.writeFileSync(path.join(dir, 'count'), '0');
-  const worker = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures', 'lock', 'stress-worker.mjs');
+  const worker = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'lock', 'stress-worker.mjs');
   const W = 10;
   const codes = await Promise.all(Array.from({ length: W }, () => new Promise((resolve) => {
     spawn(process.execPath, [worker, dir, '60', '2'], { stdio: 'inherit' }).on('exit', resolve);

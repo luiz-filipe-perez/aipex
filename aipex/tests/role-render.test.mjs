@@ -12,6 +12,7 @@ import { ADAPTERS } from '../scripts/lib/harness-adapters.mjs';
 import { CAP, frontMatter, lineCount } from '../scripts/lib/budget-core.mjs';
 import { neutralRoles, routeRole, renderGeminiAgent, renderCodexAgent, planNative, agentGate, splitFront } from '../scripts/lib/role-render.mjs';
 import { applyNativeRoles, shippedSources, planLines } from '../scripts/lib/native-roles.mjs';
+import { WIN, sysPath } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const real = (p) => fs.realpathSync(p);
@@ -25,7 +26,7 @@ function walk(base, rel = '') {
   const p = path.join(base, rel);
   if (!fs.existsSync(p)) return [];
   if (!fs.statSync(p).isDirectory()) return [`${rel}\0${fs.readFileSync(p).toString('base64')}`];
-  return fs.readdirSync(p).sort().flatMap((n) => walk(base, path.join(rel, n)));
+  return fs.readdirSync(p).sort().flatMap((n) => walk(base, rel ? `${rel}/${n}` : n)); // '/' on every platform
 }
 const names = (base) => walk(base).map((x) => x.split('\0')[0]);
 
@@ -215,7 +216,7 @@ test('real installer in a throwaway HOME, for claude-free harnesses: install, in
   const home = tmp('aipex-rr-home-'); const bin = tmp('aipex-rr-bin-');
   const git = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
   fs.symlinkSync(git, path.join(bin, 'git'));
-  const env = { HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), PATH: `${bin}:${path.dirname(process.execPath)}`, AIPEX_LANG: 'pt', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig') };
+  const env = { HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), PATH: [bin, path.dirname(process.execPath), ...(WIN ? [sysPath()] : [])].join(path.delimiter), AIPEX_LANG: 'pt', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
   const ws = tmp('aipex-rr-ws-');
   fs.mkdirSync(path.join(ws, '.aipe'));
@@ -245,7 +246,7 @@ test('real installer in a throwaway HOME, for claude-free harnesses: install, in
 function rig(lang = 'en') {
   const home = tmp('aipex-r2-home-'); const bin = tmp('aipex-r2-bin-');
   fs.symlinkSync(spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim(), path.join(bin, 'git'));
-  const env = { HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), PATH: `${bin}:${path.dirname(process.execPath)}`, AIPEX_LANG: lang, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig') };
+  const env = { HOME: home, USERPROFILE: home, AIPEX_HOME: path.join(home, '.aipex'), PATH: [bin, path.dirname(process.execPath), ...(WIN ? [sysPath()] : [])].join(path.delimiter), AIPEX_LANG: lang, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig') };
   fs.writeFileSync(env.GIT_CONFIG_GLOBAL, '');
   const ws = tmp('aipex-r2-ws-');
   fs.mkdirSync(path.join(ws, '.aipe'));

@@ -9,10 +9,11 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cli } from '../scripts/adopt.mjs';
 import { encodePath, buildPlan } from '../scripts/lib/adopt-core.mjs';
+import { sysPath } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GITENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-const PATH = '/usr/local/bin:/usr/bin:/bin';
+const PATH = sysPath();
 const git = (cwd, ...a) => { const r = spawnSync('git', ['-C', cwd, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'init.defaultBranch=main', ...a], { encoding: 'utf8', env: { PATH, ...GITENV } }); assert.equal(r.status, 0, `${a.join(' ')}: ${r.stderr}`); return r.stdout; };
 
 /** Hash of a tree: names, file bytes, link targets. `skip(rel)` leaves things out. */

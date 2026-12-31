@@ -17,6 +17,9 @@ import { installJsonItem, installOwnedFile, removeJsonItem, removeOwnedFile } fr
 import { cli as routeCli } from "../scripts/route.mjs";
 import { run as resolveRun } from "../scripts/lib/resolve-core.mjs";
 import { setup } from "./config-fixture.mjs";
+import { skipWin, WIN, sysPath } from './_platform.mjs';
+const WHY_GOLDEN = 'the golden hashes were taken on POSIX paths; Windows writes other separators into the same files';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const GOLDEN = path.join(ROOT, "tests", "fixtures", "harness-golden.json");
@@ -32,7 +35,7 @@ const gitBin = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).s
 const gitShim = path.join(BIN, "git");
 fs.writeFileSync(gitShim, `#!/bin/sh\ncase " $* " in *" tag --points-at "*) exit 0;; esac\nexec "${gitBin}" "$@"\n`, { mode: 0o755 });
 Object.assign(process.env, {
-  HOME, USERPROFILE: HOME, AIPEX_HOME: path.join(HOME, ".aipex"), PATH: BIN,
+  HOME, USERPROFILE: HOME, AIPEX_HOME: path.join(HOME, ".aipex"), PATH: WIN ? sysPath() : BIN,
   GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: path.join(HOME, "gitconfig"), AIPEX_NOW: "2026-11-24T12:00:00Z", AIPEX_LANG: "en",
 });
 fs.writeFileSync(process.env.GIT_CONFIG_GLOBAL, "");
@@ -55,7 +58,7 @@ function walk(base, rel = "") {
   const p = path.join(base, rel);
   if (!fs.existsSync(p)) return [];
   if (!fs.statSync(p).isDirectory()) return [rel];
-  return fs.readdirSync(p).sort().flatMap((n) => walk(base, path.join(rel, n)));
+  return fs.readdirSync(p).sort().flatMap((n) => walk(base, rel ? `${rel}/${n}` : n));
 }
 const norm = (text, ws) => text
   .replace(/("path": "\.aipex\/workspace\.json",\s*"kind": "created",\s*"sha256": ")[0-9a-f]{64}/g, "$1<random>")
@@ -354,7 +357,7 @@ for (const h of NAMES) {
 
 // ---- golden: install output per harness, taken on the code before the table dispatch ---------------------------------------
 
-test("slice 9 golden: files written per harness (and the log) match the output taken before the refactor", () => {
+test("slice 9 golden: files written per harness (and the log) match the output taken before the refactor", { skip: skipWin(WHY_GOLDEN) }, () => {
   const got = {};
   for (const h of ["claude", "codex", "gemini", "claude,codex,gemini"]) {
     wipeHome();
@@ -374,7 +377,7 @@ test("slice 9 golden: files written per harness (and the log) match the output t
   assert.deepEqual(got, JSON.parse(fs.readFileSync(GOLDEN, "utf8")));
 });
 
-test("slice 9 golden is independent of the checkout: a release tag on HEAD changes gitOrigin, not the golden's git", () => {
+test("slice 9 golden is independent of the checkout: a release tag on HEAD changes gitOrigin, not the golden's git", { skip: skipWin(WHY_SH) }, () => {
   // A throwaway repository whose HEAD carries an aipex-v* tag: the real git reports `tag`, the golden's git (the shim) reports a plain checkout.
   const repo = real(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-hc-tagged-")));
   const g = (...a) => spawnSync(gitBin, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...a], { encoding: "utf8" });

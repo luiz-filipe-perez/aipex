@@ -136,7 +136,7 @@ test('writes only the user layer, journal first: one change id, via pause, why i
 
 test('workspace and session layers still cannot set pause', () => {
   const s = mk();
-  fs.mkdirSync(wsPath(s.ws, 'policy').replace(/[^/]+$/, ''), { recursive: true });
+  fs.mkdirSync(path.dirname(wsPath(s.ws, 'policy')), { recursive: true });
   fs.writeFileSync(wsPath(s.ws, 'policy'), JSON.stringify({ pause: true }));
   const e = loadEffectiveConfig({ workspace: s.ws, env: s.env, now: Date.parse('2026-11-24T14:05:00Z') });
   assert.equal(e.effective.policy.pause, false);

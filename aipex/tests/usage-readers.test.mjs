@@ -12,6 +12,8 @@ import { cli as limits } from '../scripts/limits.mjs';
 import { cli as doctor } from '../scripts/doctor.mjs';
 import { loadEffectiveConfig } from '../scripts/lib/config-core.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
 const NOW = '2026-11-25T12:00:00Z';
 const NOW_MS = Date.parse(NOW);
@@ -74,7 +76,7 @@ test('X6: cleanEnv strips secrets, tokens, keys and AIPEX_* except AIPEX_HOME', 
   assert.deepEqual(Object.keys(filtered).sort(), ['AIPEX_HOME', 'HOME', 'PATH']);
 });
 
-test('X2, X5, X6, X8, X11, X12, X14: limits probe with shipped/override readers, allowlisted env, timeout, networkByCli', () => {
+test('X2, X5, X6, X8, X11, X12, X14: limits probe with shipped/override readers, allowlisted env, timeout, networkByCli', { skip: skipWin(WHY_SH) }, () => {
   const s = setup({ 'user:accounts': ACCOUNTS_ONE });
   const binDir = path.join(s.root, 'bin');
   fs.mkdirSync(binDir);

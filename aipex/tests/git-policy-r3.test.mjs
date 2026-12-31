@@ -8,6 +8,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { unquotePath, addedLines } from '../scripts/lib/git-push.mjs';
 import { world, PUSH_ON, FAKE } from './_git-world.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_NAME = 'Windows does not allow these characters in a file name';
 
 const out = (r) => `${r.stdout}${r.stderr}`;
 const push = (w, ...a) => w.run(['push', ...a]);
@@ -74,7 +76,7 @@ test('D4-r3: with pushPolicy on and trailers turned off afterwards, trailers alr
   assert.ok(!/t-123|session-secret-id/.test(out(r)));
 });
 
-test('P-a: a path with a quote or a backslash is unquoted, so allow.paths matches it', () => {
+test('P-a: a path with a quote or a backslash is unquoted, so allow.paths matches it', { skip: skipWin(WHY_NAME) }, () => {
   assert.equal(unquotePath('"b/x\\"y.md"'), 'b/x"y.md');
   assert.equal(unquotePath('"b/x\\\\y.md"'), 'b/x\\y.md');
   assert.equal(unquotePath('"b/t\\303\\251.md"'), 'b/té.md');

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '.github', 'workflows', 'aipex-upstream-watch.yml');
-const text = fs.readFileSync(file, 'utf8');
+const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
 const code = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
 
 test('W1: runs only outside AIPe and on a schedule', () => {

@@ -9,6 +9,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { sysPath } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NEW = path.join(ROOT, 'install.mjs');
@@ -39,7 +40,7 @@ function world() {
   for (const d of [home, bin, path.join(ws, '.aipe')]) fs.mkdirSync(d, { recursive: true });
   fs.symlinkSync(process.execPath, path.join(bin, 'node'));
   const env = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: '', AIPEX_LANG: 'en', XDG_CONFIG_HOME: path.join(tmp, 'xdg'),
-    GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1', PATH: `${bin}:/usr/bin:/bin` };
+    GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1', PATH: [bin, sysPath('/usr/bin:/bin')].join(path.delimiter) };
   delete env.AGENTOP_MANAGED_ID; delete env.AIPEX_WORKSPACE; delete env.AIPEX_REEXEC; delete env.AIPEX_REPO_URL;
   const run = (script, args = [], extra = {}) => {
     const r = spawnSync(process.execPath, [script, ...args], { cwd: ws, env: { ...env, ...extra }, encoding: 'utf8' });

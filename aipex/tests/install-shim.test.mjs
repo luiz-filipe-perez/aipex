@@ -7,6 +7,8 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { run } from "../install.mjs";
+import { skipWin } from './_platform.mjs';
+const WHY_SHIM = 'Windows has no aipex shim (the installer says so): the person runs node install.mjs';
 
 const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "install.mjs");
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -26,7 +28,7 @@ function sandbox(bin = "bin dir's") {
   return { home, ws, binDir, shim: path.join(binDir, "aipex"), env, go };
 }
 
-test("--install writes an executable shim that runs install.mjs; second run unchanged", () => {
+test("--install writes an executable shim that runs install.mjs; second run unchanged", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   const r = s.go(["--install"], "/usr/bin:/bin");
   assert.equal(r.code, 0);
@@ -37,7 +39,7 @@ test("--install writes an executable shim that runs install.mjs; second run unch
   assert.match(s.go(["--install"], "/usr/bin:/bin").out, /shim: unchanged/);
 });
 
-test("PATH: ok when bin dir is on PATH, missing (with the export line) otherwise; empty PATH is missing", () => {
+test("PATH: ok when bin dir is on PATH, missing (with the export line) otherwise; empty PATH is missing", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   assert.match(s.go(["--install"], `/usr/bin${path.delimiter}${s.binDir}`).out, /PATH: ok/);
   const m = s.go(["--install"], "/usr/bin").out;
@@ -47,7 +49,7 @@ test("PATH: ok when bin dir is on PATH, missing (with the export line) otherwise
   assert.match(s.go(["--install"], `${path.delimiter}rel/path`).out, /PATH: missing/);
 });
 
-test("PATH ok through a symlinked entry", () => {
+test("PATH ok through a symlinked entry", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   fs.mkdirSync(s.binDir, { recursive: true });
   const link = path.join(s.home, "link");
@@ -55,7 +57,7 @@ test("PATH ok through a symlinked entry", () => {
   assert.match(s.go(["--install"], link).out, /PATH: ok/);
 });
 
-test("a foreign file, a symlink and a dangling symlink are never overwritten", () => {
+test("a foreign file, a symlink and a dangling symlink are never overwritten", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   fs.mkdirSync(s.binDir, { recursive: true });
   fs.writeFileSync(s.shim, "#!/bin/sh\necho other\n");
@@ -75,7 +77,7 @@ test("a foreign file, a symlink and a dangling symlink are never overwritten", (
   }
 });
 
-test("--dry-run writes nothing; plain install writes no shim; --uninstall removes only ours, keeps bin dir", () => {
+test("--dry-run writes nothing; plain install writes no shim; --uninstall removes only ours, keeps bin dir", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   s.go(["--install", "--dry-run"]);
   assert.ok(!fs.existsSync(s.binDir));
@@ -96,7 +98,7 @@ test("no shell profile is touched, and --install with --uninstall is a usage err
   assert.equal(r.status, 2);
 });
 
-test("QA r1 B1: only a generated shim is ours; a wrapper with the marker elsewhere is never deleted or overwritten", () => {
+test("QA r1 B1: only a generated shim is ours; a wrapper with the marker elsewhere is never deleted or overwritten", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   fs.mkdirSync(s.binDir, { recursive: true });
   const mine = '#!/bin/sh\n# my wrapper (was: # aipex-shim)\nexec /opt/x "$@"\n';
@@ -107,7 +109,7 @@ test("QA r1 B1: only a generated shim is ours; a wrapper with the marker elsewhe
   assert.equal(fs.readFileSync(s.shim, "utf8"), mine);
 });
 
-test("QA r1 B2: --uninstall without HOME exits 0; --install without HOME or with a relative bin dir fails before writing", () => {
+test("QA r1 B2: --uninstall without HOME exits 0; --install without HOME or with a relative bin dir fails before writing", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   const base = { PATH: process.env.PATH, AIPEX_HOME: path.join(s.home, ".aipex"), AIPEX_LANG: "en" };
   const cli = (env, args) => spawnSync(process.execPath, [INSTALL, "--workspace", s.ws, "--harness", "codex", ...args], { encoding: "utf8", env });
@@ -117,7 +119,7 @@ test("QA r1 B2: --uninstall without HOME exits 0; --install without HOME or with
   assert.equal(cli({ ...base, HOME: "" }, ["--uninstall"]).status, 0);
 });
 
-test("QA r1 N1/N4: broken bin dir warns and exits 0; a non-executable shim of ours is fixed", () => {
+test("QA r1 N1/N4: broken bin dir warns and exits 0; a non-executable shim of ours is fixed", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox();
   fs.mkdirSync(s.home, { recursive: true });
   fs.writeFileSync(s.binDir, "a file, not a dir");
@@ -131,7 +133,7 @@ test("QA r1 N1/N4: broken bin dir warns and exits 0; a non-executable shim of ou
   assert.ok(fs.statSync(s.shim).mode & 0o100);
 });
 
-test("QA r1 N2/N3/N5: HOME with trailing slash, escaped export line, dry-run uninstall text", () => {
+test("QA r1 N2/N3/N5: HOME with trailing slash, escaped export line, dry-run uninstall text", { skip: skipWin(WHY_SHIM) }, () => {
   const s = sandbox('b"i$x`y');
   s.env.HOME = s.home + "/";
   const out = s.go(["--install"], "/usr/bin").out;

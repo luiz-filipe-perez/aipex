@@ -9,6 +9,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { integrationCheck } from '../scripts/lib/integration-check.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_SHIM = 'Windows has no aipex shim (the installer says so): the person runs node install.mjs';
 
 const INSTALL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'install.mjs');
 const made = [];
@@ -30,7 +32,7 @@ const rep = (w, h) => integrationCheck({ ws: w.ws, env: w.env, git: false }).har
 const guard = (w) => fs.existsSync(w.pre) && fs.readFileSync(w.pre, 'utf8').includes('aipex');
 const jf = (w, rel) => path.join(w.ws, rel);
 
-test('(a) codex and gemini installed: uninstalling codex keeps the aipex command, the runtime and the pre-commit; gemini stays complete and its hooks run', () => {
+test('(a) codex and gemini installed: uninstalling codex keeps the aipex command, the runtime and the pre-commit; gemini stays complete and its hooks run', { skip: skipWin(WHY_SHIM) }, () => {
   const w = world();
   first(w, 'codex'); first(w, 'gemini');
   assert.ok(fs.existsSync(w.shim) && guard(w));
@@ -52,7 +54,7 @@ test('(a) codex and gemini installed: uninstalling codex keeps the aipex command
   assert.ok(!fs.existsSync(w.shim) && !guard(w));
 });
 
-test('(b) only codex installed: the same command removes everything, as before', () => {
+test('(b) only codex installed: the same command removes everything, as before', { skip: skipWin(WHY_SHIM) }, () => {
   const w = world();
   first(w, 'codex');
   const r = w.sh('aipex --uninstall --harness codex');
@@ -63,7 +65,7 @@ test('(b) only codex installed: the same command removes everything, as before',
   assert.equal(rep(w, 'codex').state, 'absent');
 });
 
-test('(c) the two printed steps, run through the real shim exactly as printed, reach complete (hook file deleted, and a hook edited)', () => {
+test('(c) the two printed steps, run through the real shim exactly as printed, reach complete (hook file deleted, and a hook edited)', { skip: skipWin(WHY_SHIM) }, () => {
   for (const h of ['codex', 'gemini']) for (const how of ['deleted', 'edited']) {
     const w = world();
     first(w, 'codex'); first(w, 'gemini');
@@ -86,7 +88,7 @@ test('(c) the two printed steps, run through the real shim exactly as printed, r
   }
 });
 
-test('(c2) one harness only, through the real shim: the printed steps (with --keep-shared) still reach complete, and --keep-shared needs --uninstall', () => {
+test('(c2) one harness only, through the real shim: the printed steps (with --keep-shared) still reach complete, and --keep-shared needs --uninstall', { skip: skipWin(WHY_SHIM) }, () => {
   for (const h of ['codex', 'gemini']) {
     const w = world();
     first(w, h);
@@ -104,7 +106,7 @@ test('(c2) one harness only, through the real shim: the printed steps (with --ke
   assert.match(r.stderr, /--keep-shared/);
 });
 
-test('(d) claude (a plugin, nothing in the workspace) + codex: uninstalling codex keeps the aipex command, the runtime, the pin and the guard', () => {
+test('(d) claude (a plugin, nothing in the workspace) + codex: uninstalling codex keeps the aipex command, the runtime, the pin and the guard', { skip: skipWin(WHY_SHIM) }, () => {
   const w = world();
   first(w, 'codex');
   fs.mkdirSync(path.join(w.home, '.claude'), { recursive: true });
@@ -122,7 +124,7 @@ test('(d) claude (a plugin, nothing in the workspace) + codex: uninstalling code
   assert.ok(!fs.existsSync(w.shim) && !guard(w));
 });
 
-test('(e) --keep-shared on the last harness says it was the flag, in en, pt and es; the es usage error is Spanish', () => {
+test('(e) --keep-shared on the last harness says it was the flag, in en, pt and es; the es usage error is Spanish', { skip: skipWin(WHY_SHIM) }, () => {
   const want = { en: /because --keep-shared asked for it/, pt: /porque --keep-shared pediu/, es: /porque --keep-shared lo pidió/ };
   for (const lang of ['en', 'pt', 'es']) {
     const w = world();

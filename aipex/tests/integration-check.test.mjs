@@ -12,6 +12,8 @@ import { integrationLines, nextText } from '../scripts/lib/integration-i18n.mjs'
 import { folderTrust } from '../scripts/lib/native-hooks.mjs';
 import { cli as doctorCli } from '../scripts/doctor.mjs';
 import { cli as statusCli } from '../scripts/status.mjs';
+import { skipWin, WIN } from './_platform.mjs';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const made = [];
@@ -43,7 +45,14 @@ test('absent: nothing installed and no CLI is a skip, never a failure (exit 0, n
   assert.match(r.out, /CLI not found \(skipped\)/);
 });
 
-test('absent harness whose CLI exists gets the install command as its next step, still exit 0', () => {
+test('Windows: a CLI installed as a .cmd shim is found and its version read', { skip: !WIN && 'needs cmd.exe' }, () => {
+  const w = world();
+  fs.writeFileSync(path.join(w.bin, 'gemini.cmd'), '@echo tool 1.2.3\r\n');
+  const rep = integrationCheck({ ws: w.ws, env: { ...process.env, ...w.env, PATH: w.bin, Path: w.bin } });
+  assert.equal(rep.harnesses.gemini.cli.version, 'tool 1.2.3');
+});
+
+test('absent harness whose CLI exists gets the install command as its next step, still exit 0', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ clis: { gemini: VERSION_OK } });
   const rep = integrationCheck({ ws: w.ws, env: w.env });
   assert.equal(rep.harnesses.gemini.cli.version, 'tool 1.2.3');
@@ -51,7 +60,7 @@ test('absent harness whose CLI exists gets the install command as its next step,
   assert.equal(run(doctorCli, ['--integration'], w.env).code, 0);
 });
 
-test('a CLI that hangs is "unknown" after the timeout; one that fails too; neither blocks nor fails', () => {
+test('a CLI that hangs is "unknown" after the timeout; one that fails too; neither blocks nor fails', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ clis: { codex: 'exec sleep 20', gemini: 'exit 3' } });
   const t0 = Date.now();
   const rep = integrationCheck({ ws: w.ws, env: w.env, timeoutMs: 300 });
@@ -62,7 +71,7 @@ test('a CLI that hangs is "unknown" after the timeout; one that fails too; neith
   assert.match(integrationLines(rep, 'en').join('\n'), /CLI version unknown/);
 });
 
-test('the CLI version line never carries a path', () => {
+test('the CLI version line never carries a path', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ clis: { codex: 'echo "codex 9.9 at /home/someone/.codex/bin/codex"' } });
   const v = integrationCheck({ ws: w.ws, env: w.env }).harnesses.codex.cli.version;
   assert.ok(!v.includes('/home'), v);
@@ -89,7 +98,7 @@ test('complete but folder not trusted, then trusted: trust is only read, and "no
   assert.equal(run(doctorCli, ['--integration'], w.env).code, 0, 'a missing trust is advisory');
   assert.match(run(doctorCli, ['--integration'], w.env).out, /Codex yourself|trust/);
   fs.mkdirSync(path.join(w.home, '.codex'), { recursive: true });
-  fs.writeFileSync(path.join(w.home, '.codex', 'config.toml'), `[projects."${w.ws}"]\ntrust_level = "trusted"\n`);
+  fs.writeFileSync(path.join(w.home, '.codex', 'config.toml'), `[projects.'${w.ws}']\ntrust_level = "trusted"\n`);
   c = integrationCheck({ ws: w.ws, env: w.env }).harnesses.codex;
   assert.equal(c.hooks.trust, 'trusted');
   assert.ok(!c.next.some((n) => n.manual));
@@ -99,7 +108,7 @@ test('complete but folder not trusted, then trusted: trust is only read, and "no
 test('a trust file that is a symlink to a regular file counts (stat, not lstat); a dangling link is unknown, not "not trusted"', () => {
   const w = world();
   fs.mkdirSync(path.join(w.home, '.codex'));
-  fs.writeFileSync(path.join(w.base, 'real.toml'), `[projects."${w.ws}"]\ntrust_level = "trusted"\n`);
+  fs.writeFileSync(path.join(w.base, 'real.toml'), `[projects.'${w.ws}']\ntrust_level = "trusted"\n`);
   fs.symlinkSync(path.join(w.base, 'real.toml'), path.join(w.home, '.codex', 'config.toml'));
   assert.equal(folderTrust('codex', w.ws, w.home), 'trusted');
   fs.rmSync(path.join(w.base, 'real.toml'));
@@ -121,7 +130,7 @@ test('malformed: one marker alone, and a hooks file that is not JSON, both need 
   assert.equal(rb.state, 'malformed');
 });
 
-test('complete: a full gemini install reports instructions, hooks, trust, roles and skills; exit 0', () => {
+test('complete: a full gemini install reports instructions, hooks, trust, roles and skills; exit 0', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ clis: { gemini: VERSION_OK } });
   install(w, 'gemini');
   const g = integrationCheck({ ws: w.ws, env: w.env }).harnesses.gemini;
@@ -184,7 +193,7 @@ test('three languages: every state line differs and none is empty', () => {
   assert.match(pt.join('\n'), /Integração/); assert.match(es.join('\n'), /Integración/);
 });
 
-test('status and doctor agree: status --json integration equals doctor --integration --json (same source), and status prints the line', () => {
+test('status and doctor agree: status --json integration equals doctor --integration --json (same source), and status prints the line', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ clis: { gemini: VERSION_OK } });
   install(w, 'gemini');
   const s = JSON.parse(run(statusCli, ['--no-probe', '--json'], w.env).out).data.integration;
@@ -218,7 +227,7 @@ const HOOKS = { codex: '.codex/hooks.json', gemini: '.gemini/settings.json' };
 const edit = (w, rel, fn) => { const f = path.join(w.ws, rel); const j = JSON.parse(fs.readFileSync(f, 'utf8')); fn(j); fs.writeFileSync(f, `${JSON.stringify(j, null, 2)}\n`); };
 const repaired = (w, h) => { const x = of(w, h); assert.equal(x.state, 'complete', JSON.stringify(x)); assert.equal(x.hooks.state, 'installed'); assert.equal(run(doctorCli, ['--integration'], w.env).code, 0); };
 
-test('every suggested command exists: the install command of each harness is accepted by the installer', () => {
+test('every suggested command exists: the install command of each harness is accepted by the installer', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ clis: { claude: VERSION_OK, codex: VERSION_OK, gemini: VERSION_OK } });
   for (const h of Object.values(integrationCheck({ ws: w.ws, env: w.env }).harnesses)) {
     const r = sh(w, `${h.next[0].cmd} --dry-run`);
@@ -293,7 +302,7 @@ test('malformed: the manual step names the file relative to the workspace, in th
 test('an unreadable ownership record is malformed, and the step names it', () => {
   const w = world();
   install(w, 'gemini');
-  const where = spawnSync('find', [w.ws, '-name', 'native-ownership.json'], { encoding: 'utf8' }).stdout.trim();
+  const where = path.join(w.ws, fs.readdirSync(w.ws, { recursive: true }).find((f) => path.basename(f) === 'native-ownership.json'));
   fs.writeFileSync(where, '{ nope');
   const x = of(w, 'gemini');
   assert.deepEqual([x.state, x.next[0].id, x.next[0].files], ['malformed', 'MANIFEST', [path.relative(w.ws, where)]]);
@@ -323,7 +332,7 @@ test('a person\'s own broken hooks file with nothing of AIPEx is not an AIPEx pr
   assert.equal(of(w, 'gemini').state, 'absent');
 });
 
-test('one time limit for doctor and status: a CLI that takes about 2.4 s reads the same in both', () => {
+test('one time limit for doctor and status: a CLI that takes about 2.4 s reads the same in both', { skip: skipWin(WHY_SH) }, () => {
   assert.equal(VERSION_TIMEOUT_MS, 3000);
   const w = world({ clis: { gemini: 'sleep 2.4; echo "tool 1.2.3"' } });
   install(w, 'gemini');
@@ -334,7 +343,7 @@ test('one time limit for doctor and status: a CLI that takes about 2.4 s reads t
   assert.deepEqual(s, JSON.parse(run(doctorCli, ['--integration', '--json'], env).out).data.integration);
 });
 
-test('the version line is redacted: no user name, token, e-mail, escape or control character', () => {
+test('the version line is redacted: no user name, token, e-mail, escape or control character', { skip: skipWin(WHY_SH) }, () => {
   const env = { HOME: '/srv/people/zelda-q', USER: 'zelda-q' };
   const token = `ghp_${'a1'.repeat(12)}`;
   const out = cleanVersion(`\x1b]0;title\x07\x1b[31mtool 1.0\x1b[0m for zelda-q token=${token} me@example.test /srv/people/zelda-q/x\x07\r\n`, env);
@@ -421,7 +430,7 @@ test('the version line also redacts password: x', () => {
   }
 });
 
-test('AIPEX_VERSION_TIMEOUT_MS only raises the limit: a 2.4 s CLI reads ok in doctor and status; a 6 s one is unknown in both at the default', () => {
+test('AIPEX_VERSION_TIMEOUT_MS only raises the limit: a 2.4 s CLI reads ok in doctor and status; a 6 s one is unknown in both at the default', { skip: skipWin(WHY_SH) }, () => {
   const slow = world({ clis: { gemini: 'sleep 2.4; echo "tool 1.2.3"' } });
   install(slow, 'gemini');
   const env = { ...slow.env, AIPEX_VERSION_TIMEOUT_MS: '8000' };

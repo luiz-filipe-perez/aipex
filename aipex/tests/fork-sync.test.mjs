@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { proposeSync, listCandidates, checkPatchPrivacy, cli } from '../scripts/fork-sync.mjs';
+import { WIN } from './_platform.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const GUARD = "github.repository == 'blpsoares/aipe' && ";
@@ -225,7 +226,7 @@ test('N3/N4: --out is validated before creating branch (missing parent, unwritab
   noBranch();
 
   // Unwritable parent directory (when not running as root)
-  if (process.getuid && process.getuid() !== 0) {
+  if (!WIN && process.getuid && process.getuid() !== 0) { // Windows ignores the folder mode
     const roDir = tmp();
     fs.chmodSync(roDir, 0o555);
     after(() => { try { fs.chmodSync(roDir, 0o755); } catch {} });

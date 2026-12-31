@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MD_BEGIN, MD_END, stripBlock } from '../scripts/lib/blocks.mjs';
+import { sysPath } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(ROOT, '..');
@@ -80,7 +81,7 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     else fs.symlinkSync(process.execPath, path.join(bin, 'node'));
     const env = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: '', AIPEX_LANG: 'en', XDG_CONFIG_HOME: path.join(tmp, 'xdg'),
       GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
-      PATH: process.platform === 'win32' ? bin : `${bin}:/usr/bin:/bin` };
+      PATH: [bin, sysPath('/usr/bin:/bin')].join(path.delimiter) };
     // Also without the preload: the old release must never find the workspace of the session running the test.
     for (const n of ['AGENTOP_MANAGED_ID', 'AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_PLUGIN_ROOT']) delete env[n];
     const aipex = (script, ...args) => {
