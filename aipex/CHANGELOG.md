@@ -6,13 +6,23 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-First stable release, open to testers (to be tagged `aipex-v1.0.0`).
+Nothing yet.
+
+### Breaking / Migration
+
+None.
+
+## [1.0.0] - 2027-01-01
+
+First stable release, open to testers.
 
 - Changed: a correct first install and `init` leave nothing to fix: `aipex status` no longer says `not set up` or points back to `init`, and `aipex doctor` exits 0. With no usage reading yet, `LIMITS_STALE` and `CAPACITY_UNKNOWN` are info, not warnings ([038](specs/038-onboarding-next-step.md) R9-R11).
 - Changed: an old date on the catalog or plan data that ships with AIPEx is info, not a doctor warning; your own catalog or plans still warn when old ([012](specs/012-config-management.md) §8).
 - Changed: `init` offers the assistant you installed for as the default for leadership, instead of the first one in alphabetical order (the installer records it in `~/.aipex/state/installed.json`; older installs get it the next time the installer runs).
 - Fixed: `install.mjs --dry-run` says what it *would* write, copy or delete (en, es, pt), instead of "wrote".
 - Updated: shipped model names for Codex (`gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`) and Gemini CLI (`gemini-3.1-flash-lite`, `gemini-3.5-flash`), still `verified: false`; the Claude Max 20x plan is now Ultra (10 times Pro per week, no 5-hour window), so the router's limits for that plan change.
+- Windows: the suite runs on Windows in CI; the installer finds `.cmd` CLI shims, keeps existing git hooks, reads git paths and Codex trust keys with either separator. Tests that need POSIX (permissions, symlinks, `sh`, `tmux`) are skipped there with the reason; reattaching Agentistics terminals needs `tmux` and is not available on Windows.
+- Tests: the suite no longer inherits the project folder of the session that runs it, and the update-from-the-previous-release test is deterministic.
 - Docs: the README, the three getting-started guides and the repository landing page describe 1.0 as it is (three languages, platforms tested, how to report a problem).
 
 ### Breaking / Migration
