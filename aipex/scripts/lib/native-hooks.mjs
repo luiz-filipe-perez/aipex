@@ -107,7 +107,7 @@ export function folderTrust(harness, ws, home) {
   if (raw === ABSENT) return 'not-trusted';
   const trusted = new Set();
   for (const m of raw.matchAll(/^\s*\[projects\.(?:"((?:[^"\\]|\\.)*)"|'([^']*)')\]\s*\n((?:(?!\s*\[).*\n?)*)/gm)) {
-    if (/^\s*trust_level\s*=\s*["']trusted["']/m.test(m[3])) trusted.add((m[1] ?? m[2]).replace(/\\(.)/g, '$1'));
+    if (/^\s*trust_level\s*=\s*["']trusted["']/m.test(m[3])) trusted.add(m[1] !== undefined ? m[1].replace(/\\(.)/g, '$1') : m[2]); // a literal '…' key has no escapes (Windows paths)
   }
   return ancestors(ws).some((d) => trusted.has(d)) ? 'trusted' : 'not-trusted';
 }
