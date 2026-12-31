@@ -6,11 +6,18 @@ Owner notes and the release checklist: [docs/OWNER/RELEASE-V0.2.0.md](docs/OWNER
 
 ## [Unreleased]
 
-Nothing yet.
+First stable release, open to testers (to be tagged `aipex-v1.0.0`).
+
+- Changed: a correct first install and `init` leave nothing to fix: `aipex status` no longer says `not set up` or points back to `init`, and `aipex doctor` exits 0. With no usage reading yet, `LIMITS_STALE` and `CAPACITY_UNKNOWN` are info, not warnings ([038](specs/038-onboarding-next-step.md) R9-R11).
+- Changed: an old date on the catalog or plan data that ships with AIPEx is info, not a doctor warning; your own catalog or plans still warn when old ([012](specs/012-config-management.md) §8).
+- Changed: `init` offers the assistant you installed for as the default for leadership, instead of the first one in alphabetical order (the installer records it in `~/.aipex/state/installed.json`; older installs get it the next time the installer runs).
+- Fixed: `install.mjs --dry-run` says what it *would* write, copy or delete (en, es, pt), instead of "wrote".
+- Updated: shipped model names for Codex (`gpt-6-luna`, `gpt-6-sol`, `gpt-6-astra`) and Gemini CLI (`gemini-3.1-flash-lite`, `gemini-3.5-flash`), still `verified: false`; the Claude Max 20x plan is now Ultra (10 times Pro per week, no 5-hour window), so the router's limits for that plan change.
+- Docs: the README, the three getting-started guides and the repository landing page describe 1.0 as it is (three languages, platforms tested, how to report a problem).
 
 ### Breaking / Migration
 
-None.
+- If your account was set up as `claude-max-20x`, its capacity is now 10 weekly units with no 5-hour window (the plan was renamed Ultra). Nothing else changes; no state is migrated.
 
 ## [0.5.1] - 2026-12-11
 
