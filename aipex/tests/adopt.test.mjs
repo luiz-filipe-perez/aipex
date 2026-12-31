@@ -255,7 +255,7 @@ test('R5 worktrees INSIDE the folder are repaired too: they work and survive a p
     for (const n of ['wt1', 'wt2']) {
       const w = path.join(f.to, 'repo-a', '.worktrees', n);
       assert.equal(gitOk(w, 'status', '--porcelain').status, 0, n);
-      assert.ok(fs.readFileSync(path.join(w, '.git'), 'utf8').includes(f.to), n);
+      assert.ok(native(fs.readFileSync(path.join(w, '.git'), 'utf8')).includes(f.to), n);
     }
     const pr = gitOk(path.join(f.to, 'repo-a'), 'worktree', 'prune', '-n', '-v');
     assert.equal(`${pr.stdout}${pr.stderr}`.trim(), '', 'a prune would erase worktree metadata');
