@@ -181,11 +181,20 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
       assert.ok(c.code === 0 || (args[0] === 'doctor' && c.code === 4 && !/\berror\b/i.test(c.out.replace(/0 errors?/gi, ''))), `aipex ${args.join(' ')} -> ${c.code}: ${c.out}`);
     }
 
-    // (c) installing again changes nothing, files or bytes.
-    const once = { home: snap(home), ws: snap(ws, (rel) => rel.startsWith('.git/')) };
-    r = aipex(NEW, '--harness', 'codex', '--workspace', ws);
-    assert.equal(r.code, 0, r.out);
-    assert.deepEqual({ home: snap(home), ws: snap(ws, (rel) => rel.startsWith('.git/')) }, once, 'a second install changed something');
+    // (c) installing again changes nothing, files or bytes. The runtime manifest records the checkout's commit, so a commit made in
+    // this repository while the test runs changes it for a good reason: in that case only, both installs are done again.
+    const headNow = () => git('rev-parse', 'HEAD').stdout.trim();
+    for (let attempt = 1; ; attempt++) {
+      const head = headNow();
+      r = aipex(NEW, '--harness', 'codex', '--workspace', ws);
+      assert.equal(r.code, 0, r.out);
+      const once = { home: snap(home), ws: snap(ws, (rel) => rel.startsWith('.git/')) };
+      r = aipex(NEW, '--harness', 'codex', '--workspace', ws);
+      assert.equal(r.code, 0, r.out);
+      if (headNow() !== head && attempt < 3) continue;
+      assert.deepEqual({ home: snap(home), ws: snap(ws, (rel) => rel.startsWith('.git/')) }, once, 'a second install changed something');
+      break;
+    }
 
     // (d) Spec 044 F2: the update left a backup of the old state (hashes as they were), kept the old runtime, and can be undone.
     const bdir = path.join(home, '.aipex', 'backups');
