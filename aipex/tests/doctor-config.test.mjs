@@ -143,7 +143,7 @@ test('CLOCK_SKEW: positive when clock is >5m behind recorded timestamp, negative
     at: '2026-12-04T12:00:00Z', layer: 'user', key: 'policy.profile',
     from: 'balanced', to: 'frugal',
   };
-  fs.mkdirSync(userPath(s.env, 'journal').replace(/\/journal\.jsonl$/, ''), { recursive: true });
+  fs.mkdirSync(path.dirname(userPath(s.env, 'journal')), { recursive: true });
   fs.writeFileSync(userPath(s.env, 'journal'), `${JSON.stringify(entry)}\n`);
 
   const pos = runDoc(s, ['--json'], { AIPEX_NOW: '2026-12-04T11:50:00Z' });
@@ -214,7 +214,7 @@ test('SCHEMA_OLD: positive when version < 1, negative when version === 1', () =>
 
 test('JOURNAL_BROKEN: positive on bad JSON or missing schema fields, negative on valid journal', () => {
   const s = setup();
-  fs.mkdirSync(userPath(s.env, 'journal').replace(/\/journal\.jsonl$/, ''), { recursive: true });
+  fs.mkdirSync(path.dirname(userPath(s.env, 'journal')), { recursive: true });
   fs.writeFileSync(userPath(s.env, 'journal'), 'not-json\n');
   const pos1 = runDoc(s, ['--json']);
   assert.equal(pos1.code, 4);
