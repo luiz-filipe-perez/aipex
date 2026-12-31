@@ -246,7 +246,10 @@ test('lock: 10 processes contending, some crashing with the lock held: never two
   const worker = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'lock', 'stress-worker.mjs');
   const W = 10;
   const codes = await Promise.all(Array.from({ length: W }, () => new Promise((resolve) => {
-    spawn(process.execPath, [worker, dir, '60', '2'], { stdio: 'inherit' }).on('exit', resolve);
+    let err = '';
+    const p = spawn(process.execPath, [worker, dir, '60', '2'], { stdio: ['ignore', 'inherit', 'pipe'] });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('close', (code) => { if (code) process.stderr.write(`stress worker exit ${code}: ${err.slice(0, 1500)}\n`); resolve(code); });
   })));
   assert.deepEqual(codes, Array(W).fill(0));
   const res = fs.readFileSync(path.join(dir, 'res'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));

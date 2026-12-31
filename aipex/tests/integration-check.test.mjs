@@ -305,7 +305,7 @@ test('an unreadable ownership record is malformed, and the step names it', () =>
   const where = path.join(w.ws, fs.readdirSync(w.ws, { recursive: true }).find((f) => path.basename(f) === 'native-ownership.json'));
   fs.writeFileSync(where, '{ nope');
   const x = of(w, 'gemini');
-  assert.deepEqual([x.state, x.next[0].id, x.next[0].files], ['malformed', 'MANIFEST', [path.relative(w.ws, where)]]);
+  assert.deepEqual([x.state, x.next[0].id, x.next[0].files], ['malformed', 'MANIFEST', [path.relative(w.ws, where).split(path.sep).join('/')]]);
 });
 
 test('the shared AGENTS.md block written for cursor or copilot never makes codex partial (exit 0)', () => {
