@@ -358,7 +358,7 @@ test('R13 --ref <tag> fetches that release once, runs its installer, and records
     const extra = { AIPEX_REPO_URL: url };
     let r = w.run(NEW, ['--ref', 'aipex-v9.9.9', '--dry-run', '--workspace', w.ws, ...INSTALL], extra);
     assert.equal(r.code, 0, r.out);
-    assert.match(r.out, /would fetch file:\/\/.* at aipex-v9\.9\.9 into .*\/src\/aipex-v9\.9\.9/);
+    assert.match(r.out, /would fetch file:\/\/.* at aipex-v9\.9\.9 into .*[\\/]src[\\/]aipex-v9\.9\.9/);
     assert.deepEqual(fs.readdirSync(w.home), [], 'the dry run wrote something');
 
     r = w.run(NEW, ['--ref', 'aipex-v9.9.9', '--workspace', w.ws, ...INSTALL], extra);

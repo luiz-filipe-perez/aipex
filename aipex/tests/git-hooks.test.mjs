@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { GIT_MESSAGES, GIT_IDS, gitText } from '../scripts/lib/git-i18n.mjs';
 import { decide, protectedBranches } from '../scripts/lib/git-policy.mjs';
 import { wsPath } from '../scripts/lib/paths.mjs';
+import { WIN } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const INSTALL = path.join(ROOT, 'install.mjs');
@@ -42,8 +43,8 @@ function snap(dir) {
   const walk = (p) => {
     for (const n of fs.readdirSync(p).sort()) {
       const f = path.join(p, n);
-      const rel = path.relative(dir, f);
-      if (rel === path.join('.git', 'objects')) continue;
+      const rel = path.relative(dir, f).split(path.sep).join('/');
+      if (rel === '.git/objects') continue;
       const st = fs.lstatSync(f);
       if (st.isDirectory()) { out[`${rel}/`] = 'dir'; walk(f); } else out[rel] = st.isSymbolicLink() ? 'link' : crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
     }
@@ -59,7 +60,7 @@ test('enable then restore: local hooksPath only, previous state back byte for by
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(w.git('config', '--local', '--get', 'core.hooksPath').stdout.trim(), path.join(w.dir, '.git', 'aipex-hooks')); // absolute, so a worktree added later still finds the hooks
   assert.ok(fs.existsSync(path.join(w.dir, '.git', 'aipex-hooks', 'pre-commit')));
-  assert.ok(fs.statSync(path.join(w.dir, '.git', 'aipex-hooks', 'pre-commit')).mode & 0o100);
+  if (!WIN) assert.ok(fs.statSync(path.join(w.dir, '.git', 'aipex-hooks', 'pre-commit')).mode & 0o100); // no exec bit on Windows
   assert.match(fs.readFileSync(w.env.GIT_CONFIG_GLOBAL, 'utf8'), /^(?!.*hooksPath)/s);
   r = w.aipex(['git', 'hooks', 'status']);
   assert.match(r.stdout, /local hooks: on/); assert.match(r.stdout, /pre-commit: ok/);
@@ -449,7 +450,7 @@ test('the guard-lost warning names the real command with the directory filled in
     assert.equal(enable(x).status, 0); x.aipex(['--workspace', x.dir, '--harness', 'codex']);
     const rr = x.aipex(['git', 'hooks', 'restore'], { env: { AIPEX_LANG: l } });
     assert.equal(rr.status, 4);
-    assert.ok(rr.stdout.includes('aipex --workspace "' + fs.realpathSync(x.dir) + '" --harness <harness>') || rr.stdout.includes('aipex --workspace "' + x.dir + '" --harness <harness>'), `${l}: ${rr.stdout}`);
+    assert.ok(rr.stdout.includes('aipex --workspace "' + fs.realpathSync(x.dir) + '" --harness <harness>') || rr.stdout.includes('aipex --workspace "' + x.dir + '" --harness <harness>') || rr.stdout.includes('aipex --workspace "' + x.dir.replaceAll('\\', '/') + '" --harness <harness>'), `${l}: ${rr.stdout}`);
     assert.doesNotMatch(rr.stdout, /aipex install/);
   }
 });

@@ -10,7 +10,11 @@ const hasAgentop = (d) => ['agentop', 'agentop.cmd', 'agentop.exe'].some((n) => 
 export function isolatedEnv(base = process.env) {
   const e = { ...base };
   delete e.AGENTOP_MANAGED_ID;
-  e.PATH = String(base.PATH || '').split(path.delimiter).filter((d) => d && !hasAgentop(d)).join(path.delimiter);
+  // On Windows a copy of process.env spells it `Path`: read any casing and keep one.
+  const keys = Object.keys(e).filter((k) => k.toUpperCase() === 'PATH');
+  const value = e.PATH ?? e[keys[0]];
+  if (process.platform === 'win32') for (const k of keys) delete e[k];
+  e.PATH = String(value || '').split(path.delimiter).filter((d) => d && !hasAgentop(d)).join(path.delimiter);
   return e;
 }
 

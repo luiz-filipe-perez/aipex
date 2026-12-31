@@ -41,6 +41,7 @@ function setup() {
   const up = tmp();
   const fork = tmp();
   g(up, 'init', '-q', '-b', 'main');
+  g(up, 'config', 'core.autocrlf', 'false'); // Git for Windows defaults to CRLF checkouts; the real tree pins LF in .gitattributes
   put(up, 'README.md', 'a\n');
   put(up, 'LICENSE', 'MIT');
   put(up, '.claude-plugin/plugin.json', '{"name":"aipe"}');
@@ -58,7 +59,7 @@ function setup() {
   const sha = g(up, 'rev-parse', '--short', 'HEAD').trim();
 
   fs.rmSync(fork, { recursive: true });
-  g(os.tmpdir(), 'clone', '-q', up, fork);
+  g(os.tmpdir(), 'clone', '-q', '-c', 'core.autocrlf=false', up, fork);
   g(fork, 'remote', 'rename', 'origin', 'upstream');
   g(fork, 'config', 'user.name', 't');
   g(fork, 'config', 'user.email', 't@t');
