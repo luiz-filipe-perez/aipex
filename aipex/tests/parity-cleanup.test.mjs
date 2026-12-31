@@ -45,7 +45,7 @@ test("a crash right after the ownership manifest is deleted leaves no empty fold
     fs.writeFileSync(child, `import fs from "node:fs"; import path from "node:path";
 const [LIB, w, harness, cat] = process.argv.slice(2);
 for (const name of ["rmSync", "unlinkSync"]) { const o = fs[name]; fs[name] = function (...a) { const r = o.apply(this, a); if (/native-ownership\\.json$/.test(String(a[0]))) process.reallyExit(9); return r; }; }
-const { applyNativeRoles } = await import(LIB);
+const { applyNativeRoles } = await import((await import("node:url")).pathToFileURL(LIB).href);
 applyNativeRoles(w, harness, { uninstall: true, runtime: "/rt", catalog: JSON.parse(fs.readFileSync(cat, "utf8")) });`);
     const r = spawnSync(process.execPath, [child, path.join(ROOT, "scripts/lib/native-roles.mjs"), w, harness, path.join(ROOT, "scripts/data/catalog.json")]);
     fs.rmSync(child);

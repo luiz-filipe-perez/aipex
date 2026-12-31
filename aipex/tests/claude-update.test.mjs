@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { run, applyClaude } from "../install.mjs";
+import { skipWin } from './_platform.mjs';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 process.env.HOME = process.env.USERPROFILE = tmp("aipex-cu-home-");
@@ -48,7 +50,7 @@ const plugin = () => fs.readFileSync(path.join(STATE, "plugin"), "utf8").trim();
 const opts = (log) => ({ log, origin: { source: "tag", ref: "aipex-v0.4.0" }, scope: "project", workspace: os.tmpdir(), dry: false, uninstall: false, code: 0 });
 const MSG = { run: "run", dry: "d", claudeMissing: "m", guardNote: "g", unplugin: "u", marketFix: "fix {file}: {from} -> {to}", claudeFailed: "FAILED {cmd} {code}" };
 
-test("a refused marketplace add over the old ref ends on the new plugin version, touching only the aipex entry", () => {
+test("a refused marketplace add over the old ref ends on the new plugin version, touching only the aipex entry", { skip: skipWin(WHY_SH) }, () => {
   reset(settings());
   const l = [];
   const o = opts((s) => l.push(s));
@@ -62,7 +64,7 @@ test("a refused marketplace add over the old ref ends on the new plugin version,
   assert.ok(l.some((x) => x === `fix ${SETTINGS}: aipex-v0.3.0 -> aipex-v0.4.0`));
 });
 
-test("an entry for another repository is never touched, and the refusal is reported, not hidden", () => {
+test("an entry for another repository is never touched, and the refusal is reported, not hidden", { skip: skipWin(WHY_SH) }, () => {
   reset(settings({ aipex: { source: { source: "github", repo: "someone/else", ref: "v1" } } }));
   const before = fs.readFileSync(SETTINGS, "utf8");
   const l = [];
@@ -75,7 +77,7 @@ test("an entry for another repository is never touched, and the refusal is repor
 });
 
 for (const lang of ["en", "pt", "es"]) {
-  test(`a failing claude step exits non-zero, names the command and never prints Done (${lang})`, () => {
+  test(`a failing claude step exits non-zero, names the command and never prints Done (${lang})`, { skip: skipWin(WHY_SH) }, () => {
     reset(settings());
     const ws = tmp("aipex-cu-ws-");
     fs.mkdirSync(path.join(ws, ".aipe"));
@@ -90,7 +92,7 @@ for (const lang of ["en", "pt", "es"]) {
   });
 }
 
-test("settings.json as a symlink to a file outside the config dir: the real file is rewritten, the link stays a link", () => {
+test("settings.json as a symlink to a file outside the config dir: the real file is rewritten, the link stays a link", { skip: skipWin(WHY_SH) }, () => {
   const shared = tmp("aipex-cu-shared-");
   const real = path.join(shared, "settings.json");
   reset(settings());
@@ -114,7 +116,7 @@ test("settings.json as a symlink to a file outside the config dir: the real file
 });
 
 for (const lang of ["en", "pt", "es"]) {
-  test(`a refused settings write never throws: one line says what to edit by hand, exit 1, no Done (${lang})`, () => {
+  test(`a refused settings write never throws: one line says what to edit by hand, exit 1, no Done (${lang})`, { skip: skipWin(WHY_SH) }, () => {
     reset(settings());
     fs.rmSync(SETTINGS);
     fs.mkdirSync(SETTINGS); // not a regular file

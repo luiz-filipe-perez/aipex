@@ -12,6 +12,8 @@ import {
 } from '../scripts/lib/package-core.mjs';
 import { cli, checkGemini, checkPackage } from '../scripts/package.mjs';
 import { packageMessage, PACKAGE_CODES } from '../scripts/lib/package-i18n.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = (p = 'aipex-pkg-') => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -44,7 +46,7 @@ const run = (argv, env = {}) => {
 };
 const tree = (dir) => {
   const o = {};
-  const walk = (d) => { for (const n of fs.readdirSync(d).sort()) { const f = path.join(d, n); fs.statSync(f).isDirectory() ? walk(f) : (o[path.relative(dir, f)] = fs.readFileSync(f, 'utf8')); } };
+  const walk = (d) => { for (const n of fs.readdirSync(d).sort()) { const f = path.join(d, n); fs.statSync(f).isDirectory() ? walk(f) : (o[path.relative(dir, f).split(path.sep).join('/')] = fs.readFileSync(f, 'utf8')); } };
   walk(dir); return o;
 };
 
@@ -301,7 +303,7 @@ test('smoke: --smoke is offline, in a temp HOME, and records passed or skipped w
   if (s.status === 'skipped') assert.ok(s.reason);
 });
 
-test('smoke: gemini runs behind a closed proxy with usage statistics off (no telemetry)', () => {
+test('smoke: gemini runs behind a closed proxy with usage statistics off (no telemetry)', { skip: skipWin(WHY_SH) }, () => {
   const bin = tmp('aipex-fakegem-'); const seen = path.join(tmp('aipex-seen-'), 'seen.txt');
   fs.writeFileSync(path.join(bin, 'gemini'), `#!${process.execPath}\nconst fs=require('fs');fs.appendFileSync(${JSON.stringify(seen)},JSON.stringify([process.env.HTTPS_PROXY,process.env.HTTP_PROXY,JSON.parse(fs.readFileSync(process.env.HOME+'/.gemini/settings.json'))])+'\\n');process.exit(1);\n`, { mode: 0o755 });
   const r = run(['package', 'gemini', '--source', REPO, '--out', tmp(), '--smoke', '--json'], { PATH: bin });

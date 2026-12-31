@@ -6,8 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { cli, issueBody, SECTIONS, ISSUE_REPO } from '../scripts/report.mjs';
+import { skipWin } from './_platform.mjs';
+import { fileURLToPath } from 'node:url';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 function setup({ gh = 'ok', terminal = true } = {}) {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-iss-'));
   fs.mkdirSync(path.join(ws, '.aipe'));
@@ -28,7 +31,7 @@ function setup({ gh = 'ok', terminal = true } = {}) {
 }
 const creates = (t) => t.calls().filter((c) => c.startsWith('issue create'));
 
-test('first call shows the text on the terminal, issues a token, sends nothing', () => {
+test('first call shows the text on the terminal, issues a token, sends nothing', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft();
   assert.equal(t.run(['send', id, '--issue']), 0);
   assert.equal(creates(t).length, 0);
@@ -37,7 +40,7 @@ test('first call shows the text on the terminal, issues a token, sends nothing',
   assert.doesNotMatch(t.out.join('') + t.tty.join(''), /ana|corp|\/home/);
   assert.doesNotMatch(t.out.join('\n'), new RegExp(t.token())); // the token never reaches stdout
 });
-test('with the token it opens the issue once, to the fixed repo, body by file, token single use', () => {
+test('with the token it opens the issue once, to the fixed repo, body by file, token single use', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft();
   t.run(['send', id, '--issue']); const tok = t.token();
   assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: tok }), 0);
@@ -48,13 +51,13 @@ test('with the token it opens the issue once, to the fixed repo, body by file, t
   assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: tok }), 5); // spent
   assert.equal(creates(t).length, 1);
 });
-test('no terminal: exit 5, no token stored, nothing sent', () => {
+test('no terminal: exit 5, no token stored, nothing sent', { skip: skipWin(WHY_SH) }, () => {
   const t = setup({ terminal: false }); const id = t.draft();
   assert.equal(t.run(['send', id, '--issue']), 5);
   assert.equal(creates(t).length, 0);
   assert.equal(fs.existsSync(path.join(t.env.AIPEX_HOME, 'state', 'approvals.json')), false);
 });
-test('a guessed token and a token for other text are refused', () => {
+test('a guessed token and a token for other text are refused', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft();
   assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: 'guess' }), 5);
   t.run(['send', id, '--issue']); const tok = t.token();
@@ -98,7 +101,7 @@ test('hand-edited draft is re-redacted before sending', () => {
   const sent = fs.readFileSync(path.join(t.ws, '.aipex', 'reports', `${id}.issue.md`), 'utf8');
   assert.doesNotMatch(sent, /bob|ghp_|\/home/);
 });
-test('injection: mentions, HTML, issue refs and fences are neutralised; argv is not shell-expanded', () => {
+test('injection: mentions, HTML, issue refs and fences are neutralised; argv is not shell-expanded', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft();
   const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
   fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), code: 'X$(touch pwned)`id`', summary: 'ping @someone <img src=x onerror=1> fixes #12', output: 'a\n```\n# injected heading @other\n```' }));
@@ -111,14 +114,14 @@ test('injection: mentions, HTML, issue refs and fences are neutralised; argv is 
   assert.equal(fs.existsSync(path.join(process.cwd(), 'pwned')), false);
   assert.doesNotMatch(creates(t)[0], /\$\(|`/);
 });
-test('gh failure: exit 1, stderr redacted, token spent', () => {
+test('gh failure: exit 1, stderr redacted, token spent', { skip: skipWin(WHY_SH) }, () => {
   const t = setup({ gh: 'fail' }); const id = t.draft();
   t.run(['send', id, '--issue']); const tok = t.token();
   assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: tok }), 1);
   assert.doesNotMatch(t.errs.join('\n'), /ana@/);
   assert.equal(t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: tok }), 5);
 });
-test('enhancement uses the feature-request sections and label', () => {
+test('enhancement uses the feature-request sections and label', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft(['--kind', 'enhancement']);
   t.run(['send', id, '--issue']); t.run(['send', id, '--issue'], { AIPEX_HUMAN_APPROVAL: t.token() });
   assert.match(creates(t)[0], /--label enhancement/);
@@ -143,7 +146,7 @@ test('queue (exit 6) also prints the prefilled link (spec 034 §7 item 3)', () =
   assert.equal(t.run(['send', id, '--issue']), 6);
   assert.match(t.out.join('\n'), /prefilled link[^\n]*\nhttps:\/\/github\.com\/luiz-filipe-perez\/aipex\/issues\/new\?/);
 });
-test('refused token does not overwrite <id>.issue.md', () => {
+test('refused token does not overwrite <id>.issue.md', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft();
   t.run(['send', id, '--issue']); const tok = t.token();
   const f = path.join(t.ws, '.aipex', 'reports', `${id}.json`);
@@ -166,7 +169,7 @@ test('fenced code keeps raw text and ~~~ cannot close a fence; prose breaks ~~~'
   assert.equal(b.split('\n').filter((l) => /^```/.test(l)).length, 2);
 });
 
-test('B2: gh gets the approved bytes on stdin even if <id>.issue.md is swapped before it runs', () => {
+test('B2: gh gets the approved bytes on stdin even if <id>.issue.md is swapped before it runs', { skip: skipWin(WHY_SH) }, () => {
   const t = setup(); const id = t.draft();
   t.run(['send', id, '--issue']); const approved = /--- issue[^\n]*\n([\s\S]*?)---\n/.exec(t.tty.join(''))[1];
   const md = path.join(t.ws, '.aipex', 'reports', `${id}.issue.md`);
@@ -176,7 +179,7 @@ test('B2: gh gets the approved bytes on stdin even if <id>.issue.md is swapped b
   assert.equal(t.sent(), approved); // ...the bytes gh received are the approved ones
   assert.doesNotMatch(t.sent(), /EVIL/);
 });
-test('B3: two processes with the same token: only one reaches gh', async () => {
+test('B3: two processes with the same token: only one reaches gh', { skip: skipWin(WHY_SH) }, async () => {
   const t = setup(); const id = t.draft();
   t.run(['send', id, '--issue']); const tok = t.token();
   const code = `import { cli } from ${JSON.stringify(new URL('../scripts/report.mjs', import.meta.url).href)}; process.exitCode = cli(['send', ${JSON.stringify(id)}, '--issue'], { log() {}, err() {}, terminal: () => null });`;

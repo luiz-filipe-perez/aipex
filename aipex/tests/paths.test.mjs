@@ -42,8 +42,8 @@ test('helpers build the tree under the workspace and AIPEX_HOME', () => {
   assert.equal(wsPath(ws, 'roles'), path.join(ws, '.aipex', 'roles'));
   assert.equal(upstreamDir(ws), path.join(ws, '.aipex', 'upstream'));
   assert.equal(userDir({ AIPEX_HOME: home }), home);
-  assert.equal(userDir({ HOME: home }), path.join(home, '.aipex'));
-  assert.equal(aipeHomeDir({ HOME: home }), path.join(home, '.aipe'));
+  assert.equal(userDir({ HOME: home, USERPROFILE: home }), path.join(home, '.aipex'));
+  assert.equal(aipeHomeDir({ HOME: home, USERPROFILE: home }), path.join(home, '.aipe'));
   assert.equal(userPath({ AIPEX_HOME: home }, 'limits'), path.join(home, 'state', 'limits.json'));
   assert.equal(runtimeDir({ AIPEX_HOME: home }, '9.9.9'), path.join(home, 'runtime', '9.9.9'));
   assert.throws(() => wsPath(ws, 'nope'), /unknown/);

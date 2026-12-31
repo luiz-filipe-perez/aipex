@@ -9,6 +9,8 @@ import {
   AdapterFileError, installJsonItem, installOwnedFile, removeJsonItem, removeOwnedFile, removeOwnedMarkdown, upsertOwnedMarkdown,
 } from "../scripts/lib/adapter-files.mjs";
 import { stateDir } from "../scripts/lib/paths.mjs";
+import { skipWin } from './_platform.mjs';
+const WHY_MODE = 'Windows ignores POSIX permission bits, so the failure cannot be provoked there';
 
 const made = [];
 const ws = () => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "aipex-af-"))); made.push(d); return d; };
@@ -151,7 +153,7 @@ test("F2 JSON item: wrong shapes refuse without touching the file", () => {
   refuses(() => installJsonItem(w, REL, { id: "x", at: ["hooks", "x"], item: {} }), "unsafe"); // ownership is the stable id, not a word in the text: only an empty item is refused
 });
 
-test("F2 JSON item: file mode is kept (0644 stays 0644)", () => {
+test("F2 JSON item: file mode is kept (0644 stays 0644)", { skip: skipWin(WHY_MODE) }, () => {
   const w = ws(); put(w, REL, "{}\n"); fs.chmodSync(path.join(w, REL), 0o644);
   installJsonItem(w, REL, HOOK); removeJsonItem(w, REL, HOOK);
   assert.equal(fs.statSync(path.join(w, REL)).mode & 0o777, 0o644);

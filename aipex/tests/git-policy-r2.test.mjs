@@ -9,6 +9,8 @@ import { spawnSync } from 'node:child_process';
 import { scanPush, maskPath, fingerprint } from '../scripts/lib/git-push.mjs';
 import { GIT_IDS } from '../scripts/lib/git-i18n.mjs';
 import { world, PUSH_ON, FAKE } from './_git-world.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_SH = 'the fake CLI is a POSIX sh script; Windows cannot run it, so this path is not exercised there';
 
 const out = (r) => `${r.stdout}${r.stderr}`;
 const push = (w, ...a) => w.run(['push', ...a]);
@@ -196,7 +198,7 @@ test('P2: terms and text are compared in NFC, so a decomposed accent still match
   assert.notEqual(push(w, 'origin', 'main').status, 0);
 });
 
-test('P3: an error half-way keeps what was already proven and blocks; with nothing proven the documented skip stays', () => {
+test('P3: an error half-way keeps what was already proven and blocks; with nothing proven the documented skip stays', { skip: skipWin(WHY_SH) }, () => {
   const w = world({ policy: PUSH_ON() });
   assert.equal(w.enable().status, 0);
   w.commit('first.txt', `t="${FAKE.gh()}"\n`);

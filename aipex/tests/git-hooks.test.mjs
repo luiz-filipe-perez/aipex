@@ -106,7 +106,7 @@ test('enable needs --local and a git repository', () => {
 
 test('refuses a global core.hooksPath and an external local one; fails closed with the manual line', () => {
   const w = world();
-  fs.appendFileSync(w.env.GIT_CONFIG_GLOBAL, `[core]\n\thooksPath = ${path.join(w.home, 'global-hooks')}\n`);
+  fs.appendFileSync(w.env.GIT_CONFIG_GLOBAL, `[core]\n\thooksPath = ${path.join(w.home, 'global-hooks').replaceAll('\\', '/')}\n`);
   const before = snap(w.dir); const cfg = fs.readFileSync(w.env.GIT_CONFIG_GLOBAL, 'utf8');
   let r = enable(w);
   assert.equal(r.status, 3);
@@ -248,7 +248,7 @@ test('branch guard end to end through real commits and pushes, with the exact fa
   let c = w.git('commit', '-m', 'on main');
   assert.notEqual(c.status, 0);
   assert.match(c.stderr, /BLOCKED \(commit\): main is a protected branch/);
-  assert.match(c.stderr, /branch:\s+main/); assert.match(c.stderr, /HEAD:\s+[0-9a-f]{7}/); assert.match(c.stderr, new RegExp(`worktree:\\s+${w.dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(c.stderr, /branch:\s+main/); assert.match(c.stderr, /HEAD:\s+[0-9a-f]{7}/); assert.match(c.stderr, new RegExp(`worktree:\\s+${w.dir.replaceAll('\\', '/').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   c = spawnSync('git', ['commit', '-m', 'on main'], { cwd: w.dir, encoding: 'utf8', env: { ...w.env, AIPEX_GIT_BRANCH_ANY: '1' } });
   assert.equal(c.status, 0, c.stderr); assert.match(c.stderr, /allowed anyway/);
   w.git('checkout', '-q', '-b', 'feature');

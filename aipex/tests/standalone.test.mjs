@@ -32,8 +32,8 @@ function world(extra = {}) {
 test('S0: the child sees no Agentistics (no AGENTOP_*, no agentop binary)', () => {
   const w = world();
   assert.deepEqual(Object.keys(w.env).filter((k) => k.startsWith('AGENTOP_')), []);
-  const r = spawnSync('sh', ['-c', 'command -v agentop'], { env: w.env, encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), '');
+  const found = w.env.PATH.split(path.delimiter).filter((d) => ['agentop', 'agentop.exe', 'agentop.cmd'].some((n) => fs.existsSync(path.join(d, n))));
+  assert.deepEqual(found, []);
 });
 
 test('S1: install, status, doctor, config, package all exit 0 without Agentistics', () => {

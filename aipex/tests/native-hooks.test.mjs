@@ -16,7 +16,7 @@ const FX = path.join(ROOT, 'tests/fixtures/harness');
 const made = [];
 const tmp = () => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-nh-'))); made.push(d); return d; };
 after(() => { for (const d of made) fs.rmSync(d, { recursive: true, force: true }); });
-const fixture = (h, n, cwd) => JSON.parse(fs.readFileSync(path.join(FX, h, n), 'utf8').replaceAll('<tmp>', cwd));
+const fixture = (h, n, cwd) => JSON.parse(fs.readFileSync(path.join(FX, h, n), 'utf8').replaceAll('<tmp>', JSON.stringify(cwd).slice(1, -1)));
 
 /** A throwaway HOME and AIPe workspace; `ready` writes an account with a known billing so the guard may refuse. */
 function env({ ready = true, lang = 'en', ws = true } = {}) {

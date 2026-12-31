@@ -7,6 +7,8 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { cli } from '../scripts/report.mjs';
 import { userPath } from '../scripts/lib/paths.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_MODE = 'Windows ignores POSIX permission bits, so the failure cannot be provoked there';
 
 function setup() {
   const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rep-'));
@@ -152,7 +154,7 @@ test('a FIFO named <id>.json is refused without blocking (QA-NOTA4 r1 B1)', { sk
   assert.equal(t.out[0], '[]');
 });
 
-test('send --issue: a token store that cannot be written is APPROVAL_STORE (exit 5), not "no terminal"; nothing sent', () => {
+test('send --issue: a token store that cannot be written is APPROVAL_STORE (exit 5), not "no terminal"; nothing sent', { skip: skipWin(WHY_MODE) }, () => {
   const t = setup(); t.run(...D);
   const id = JSON.parse(t.out[0]).id;
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'aipex-rep-bin-'));

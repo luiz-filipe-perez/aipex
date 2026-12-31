@@ -332,7 +332,7 @@ test('R2: --answers-template prints a fillable file, no terminal, zero writes; i
   fs.writeFileSync(f, JSON.stringify(t));
   assert.equal(runInit(s, ['--answers', f, '--dry-run'], { terminal: false }).code, 0);
   assert.equal(runInit(s, ['--answers-template', '--answers', f], { terminal: false }).code, 2);
-  assert.ok(JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'schemas', 'answers.schema.json'), 'utf8')).properties._help); // N1: the template's _help is in the published schema
+  assert.ok(JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'schemas', 'answers.schema.json'), 'utf8')).properties._help); // N1: the template's _help is in the published schema
   // N2: an already answered account is not listed again
   const g = path.join(s.root, 'one.json');
   fs.writeFileSync(g, JSON.stringify({ schema: 'aipex/answers/1', accounts: [{ harness: 'h-a', billing: 'free' }] }));
@@ -645,7 +645,7 @@ test('M7: A16 names the reason, A19 counts printed prompts, questions 3 to 5 tou
 });
 
 test('schema: aipex/answers/1 is shipped in schemas/ and an example validates', () => {
-  const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const sch = JSON.parse(fs.readFileSync(path.join(root, 'schemas', 'answers.schema.json'), 'utf8'));
   assert.equal(sch.properties.schema.const, 'aipex/answers/1');
   assert.ok(sch.description_en && sch.description_pt);
@@ -723,6 +723,7 @@ test('M7: an account labelled like a plan, with a billing nobody answered, is un
 // ---- QA slice 6, third round: the account id travels with the answer
 
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 const idOf = (s) => `sha256:${crypto.createHash('sha256').update(s).digest('hex')}`;
 const ENT = (o) => ({ label: 'x', billing: 'unknown', ...o });
 

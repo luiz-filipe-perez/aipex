@@ -119,6 +119,8 @@ test('an approval is not undone: it says so, and an expiry is never the "last ch
 
 // ---- QA-UNDO-r1 round 2
 import { loadAdjustments } from '../scripts/lib/adjust-io.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_MODE = 'Windows ignores POSIX permission bits, so the failure cannot be provoked there';
 const FREE = 'Prefer short answers with examples.';
 const injected = (s) => loadAdjustments(s.ws, Date.parse(s.env.AIPEX_NOW), 2000, s.env);
 
@@ -171,7 +173,7 @@ test('N1: a forged entry in the committed team journal cannot be the local "last
   assert.equal(undo(s, ['undo', 'x']).code, 3);
 });
 
-test('N3: a write failure leaves the journal untouched and the change undoable, with a clean error', { skip: process.getuid?.() === 0 }, () => {
+test('N3: a write failure leaves the journal untouched and the change undoable, with a clean error', { skip: (process.getuid?.() === 0) || skipWin(WHY_MODE) }, () => {
   const s = mk();
   const a = adj(s, [...PNPM, '--json']).json().data;
   const dir = path.dirname(local(s)); const jlen = jr(userPath(s.env, 'journal')).length;

@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { check, findViolation, DEFAULT_PAIRS } from '../scripts/lib/pair-core.mjs';
 import { WS_ROWS, stateDir } from '../scripts/lib/paths.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_NAME = 'Windows does not allow these characters in a file name';
 
 const CFG = path.relative('w', path.join(stateDir('w'), WS_ROWS.config)).split(path.sep).join('/');
 
@@ -229,7 +231,7 @@ test('git: a repository with tens of thousands of tracked files still guards the
   }
 });
 
-test('git: members with spaces and glob characters are matched literally', () => {
+test('git: members with spaces and glob characters are matched literally', { skip: skipWin(WHY_NAME) }, () => {
   const { dir, git } = repo();
   try {
     put(dir, '.aipex/config.json', JSON.stringify({ pairs: [['my notes.md', 'x*.md']] }));
@@ -283,7 +285,7 @@ test('git: a member that is a folder is not a file of the group (ls-tree lists f
   }
 });
 
-test('git: pathspec magic in a member name is taken literally', () => {
+test('git: pathspec magic in a member name is taken literally', { skip: skipWin(WHY_NAME) }, () => {
   const { dir, git } = repo();
   try {
     put(dir, '.aipex/config.json', JSON.stringify({ pairs: [[':(top)x.md', 'Y.md']] }));

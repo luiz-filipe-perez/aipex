@@ -5,6 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// On Windows %TEMP% is often a short 8.3 name (RUNNER~1) while git answers with the long one: tests compare the two, so
+// every test process works with the long form.
+if (process.platform === 'win32') process.env.TEMP = process.env.TMP = fs.realpathSync.native(os.tmpdir());
+
 const real = process.env.AIPEX_TEST_REAL_HOME || (process.platform === 'win32' ? process.env.USERPROFILE : process.env.HOME) || os.homedir();
 const tmp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'aipex-test-home-'));
 process.env.AIPEX_TEST_REAL_HOME = real;

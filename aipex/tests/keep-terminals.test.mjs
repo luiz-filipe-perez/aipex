@@ -11,6 +11,8 @@ import { cli } from '../scripts/agentistics.mjs';
 import { cli as doctor } from '../scripts/doctor.mjs';
 import { aipeDir, userPath } from '../scripts/lib/paths.mjs';
 import { isolatedEnv } from './fixtures/agentistics/env.mjs';
+import { skipWin } from './_platform.mjs';
+const WHY_TMUX = 'terminal reattach needs tmux, which Windows does not have; the feature is not available there';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = '2026-12-11T14:00:00.000Z';
@@ -84,7 +86,7 @@ function world({ sessions = [], tmux = {}, attach = {}, panes = {}, extraEnv = {
 }
 const sess = (w, over = {}) => ({ id: 's1', status: 'running', harness: 'claude', cwd: w.ws, label: 'one', conversationId: 'conv-1', ...over });
 
-test('KT1: every live session already has a terminal: nothing to do, no attach', () => {
+test('KT1: every live session already has a terminal: nothing to do, no attach', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world({ sessions: [], tmux: { s1: { pane: 1 } } });
   w.write({ sessions: [sess(w)] });
   const r = w.run(['--fix', '--json']);
@@ -95,7 +97,7 @@ test('KT1: every live session already has a terminal: nothing to do, no attach',
   assert.equal(w.attaches().length, 0);
 });
 
-test('KT2: a session without a terminal is attached once, with no shell, and reported attached', () => {
+test('KT2: a session without a terminal is attached once, with no shell, and reported attached', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w)] });
   const r = w.run(['--fix', '--json']);
@@ -104,7 +106,7 @@ test('KT2: a session without a terminal is attached once, with no shell, and rep
   assert.equal(r.exit, 0);
 });
 
-test('KT3: without --fix it only reports: no attach call, the session shows terminal:false', () => {
+test('KT3: without --fix it only reports: no attach call, the session shows terminal:false', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w)] });
   const r = w.run(['--json']);
@@ -113,7 +115,7 @@ test('KT3: without --fix it only reports: no attach call, the session shows term
   assert.equal(w.attaches().length, 0);
 });
 
-test('KT4: sessions outside an AIPEx workspace, and sessions not running, are ignored', () => {
+test('KT4: sessions outside an AIPEx workspace, and sessions not running, are ignored', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w, { id: 'out', cwd: w.outside }), sess(w, { id: 'dead', status: 'exited' }), sess(w, { id: 'in', harness: 'codex' })] });
   const r = w.run(['--fix', '--json']);
@@ -121,7 +123,7 @@ test('KT4: sessions outside an AIPEx workspace, and sessions not running, are ig
   assert.deepEqual(w.attaches(), [['agentop', 'session', 'attach', 'in']]);
 });
 
-test('KT5: a failed attach is reported failed with its reason and does not stop the others', () => {
+test('KT5: a failed attach is reported failed with its reason and does not stop the others', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w, { id: 'bad' }), sess(w, { id: 'good' })], attach: { bad: 'fail' } });
   const r = w.run(['--fix', '--json']);
@@ -132,7 +134,7 @@ test('KT5: a failed attach is reported failed with its reason and does not stop 
   assert.equal(r.exit, 4);
 });
 
-test('KT6: an attach that exits 0 but never creates the tmux session is failed (checked afterwards)', () => {
+test('KT6: an attach that exits 0 but never creates the tmux session is failed (checked afterwards)', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w)], attach: { s1: 'ok-no-tmux' } });
   const r = w.run(['--fix', '--json']);
@@ -140,7 +142,7 @@ test('KT6: an attach that exits 0 but never creates the tmux session is failed (
   assert.match(r.json.data.sessions[0].reason, /terminal/i);
 });
 
-test('KT7: the same id is not attached again within 10 minutes (stamp), but is after', () => {
+test('KT7: the same id is not attached again within 10 minutes (stamp), but is after', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w)], attach: { s1: 'ok-no-tmux' } });
   w.run(['--fix', '--json']);
@@ -153,7 +155,7 @@ test('KT7: the same id is not attached again within 10 minutes (stamp), but is a
   assert.equal(w.attaches().length, 2);
 });
 
-test('KT8: a busy lock means exit without attaching', async () => {
+test('KT8: a busy lock means exit without attaching', { skip: skipWin(WHY_TMUX) }, async () => {
   const w = world();
   w.write({ sessions: [sess(w)] });
   const lock = userPath(w.env(), 'terminalsLock');
@@ -165,7 +167,7 @@ test('KT8: a busy lock means exit without attaching', async () => {
   assert.equal(w.attaches().length, 0);
 });
 
-test('KT9: account check: the conversation lives in another config dir than the pane env -> TERMINAL_ACCOUNT_MISMATCH', () => {
+test('KT9: account check: the conversation lives in another config dir than the pane env -> TERMINAL_ACCOUNT_MISMATCH', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   const dir = path.join(w.home, '.claude-x', 'projects', '-p'); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'conv-1.jsonl'), '{}\n');
@@ -181,7 +183,7 @@ test('KT9: account check: the conversation lives in another config dir than the 
   assert.equal(r.json.data.sessions[0].result, 'attached');
 });
 
-test('KT10: account check passes when the pane env names the right dir, and is unknown without /proc', () => {
+test('KT10: account check passes when the pane env names the right dir, and is unknown without /proc', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   const dir = path.join(w.home, '.claude-x', 'projects', '-p'); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'conv-1.jsonl'), '{}\n');
@@ -198,7 +200,7 @@ test('KT10: account check passes when the pane env names the right dir, and is u
   assert.equal(un.json.data.sessions[0].account, 'unknown');
 });
 
-test('KT11: --background returns 0 at once; the detached child attaches after the delay', async () => {
+test('KT11: --background returns 0 at once; the detached child attaches after the delay', { skip: skipWin(WHY_TMUX) }, async () => {
   const w = world();
   w.write({ sessions: [sess(w)] });
   const t0 = Date.now();
@@ -222,7 +224,7 @@ test('KT12: the hook does nothing (no stdout, exit 0, no agentop call) without A
   assert.equal(w.calls().length, 0);
 });
 
-test('KT13: the hook with AGENTOP_MANAGED_ID attaches; agentistics.keepTerminals=false turns it off', async () => {
+test('KT13: the hook with AGENTOP_MANAGED_ID attaches; agentistics.keepTerminals=false turns it off', { skip: skipWin(WHY_TMUX) }, async () => {
   const w = world();
   w.write({ sessions: [sess(w)] });
   const on = HOOK(w, w.env({ AGENTOP_MANAGED_ID: 's1', AIPEX_TERMINALS_DELAY_MS: '0' }));
@@ -249,7 +251,7 @@ test('KT14: hooks.json runs the terminals command on startup|resume, always exit
   for (const a of ['terminals', '--fix', '--background', '--from-hook']) assert.ok(args.includes(a), a);
 });
 
-test('KT15: doctor warns SESSION_NO_TERMINAL for a live AIPEx session without a terminal, read-only', () => {
+test('KT15: doctor warns SESSION_NO_TERMINAL for a live AIPEx session without a terminal, read-only', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w)] });
   const out = [];
@@ -267,7 +269,7 @@ test('KT15: doctor warns SESSION_NO_TERMINAL for a live AIPEx session without a 
   assert.equal(JSON.parse(out2.join('\n')).data.findings.some((x) => x.id === 'SESSION_NO_TERMINAL'), false);
 });
 
-test('KT16: text output exists in the three languages', () => {
+test('KT16: text output exists in the three languages', { skip: skipWin(WHY_TMUX) }, () => {
   for (const [lang, word] of [['en', 'terminal'], ['pt', 'terminal'], ['es', 'terminal']]) {
     const w = world();
     w.write({ sessions: [sess(w)] });
@@ -280,7 +282,7 @@ test('KT16: text output exists in the three languages', () => {
   assert.notEqual(en.run([], en.env({ AIPEX_LANG: 'en' })).text, pt.run([], pt.env({ AIPEX_LANG: 'pt' })).text);
 });
 
-test('KT17: an id that is not [A-Za-z0-9_-]{1,64} or starts with - never reaches tmux or attach: skipped (invalid id)', () => {
+test('KT17: an id that is not [A-Za-z0-9_-]{1,64} or starts with - never reaches tmux or attach: skipped (invalid id)', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w, { id: '--x' }), sess(w, { id: 'a;b' }), sess(w, { id: 'ok1' })] });
   const r = w.run(['--fix', '--json']);
@@ -297,7 +299,7 @@ test('KT17: an id that is not [A-Za-z0-9_-]{1,64} or starts with - never reaches
   assert.equal(d.calls().filter((c) => c[0] === 'tmux').length, 0);
 });
 
-test('KT18: tmux targets are exact (=agentop-<id>): only agentop-abcdef exists, live session abc counts as without terminal', () => {
+test('KT18: tmux targets are exact (=agentop-<id>): only agentop-abcdef exists, live session abc counts as without terminal', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   w.write({ sessions: [sess(w, { id: 'abc' })], tmux: { abcdef: { pane: 1 } }, attach: { abc: 'fail' } });
   const r = w.run(['--json']);
@@ -307,7 +309,7 @@ test('KT18: tmux targets are exact (=agentop-<id>): only agentop-abcdef exists, 
   for (const c of tc) assert.equal(c[c.indexOf('-t') + 1], '=agentop-abc');
 });
 
-test('KT-pipe: a session list over 64 KiB is read whole (the probe reads a temp file, not a pipe) and leaves nothing behind', () => {
+test('KT-pipe: a session list over 64 KiB is read whole (the probe reads a temp file, not a pipe) and leaves nothing behind', { skip: skipWin(WHY_TMUX) }, () => {
   const w = world();
   const many = Array.from({ length: 1500 }, (_, i) => sess(w, { id: `x${i}`, status: 'exited', label: 'padding '.repeat(4) }));
   w.write({ sessions: [...many, sess(w, { id: 'last' })] });
