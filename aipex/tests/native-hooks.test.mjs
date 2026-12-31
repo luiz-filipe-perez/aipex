@@ -198,7 +198,7 @@ test('F4 part 2: the REAL Gemini SessionStart input (recorded from the CLI) is h
   const rec = JSON.parse(fs.readFileSync(path.join(FX, 'gemini', 'session-start.recorded.json'), 'utf8'));
   assert.equal(rec.cliVersion, '0.65.0'); assert.match(rec.recordedAt, /^\d{4}-\d{2}-\d{2}$/); assert.equal(rec.input.hook_event_name, 'SessionStart'); assert.equal(rec.input.source, 'startup');
   const e = env({ ws: true });
-  const input = JSON.parse(JSON.stringify(rec.input).replaceAll('<tmp>', e.base).replace(path.join(e.base, 'proj'), e.proj));
+  const input = JSON.parse(JSON.stringify(rec.input).replaceAll('<tmp>', JSON.stringify(e.base).slice(1, -1)));
   input.cwd = e.proj;
   const r = hook('gemini', 'session-start', input, e);
   assert.equal(r.status, 0); assert.equal(r.err, '');

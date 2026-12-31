@@ -254,14 +254,14 @@ for (const h of NAMES) {
     const { l, log } = q();
     run(argsFor(d, h), log);
     for (const rel of walk(d)) {
-      if (rel.startsWith(".git" + path.sep) && rel !== path.join(".git", "hooks", "pre-commit")) continue;
+      if (rel.startsWith(".git/") && rel !== ".git/hooks/pre-commit") continue;
       assert.ok(!fs.readFileSync(path.join(d, rel), "utf8").includes(ROOT), rel);
     }
     assert.ok(!l.join("\n").includes(ROOT));
     // the user tree: what install wrote under AIPEX_HOME (runtime copy, manifests, config). A scan that finds nothing proves nothing.
     const written = walk(process.env.AIPEX_HOME);
     assert.ok(written.length > 10, `install wrote ${written.length} files under AIPEX_HOME`);
-    assert.ok(written.some((r) => r.endsWith("manifest.json")) && written.some((r) => r.includes(`scripts${path.sep}`)), "runtime copy and manifest were scanned");
+    assert.ok(written.some((r) => r.endsWith("manifest.json")) && written.some((r) => r.includes("scripts/")), "runtime copy and manifest were scanned");
     for (const rel of written) assert.ok(!fs.readFileSync(path.join(process.env.AIPEX_HOME, rel), "utf8").includes(ROOT), `home: ${rel}`);
   });
 

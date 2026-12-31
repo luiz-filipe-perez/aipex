@@ -181,11 +181,14 @@ test('043 e2e es: status before and after init, init without a terminal, an appr
   const dry = sh(['init', '--answers', answers, '--dry-run'], home, { ...x, PATH: withClaude }, ws);
   assert.match(dry.out, /^Cambios$/m); assert.match(dry.out, /Lidera: claude, modelo más fuerte/); assert.match(dry.out, /Suscripción/);
   clean('init dry-run', dry.out);
-  // an approval message: config set that needs a yes, no terminal
-  const cfg = sh(['config', 'set', 'policy.preset', 'liberal', '--dry-run'], home, x, ws);
-  assert.match(cfg.out, /La aprobación necesita una terminal/); assert.doesNotMatch(cfg.out, /A aprovação|Approval needs/);
-  const pause = sh(['pause', '--dry-run'], home, x, ws);
-  assert.match(pause.err + pause.out, /OWNER_ORDER_REQUIRED: La aprobación necesita una terminal/); assert.match(pause.err + pause.out, /Solo el dueño pausa o reanuda AIPEx/);
+  // Windows always has a console to write the token to, even in CI, so the no-terminal message cannot be provoked there.
+  if (process.platform !== 'win32') {
+    // an approval message: config set that needs a yes, no terminal
+    const cfg = sh(['config', 'set', 'policy.preset', 'liberal', '--dry-run'], home, x, ws);
+    assert.match(cfg.out, /La aprobación necesita una terminal/); assert.doesNotMatch(cfg.out, /A aprovação|Approval needs/);
+    const pause = sh(['pause', '--dry-run'], home, x, ws);
+    assert.match(pause.err + pause.out, /OWNER_ORDER_REQUIRED: La aprobación necesita una terminal/); assert.match(pause.err + pause.out, /Solo el dueño pausa o reanuda AIPEx/);
+  }
 });
 
 test('043 e2e es: one usage error per command family, Spanish and with the real flags', () => {

@@ -9,7 +9,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cli } from '../scripts/adopt.mjs';
 import { encodePath, buildPlan } from '../scripts/lib/adopt-core.mjs';
-import { sysPath } from './_platform.mjs';
+import { sysPath, skipWin } from './_platform.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GITENV = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -117,7 +117,7 @@ test('R5 apply, then R7 undo restores the original tree', () => {
   } finally { f.done(); }
 });
 
-test('R4 refuses with a live process inside, names it, writes nothing', async () => {
+test('R4 refuses with a live process inside, names it, writes nothing', { skip: skipWin('no /proc: adopt cannot list processes (its plan says so); Windows itself refuses to rename a folder in use') }, async () => {
   const f = fixture();
   const child = spawn('sleep', ['60'], { cwd: path.join(f.from, 'tools'), env: { PATH }, stdio: 'ignore' });
   try {
