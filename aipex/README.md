@@ -150,7 +150,7 @@ stores nothing), `aipex limits set <account> --window 5h --used 45 [--reset <tim
 read yourself, `aipex limits clear <account> [--origin o]` removes them. State is only
 `~/.aipex/state/limits.json`, with hashed account ids. Plan size and billing come from your own
 answers, never from a reading. `aipex doctor [--json]` reports `LIMITS_STALE`, `ACCOUNT_UNMAPPED`,
-`PRICE_INVERSION_AHEAD` and `CAPACITY_UNKNOWN` (exit 4 when it finds any).
+`PRICE_INVERSION_AHEAD` and `CAPACITY_UNKNOWN` (exit 4 on a warning; right after `init`, with no reading yet, `LIMITS_STALE` and `CAPACITY_UNKNOWN` are info only).
 
 ### Project adjustments
 

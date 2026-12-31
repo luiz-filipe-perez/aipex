@@ -106,7 +106,7 @@ aipex doctor    # "No findings." is ideal
 aipex limits    # one line per account
 ```
 
-Right after `init`, `LIMITS_STALE` / `CAPACITY_UNKNOWN` warnings (and `doctor` exit code 4) are expected: no usage reading exists yet. Give one with `aipex limits set <account> --window 5h --used 45`.
+Right after `init`, `doctor` lists `LIMITS_STALE` and `CAPACITY_UNKNOWN` as info and exits 0: no usage reading exists yet, which is normal. Give one with `aipex limits set <account> --window 5h --used 45`.
 
 ## 8. First use
 

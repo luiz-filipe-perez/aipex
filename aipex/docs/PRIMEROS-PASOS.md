@@ -130,7 +130,7 @@ aipex doctor     # lista problemas; "Ningún hallazgo." es lo ideal
 aipex limits     # una línea por cuenta
 ```
 
-Justo después del `init` es normal ver avisos `LIMITS_STALE` y `CAPACITY_UNKNOWN` (aún no hay lectura de uso) y que `aipex doctor` salga con código 4. No es un error de instalación: te está diciendo que no sabe cuánto has gastado ya. Para informar un valor que leíste en el panel del asistente: `aipex limits set <cuenta> --window 5h --used 45`.
+Justo después del `init`, `aipex doctor` muestra `LIMITS_STALE` y `CAPACITY_UNKNOWN` como información y sale con 0: aún no hay lectura de uso, y es normal. No es un error de instalación: te está diciendo que no sabe cuánto has gastado ya. Para informar un valor que leíste en el panel del asistente: `aipex limits set <cuenta> --window 5h --used 45`.
 
 ## 8. Primer uso
 

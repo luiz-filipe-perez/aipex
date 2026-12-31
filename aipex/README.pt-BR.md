@@ -150,7 +150,7 @@ em 2026-11-25). `aipex limits ingest --origin agentistics|cli [-|arquivo]` guard
 [--reset <hora>]` guarda uma que você leu, `aipex limits clear <conta> [--origin o]` remove. O estado
 fica só em `~/.aipex/state/limits.json`, com ids de conta em hash. Tamanho do plano e forma de
 cobrança vêm das suas respostas, nunca de uma leitura. `aipex doctor [--json]` relata
-`LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` e `CAPACITY_UNKNOWN` (sai com 4 se achar algo).
+`LIMITS_STALE`, `ACCOUNT_UNMAPPED`, `PRICE_INVERSION_AHEAD` e `CAPACITY_UNKNOWN` (sai com 4 num aviso; logo depois do `init`, sem leitura ainda, `LIMITS_STALE` e `CAPACITY_UNKNOWN` são só informação).
 
 ### Ajustes do projeto
 
