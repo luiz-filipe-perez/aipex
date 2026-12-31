@@ -12,6 +12,9 @@ process.env.AIPEX_TEST_HOME = tmp;
 process.env.HOME = tmp;
 process.env.USERPROFILE = tmp;
 delete process.env.AIPEX_HOME;
+// The session that runs the suite may name a real project or config folder (Claude Code sets CLAUDE_PROJECT_DIR, which workspace
+// discovery reads before the working folder): no command spawned by a test may inherit it.
+for (const n of ['AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_PLUGIN_ROOT']) delete process.env[n];
 // Workspace discovery walks up from the working folder (Spec 015), so a checkout under a folder that has its own `.aipex/` (a real
 // workspace or the real home) would be read by every spawned command. Start every test process inside the throwaway home instead.
 process.chdir(tmp);

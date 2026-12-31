@@ -39,3 +39,12 @@ test('the preload starts the test process inside the temp home, so workspace dis
   for (;;) { for (const n of ['.aipex', '.aipe']) if (fs.existsSync(path.join(d, n))) found.push(path.join(d, n)); const up = path.dirname(d); if (up === d) break; d = up; }
   assert.deepEqual(found, []);
 });
+
+test('the preload drops the variables of the calling session that point a command at a real folder', () => {
+  const names = ['AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_PLUGIN_ROOT'];
+  const env = { ...process.env, ...Object.fromEntries(names.map((n) => [n, root])) };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, ['--import', './tests/_isolate-home.mjs', '-p', `JSON.stringify(${JSON.stringify(names)}.filter((n) => process.env[n] !== undefined))`], { cwd: root, env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), '[]');
+});

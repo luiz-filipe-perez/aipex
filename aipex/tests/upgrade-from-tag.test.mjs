@@ -81,7 +81,8 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     const env = { ...process.env, HOME: home, USERPROFILE: home, AIPEX_HOME: '', AIPEX_LANG: 'en', XDG_CONFIG_HOME: path.join(tmp, 'xdg'),
       GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1',
       PATH: process.platform === 'win32' ? bin : `${bin}:/usr/bin:/bin` };
-    delete env.AGENTOP_MANAGED_ID; delete env.AIPEX_WORKSPACE;
+    // Also without the preload: the old release must never find the workspace of the session running the test.
+    for (const n of ['AGENTOP_MANAGED_ID', 'AIPEX_WORKSPACE', 'CLAUDE_PROJECT_DIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_PLUGIN_ROOT']) delete env[n];
     const aipex = (script, ...args) => {
       const r = spawnSync(process.execPath, [script, ...args], { cwd: ws, env, encoding: 'utf8' });
       return { code: r.status, out: `${r.stdout}${r.stderr}` };
@@ -100,6 +101,7 @@ test('update from the previous release keeps all state', { skip: prev.skip, time
     }
     r = aipex(OLD, 'adjust', 'add', 'concise', '--kind', 'tone', '--why', 'upgrade test');
     assert.equal(r.code, 0, r.out);
+    assert.ok(fs.existsSync(path.join(ws, '.aipex', 'adjustments.local.md')), 'the old release wrote outside the throwaway workspace');
     r = aipex(OLD, 'handoff', 'save', '--id', 'h-1', '--kind', 'leader', '--summary', 's', '--next', 'n');
     assert.equal(r.code, 0, r.out);
     // Declared accounts are a file a person writes (the old release has no command for it); the rest of the state comes from its own commands.
