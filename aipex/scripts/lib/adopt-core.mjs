@@ -55,7 +55,7 @@ export function findRepos(root, maxDepth = 4, cap = 20000) {
 export function worktreesOf(repo, env) {
   const r = git(repo, ['worktree', 'list', '--porcelain'], env);
   if (r.status !== 0) return null;
-  return r.stdout.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
+  return r.stdout.split('\n').filter((l) => l.startsWith('worktree ')).map((l) => path.resolve(l.slice(9))); // git prints '/' on Windows too
 }
 
 function repoItems(from, env) {
@@ -129,9 +129,12 @@ function historyItems(from, to, env) {
 }
 
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+// A settings file may hold a Windows path with either separator: compare with '/', and write the new key in the old key's style.
+const slashed = (p) => (process.platform === 'win32' ? p.replaceAll('\\', '/') : p);
+const moved = (k, from, to) => { const next = to + k.slice(from.length); return process.platform === 'win32' && !k.includes('\\') ? slashed(next) : next; };
 const keyMap = (obj, from, to) => Object.keys((obj && obj.projects) || {})
-  .filter((k) => (k === from || k.startsWith(`${from}/`)) && !Object.hasOwn(obj.projects, to + k.slice(from.length)))
-  .map((k) => ({ from: k, to: to + k.slice(from.length) }));
+  .filter((k) => (slashed(k) === slashed(from) || slashed(k).startsWith(`${slashed(from)}/`)) && !Object.hasOwn(obj.projects, moved(k, from, to)))
+  .map((k) => ({ from: k, to: moved(k, from, to) }));
 
 function claudeJsonItems(from, to, env) {
   const home = homeOf(env);
@@ -308,7 +311,7 @@ const STEPS = {
         const a = path.join(it.projects, it.to); const b = path.join(it.projects, it.from);
         if (lst(a) && !lst(b)) renameGuarded(a, b, [it.projects]);
         else if (lst(b) && !lst(a)) continue; // already back, or a pending item whose rename never ran
-        else { c.warnings.push({ id: 'UNDO_HIST_SKIPPED', vars: { dir: it.projects, from: it.to } }); c.notRestored.push(`${it.projects}/${it.to}`); }
+        else { c.warnings.push({ id: 'UNDO_HIST_SKIPPED', vars: { dir: it.projects, from: it.to } }); c.notRestored.push(path.join(it.projects, it.to)); }
       }
     },
   },
