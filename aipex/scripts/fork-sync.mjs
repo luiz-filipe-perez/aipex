@@ -10,6 +10,8 @@ import { checkContract, readUpstream } from './contract-check.mjs';
 import { writeGuarded } from './lib/safe-fs.mjs';
 import { inside } from './lib/paths.mjs';
 import { redact } from './lib/report-core.mjs';
+// `.native` also expands Windows 8.3 names (RUNNER~1): git answers with the long form.
+const realpath = fs.realpathSync.native;
 
 const defaultTree = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
@@ -54,8 +56,8 @@ function validateOutPath(tree, out, fail) {
     if (destStat.isSymbolicLink()) return fail(4, 'OUT_SYMLINK', `--out destination must not be a symlink: ${draftPath}`);
     if (!destStat.isFile()) return fail(4, 'OUT_NOT_FILE', `--out destination is not a regular file: ${draftPath}`);
   }
-  const realTree = fs.realpathSync(tree);
-  const realDraft = path.join(fs.realpathSync(parentDir), path.basename(draftPath));
+  const realTree = realpath(tree);
+  const realDraft = path.join(realpath(parentDir), path.basename(draftPath));
   if (inside(realDraft, realTree)) {
     const rel = path.relative(realTree, realDraft);
     if (rel && !rel.startsWith('..') && git(tree, ['ls-files', '--', rel]) !== '') {
@@ -97,7 +99,7 @@ function checkRepoRoot(tree, fail) {
     return fail(3, 'NO_UPSTREAM_MD', `${tree}: no UPSTREAM.md, not a fork tree`);
   }
   try {
-    if (path.resolve(fs.realpathSync(git(tree, ['rev-parse', '--show-toplevel']))) !== fs.realpathSync(tree)) {
+    if (path.resolve(realpath(git(tree, ['rev-parse', '--show-toplevel']))) !== realpath(tree)) {
       return fail(3, 'NOT_GIT_ROOT', `${tree} is not the root of a git repository`);
     }
   } catch {
@@ -130,7 +132,7 @@ function validateExportDir(exportDir, tree, fail) {
   if (!curStat) return fail(4, 'EXPORT_UNWRITABLE', `--export parent directory does not exist: ${path.dirname(resolved)}`);
 
   let realAncestor;
-  try { realAncestor = fs.realpathSync(cur); } catch {
+  try { realAncestor = realpath(cur); } catch {
     return fail(4, 'EXPORT_SYMLINK', `--export destination is a dangling symlink or unreadable: ${resolved}`);
   }
   if (curStat.isSymbolicLink() || realAncestor !== cur) {
@@ -153,7 +155,7 @@ function validateExportDir(exportDir, tree, fail) {
     }
   }
   const realExport = missingParts.length ? path.join(realAncestor, ...missingParts.reverse()) : realAncestor;
-  if (inside(realExport, fs.realpathSync(tree))) {
+  if (inside(realExport, realpath(tree))) {
     return fail(4, 'EXPORT_INSIDE_REPO', `--export destination must be outside the repository: ${resolved}`);
   }
   return null;

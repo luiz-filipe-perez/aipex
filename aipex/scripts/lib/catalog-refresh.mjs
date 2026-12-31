@@ -1,6 +1,7 @@
 // Spec 012 §6.3: `aipex catalog refresh` computes a change set from the installed CLIs' model listings; pure except
 // `defaultReader` (the one place a CLI is spawned, injectable). Refresh never changes policy and never writes a catalog.
 import { spawnSync } from 'node:child_process';
+import { commandFor } from './win-cmd.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { priceAt, priceInversions } from './limits-core.mjs';
@@ -30,12 +31,13 @@ function entry(x) {
 
 /**
  * The real reader: `(harness, listing, env) -> { status: 'ok', models } | { status: 'not-installed' | 'no-listing' | 'failed' }`.
- * Runs only a declared listing whose binary is on PATH (argv, no shell, timeout). Tests inject their own reader.
+ * Runs only a declared listing whose binary is on PATH (argv, timeout; no shell except for a Windows `.cmd` shim). Tests inject their own reader.
  */
 export function defaultReader(harness, listing, env = process.env) {
   if (!listing) return { status: 'no-listing' };
   if (!onPath(listing.command[0], env)) return { status: 'not-installed' };
-  const r = spawnSync(listing.command[0], listing.command.slice(1), { encoding: 'utf8', timeout: 15000, env, shell: false });
+  const c = commandFor(listing.command[0], listing.command.slice(1), env);
+  const r = spawnSync(c.file, c.args, { encoding: 'utf8', timeout: 15000, env, shell: c.shell, windowsHide: true });
   if (r.error || r.status !== 0) return { status: r.error && r.error.code === 'ENOENT' ? 'not-installed' : 'failed' };
   try {
     const raw = listing.format === 'json' ? JSON.parse(r.stdout) : r.stdout.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));

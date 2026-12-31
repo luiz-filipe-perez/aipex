@@ -14,6 +14,7 @@ import { jsonItemState, ownsUnder, folderUsers } from './adapter-files.mjs';
 import { redact } from './report-core.mjs';
 import { trustNotice } from './native-hook-core.mjs';
 import { status as gitHooksStatus } from './git-hooks.mjs';
+import { commandFor, findWinCommand } from './win-cmd.mjs';
 
 export const HARNESSES = Object.freeze(['claude', 'codex', 'gemini']);
 /** Exit codes of `doctor --integration` (Spec 046 §Diagnostics): 0 all fine or only advisories, 5 something AIPEx installs is missing or malformed. */
@@ -40,14 +41,16 @@ const isDir = (f) => { try { return fs.statSync(f).isDirectory(); } catch { retu
 export function displayPath(p, ws, home) {
   if (typeof p !== 'string' || !p) return null;
   const abs = path.resolve(ws || '.', p);
-  const under = (root) => root && (abs === root || abs.startsWith(root + path.sep));
-  if (under(ws)) return path.relative(ws, abs) || '.';
-  if (under(home)) return `~/${path.relative(home, abs)}`.replace(/\/$/, '');
+  const under = (root) => root && (abs === path.resolve(root) || abs.startsWith(path.resolve(root) + path.sep));
+  const rel = (root) => path.relative(root, abs).split(path.sep).join('/'); // shown with '/' on every platform
+  if (under(ws)) return rel(ws) || '.';
+  if (under(home)) return `~/${rel(home)}`.replace(/\/$/, '');
   return '<outside>';
 }
 
 /** Whether `bin` is an executable file on PATH (no process started). */
 function onPath(bin, env) {
+  if (process.platform === 'win32') return Boolean(findWinCommand(bin, env));
   for (const d of String(env.PATH || '').split(path.delimiter)) {
     if (!d) continue;
     const f = path.join(d, bin);
@@ -77,7 +80,9 @@ function cliVersion(h, env, timeoutMs) {
   const bin = ADAPTERS[h].detect.bin;
   if (!onPath(bin, env)) return { state: 'absent', version: null };
   try {
-    const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: timeoutMs, env: { PATH: env.PATH, HOME: env.HOME, LANG: 'C' }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024, killSignal: 'SIGKILL' });
+    const c = commandFor(bin, ['--version'], env);
+    const win = process.platform === 'win32' ? { USERPROFILE: env.USERPROFILE, SystemRoot: env.SystemRoot || process.env.SystemRoot } : {};
+    const r = spawnSync(c.file, c.args, { shell: c.shell, windowsHide: true, encoding: 'utf8', timeout: timeoutMs, env: { PATH: env.PATH, HOME: env.HOME, LANG: 'C', ...win }, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * 1024, killSignal: 'SIGKILL' });
     if (r.error || r.status !== 0) return { state: 'unknown', version: null };
     const line = cleanVersion(r.stdout, env);
     return line ? { state: 'ok', version: line } : { state: 'unknown', version: null };

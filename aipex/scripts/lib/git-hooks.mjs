@@ -82,7 +82,8 @@ function readChainFile(file, roots) {
   if (raw.includes(0)) throw new Refuse('CHAIN_AMBIGUOUS', { file: path.basename(file) });
   const m = /^#!\s*(\/\S+)(?:\s+(\S+))?/.exec(text);
   if (!m) throw new Refuse('CHAIN_AMBIGUOUS', { file: path.basename(file) });
-  return { executable: Boolean(st.mode & 0o111), text };
+  // Windows has no exec bit and git runs every hook file there, so each one is chained.
+  return { executable: process.platform === 'win32' || Boolean(st.mode & 0o111), text };
 }
 
 /** The hooks of the folder git uses today, as chain targets: { name -> expr } where expr is the shell form of the file's place. */

@@ -60,9 +60,16 @@ export function applyNativeHooks(ws, harness, { uninstall = false, dry = false, 
   if (uninstall) { if (changed) lines.push(t.removed(harness, changed)); } else {
     lines.push(changed ? t.wrote(harness, changed) : t.inPlace(harness));
     lines.push(trustNotice(harness, lang));
+    if (process.platform === 'win32') lines.push(WIN_NOTE[lang] || WIN_NOTE.en); // the command uses POSIX `${...}` expansion
   }
   return { harness, changed, lines };
 }
+
+const WIN_NOTE = {
+  en: 'Windows: these hooks were not verified there; the command expects a POSIX shell.',
+  pt: 'Windows: estes hooks não foram verificados nele; o comando espera um shell POSIX.',
+  es: 'Windows: estos hooks no fueron verificados allí; el comando espera una shell POSIX.',
+};
 
 // ---- read-only status ---------------------------------------------------------------------------------------------------
 

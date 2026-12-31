@@ -5,11 +5,13 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readUpstream } from './contract-check.mjs';
+// `.native` also expands Windows 8.3 names (RUNNER~1): git answers with the long form.
+const realpath = fs.realpathSync.native;
 
 const defaultTree = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
 const git = (tree, args) => execFileSync('git', ['-C', tree, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-const code = (text) => text.split('\n').filter((l) => !/^\s*#/.test(l));
+const code = (text) => text.split(/\r?\n/).filter((l) => !/^\s*#/.test(l));
 const GUARD = "github.repository == 'blpsoares/aipe'";
 
 // An `if:` is guarded when it is the guard alone or starts with `guard &&`, and has no `||` outside parentheses.
@@ -79,7 +81,7 @@ export function checkAncestor(tree = defaultTree, skipped = []) {
   const sha = (read(path.join(tree, 'UPSTREAM.md')) || '').match(/Last synced AIPe commit\s*\|\s*`([0-9a-f]{7,40})`/)?.[1];
   if (!sha) return ['UPSTREAM.md: no "Last synced AIPe commit" sha'];
   try {
-    if (path.resolve(fs.realpathSync(git(tree, ['rev-parse', '--show-toplevel']))) !== fs.realpathSync(tree)) return [`${tree} is not the root of a git repository`];
+    if (path.resolve(realpath(git(tree, ['rev-parse', '--show-toplevel']))) !== realpath(tree)) return [`${tree} is not the root of a git repository`];
   } catch { return [`${tree} is not a git repository`]; }
   const out = [];
   try { git(tree, ['merge-base', '--is-ancestor', sha, 'HEAD']); } catch {

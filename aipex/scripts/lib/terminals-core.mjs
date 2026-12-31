@@ -151,6 +151,7 @@ const T = {
   BUSY: ['Another terminals run holds the lock; nothing was attached.', 'Outra execução de terminals está com a trava; nada foi religado.', 'Otra ejecución de terminals tiene el bloqueo; no se reconectó nada.'],
   MISMATCH: ['Session {id}: the terminal runs with {actual} but its conversation lives in {expected}.', 'Sessão {id}: o terminal roda com {actual}, mas a conversa está em {expected}.', 'Sesión {id}: la terminal corre con {actual} pero su conversación está en {expected}.'],
   NOTMUX: ['tmux was not found; terminals cannot be told.', 'O tmux não foi encontrado; não dá para saber dos terminais.', 'No se encontró tmux; no se pueden conocer las terminales.'],
+  NOTMUXWIN: ['Terminal reattach needs tmux, which does not run on Windows: this feature is not available here.', 'Religar terminais precisa do tmux, que não roda no Windows: este recurso não está disponível aqui.', 'Reconectar terminales necesita tmux, que no funciona en Windows: esta función no está disponible aquí.'],
   ABSENT: ['Agentistics not detected (agentop session ls failed); nothing to do.', 'Agentistics não detectado (agentop session ls falhou); nada a fazer.', 'Agentistics no detectado (agentop session ls falló); nada que hacer.'],
 };
 const idx = (l) => (l === 'pt' ? 1 : l === 'es' ? 2 : 0);
@@ -182,7 +183,7 @@ export function runTerminals({ fix = false, env = process.env } = {}) {
   const now = Date.parse(env.AIPEX_NOW || '') || Date.now();
   let scanned = scanSessions(env, sessions);
   if (scanned.some((s) => !s.invalid) && scanned.filter((s) => !s.invalid).every((s) => s.terminal === null)) {
-    return { data: { fix, sessions: scanned.map((s) => ({ ...s, terminal: null })), counts: { live: scanned.length, withoutTerminal: 0 } }, warnings: [warn('TMUX_ABSENT', l, 'NOTMUX')], exit: 0 };
+    return { data: { fix, sessions: scanned.map((s) => ({ ...s, terminal: null })), counts: { live: scanned.length, withoutTerminal: 0 } }, warnings: [warn('TMUX_ABSENT', l, process.platform === 'win32' ? 'NOTMUXWIN' : 'NOTMUX')], exit: 0 };
   }
   let release = null;
   if (fix && scanned.some((s) => s.terminal === false)) {

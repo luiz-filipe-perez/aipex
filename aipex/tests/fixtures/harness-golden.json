@@ -308,6 +308,7 @@
     "scripts/lib/usage-readers/runner.mjs",
     "scripts/lib/value-core.mjs",
     "scripts/lib/value-i18n.mjs",
+    "scripts/lib/win-cmd.mjs",
     "scripts/limits.mjs",
     "scripts/measure-tokens.mjs",
     "scripts/migrate.mjs",
