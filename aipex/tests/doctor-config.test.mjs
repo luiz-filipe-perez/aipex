@@ -7,6 +7,7 @@ import { setup } from './config-fixture.mjs';
 import { cli as doctor, configFindings } from '../scripts/doctor.mjs';
 import { cli as status } from '../scripts/status.mjs';
 import { userPath, wsPath } from '../scripts/lib/paths.mjs';
+import { shippedCatalog, shippedPlans } from '../scripts/lib/catalog.mjs';
 
 const FRESH_NOW = '2026-12-04T12:00:00Z';
 
@@ -68,20 +69,35 @@ test('WORKSPACE_LOOSENS: positive when workspace loosens user, negative when wor
   assert.equal(neg.json().data.findings.some((x) => x.id === 'WORKSPACE_LOOSENS'), false);
 });
 
-test('CATALOG_STALE & PLANS_STALE: positive after 30 days, negative within 30 days', () => {
-  const s = setup();
-  const neg = runDoc(s, ['--json'], { AIPEX_NOW: '2026-12-10T00:00:00Z' });
-  assert.equal(neg.json().data.findings.some((x) => x.id === 'CATALOG_STALE'), false);
-  assert.equal(neg.json().data.findings.some((x) => x.id === 'PLANS_STALE'), false);
+const daysAfter = (date, n) => new Date(Date.parse(date) + n * 86400_000).toISOString();
+const stale = (r) => Object.fromEntries(r.json().data.findings.filter((f) => /_STALE$/.test(f.id)).map((f) => [f.id, f]));
 
-  const pos = runDoc(s, ['--json'], { AIPEX_NOW: '2027-01-15T00:00:00Z' });
+test('CATALOG_STALE & PLANS_STALE: shipped date is info (exit 0) after 30 days, none within 30 days', () => {
+  const s = setup();
+  const shipped = [shippedCatalog().updated, shippedPlans().updated].sort();
+  const neg = runDoc(s, ['--json'], { AIPEX_NOW: daysAfter(shipped[0], 29) });
+  assert.deepEqual(Object.keys(stale(neg)), []);
+
+  const pos = runDoc(s, ['--json'], { AIPEX_NOW: daysAfter(shipped[1], 400) });
+  assert.equal(pos.code, 0);
+  const { CATALOG_STALE: cat, PLANS_STALE: plans } = stale(pos);
+  assert.equal(cat?.severity, 'info');
+  assert.equal(plans?.severity, 'info');
+  assert.match(cat.message_pt, /vieram com o AIPEx/);
+  assert.match(plans.message_en, /shipped with AIPEx/);
+});
+
+test("CATALOG_STALE & PLANS_STALE: the person's own old date warns (exit 4)", () => {
+  const s = setup();
+  writeUser(s, 'catalog', { schema: 'aipex/catalog/1', updated: '2026-10-01' });
+  writeUser(s, 'plans', { schema: 'aipex/plans/1', updated: '2026-10-01' });
+  const pos = runDoc(s, ['--json']);
   assert.equal(pos.code, 4);
-  const catF = pos.json().data.findings.find((x) => x.id === 'CATALOG_STALE');
-  const plansF = pos.json().data.findings.find((x) => x.id === 'PLANS_STALE');
-  assert.equal(catF?.severity, 'warn');
-  assert.equal(plansF?.severity, 'warn');
-  assert.match(catF.message_pt, /30 dias/);
-  assert.match(plansF.message_en, /30 days/);
+  const { CATALOG_STALE: cat, PLANS_STALE: plans } = stale(pos);
+  assert.equal(cat?.severity, 'warn');
+  assert.equal(plans?.severity, 'warn');
+  assert.match(cat.message_pt, /30 dias/);
+  assert.match(plans.message_en, /30 days/);
 });
 
 test('OVERRIDE_EXPIRING & OVERRIDE_RAISING_ACTIVE: positive and negative, info-only exits 0', () => {

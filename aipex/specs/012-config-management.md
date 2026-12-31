@@ -15,7 +15,7 @@ Status: implemented (2026-12-04; see [STATUS-AUDIT](STATUS-AUDIT.md)). Implement
 ### Decisions of the doctor slice (2026-12-04; the owner may override)
 
 - **`CONFLICT_LAYERS`** compares configured layers (`user`, `workspace`, `session`), excluding `default`, and fires when two of them set the same key to different values (showing the winning layer).
-- **`CATALOG_STALE` & `PLANS_STALE`** fire when `updated` is missing/invalid or older than 30 days (`now - Date.parse(updated) > 30d`); the CLI model-discovery branch of `CATALOG_STALE` stays out of scope here.
+- **`CATALOG_STALE` & `PLANS_STALE`** fire when `updated` is missing/invalid or older than 30 days (`now - Date.parse(updated) > 30d`; severity by the date's owner, §8); the CLI model-discovery branch of `CATALOG_STALE` stays out of scope here.
 - **`CLOCK_SKEW`** compares `now` against the newest valid timestamp already recorded in existing state files (`user`/`workspace` `journal.jsonl`, `overrides.json`) without creating any file, firing when `now` is more than 5 minutes behind it.
 - **`EXEC_IN_SHARED`** inspects workspace `policy.json` and `config.json` for command keys (`/command/i` or `limits.cli`); when `loadEffectiveConfig` fails only with `EXEC_FORBIDDEN`, `doctor` still emits `EXEC_IN_SHARED` in `findings` and exits 4.
 - **`SECRET_IN_CONFIG`** reuses the `config validate` secret detector across `user` (`policy`, `config`, `accounts`, `catalog`, `plans`, `overrides`) and `workspace` (`policy`, `config`) files, never printing the secret value.
@@ -428,8 +428,8 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `CONFLICT_LAYERS` | warn | A key set in two layers with different values (informational, shows winner) |
 | `WORKSPACE_LOOSENS` | warn | Section 1.2 |
 | `CATALOG_GAP` | warn, or info | A class used by a kind has no rung with a model in any enabled harness (Spec 010 §3.8). `info` when no enabled harness behind the gap has a model argument (nothing to fill; Spec 010 §3.4 amendment A13) |
-| `CATALOG_STALE` | warn | Catalog older than 30 days or a CLI lists models the catalog lacks |
-| `PLANS_STALE` | warn | Plan facts older than 30 days |
+| `CATALOG_STALE` | warn, or info | Catalog older than 30 days, or a CLI lists models the catalog lacks. Age alone on the shipped date is `info` (below) |
+| `PLANS_STALE` | warn, or info | Plan facts older than 30 days. Age alone on the shipped date is `info` (below) |
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |
 | `CAPACITY_UNKNOWN` | warn | A subscription account without a declared plan, or a plan offer without `capacityUnits`; its brakes use one base-plan unit (Spec 017 §3.7, owner decision 2026-11-24) |
 | `LIMITS_STALE` | warn | Every enabled usage source is stale or absent for an account (Spec 017) |
@@ -450,6 +450,8 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `ENV_BILLING_TRAP` | warn | An env var that switches a harness to pay per use while the account says subscription (reported as a fact to confirm, never auto-fixed) |
 | `SCHEMA_OLD` | error | Migration needed |
 | `JOURNAL_BROKEN` | error | Journal unreadable or hash mismatch |
+
+**Shipped data is not the person's problem (amendment 2026-12-31).** Age is a `warn` only when the person owns the date: the user catalog file sets an `updated` other than the shipped one (`scripts/doctor.mjs:247-254`), or the user plans file sets a string `updated` (`scripts/doctor.mjs:258-265`). When the date in force is the one AIPEx shipped, an old date is `info` with its own message (a newer AIPEx release refreshes the data) and the exit stays 0: no command the person can run moves that date (`catalog refresh` needs a `listing` that nothing ships, §6.3, and `catalog apply` does not write `updated`), so a warning would turn every install 30 days after a release into exit 4. A pending review with new models stays `warn`, because `catalog apply` acts on it (`scripts/doctor.mjs:249-254`).
 
 `--fix-safe` may fix only: stale snapshots cleanup, schema migrations, ordering. It never changes billing, caps or permissiveness.
 

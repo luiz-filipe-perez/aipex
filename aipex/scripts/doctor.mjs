@@ -10,7 +10,7 @@ import { loadEffectiveConfig, nowMs } from './lib/config-core.mjs';
 import { messages } from './lib/config-i18n.mjs';
 import { selectLimit, priceInversions } from './lib/limits-core.mjs';
 import { limitsMessage } from './lib/limits-i18n.mjs';
-import { loadCatalog, mergePlans } from './lib/catalog.mjs';
+import { loadCatalog, mergePlans, shippedCatalog } from './lib/catalog.mjs';
 import { catalogGaps, catalogGapFixable } from './lib/route-core.mjs';
 import { SECRET, hasSecret } from './config-cmd.mjs';
 import { maybeHint } from './lib/hints-io.mjs';
@@ -244,19 +244,25 @@ export function configFindings({
       }
     } catch {}
     if (ageStale || newModels > 0) {
-      const msg = ageStale
+      // 012 §8: an old shipped date is information; only the person's own date, or a pending review, warns.
+      const ownAge = ageStale && catalog.updated !== shippedCatalog().updated;
+      const msg = ownAge
         ? messages('CATALOG_STALE', '', { date: updated || 'unknown' })
-        : messages('CATALOG_STALE_MODELS', '', { count: String(newModels), reviewId });
-      out.push({ id: 'CATALOG_STALE', severity: 'warn', account: null, updated, ...(newModels > 0 ? { newModels, reviewId } : {}), ...msg });
+        : newModels > 0
+          ? messages('CATALOG_STALE_MODELS', '', { count: String(newModels), reviewId })
+          : messages('CATALOG_STALE_SHIPPED', '', { date: updated || 'unknown' });
+      out.push({ id: 'CATALOG_STALE', severity: ownAge || newModels > 0 ? 'warn' : 'info', account: null, updated, ...(newModels > 0 ? { newModels, reviewId } : {}), ...msg });
     }
   }
 
-  // 4. PLANS_STALE (age > 30 days)
+  // 4. PLANS_STALE (age > 30 days; info while the date is the shipped one, 012 §8)
   const pObj = plans || mergePlans(userPlansRaw);
-  const plansUpdated = (userPlansRaw && typeof userPlansRaw.updated === 'string' ? userPlansRaw.updated : null) || (typeof pObj.updated === 'string' ? pObj.updated : null);
+  const ownPlansDate = typeof userPlansRaw?.updated === 'string' && userPlansRaw.updated !== '';
+  const plansUpdated = ownPlansDate ? userPlansRaw.updated : (typeof pObj.updated === 'string' ? pObj.updated : null);
   const plansTs = plansUpdated ? Date.parse(plansUpdated) : NaN;
   if (!Number.isFinite(plansTs) || (now - plansTs) > STALE_MS) {
-    out.push({ id: 'PLANS_STALE', severity: 'warn', account: null, updated: plansUpdated, ...messages('PLANS_STALE', '', { date: plansUpdated || 'unknown' }) });
+    const id = ownPlansDate ? 'PLANS_STALE' : 'PLANS_STALE_SHIPPED';
+    out.push({ id: 'PLANS_STALE', severity: ownPlansDate ? 'warn' : 'info', account: null, updated: plansUpdated, ...messages(id, '', { date: plansUpdated || 'unknown' }) });
   }
 
   // 5 & 6. OVERRIDE_EXPIRING (<= 24h) and OVERRIDE_RAISING_ACTIVE
