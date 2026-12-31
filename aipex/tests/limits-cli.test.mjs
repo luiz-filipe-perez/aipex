@@ -282,18 +282,20 @@ function drun(s, argv = ['--json']) {
 }
 const ids = (r) => r.d.data.findings.map((f) => f.id);
 
-test('doctor: LIMITS_STALE for every account without a fresh reading, with exit 4 and en/pt text', () => {
+test('doctor: LIMITS_STALE for every account without a fresh reading; a note before the first one, a warning after; en/pt text', () => {
   const s = env0();
   const r = drun(s);
-  assert.equal(r.code, 4);
+  assert.equal(r.code, 0); // 038 R9: never read is expected right after setup
   assert.equal(ids(r).filter((i) => i === 'LIMITS_STALE').length, 2);
   const f = r.d.data.findings[0];
-  assert.ok(f.severity && f.message_en && f.message_pt && f.account);
+  assert.ok(f.severity === 'info' && f.message_en && f.message_pt && f.account);
   feed(s, [budget(), budget({ harness: 'h-b', account: 'acct-beta' })]);
   const r2 = drun(s);
   assert.ok(!ids(r2).includes('LIMITS_STALE'));
   feed(s, [budget({ updatedAt: MIN(40) })]);
-  assert.equal(ids(drun(s)).filter((i) => i === 'LIMITS_STALE').length, 1); // h-b keeps its fresh reading
+  const r3 = drun(s);
+  assert.equal(r3.code, 4);
+  assert.deepEqual(r3.d.data.findings.filter((x) => x.id === 'LIMITS_STALE').map((x) => x.severity), ['warn']); // h-b keeps its fresh reading
 });
 
 test('doctor: ACCOUNT_UNMAPPED from a stored reading that names no declared account', () => {

@@ -76,6 +76,26 @@ export function writePins(env, data) {
   atomicWriteJson(userPath(env, 'runtimePins'), data, [userDir(env)]);
 }
 
+export const INSTALLED_SCHEMA = 'aipex/installed/1';
+
+/** The harnesses the installer was run for, in the order first chosen (Spec 038 R10). Absent or unreadable -> []. */
+export function readInstalled(env = process.env) {
+  try {
+    const j = JSON.parse(fs.readFileSync(userPath(env, 'installed'), 'utf8'));
+    return j.schema === INSTALLED_SCHEMA && Array.isArray(j.harnesses) ? j.harnesses.filter((h) => typeof h === 'string') : [];
+  } catch { return []; }
+}
+
+/** Adds (only the first time when `explicit` is false) or removes harnesses; writes only on a change. */
+export function recordInstalled(harnesses, { env = process.env, explicit = true, remove = false } = {}) {
+  return withPinLock(env, () => {
+    const cur = readInstalled(env);
+    if (!explicit && !remove && cur.length) return;
+    const next = remove ? cur.filter((h) => !harnesses.includes(h)) : [...new Set([...cur, ...harnesses])];
+    if (next.join() !== cur.join()) atomicWriteJson(userPath(env, 'installed'), { schema: INSTALLED_SCHEMA, harnesses: next }, [userDir(env)]);
+  });
+}
+
 export function withPinLock(env, fn) {
   const release = acquireLock(pinLockFile(env), [userDir(env)]);
   if (!release) throw errWith(1, 'PIN_LOCK_TIMEOUT', 'could not acquire runtime-pins.lock');

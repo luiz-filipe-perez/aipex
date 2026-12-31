@@ -38,7 +38,7 @@ import { cli as gitCli } from "./scripts/git.mjs";
 import { muxCoversInstaller, clearInstallerSkip } from "./scripts/lib/git-hooks.mjs";
 import { cli as runtimeGcCli } from "./scripts/runtime-gc.mjs";
 import { cli as releaseCheckCli } from "./scripts/release-check.mjs";
-import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc } from "./scripts/lib/runtime-pins.mjs";
+import { recordInstallPin, recordGuardPin, removeUninstallPin, peekRemainingPins, compareSemverDesc, recordInstalled } from "./scripts/lib/runtime-pins.mjs";
 import { atomicWriteJson } from "./scripts/lib/common-workspace.mjs";
 import { ADAPTERS } from "./scripts/lib/harness-adapters.mjs";
 import { applyNativeHooks } from "./scripts/lib/native-hooks.mjs";
@@ -77,6 +77,7 @@ const T = {
     noAipe: "AIPe workspace not found (no .aipe/ here); only the plugin and AGENTS.md/GEMINI.md blocks are handled.",
     noGit: "not a git repository; pair guard hook skipped.",
     alpha: "alpha: not tested on a real install yet (docs/OWNER/ROTEIRO-HARNESSES.md).",
+    wouldWrote: "would write", wouldRemoved: "would remove block from", wouldDeleted: "would delete", wouldRuntime: "would copy runtime to",
     dry: "[dry-run]", done: "Done.", donePending: "Done, but the plugin step is pending: run the claude commands above.", noWs: "workspace folder not found", nextMigrate: "Next: aipex migrate --workspace", unknownHarness: "unknown harness",
     cfg: "created config", run: "running", runtime: "copied runtime to",
     hookOutside: "core.hooksPath points outside this repository ({dir}); left untouched. To enable the pair guard, add this line to your pre-commit hook yourself:",
@@ -111,6 +112,7 @@ const T = {
     noAipe: "Workspace do AIPe nao encontrado (sem .aipe/ aqui); so o plugin e os blocos de AGENTS.md/GEMINI.md sao tratados.",
     noGit: "nao e um repositorio git; gancho do pair guard ignorado.",
     alpha: "alfa: ainda nao testado numa instalacao real (docs/OWNER/ROTEIRO-HARNESSES.md).",
+    wouldWrote: "gravaria", wouldRemoved: "removeria o bloco de", wouldDeleted: "apagaria", wouldRuntime: "copiaria o runtime para",
     dry: "[simulacao]", done: "Pronto.", donePending: "Pronto, mas o passo do plugin esta pendente: rode os comandos claude acima.", noWs: "pasta do workspace nao encontrada", nextMigrate: "Proximo passo: aipex migrate --workspace", unknownHarness: "harness desconhecido",
     cfg: "config criada", run: "executando", runtime: "runtime copiado para",
     hookOutside: "core.hooksPath aponta para fora deste repositorio ({dir}); nao foi tocado. Para ligar o pair guard, ponha voce mesmo esta linha no seu hook pre-commit:",
@@ -144,6 +146,7 @@ const T = {
     noAipe: "No se encontró el workspace de AIPe (no hay .aipe/ aquí); solo se tratan el plugin y los bloques de AGENTS.md/GEMINI.md.",
     noGit: "no es un repositorio git; se omitió el hook del pair guard.",
     alpha: "alfa: aún sin probar en una instalación real (docs/OWNER/ROTEIRO-HARNESSES.md).",
+    wouldWrote: "escribiría", wouldRemoved: "eliminaría el bloque de", wouldDeleted: "eliminaría", wouldRuntime: "copiaría el runtime a",
     dry: "[simulacro]", done: "Listo.", donePending: "Listo, pero el paso del plugin está pendiente: ejecuta los comandos claude de arriba.", noWs: "no se encontró la carpeta del workspace", nextMigrate: "Siguiente paso: aipex migrate --workspace", unknownHarness: "harness desconocido",
     cfg: "config creada", run: "ejecutando", runtime: "runtime copiado a",
     hookOutside: "core.hooksPath apunta fuera de este repositorio ({dir}); no se tocó. Para activar el pair guard, añade tú mismo esta línea a tu hook pre-commit:",
@@ -956,8 +959,9 @@ export function run(argv, log = console.log) {
     const near = Object.keys(COMMANDS).filter((c) => c !== "install" && (lev(c, argv[0]) <= 2 || c.startsWith(argv[0])));
     throw new UsageError(U[argLang(argv)].unknown(argv[0], near));
   }
-  const msg = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
-  const o = parseArgs(argv, msg);
+  const base = T[pickLang(argv.includes("--lang") ? argv[argv.indexOf("--lang") + 1] : undefined)];
+  const o = parseArgs(argv, base);
+  const msg = o.dry ? { ...base, wrote: base.wouldWrote, removed: base.wouldRemoved, deleted: base.wouldDeleted, runtime: base.wouldRuntime } : base;
   const opts = { ...o, log, touched: [], code: 0 };
   const ws = o.workspace;
   if (o.harness.includes("auto")) {
@@ -984,9 +988,13 @@ export function run(argv, log = console.log) {
   if (fs.existsSync(ws)) {
     if (!o.uninstall) {
       installRuntime(opts, msg);
-      if (!o.dry) recordInstallPin(ws, version());
+      if (!o.dry) {
+        recordInstallPin(ws, version());
+        recordInstalled(o.harness.filter((h) => Object.hasOwn(ADAPTERS, h)), { explicit: argv.includes("--harness") }); // 038 R10
+      }
     }
     if (o.uninstall) { const others = othersInstalled(ws, o.harness); opts.keepShared = o.keepSharedFlag || others; opts.keptByFlag = o.keepSharedFlag && !others; }
+    if (o.uninstall && !o.dry) recordInstalled(o.harness, { remove: true });
     if (!opts.keepShared) applyGitHook(ws, opts, msg);
     applyConfig(ws, opts, msg);
     if (o.uninstall) uninstallState(ws, opts, msg);

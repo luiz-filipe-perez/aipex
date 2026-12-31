@@ -75,7 +75,7 @@ Status and `doctor --integration` use the same `--version` time limit. `Integrat
 
 ### 3.3 Human output
 
-First line is the verdict, the rest are one line per section, in this order, each starting with a fixed label (`Role`, `Config`, `Limits`, `Router`, `Cortex`, `Ledger`, `Layout`, `Doctor`, `Agentistics`). Absent sections print `<Label>: not set up` once (amendment 2026-12-09: except a router absent only for `NO_LEDGER` with config set, which prints `no routed work yet` and does not trigger `Next: aipex init`); limits print at most four accounts then `+N more, see aipex limits`. Every human account line includes freshness: `fresh` with its age, `stale` with its age, or `none (no reading)`; a no-reading line also states the reason when no routed work explains it.
+First line is the verdict, the rest are one line per section, in this order, each starting with a fixed label (`Role`, `Config`, `Limits`, `Router`, `Cortex`, `Ledger`, `Layout`, `Doctor`, `Agentistics`). Absent sections print `<Label>: not set up` once (amendment 2026-12-09: except a router absent only for `NO_LEDGER` with config set, which prints `no routed work yet` and does not trigger `Next: aipex init`); limits print at most four accounts then `+N more, see aipex limits`. Amendment (038 R9): with accounts declared, an empty role, router, cortex or ledger says what is empty (`none (no role declared yet)`, `no routed work yet`, `no consults yet`, `no tasks yet`) instead of `not set up`. Every human account line includes freshness: `fresh` with its age, `stale` with its age, or `none (no reading)`; a no-reading line also states the reason when no routed work explains it.
 
 ```
 Status: attention (1 account near its limit, 2 warnings)

@@ -148,9 +148,14 @@ function formatHuman(data, lang, wsFlag = null) {
   const verdictWord = L(`ST_VERDICT_${data.verdict.toUpperCase()}`);
   lines.push(`${label('ST_LABEL_STATUS')}: ${verdictWord}`);
 
+  // 038 R9: with accounts declared, a section that is only empty says so instead of "not set up"
+  const setUp = data.config.state === 'ok' && data.limits.state !== 'absent';
+  const EMPTY = ['NO_WORKSPACE', 'NO_SESSION', 'NO_LEDGER'];
+  const absent = (section, id) => L(setUp && EMPTY.includes(section.reason) ? id : 'ST_ABSENT');
+
   // Role
   const r = data.role;
-  if (r.state !== 'ok') lines.push(`${label('ST_LABEL_ROLE')}: ${L('ST_ABSENT')}`);
+  if (r.state !== 'ok') lines.push(`${label('ST_LABEL_ROLE')}: ${absent(r, 'ST_ROLE_UNDECLARED')}`);
   else if (r.role === 'none') lines.push(`${label('ST_LABEL_ROLE')}: ${L('ST_ROLE_NONE', { session: r.sessionId })}`);
   else {
     const where = r.product && r.front ? L('ST_ROLE_WHERE_BOTH', { product: r.product, front: r.front })
@@ -194,7 +199,7 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // Router
   const rt = data.router;
-  if (rt.state === 'absent') lines.push(`${label('ST_LABEL_ROUTER')}: ${L(rt.reason === 'NO_LEDGER' && data.config.state === 'ok' ? 'ST_ROUTER_NO_WORK' : 'ST_ABSENT')}`);
+  if (rt.state === 'absent') lines.push(`${label('ST_LABEL_ROUTER')}: ${rt.reason === 'NO_LEDGER' && data.config.state === 'ok' ? L('ST_ROUTER_NO_WORK') : absent(rt, 'ST_ROUTER_NO_WORK')}`);
   else if (rt.state === 'unavailable') lines.push(`${label('ST_LABEL_ROUTER')}: ${L('ST_UNAVAILABLE', { reason: rt.reason })}`);
   else {
     const brake = rt.brakes.length
@@ -207,7 +212,7 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // Cortex
   const cx = data.cortex;
-  if (cx.state === 'absent') lines.push(`${label('ST_LABEL_CORTEX')}: ${L('ST_ABSENT')}`);
+  if (cx.state === 'absent') lines.push(`${label('ST_LABEL_CORTEX')}: ${absent(cx, 'ST_CORTEX_NONE_YET')}`);
   else if (cx.state === 'unavailable') lines.push(`${label('ST_LABEL_CORTEX')}: ${L('ST_UNAVAILABLE', { reason: cx.reason })}`);
   else {
     const nudge = cx.nudge && cx.nudge.code ? L('ST_CORTEX_NUDGE_CODE', { code: cx.nudge.code }) : L('ST_CORTEX_NUDGE_NONE');
@@ -220,7 +225,7 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // Ledger (011 §3.7)
   const lg = data.ledger;
-  if (lg.state === 'absent') lines.push(`${label('ST_LABEL_LEDGER')}: ${L('ST_ABSENT')}`);
+  if (lg.state === 'absent') lines.push(`${label('ST_LABEL_LEDGER')}: ${absent(lg, 'ST_LEDGER_NONE_YET')}`);
   else lines.push(`${label('ST_LABEL_LEDGER')}: ${L('ST_LEDGER_LINE', { tasks: lg.tasks, state: L(lg.value.enabled ? 'ST_LEDGER_ON' : 'ST_LEDGER_OFF'), entries: lg.value.entries, before: lg.value.before, after: lg.value.after, ready: lg.ready ? L('ST_LEDGER_READY') : '' })}`);
 
   // Layout
@@ -255,7 +260,7 @@ function formatHuman(data, lang, wsFlag = null) {
 
   // 038 R1: one next step. Display only: the verdict and every gate are untouched.
   // Amendment 2026-12-09: a router absent only for NO_LEDGER (config set, no routed work yet) is not something init can fix.
-  const routerUnset = data.router.state === 'absent' && !(data.router.reason === 'NO_LEDGER' && data.config.state === 'ok');
+  const routerUnset = data.router.state === 'absent' && !(data.router.reason === 'NO_LEDGER' && data.config.state === 'ok') && !(setUp && data.router.reason === 'NO_WORKSPACE');
   const unset = data.limits.state === 'absent' || data.config.state === 'absent' || routerUnset;
   if (lay.migrationPending) lines.push(L('ST_NEXT', { cmd: wsFlag ? `aipex migrate --workspace ${wsFlag}` : 'aipex migrate' }));
   else if (lay.newer) lines.push(L('ST_NEXT', { cmd: L('ST_UPDATE_AIPEX') }));
@@ -377,7 +382,7 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     // Doctor (in-process allowlist only)
     const docRaw = [];
     if (eff.ok) {
-      for (const w of eff.warnings || []) if (w.id !== 'WORKSPACE_LOOSENS' && DOCTOR_ALLOWLIST.has(w.id)) docRaw.push({ id: w.id, severity: 'warn', ...messages(w.id, w.key) });
+      for (const w of eff.warnings || []) if (w.id !== 'WORKSPACE_LOOSENS' && w.id !== 'CAPACITY_UNKNOWN' /* limitsFindings reports it once, as info */ && DOCTOR_ALLOWLIST.has(w.id)) docRaw.push({ id: w.id, severity: 'warn', ...messages(w.id, w.key) });
       const store = readJson(userPath(env, 'limits'));
       const manualCaps = (userCfg.limits && userCfg.limits.manualCaps) || {};
       docRaw.push(...limitsFindings({

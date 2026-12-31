@@ -26,6 +26,7 @@ const T = {
     unmapped: 'UNMAPPED {rel}: left in place.',
     moved: 'User-only keys moved to the user config: {keys}.',
     dry: '[dry-run] {kind} {tree}:{rel}',
+    summaryDry: 'Layout migration (dry run) ({layer}): would write {written}, {skipped} unchanged, {conflicts} conflicts, {unmapped} unmapped.',
     noRun: 'No migration {id} found.',
     rolledBack: 'Migration {id} ({layer}) already rolled back; nothing to do.',
     rollback: 'Rolled back migration {id} ({layer}).',
@@ -48,6 +49,7 @@ const T = {
     unmapped: 'UNMAPPED {rel}: deixado no lugar.',
     moved: 'Chaves so de usuario movidas para a config de usuario: {keys}.',
     dry: '[simulacao] {kind} {tree}:{rel}',
+    summaryDry: 'Simulacao da migracao de layout ({layer}): gravaria {written}, {skipped} sem mudanca, {conflicts} conflitos, {unmapped} nao mapeados.',
     noRun: 'Migracao {id} nao encontrada.',
     rolledBack: 'Migracao {id} ({layer}) ja desfeita; nada a fazer.',
     rollback: 'Migracao {id} ({layer}) desfeita.',
@@ -70,6 +72,7 @@ const T = {
     unmapped: 'UNMAPPED {rel}: se dejó en su lugar.',
     moved: 'Claves solo de usuario movidas a la config de usuario: {keys}.',
     dry: '[simulacro] {kind} {tree}:{rel}',
+    summaryDry: 'Simulacro de migración de estructura ({layer}): escribiría {written}, {skipped} sin cambios, {conflicts} conflictos, {unmapped} sin mapear.',
     noRun: 'No se encontró la migración {id}.',
     rolledBack: 'La migración {id} ({layer}) ya se deshizo; nada que hacer.',
     rollback: 'Migración {id} ({layer}) deshecha.',
@@ -345,7 +348,8 @@ function apply(layer, T, out, id, at) {
 
 function summarize(layer, out, id, lang, log) {
   const es = lang === 'es';
-  log(tr(lang, 'summary', { id: es && id === '(dry-run)' ? '(simulacro)' : id, layer: es && layer === 'user' ? 'usuario' : layer, written: es ? `${out.actions.length} ${out.actions.length === 1 ? 'escrito' : 'escritos'}` : out.actions.length, skipped: out.skipped.length,
+  const dry = id === null;
+  log(tr(lang, dry ? 'summaryDry' : 'summary', { id, layer: es && layer === 'user' ? 'usuario' : layer, written: es && !dry ? `${out.actions.length} ${out.actions.length === 1 ? 'escrito' : 'escritos'}` : out.actions.length, skipped: out.skipped.length,
     conflicts: out.conflicts.length + out.rejected.length, unmapped: out.unmapped.length }));
   for (const c of out.conflicts) log(tr(lang, 'conflict', { ...c, key: c.key ? ` ${es ? 'clave' : 'key'} ${c.key}` : '' }));
   for (const r of out.rejected) log(tr(lang, 'rejected', r));
@@ -382,7 +386,7 @@ export function migrateLayers({ ws, env = process.env, layers = ['workspace', 'u
     for (const l of pending) {
       const out = l === 'workspace' ? planWorkspace(T, at) : planUser(T, at);
       for (const a of out.actions) log(tr(lang, 'dry', lang === 'es' ? { ...a, kind: { stamp: 'marca', copy: 'copia', merge: 'fusión', move: 'mover' }[a.kind] || a.kind } : a));
-      summarize(l, out, '(dry-run)', lang, log);
+      summarize(l, out, null, lang, log);
     }
     return 0;
   }

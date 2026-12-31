@@ -431,8 +431,8 @@ Messages never print secret values. Typos are suggested by edit distance <= 2.
 | `CATALOG_STALE` | warn, or info | Catalog older than 30 days, or a CLI lists models the catalog lacks. Age alone on the shipped date is `info` (below) |
 | `PLANS_STALE` | warn, or info | Plan facts older than 30 days. Age alone on the shipped date is `info` (below) |
 | `BILLING_UNKNOWN` | warn | An account with `billing: unknown` |
-| `CAPACITY_UNKNOWN` | warn | A subscription account without a declared plan, or a plan offer without `capacityUnits`; its brakes use one base-plan unit (Spec 017 §3.7, owner decision 2026-11-24) |
-| `LIMITS_STALE` | warn | Every enabled usage source is stale or absent for an account (Spec 017) |
+| `CAPACITY_UNKNOWN` | info | A subscription account without a declared plan, or a plan offer without `capacityUnits`; its brakes use one base-plan unit (Spec 017 §3.7, owner decision 2026-11-24) |
+| `LIMITS_STALE` | warn (info until the first reading) | Every enabled usage source is stale or absent for an account (Spec 017). `info` while the account never had a reading (`SOURCE_ABSENT`, `NO_READING`), the state right after `init` ([038](038-onboarding-next-step.md) R9) |
 | `LIMITS_READER_ABSENT` | info | A declared usage reader binary is missing for an installed harness (Spec 027 §3.6) |
 | `LIMITS_READER_FORMAT` | warn | A usage reader returned `PARSE_ERROR`, naming the harness, `cliVersionSeen` and `verifiedAt` (Spec 027 §3.6) |
 | `VALUE_FILE_INVALID` | warn | More than 10 percent of lines in `state/value.jsonl` are unreadable (Spec 028 §3.6) |

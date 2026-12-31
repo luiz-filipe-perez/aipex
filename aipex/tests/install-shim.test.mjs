@@ -137,5 +137,5 @@ test("QA r1 N2/N3/N5: HOME with trailing slash, escaped export line, dry-run uni
   const out = s.go(["--install"], "/usr/bin").out;
   assert.ok(out.includes('export PATH="$HOME/b\\"i\\$x\\`y:$PATH"'), out);
   const d = s.go(["--uninstall", "--dry-run"], "/usr/bin").out;
-  assert.match(d, /\[dry-run\] shim: deleted/);
+  assert.match(d, /\[dry-run\] shim: would delete/);
 });

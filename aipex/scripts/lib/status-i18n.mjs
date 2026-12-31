@@ -26,6 +26,9 @@ const M = {
   ST_VERDICT_BLOCKED: ['blocked', 'bloqueado'],
   ST_ABSENT: ['not set up', 'não configurado'],
   ST_ROUTER_NO_WORK: ['no routed work yet', 'nenhum trabalho roteado ainda'],
+  ST_ROLE_UNDECLARED: ['none (no role declared yet)', 'nenhum (nenhum papel declarado ainda)'],
+  ST_CORTEX_NONE_YET: ['no consults yet', 'nenhuma consulta ainda'],
+  ST_LEDGER_NONE_YET: ['no tasks yet', 'nenhuma tarefa ainda'],
   ST_UNAVAILABLE: ['unavailable ({reason})', 'indisponível ({reason})'],
 
   ST_ROLE_NONE: ['none (no record for {session})', 'nenhum (sem registro para {session})'],
@@ -85,6 +88,7 @@ const ES = {
   ST_CATALOG_FILL: 'completa "model" en las filas vacías de catalog.json en tu carpeta de usuario de AIPEx y ejecuta: aipex catalog validate',
   ST_NEXT: 'Siguiente paso: {cmd}',
   ST_VERDICT_OK: 'ok', ST_VERDICT_ATTENTION: 'atención', ST_VERDICT_BLOCKED: 'bloqueado',
+  ST_ROLE_UNDECLARED: 'ninguno (aún no hay rol declarado)', ST_CORTEX_NONE_YET: 'aún no hay consultas', ST_LEDGER_NONE_YET: 'aún no hay tareas',
   ST_ABSENT: 'sin configurar', ST_ROUTER_NO_WORK: 'aún no hay trabajo enrutado', ST_UNAVAILABLE: 'no disponible ({reason})',
   ST_ROLE_NONE: 'ninguno (sin registro para {session})',
   ST_ROLE_LINE: '{role}{where}{since}{task}',

@@ -99,6 +99,7 @@ Spec 014 persists nothing: the budget is measured, not stored. Spec 016 persists
 | `state/approvals.json` | 012 | Issued human-approval tokens, hashed, with change or decision id, expiry and used flag, `aipex/approvals/1` (`Spec 012 §4.3`). |
 | `state/runtime-pins.json` | 025 | Runtime version pins and global-hook guard list, `aipex/runtime-pins/1` (`Spec 025 §3.2`). |
 | `state/runtime-current.json` | 044 | Which runtime folder is current and which came before it, `aipex/runtime-current/1`; written by the installer, read by `--rollback` (`Spec 044 R11`). |
+| `state/installed.json` | 038 | Harnesses the installer was run for, in the order first chosen, `aipex/installed/1`; written by the installer, read by `init` for the default leader (`Spec 038 R10`). |
 | `state/value.jsonl` | 028 | Voluntary local net-value ledger, `aipex/value-entry/1` (`Spec 028 §3.2`). |
 | `state/value.lock` | 028 | Short-lived lock held during `aipex value` writes and deletes (`Spec 028 §3.2`). |
 | `state/terminals.json` | 048 | Per-session stamp of the last terminal reattach attempt (no loop within 10 minutes). |

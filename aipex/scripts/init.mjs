@@ -8,6 +8,7 @@ import { nowMs, loadEffectiveConfig } from './lib/config-core.mjs';
 import { loadCatalog } from './lib/catalog.mjs';
 import { catalogGapFixable } from './lib/route-core.mjs';
 import { issueApproval, consumeApproval, checkApproval } from './lib/approvals.mjs';
+import { readInstalled } from './lib/runtime-pins.mjs';
 import { readUserFiles, lastJournaled, applyChange } from './lib/config-write.mjs';
 import { onboardMessages, onboardText } from './lib/onboard-i18n.mjs';
 import { validateAnswers, planChange, answersChangeId, accountId, SECTIONS, ANSWERS_SCHEMA, BILLING_KINDS } from './lib/onboard-core.mjs';
@@ -299,7 +300,8 @@ export function cli(argv, { log = console.log, err = console.error, env = proces
     if (files.policy.bad || files.accounts.bad) return fail(3, 'CONFIG_INVALID');
     const last = lastJournaled(env);
     const known = Object.keys(cat.catalog.harnesses || {});
-    const running = (o.harness && known.includes(o.harness) ? o.harness : null) || (env.AIPEX_HARNESS && known.includes(env.AIPEX_HARNESS) ? env.AIPEX_HARNESS : null) || detected[0] || null;
+    const running = (o.harness && known.includes(o.harness) ? o.harness : null) || (env.AIPEX_HARNESS && known.includes(env.AIPEX_HARNESS) ? env.AIPEX_HARNESS : null)
+      || readInstalled(env).find((h) => detected.includes(h)) || detected[0] || null; // 038 R10
     const ctx = { harnesses: known, offers };
     const workspace = null;
 

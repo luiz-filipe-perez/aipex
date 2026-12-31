@@ -32,6 +32,7 @@ import { integrationLines } from './lib/integration-i18n.mjs';
 const USAGE = 'usage: aipex doctor [--json] [--quiet] [--budget] [--integration] [--fix-safe] [--lang en|es|pt]';
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 
+const NEVER_READ = new Set(['SOURCE_ABSENT', 'NO_READING']);
 const finding = (id, extra, vars) => ({ id, severity: 'warn', ...extra, ...limitsMessage(id, vars) });
 
 function isHarnessInstalled(adapter, env, ws) {
@@ -53,7 +54,7 @@ export function limitsFindings({ effective, observations, rungs, now, manualCaps
   const out = [];
   const known = new Set(effective.accounts.map((a) => a.id));
   for (const a of effective.accounts) {
-    if (a.capacity.source === 'none' && a.billing === 'subscription') out.push(finding('CAPACITY_UNKNOWN', { account: a.label, harness: a.harness }));
+    if (a.capacity.source === 'none' && a.billing === 'subscription') out.push({ ...finding('CAPACITY_UNKNOWN', { account: a.label, harness: a.harness }), severity: 'info' }); // 038 R9
     if (a.hardLimit && !a.hardLimit.currency) out.push(finding('HARDLIMIT_NO_CURRENCY', { account: a.label, harness: a.harness }));
     if (['api-personal', 'api-company'].includes(a.billing) && !a.hardLimit) {
       out.push({ id: 'NO_SPEND_CEILING', severity: 'info', account: a.label, harness: a.harness, ...limitsMessage('NO_SPEND_CEILING') });
@@ -81,7 +82,11 @@ export function limitsFindings({ effective, observations, rungs, now, manualCaps
   if (effective.limits.sources.length) {
     const recs = selectLimit({ observations, accounts: effective.accounts, limits: { ...effective.limits, manualCaps }, now });
     for (const r of recs) {
-      if (r.freshness !== 'fresh') out.push(finding('LIMITS_STALE', { account: effective.accounts.find((a) => a.id === r.account).label, harness: r.harness }));
+      if (r.freshness === 'fresh') continue;
+      const extra = { account: effective.accounts.find((a) => a.id === r.account).label, harness: r.harness };
+      // 038 R9: an account that never had a reading (right after `init`) is a note; a reading that aged or a source that failed is a warning
+      const never = r.freshness === 'none' && NEVER_READ.has(r.failure?.code);
+      out.push(never ? { ...finding('LIMITS_STALE', extra), severity: 'info', ...limitsMessage('LIMITS_NONE_YET') } : finding('LIMITS_STALE', extra));
     }
   }
   const today = new Date(now).toISOString().slice(0, 10);

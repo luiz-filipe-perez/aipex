@@ -242,8 +242,11 @@ test('ST10: corrupt limits.json makes limits unavailable (LIMITS_UNREADABLE) whi
 });
 
 test('ST11: verdict ok / attention / blocked and --strict exit 4 only on doctor warning/error', () => {
-  // attention (team credits has no reading -> CAPACITY_UNKNOWN / LIMITS_STALE or doctor warning)
-  const sWarn = fullWorld();
+  // attention: a reading that aged is a doctor warning (038 R9: a missing first reading is only a note)
+  const sWarn = fullWorld({ limits: { schema: 'aipex/limits/1', observations: [{
+    origin: 'cli', harness: 'h-a', accountRef: ID_A, observedAt: '2026-11-24T08:00:00Z', confidence: 'reported',
+    windows: [{ id: '5h', kind: 'rolling', span: 'PT5H', unit: 'pct', used: 10, cap: 100, usedPct: 10, remainingPct: 90, resetAt: '2026-11-24T16:00:00Z', pace: 'on' }],
+  }] } });
   const rWarn = run(['--json', '--no-probe'], sWarn.env);
   assert.equal(rWarn.code, 0);
   assert.equal(rWarn.json().data.verdict, 'attention');

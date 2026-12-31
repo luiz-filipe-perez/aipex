@@ -56,6 +56,11 @@ no subprocess, no network, and `AGENTS.md`/`GEMINI.md` do not count (the install
 installer logs each pick and its reason (`auto: codex (PATH codex)`). Zero detected is a `UsageError` (exit 2)
 that asks for an explicit `--harness`; it never falls back to `claude`.
 
+**Installed harnesses (038 R10).** A real install records the harnesses it installed for in
+`~/.aipex/state/installed.json` (`aipex/installed/1`), in the order first chosen; a run without `--harness`
+keeps an existing record; `--uninstall` drops the harnesses it removes. `init` reads it to pick the default leader.
+`--dry-run` records nothing and reports each step in the conditional (038 R11).
+
 **Shim on PATH (amendment, idea #2 of [IDEIAS-POS-V1](../docs/IDEIAS-POS-V1.md)).** `--install` is an explicit
 opt-in flag (the default run stays as above and writes no shim; `--install` with `--uninstall` is a `UsageError`).
 With it, after the normal install, the installer writes one POSIX shell file `<bin>/aipex`, mode 0755, where
