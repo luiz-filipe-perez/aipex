@@ -39,6 +39,8 @@ const FAKE_TMUX = `const fs = require('node:fs');
 const s = JSON.parse(fs.readFileSync(process.env.FAKE_SCENARIO, 'utf8'));
 fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(['tmux', ...process.argv.slice(2)]) + '\\n');
 const a = process.argv.slice(2);
+const socket = a[0] === '-L' ? a.splice(0, 2)[1] : 'default';
+if (socket !== (s.socket || 'default')) process.exit(1); // the server with the sessions listens on one socket only
 const t = a[a.indexOf('-t') + 1] || '';
 // tmux target matching: "=name" is exact; a bare name also matches by prefix (agentop-abc finds agentop-abcdef).
 const names = Object.keys(s.tmux).map((k) => 'agentop-' + k);
@@ -95,6 +97,13 @@ test('KT1: every live session already has a terminal: nothing to do, no attach',
   assert.equal(r.json.data.sessions.length, 1);
   assert.equal(r.json.data.sessions[0].terminal, true);
   assert.equal(w.attaches().length, 0);
+});
+
+test('KT1b: sessions on the `agentop` tmux socket are found from a plain terminal (no TMUX)', { skip: skipWin(WHY_TMUX) }, () => {
+  const w = world({ tmux: { s1: { pane: 1 } } });
+  w.write({ sessions: [sess(w), sess(w, { id: 'gone' })], socket: 'agentop' });
+  const r = w.run(['--json']);
+  assert.deepEqual(r.json.data.sessions.map((s) => s.terminal), [true, false]);
 });
 
 test('KT2: a session without a terminal is attached once, with no shell, and reported attached', { skip: skipWin(WHY_TMUX) }, () => {

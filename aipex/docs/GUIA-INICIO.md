@@ -176,4 +176,4 @@ Remove só o que foi adicionado: os blocos gerenciados (um `AGENTS.md` que só t
 
 Como foi testado: clone novo, cada passo acima em ambiente descartável (`agentop run --rm`, HOME próprio, sem `aipex` no PATH antes do passo 4). Passo a passo, com o que quebrou: [OWNER/INSTALACAO-LIMPA.md](OWNER/INSTALACAO-LIMPA.md). O que **não** foi testado de verdade: `claude plugin marketplace add/install` (precisa da conta e da rede do GitHub; só o ensaio `--dry-run`).
 
-O que ainda confunde (defeitos de produto, em [ATRITOS.md](ATRITOS.md)): sem `--workspace` o instalador escreve na pasta atual (A3, aviso no passo 3); `aipex init` precisa de todas as respostas (A4) e não aceita `--workspace` (A5); `aipex doctor` sai 4 logo após o `init` (A6); o `init --answers --dry-run` não serve para automação (A8).
+O que ainda confunde (defeitos de produto, em [ATRITOS.md](ATRITOS.md)): sem `--workspace` o instalador escreve na pasta atual (A3, aviso no passo 3); `aipex init` precisa de todas as respostas (A4) e não aceita `--workspace` (A5); o `init --answers --dry-run` não serve para automação (A8).

@@ -39,10 +39,17 @@ export const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,64}$/
 const tmuxName = (id) => `=agentop-${id}`;
 const run = (file, args, env, timeout) => spawnSync(file, args, { env, encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
+// Agentistics keeps its sessions on the tmux socket `agentop`, which plain `tmux` only reaches from inside one of them ($TMUX).
+// The default socket is asked first, then that one.
+function tmux(args, env) {
+  const r = run('tmux', args, env, TMUX_TIMEOUT_MS);
+  return r.error || r.status === 0 ? r : run('tmux', ['-L', 'agentop', ...args], env, TMUX_TIMEOUT_MS);
+}
+
 /** True when the tmux session `agentop-<id>` exists; null when tmux itself is missing (nothing can be told). */
 export function hasTerminal(id, env) {
   if (!validId(id)) return null;
-  const r = run('tmux', ['has-session', '-t', tmuxName(id)], env, TMUX_TIMEOUT_MS);
+  const r = tmux(['has-session', '-t', tmuxName(id)], env);
   if (r.error && r.error.code === 'ENOENT') return null;
   return r.status === 0;
 }
@@ -101,7 +108,7 @@ const childrenOf = (procRoot, pid) => {
 export function paneConfigDir(id, env, procRoot = env.AIPEX_PROC_ROOT || '/proc') {
   if (!validId(id)) return null;
   if (process.platform === 'win32' || !isDir(procRoot)) return null;
-  const r = run('tmux', ['display-message', '-p', '-t', tmuxName(id), '#{pane_pid}'], env, TMUX_TIMEOUT_MS);
+  const r = tmux(['display-message', '-p', '-t', tmuxName(id), '#{pane_pid}'], env);
   const pid = String(r.stdout || '').trim();
   if (r.status !== 0 || !/^\d+$/.test(pid) || pid === '0') return null;
   const root = readEnviron(procRoot, pid);

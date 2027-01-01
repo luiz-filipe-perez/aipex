@@ -41,7 +41,7 @@ test('every role (shipped agents and manager, leader, worker) routes to an expli
     assert.match(route.model, /\S/);
   }
   assert.equal(routeRole(all.find((r) => r.id === 'sweep'), 'gemini', cat).model, 'gemini-3.1-flash-lite');
-  assert.equal(routeRole(all.find((r) => r.id === 'manager'), 'gemini', cat).model, 'gemini-2.5-pro');
+  assert.equal(routeRole(all.find((r) => r.id === 'manager'), 'gemini', cat).model, 'gemini-3.1-pro-preview');
 });
 
 test('gemini agent: explicit model in the frontmatter, no effort or reasoning field invented, effort in the prompt', () => {
@@ -155,7 +155,7 @@ test('refresh after a catalog change rewrites only AIPEx files; a hand-written f
 
   applyNativeRoles(ws, 'gemini', { runtime: RT, catalog: cat });
   const worker = path.join(ws, '.gemini', 'agents', 'aipex-worker.md');
-  assert.match(fs.readFileSync(worker, 'utf8'), /model: "gemini-3.5-flash"\n/);
+  assert.match(fs.readFileSync(worker, 'utf8'), /model: "gemini-3.8-flash"\n/);
   const before = fs.readFileSync(path.join(ws, '.gemini', 'agents', 'aipex-sweep.md'), 'utf8');
 
   // idempotent
